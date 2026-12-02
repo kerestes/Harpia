@@ -45,6 +45,9 @@ def _parser_error(parser: argparse.ArgumentParser, message: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from harpia.logging import configure_logging
+
+    configure_logging(file_logging=False).info("Starting installer dry-run")
     if platform.system() != "Linux":
         print(
             "Harpia install.sh is Linux only; no action was taken.",

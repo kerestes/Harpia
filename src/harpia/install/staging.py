@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import uuid
 from collections.abc import Callable
@@ -113,6 +114,10 @@ class StagingLifecycle:
 
         try:
             stage.mkdir()
+            from harpia.logging import configure_logging
+
+            configure_logging(managed_root=stage)
+            logging.getLogger("harpia").info("Installer staging root created")
             self._progress("Creating managed virtual environment")
             self._venv_builder.create(stage / ".venv")
             interpreter = stage / ".venv" / "bin" / "python"
@@ -135,6 +140,10 @@ class StagingLifecycle:
                 old_root_moved = True
             stage.rename(root)
             swapped = True
+            from harpia.logging import configure_logging
+
+            configure_logging(managed_root=root)
+            logging.getLogger("harpia").info("Installer staging root promoted")
             self._progress("Finalizing under the managed interpreter")
             run_continuation(
                 root, staging=False, previous_root=root if old_present else None

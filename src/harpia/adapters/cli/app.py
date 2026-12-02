@@ -224,4 +224,7 @@ def uninstall(
 def main() -> None:
     """Run the Harpia CLI."""
 
+    from harpia.logging import configure_logging
+
+    configure_logging().info("Starting Harpia CLI")
     app()

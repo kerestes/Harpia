@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from pathlib import Path
 
 from .continuation_state import ContinuationState
@@ -49,6 +50,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         raw = json.loads(args.state)
         state = ContinuationState.from_mapping(raw)
+        from harpia.logging import configure_logging
+
+        logger = configure_logging(managed_root=state.managed_root)
+        logger.info("Starting managed installation continuation")
         warnings = finalize_installation(
             state,
             register=not args.staging,
@@ -68,8 +73,12 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
         import sys
 
+        logging.getLogger("harpia").error(
+            "Managed installation continuation failed (cause: %s)", type(exc).__name__
+        )
         print(f"Harpia managed continuation failed: {exc}", file=sys.stderr)
         return 1
+    logging.getLogger("harpia").info("Managed installation continuation completed")
     print(json.dumps({"status": "completed", "warnings": list(warnings)}))
     return 0
 

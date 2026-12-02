@@ -235,6 +235,20 @@
   targets, and applies new files through the bounded writer after source
   provenance/containment checks.
 
+- Preserve the application logging contract: DEBUG rotating logs under the
+  managed root, INFO stderr default with configurable stderr level, no
+  diagnostics on MCP stdout, and no raw sensitive MCP payloads. Installer
+  staging must not create canonical-root artifacts before root presence is
+  determined; promoted processes retarget logging to the canonical root, and
+  uninstall diagnostics must not create files under the root being removed.
+- The operator approved promotion of
+  `HARPIA-APP-LOGGING-001-CORR-001` with accepted residuals. This approval does
+  not resolve the hard-link write escape, FIFO startup hang, single-writer
+  assumption, file-descriptor leak, or the recorded test-coverage gaps. See
+  `observability.md` for the current logging boundary and
+  `.harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001-CORR-001.md` for exact
+  dispositions and review evidence.
+
 ## Accepted residual risks
 - The operator accepted that the support lookup may report the
   `no-auxiliary-store` catalog selection sentinel as supported. The operator also

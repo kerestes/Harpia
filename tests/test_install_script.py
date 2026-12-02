@@ -81,3 +81,28 @@ def test_cli_rejects_blank_and_malformed_model_inputs() -> None:
         main(["--dry-run", "--model", " "])
     with pytest.raises(SystemExit):
         main(["--dry-run", "--preference", "model with spaces"])
+
+
+def test_shell_dry_run_does_not_invoke_external_ollaya_commands(
+    tmp_path: Path,
+) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    marker = tmp_path / "external-command-called"
+    for name in ("curl", "ollaya"):
+        executable = fake_bin / name
+        executable.write_text(
+            f"#!/bin/sh\nprintf '%s' called >> '{marker}'\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+
+    result = run_script(
+        "--dry-run",
+        cwd=tmp_path,
+        env={"PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"},
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "no external service will be contacted" in result.stdout
+    assert not marker.exists()

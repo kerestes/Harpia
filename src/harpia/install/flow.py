@@ -1,9 +1,8 @@
-"""Pure planning for the Linux installer dry-run prototype.
+"""Gateway-backed planning for the Linux installer prototype.
 
-The flow describes the Ollaya onboarding contract but deliberately has no HTTP
-or filesystem implementation. A caller supplies an Ollaya gateway, which keeps
-real service access outside this prototype and makes the flow deterministic in
-tests.
+The flow performs Ollaya discovery and typed readiness through an injected
+gateway, but does not apply filesystem changes. The shell ``--dry-run`` CLI is
+a separate network-free input-validation and presentation path.
 """
 
 from __future__ import annotations
@@ -112,7 +111,7 @@ class DryRunPlan:
 
 
 class InstallerFlow:
-    """Validate onboarding facts and return a plan without applying changes."""
+    """Validate onboarding facts through the gateway without applying changes."""
 
     def __init__(self, system_name: str | None = None) -> None:
         self._system_name = system_name or platform.system()

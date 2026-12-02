@@ -76,6 +76,18 @@ context, and explicit no-database/no-auxiliary sentinels remain distinct from
 unresolved answers. It performs no filesystem or configuration writes and does not
 approve compatibility or generate a complete stack.
 
+## Logging and diagnostic boundary
+
+`harpia.logging.configure_logging` owns shared application logging. MCP stdio
+diagnostics are logged separately from protocol stdout; tool middleware records
+generic operation lifecycle events without arguments or descriptions. Installer
+staging uses the staging root, reconfigures the parent process handler for the
+canonical root after promotion, and continuation logs to its managed root.
+Uninstall uses stderr-only logging. File-handler setup fails over to stderr if
+the managed destination cannot be initialized. The verified logging contract
+and accepted security/coverage limitations are maintained in
+`observability.md`.
+
 ## Implemented project-independent support lookup flow
 
 ```text
@@ -224,7 +236,11 @@ installer runner, model selection, and readiness checks. An explicitly entered
 alternate URL is probed first as the selected endpoint. If unavailable, the
 operator is shown a retry choice reflecting whether local Ollaya is currently
 known available; local setup is performed only after selection and its separate
-authorization. The dry-run planning boundary remains in `install.flow`.
+authorization. The shell `install.sh --dry-run` is a dependency-light,
+network-free input validation/presentation path; injected-gateway
+`InstallerFlow.plan()` in
+`install.flow` performs discovery and typed readiness but applies no filesystem
+changes.
 
 The operator accepted three unresolved onboarding residuals on 2026-12-02:
 local availability may change after the initial probe without a recheck on a
@@ -417,8 +433,11 @@ not invoked in this environment.
   root staging, promotion, and recovery. `install.onboarding` owns runtime
   endpoint/model onboarding coordination over a typed collaborator boundary,
   with `installer.py` adapting concrete operations. `install.flow` owns
-  side-effect-free dry-run planning and flow-specific failures, while retaining
-  compatibility re-exports. Config and engine do not import `install.flow`.
+  injected-gateway discovery/readiness planning, which applies no filesystem
+  changes, and flow-specific failures, while retaining compatibility
+  re-exports. The shell `install.sh --dry-run` remains a separate network-free
+  input-validation/presentation path. Config and engine do not import
+  `install.flow`.
 - `permissions` owns typed capability boundaries and semantic effective-plan
   resolution. It does not write native harness permission configuration or claim
   complete runtime enforcement.

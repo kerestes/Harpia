@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -251,3 +252,44 @@ def test_typed_probe_requires_explicit_ready_choice() -> None:
 
     with pytest.raises(OllayaResponseError, match="choice: ready"):
         InstallerFlow().plan(valid_request(), client)
+
+
+def test_gateway_backed_plan_uses_selected_endpoint_and_never_applies_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = valid_client()
+    calls: list[tuple[str, str]] = []
+    discover = client.discover_models
+    verify = client.verify_model
+
+    def track_discovery(endpoint: OllayaEndpoint) -> TagsResponse:
+        calls.append(("discover", endpoint.base_url))
+        return discover(endpoint)
+
+    def track_verification(
+        endpoint: OllayaEndpoint, model: str
+    ) -> DecisionVerification:
+        calls.append(("verify", endpoint.base_url))
+        return verify(endpoint, model)
+
+    client.discover_models = track_discovery
+    client.verify_model = track_verification
+    monkeypatch.setattr(
+        "harpia.config.paths.virtual_environment_path",
+        lambda: tmp_path / ".venv",
+    )
+    request = DryRunRequest(
+        endpoint_url="https://chosen.example.test/custom",
+        model="winnow:e4b",
+        harness="OpenCode",
+    )
+
+    plan = InstallerFlow().plan(request, client)
+
+    assert calls == [
+        ("discover", "https://chosen.example.test/custom"),
+        ("verify", "https://chosen.example.test/custom"),
+    ]
+    assert plan.endpoint.base_url == "https://chosen.example.test/custom"
+    assert plan.filesystem_effects == ()
+    assert not (tmp_path / ".venv").exists()

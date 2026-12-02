@@ -393,6 +393,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from harpia.logging import configure_logging
+
+    logger = configure_logging(file_logging=False)
+    logger.info("Starting Harpia uninstaller")
     if platform.system() != "Linux":
         print(
             "Harpia uninstall.sh is Linux only; no action was taken.", file=sys.stderr
@@ -406,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     if not _confirm(plan):
         print("Uninstall was not authorized; no files were removed.")
         return 1
+    logger.info("Applying Harpia uninstall")
     result = apply_uninstall(authorized=True)
     if not result.applied:
         print(

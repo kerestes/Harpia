@@ -123,3 +123,20 @@ def test_external_launcher_cleanup_failure_keeps_managed_root(
     assert not result.applied
     assert root.exists()
     assert launcher.exists()
+
+
+def test_uninstaller_logging_does_not_recreate_removed_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.install.uninstaller as uninstaller
+
+    root = tmp_path / "home" / ".config" / "harpia"
+    root.mkdir(parents=True)
+    (root / "config.yml").write_text("config", encoding="utf-8")
+    monkeypatch.setattr(uninstaller, "managed_installation_path", lambda: root)
+    monkeypatch.setattr(uninstaller.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(uninstaller, "_confirm", lambda _: True)
+    monkeypatch.setattr(uninstaller, "supported_adapters", lambda **_: {})
+
+    assert uninstaller.main(["--apply"]) == 0
+    assert not root.exists()

@@ -7,6 +7,7 @@ stderr.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastmcp import FastMCP
@@ -32,15 +33,28 @@ class _ValidationErrorBoundary(Middleware):
     """Keep framework validation diagnostics out of the MCP contract."""
 
     async def on_call_tool(self, context: MiddlewareContext, call_next: Any) -> Any:
+        name = getattr(getattr(context, "message", None), "name", "")
+        if name not in {
+            "harpia_status",
+            "decide_stack",
+            "check_stack_compatibility",
+            "sign_task",
+        }:
+            name = "MCP tool"
+        logger = logging.getLogger("harpia")
+        logger.info("MCP tool %s started", name)
         try:
-            return await call_next(context)
+            result = await call_next(context)
         except FastMCPValidationError:
-            tool_name = getattr(getattr(context, "message", None), "name", "MCP tool")
-            if tool_name not in {
-                "decide_stack", "check_stack_compatibility", "sign_task"
-            }:
-                tool_name = "MCP tool"
-            raise ToolError(f"Invalid {tool_name} arguments") from None
+            logger.warning("MCP tool %s failed", name)
+            if name == "MCP tool":
+                raise ToolError("Invalid MCP tool arguments") from None
+            raise ToolError(f"Invalid {name} arguments") from None
+        except Exception:
+            logger.warning("MCP tool %s failed", name)
+            raise
+        logger.info("MCP tool %s completed", name)
+        return result
 
 
 mcp = FastMCP("Harpia", middleware=[_ValidationErrorBoundary()])
@@ -110,6 +124,9 @@ def check_stack_compatibility(category: str, name: str) -> dict[str, Any]:
 def main() -> None:
     """Run the MCP server using stdio transport."""
 
+    from harpia.logging import configure_logging
+
+    configure_logging().info("Starting Harpia MCP server")
     mcp.run(transport="stdio")
 
 

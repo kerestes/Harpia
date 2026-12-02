@@ -23,3 +23,78 @@ async def test_mcp_status_tool_is_callable_over_in_memory_transport() -> None:
         "version": __version__,
         "status": "scaffold",
     }
+
+
+@pytest.mark.asyncio
+async def test_mcp_operations_log_generic_events_without_input_or_response(
+    tmp_path, monkeypatch, capsys
+):
+    import logging
+
+    import harpia.adapters.mcp.server as server
+    from harpia.logging import configure_logging
+
+    monkeypatch.setenv("HARPIA_LOG_LEVEL", "INFO")
+    configure_logging(managed_root=tmp_path)
+    marker = "PRIVATE_MARKER_92831"
+    def fail(_: object) -> object:
+        raise RuntimeError(marker)
+
+    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    from fastmcp.exceptions import ToolError
+
+    with pytest.raises(ToolError):
+        async with Client(server.mcp) as client:
+            await client.call_tool(
+                "check_stack_compatibility",
+                {"category": "language", "name": marker},
+            )
+    logger = logging.getLogger("harpia")
+    for handler in logger.handlers:
+        handler.flush()
+    log_text = (tmp_path / "runtime" / "logs" / "harpia.log").read_text()
+    captured = capsys.readouterr()
+    stderr = captured.err
+    assert "check_stack_compatibility started" in log_text
+    assert "check_stack_compatibility failed" in log_text
+    assert marker not in log_text
+    assert marker not in stderr
+    assert marker not in captured.out
+
+
+@pytest.mark.asyncio
+async def test_mcp_success_log_excludes_input_and_keeps_stdout_clean(
+    tmp_path, monkeypatch, capsys
+):
+    import logging
+    from types import SimpleNamespace
+
+    import harpia.adapters.mcp.server as server
+    from harpia.logging import configure_logging
+
+    configure_logging(managed_root=tmp_path)
+    marker = "PRIVATE_SUCCESS_MARKER_123"
+    monkeypatch.setattr(
+        server.dispatcher,
+        "dispatch",
+        lambda request: SimpleNamespace(
+            category=request.category,
+            name=marker,
+            supported=False,
+            canonical_id=None,
+            reason=None,
+        ),
+    )
+    async with Client(server.mcp) as client:
+        result = await client.call_tool(
+            "check_stack_compatibility", {"category": "language", "name": marker}
+        )
+    assert result.data["name"] == marker
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    log_text = (tmp_path / "runtime" / "logs" / "harpia.log").read_text()
+    captured = capsys.readouterr()
+    assert "check_stack_compatibility completed" in log_text
+    assert marker not in log_text
+    assert marker not in captured.err
+    assert captured.out == ""

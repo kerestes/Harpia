@@ -395,3 +395,58 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
         json.loads(runner.calls[2][0][runner.calls[2][0].index("--state") + 1])
     )
     assert final_state.managed_root == root
+
+
+def test_promoted_install_logging_uses_canonical_root(tmp_path: Path) -> None:
+    import logging
+
+    from harpia.install.staging import StagingLifecycle
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    root = tmp_path / "managed"
+    lifecycle = StagingLifecycle(
+        runner=Runner(), venv_builder=Venv(), progress=lambda _: None
+    )
+    state = ContinuationState(
+        root, "http://127.0.0.1:11435", "model:one", "OpenCode", (), "cpu", True
+    )
+    lifecycle.install(
+        root=root,
+        repository=repo,
+        continuation=state,
+        restore_references=lambda: None,
+    )
+    logger = logging.getLogger("harpia")
+    expected_path = root / "runtime" / "logs" / "harpia.log"
+    assert logger._harpia_configuration[1] == str(expected_path)
+    logger.info("canonical rotation target")
+    assert "canonical rotation target" in expected_path.read_text()
+
+
+def test_continuation_failure_logs_sanitized_exception_category(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import logging
+
+    import harpia.install.continuation as continuation_module
+    from harpia.logging import configure_logging
+
+    marker = "PRIVATE_CONTINUATION_DETAIL"
+    root = tmp_path / "managed"
+    state = ContinuationState(
+        root, "http://127.0.0.1:11435", "model:one", "OpenCode", (), "cpu", True
+    )
+    configure_logging(managed_root=root)
+    monkeypatch.setattr(
+        continuation_module,
+        "finalize_installation",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError(marker)),
+    )
+    assert continuation_module.main(["--state", state.as_json()]) == 1
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    log_text = (root / "runtime" / "logs" / "harpia.log").read_text()
+    assert "cause: RuntimeError" in log_text
+    assert marker not in log_text
+    assert marker in capsys.readouterr().err

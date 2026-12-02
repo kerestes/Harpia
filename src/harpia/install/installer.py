@@ -941,6 +941,9 @@ def build_production_installer() -> Installer:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from harpia.logging import configure_logging
+
+    configure_logging(file_logging=False).info("Starting Harpia installer")
     import argparse
 
     parser = argparse.ArgumentParser(prog="install.sh")

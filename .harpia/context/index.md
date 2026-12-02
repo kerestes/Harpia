@@ -50,7 +50,7 @@ out of optional context files.
 | `integrations.md` | External services, harnesses, adapters, and integration constraints | When integrations have stable facts beyond architecture | Not created |
 | `operations.md` | Deployment, runtime operation, recovery, and maintenance procedures | When operational practice is substantial and stable | Not created |
 | `security.md` | Security boundaries, controls, threats, and trust assumptions | When security facts need focused treatment | Not created |
-| `observability.md` | Logs, metrics, traces, diagnostics, and alerting | When observability has a stable dedicated design | Not created |
+| `observability.md` | Logging behavior, diagnostic boundaries, and verified limitations (owner: application maintainers) | When logging and diagnostics have a stable cross-module contract | Created |
 | `testing.md` | Test strategy, test boundaries, and verified coverage | When testing facts exceed concise current state | Not created |
 | `design.md` | Product or interaction design principles and decisions | When design guidance is substantial and maintained | Not created |
 | `configuration.md` | Configuration sources, defaults, and ownership | When configuration behavior needs focused documentation | Not created |
@@ -66,6 +66,9 @@ Read conditional documents only when their domain is relevant. Keep factual
 context separate from approved decisions and from `.harpia/tasks/` history.
 Task records describe work; future and backlog records do not authorize
 implementation and are not substitutes for current state.
+
+Read `observability.md` for the shared logging contract, setup boundaries, and
+accepted logging-specific limitations.
 
 ## Source precedence and ownership
 

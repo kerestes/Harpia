@@ -31,8 +31,9 @@ materialization path are implemented separately from initialization.
   owns user-local launcher handling, supported harness MCP registration, and
   registration snapshot/restore coordination. `install.continuation` remains the
   managed entrypoint and protocol coordinator. `install.flow` retains
-  flow-specific planning and compatibility re-exports. Config and engine source
-  do not import `install.flow`.
+  gateway-backed discovery/readiness planning and compatibility re-exports;
+  shell `install.sh --dry-run` is a separate network-free input-validation/
+  presentation path. Config and engine source do not import `install.flow`.
 - `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
@@ -215,6 +216,14 @@ materialization path are implemented separately from initialization.
   reran all five commands with matching results. This context handoff could not
   independently rerun them because shell execution was denied.
 
+- Shared application logging is implemented in `src/harpia/logging.py`: DEBUG
+  rotating managed-root logs, configurable stderr level, descriptor-relative
+  no-follow path handling (tested symlink protection, not complete containment),
+  fail-closed file-logging setup, generic payload-free MCP operation events, and
+  installer lifecycle root retargeting. The uninstaller is stderr-only.
+  Accepted hard-link, FIFO, writer-serialization, and coverage limitations
+  remain; see `observability.md`.
+
 ## Scaffolded or not implemented
 
 - General project planning, stack recommendation or confirmation, complete stack
@@ -351,5 +360,11 @@ materialization path are implemented separately from initialization.
   again; and the onboarding test fake does not observe `run_shell()`, leaving
   premature/denied official-installer invocation without deterministic test
   coverage. These are accepted risks/gaps, not corrected behavior.
+- The application-logging corrective task's operator-approved promotion retains
+  unresolved hard-link, FIFO, single-writer, file-descriptor, and test-coverage
+  residuals; continuation parse failures before logging setup are stderr-only.
+  See `observability.md` and
+  `.harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001-CORR-001.md`; do not
+  describe these findings as fixed.
 
 This document is a factual snapshot, not a changelog.
