@@ -14,6 +14,7 @@ from harpia.config.global_config import (
     GlobalConfigError,
     load_global_config,
 )
+from harpia.config.paths import managed_installation_path
 from harpia.config.project_config import (
     AgentModelDeclaration,
     DockerPolicy,
@@ -34,7 +35,6 @@ from harpia.config.project_registry import (
 )
 from harpia.config.resources import resource_root
 from harpia.engine.requests import InitializeProjectRequest, InitInteraction
-from harpia.install.flow import managed_installation_path
 from harpia.planner.materialization import plan_planner_materialization
 from harpia.scaffolding.writer import (
     ProjectFile,

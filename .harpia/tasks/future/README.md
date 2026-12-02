@@ -14,7 +14,61 @@ implementation, review, promotion, or creation or modification of
 Completed or superseded cards were removed from this directory. Their
 implementation and review evidence remains in `.harpia/tasks/past/`.
 
+## Operator-authorized installer refactoring plan
+
+On 2026-12-02, the operator asked for the five planned installer-refactoring
+tasks to be recorded here and added an onboarding behavior requirement: Ollaya
+discovery must inform the user's choice, not silently choose localhost when a
+different existing endpoint may be preferred. The five cards below are bounded
+planning artifacts only; they do not authorize application changes or start a
+canonical task cycle.
+
+This planning work uses the operator's 2026-11-28 governance-only override,
+limited to `.harpia/tasks/future/**`. The task-authoring skill workflow,
+implementation agent, independent reviewers, optional gates, application
+behavior verification, and context-reviewer handoff are skipped. The architect
+must structurally verify the planning files and report this override and its
+skipped stages. No application files or `.harpia/tasks/current.md` may be
+created or changed under this override.
+
 ## Current planned sequence
+
+| Order | Task | Status |
+|---|---|---|
+| 1 | `012-installer-paths-and-contracts.md` | Planned |
+| 2 | `013-selectable-ollaya-onboarding.md` | Planned |
+| 3 | `014-installer-staging-lifecycle.md` | Planned |
+| 4 | `015-installer-managed-finalization.md` | Planned |
+| 5 | `016-installer-integration-and-context.md` | Planned |
+
+The sequence is intentionally serial: each task builds on the module boundaries
+or behavior established by its predecessor. In particular, task 2 supersedes
+the historical onboarding rule that only offered an alternate endpoint after
+the local endpoint was unavailable. It preserves the separate explicit
+authorization required before running the official Ollaya installer or
+downloading a model.
+
+The existing `install/manifest.py` has no discovered production caller or
+focused test. Its removal or archival disposition is deliberately not included
+in these five refactoring tasks; it requires a separate explicit decision and
+must not be inferred from this plan.
+
+## Additional installer MCP registration follow-up
+
+On 2026-12-02, the operator requested a separate planned follow-up after task 016
+to verify and report MCP registration outcomes. It covers OpenCode registration
+postcondition validation and prevents warnings for unavailable, unselected
+Codex/Claude Code harnesses. The new card is
+`017-installer-mcp-registration-observability.md`; it remains planning-only and
+does not authorize implementation.
+
+This card was authored under the operator's 2026-11-28 governance-only override,
+limited to `.harpia/tasks/future/**`. The task-authoring skill workflow,
+implementation agent, independent reviewers, optional gates, application
+behavior verification, and context-reviewer handoff are skipped. Structural
+verification of the planning artifact is the only validation performed.
+
+## Other planned sequence
 
 | Order | Task | Status |
 |---|---|---|

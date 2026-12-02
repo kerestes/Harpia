@@ -1,27 +1,84 @@
 ---
 name: frontend-api-integration
-description: Connects an approved frontend surface to an existing API contract with explicit request states and safe failures.
+description: Integrates browser interfaces with existing APIs by preserving wire semantics, request lifecycles, and meaningful user recovery.
 ---
 
 # Frontend API integration
 
-Use this skill only for the trigger described in its frontmatter and the active task. Read the API contract before wiring data. Map loading, empty, error, unavailable, success, and authorization responses without inventing fields or backend behavior.
+The browser is an API consumer, not an authority on server rules. Integration
+translates a documented request/response contract into UI data and user-visible
+outcomes; it must not silently define server behavior.
 
-## Visual and interaction procedure
+## Establish the wire contract
 
-1. Read the active task and the approved project visual context before making or reviewing a surface. Preserve existing tokens, contracts, domain behavior, and project identity.
-2. Write a compact visual plan before a new visual surface: design direction, palette, typography, layout, user-visible states, and product-specific principles. Keep design direction, prototype, implementation, and read-only review as separate activities.
-3. Define relevant loading, empty, error, unavailable, success, and authorization states, including their copy, affordance, and recovery path. Check responsive behavior, zoom and reflow, and non-pointer use.
-4. Check keyboard navigation, focus visibility and order, semantic structure, contrast, reduced motion, and equivalent interaction paths. Do not select a frontend framework unless the project has already selected one.
-5. Use only approved assets or task-authorized image generation. Label synthetic assets, retain their source or prompt evidence, and do not commit generated images or external design assets unless the task explicitly permits them.
-6. For browser or screenshot work, record browser evidence and report missing browser, viewport, screenshot, or device evidence rather than implying it was observed; missing evidence is reported as a limitation.
+Find the strongest available contract evidence: an authoritative schema,
+generated client, maintained API documentation, or existing tested integration.
+Record uncertainty if sources disagree. Map each operation end to end:
 
-## Stop conditions
+- User intent and validated input to method, path, query encoding, headers, and
+  body. Preserve distinctions among absent, `null`, empty, and default values.
+- Response shape to the view model. Preserve identifiers, ordering,
+  pagination, units, precision, and optional-field meaning; parse untrusted
+  payloads instead of trusting a static type or cast.
+- Documented success, validation, authentication, authorization, conflict,
+  missing-resource, throttling, and server-failure outcomes to separate UI
+  states when the contract distinguishes them.
+- Request identity and authorization to server-confirmed results. A hidden
+  control, cached role, or prior page check is not authorization for a new
+  request.
 
-- Stop when approved project visual context, product identity, task scope, or an API/domain contract is missing or contradictory.
-- Stop when a design proposal is being treated as implementation, a prototype as production evidence, or a read-only review as implementation authority.
-- Stop when an asset is unapproved, synthetic provenance is missing, a required state or accessibility path cannot be verified, or browser evidence is unavailable and material to the claim.
+Do not invent fields, status meanings, retry rules, defaults, or success
+conditions. If the contract does not define a case needed by the interface,
+surface that missing decision rather than disguising it with a fabricated
+fallback.
 
-## Evidence and handoff
+## Own the request lifecycle
 
-Report the visual plan, affected files, responsive viewports and states, browser evidence and limitations, asset provenance, and accessibility observations. Every visual review finding must include file/line, viewport/state, evidence, impact, and severity.
+- Model each request's state explicitly. Distinguish not-yet-requested,
+  pending, success-with-data, success-with-no-results, and failure when those
+  outcomes are possible. Do not collapse independent requests into one global
+  loading/error flag.
+- Tie a response to the inputs that produced it. For changing search, filters,
+  or selected records, ignore or cancel obsolete reads so late responses do
+  not replace current results. Preserve prior content during refresh only if
+  stale data remains safe and understandable.
+- Treat cancellation accurately: it can stop or ignore client-side work but
+  does not prove the server did not commit a mutation.
+- Make retry behavior depend on operation semantics. Reads may often be
+  repeated; a mutation with uncertain completion must not be blindly repeated
+  unless the API provides a documented idempotency or reconciliation mechanism.
+- Prevent accidental duplicate interaction as a usability measure, but do not
+  mistake a disabled button for server-side duplicate protection.
+- Keep credentials and privileged decisions on the server. Use the existing
+  client/API boundary when present; introduce an abstraction only when it owns
+  meaningful shared behavior or lifecycle.
+- Treat returned strings and links as untrusted display data. Use safe text
+  rendering and validate navigation destinations where user-controlled URLs
+  are involved.
+
+## Present useful states and recovery
+
+- Preserve user input after correctable validation failures and associate
+  field-level messages with the fields they describe.
+- Explain what happened in terms a user can act on. Distinguish a rejected
+  input from an unavailable service; do not expose stack traces, internal
+  diagnostics, tokens, or raw server details.
+- Offer retry only when retry is safe; otherwise provide a way to check current
+  status or direct the user to a supported recovery path.
+- Handle empty successful responses as an intentional state, not as a transport
+  failure or missing screen.
+- Keep authorization outcomes distinct from empty data when the contract
+  distinguishes them.
+
+## Verify the mapping
+
+Test request serialization and response mapping, including omitted versus
+`null` values, validation failures, permission outcomes, malformed or
+unexpected payloads, and relevant network/timeout behavior. Test the rendered
+state and recovery path, not only that a mock was called.
+
+A fixture proves how the frontend handles that fixture, not that a live service
+matches documentation. An integration test proves only the environment,
+identity, and operation it exercised. State what was mocked and what remains
+unverified. Do not infer server rollback, durable ordering, authorization, or
+availability from a client-side observation.

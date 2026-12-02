@@ -1,26 +1,67 @@
 ---
 name: hybrid
-description: Hybrid implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Hybrid rendering guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
-# Hybrid
+# Hybrid rendering
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Hybrid rendering combines server-produced output with browser-owned behavior.
+Map which modules execute on the server, in the browser, or in both contexts;
+identify which data crosses serialization boundaries and which cache owns each
+result. Server-only credentials, database clients, and privileged modules must
+not enter a client bundle.
 
-## Procedure
+## Execution and state boundaries
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect the selected server/client rendering configuration, manifests, lockfiles, runtime settings, and test scripts. Map server/client ownership, serialization and navigation boundaries, hydration assumptions, and failure states without choosing a framework.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Treat server/client boundaries as security and serialization boundaries.
+  Pass the minimum display data to the client and reconstruct privileged
+  behavior on the server; never trust a client-supplied identity or mutation
+  decision.
+- Hydration requires the initial browser render to match server markup.
+  Time, random values, locale, browser-only APIs, and nondeterministic data can
+  cause mismatches. Make initial state deterministic and defer browser-only
+  work until the supported client lifecycle.
+- Keep interactive boundaries narrow. Large client subtrees increase shipped
+  JavaScript and can pull server-only dependencies across the boundary.
+- Define ownership for state available in both places. Avoid independently
+  loading and mutating the same entity on server and client without a clear
+  source of truth and reconciliation rule.
+- Streaming and partial rendering create intermediate UI states. Ensure
+  fallbacks do not disclose protected data and that errors after headers are
+  sent have a deliberate recovery/telemetry path.
 
-## Stop conditions
+## Caching and navigation
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+Cache keys must include every response-affecting input, including identity,
+tenant, locale, authorization, and feature flags. A server component can still
+produce user-specific output that becomes unsafe if shared-cache semantics are
+wrong.
 
-## Evidence and handoff
+Define invalidation when a mutation changes data shown in cached server output
+or client state. Framework cache tags, path revalidation, router caches, and
+HTTP caches are separate mechanisms; do not assume one invalidates the others.
+Measure waterfalls and duplicate fetches across server/client boundaries.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+## Framework-specific evolution
+
+Frameworks evolve server components, streaming, partial prerendering, and cache
+APIs independently. A change to a framework's cache model can alter execution
+time, personalization, and navigation behavior; consult the skill and
+version-matched release notes for the selected framework before changing it.
+Do not treat one framework's cache directives or feature maturity as a
+cross-framework rendering standard.
+
+## Verification
+
+Test both direct URL loads and client navigation, server/client error states,
+hydration determinism, cache isolation across users/locales, mutation
+invalidation, and production build behavior where relevant. Development mode
+may hide production caching, streaming, or asset behavior. Use browser tests
+for hydration/interaction and server integration tests for response/cache
+contracts.
+
+Version-matched reference starting points:
+
+- [WHATWG HTML Living Standard](https://html.spec.whatwg.org/)
+- [Rendering on the Web](https://web.dev/articles/rendering-on-the-web)
+- [Next.js 16.4 Cache Components](https://nextjs.org/blog/next-16-4)

@@ -1,0 +1,119 @@
+"""External launcher and reserved harness registration coordination."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from harpia.adapters.harness import McpServerDefinition, supported_adapters
+
+from .finalization import write_launcher
+from .paths import launcher_content
+
+
+def register_installation(
+    mcp_command: Path,
+    command_content: bytes,
+    mcp_content: bytes,
+    *,
+    previous_root: Path | None = None,
+) -> tuple[str, ...]:
+    """Register Harpia and restore the prior harness snapshot on failure."""
+
+    previous_command_content = (
+        launcher_content(
+            previous_root / ".venv" / "bin" / "python",
+            "harpia.adapters.cli.app",
+            "harpia",
+        )
+        if previous_root is not None
+        else None
+    )
+    previous_mcp_content = (
+        launcher_content(
+            previous_root / ".venv" / "bin" / "python",
+            "harpia.adapters.mcp.server",
+            "harpia-mcp",
+        )
+        if previous_root is not None
+        else None
+    )
+    snapshots = _snapshot_targets()
+    warnings: list[str] = []
+    try:
+        external = Path.home() / ".local" / "bin"
+        for path, content in (
+            (external / "harpia", command_content),
+            (external / "harpia-mcp", mcp_content),
+        ):
+            previous_content = (
+                previous_command_content
+                if path.name == "harpia"
+                else previous_mcp_content
+            )
+            if not write_launcher(
+                path,
+                content,
+                previous_content=previous_content,
+                migrate_harpia_launcher=previous_root is not None,
+                module=(
+                    "harpia.adapters.cli.app"
+                    if path.name == "harpia"
+                    else "harpia.adapters.mcp.server"
+                ),
+                name=path.name,
+            ):
+                warnings.append(
+                    f"Preserved conflicting user-local launcher path: {path}"
+                )
+        server = McpServerDefinition("harpia", (str(mcp_command),))
+        for harness, adapter in supported_adapters(home=Path.home()).items():
+            registration = adapter.register(
+                server, previously_owned=previous_root is not None
+            )
+            if registration.status == "failed":
+                raise RuntimeError(
+                    f"{harness} MCP registration failed: "
+                    f"{registration.message or registration.status}"
+                )
+            if registration.status in {"preserved", "skipped"}:
+                warnings.append(
+                    f"{harness} MCP registration: "
+                    f"{registration.message or registration.status}"
+                )
+        return tuple(warnings)
+    except Exception:
+        try:
+            _restore_targets(snapshots)
+        except OSError as restore_error:
+            raise RuntimeError(
+                f"MCP registration rollback failed: {restore_error}"
+            ) from restore_error
+        raise
+
+
+def _snapshot_targets() -> dict[Path, bytes | None]:
+    """Capture supported harness files before the reserved entry is changed."""
+
+    snapshots: dict[Path, bytes | None] = {}
+    for adapter in supported_adapters(home=Path.home()).values():
+        target = adapter.target
+        try:
+            if target.is_symlink():
+                raise OSError("harness configuration path is symlinked")
+            snapshots[target] = target.read_bytes() if target.is_file() else None
+        except OSError:
+            snapshots[target] = None
+    return snapshots
+
+
+def _restore_targets(snapshots: dict[Path, bytes | None]) -> None:
+    for target, content in snapshots.items():
+        if content is None:
+            try:
+                if target.is_file() and not target.is_symlink():
+                    target.unlink()
+            except FileNotFoundError:
+                pass
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)

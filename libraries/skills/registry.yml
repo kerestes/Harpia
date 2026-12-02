@@ -306,12 +306,41 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: context-maintenance
-  source: context-maintenance/SKILL.md
+- id: api-service-development
+  source: api-service-development/SKILL.md
   classification: contextual
   activations:
   - task
-  compatible_roles: []
+  compatible_roles:
+  - backend-developer
+  references: []
+  dependencies: []
+  conflicts: []
+- id: background-worker-development
+  source: background-worker-development/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles:
+  - backend-developer
+  references: []
+  dependencies: []
+  conflicts: []
+- id: cli-application-development
+  source: cli-application-development/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles:
+  - backend-developer
+  references: []
+  dependencies: []
+  conflicts: []
+- id: context-maintenance
+  source: context-maintenance/SKILL.md
+  classification: definition
+  activations:
+  - role
   references: []
   dependencies: []
   conflicts: []
@@ -374,7 +403,12 @@ skills:
   classification: contextual
   activations:
   - task
-  compatible_roles: []
+  compatible_roles:
+  - frontend-developer
+  - design-specialist
+  - design-reviewer
+  - reviewer
+  - reviewer-2
   references: []
   dependencies: []
   conflicts: []
@@ -458,14 +492,6 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: jvm
-  source: jvm/SKILL.md
-  classification: definition
-  activations:
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
 - id: spring-boot
   source: spring-boot/SKILL.md
   classification: definition
@@ -484,14 +510,6 @@ skills:
   conflicts: []
 - id: csharp
   source: csharp/SKILL.md
-  classification: definition
-  activations:
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
-- id: dotnet
-  source: dotnet/SKILL.md
   classification: definition
   activations:
   - approved-plan
@@ -522,14 +540,6 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: cpython
-  source: cpython/SKILL.md
-  classification: definition
-  activations:
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
 - id: django
   source: django/SKILL.md
   classification: definition
@@ -554,14 +564,6 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: nodejs
-  source: nodejs/SKILL.md
-  classification: definition
-  activations:
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
 - id: express
   source: express/SKILL.md
   classification: definition
@@ -572,14 +574,6 @@ skills:
   conflicts: []
 - id: php
   source: php/SKILL.md
-  classification: definition
-  activations:
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
-- id: php-runtime
-  source: php-runtime/SKILL.md
   classification: definition
   activations:
   - approved-plan

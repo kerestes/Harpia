@@ -47,7 +47,6 @@ def _catalog_skill_ids(catalog: Catalog) -> tuple[str, ...]:
     technologies = catalog.technologies
     for language in technologies.backend_languages:
         _append_unique(references, language.skill_references)
-        _append_unique(references, language.runtime.skill_references)
         for framework in language.frameworks:
             _append_unique(references, framework.skill_references)
             if framework.server_rendering is not None:
@@ -140,7 +139,6 @@ def resolve_approved_stack_plan(
                 f"Runtime {plan.runtime!r} does not belong to backend language "
                 f"{plan.backend_language!r}"
             )
-        _append_unique(skill_ids, language.runtime.skill_references)
 
     framework: Framework | None = None
     if plan.framework is not None:

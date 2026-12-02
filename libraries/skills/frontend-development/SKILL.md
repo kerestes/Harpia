@@ -1,27 +1,70 @@
 ---
 name: frontend-development
-description: Implements an approved frontend surface while preserving visual context, contracts, and user-visible states.
+description: Implements maintainable web interfaces by connecting user actions, view state, and rendered behavior to the application's existing contracts.
 ---
 
 # Frontend development
 
-Use this skill only for the trigger described in its frontmatter and the active task. Implement only the approved visual plan and API/domain behavior. Keep design direction, prototype, implementation, and read-only review responsibilities distinct.
+Frontend implementation connects user intent to visible, predictable results.
+Use the framework, language, rendering mode, visual system, and interaction
+patterns already established by the application. Focus on the frontend behavior
+and preserve the application's existing user-facing and technical contracts.
 
-## Visual and interaction procedure
+## Build from the user's action
 
-1. Read the active task and the approved project visual context before making or reviewing a surface. Preserve existing tokens, contracts, domain behavior, and project identity.
-2. Write a compact visual plan before a new visual surface: design direction, palette, typography, layout, user-visible states, and product-specific principles. Keep design direction, prototype, implementation, and read-only review as separate activities.
-3. Define relevant loading, empty, error, unavailable, success, and authorization states, including their copy, affordance, and recovery path. Check responsive behavior, zoom and reflow, and non-pointer use.
-4. Check keyboard navigation, focus visibility and order, semantic structure, contrast, reduced motion, and equivalent interaction paths. Do not select a frontend framework unless the project has already selected one.
-5. Use only approved assets or task-authorized image generation. Label synthetic assets, retain their source or prompt evidence, and do not commit generated images or external design assets unless the task explicitly permits them.
-6. For browser or screenshot work, record browser evidence and report missing browser, viewport, screenshot, or device evidence rather than implying it was observed; missing evidence is reported as a limitation.
+For each interaction, trace:
 
-## Stop conditions
+1. **Entry:** how the user reaches the view (route, link, form, or in-place
+   action) and what input or state is already present.
+2. **Intent:** the control and event that express what the user wants. Use native
+   links for navigation, buttons for actions, and form controls for input.
+3. **Work:** the state owner that validates, transforms, submits, or coordinates
+   the operation. Keep presentation separate from side effects when that
+   boundary already exists in the codebase.
+4. **Outcome:** the visible success, empty, validation, unavailable, or failure
+   result, including whether the user can retry, correct input, or leave.
 
-- Stop when approved project visual context, product identity, task scope, or an API/domain contract is missing or contradictory.
-- Stop when a design proposal is being treated as implementation, a prototype as production evidence, or a read-only review as implementation authority.
-- Stop when an asset is unapproved, synthetic provenance is missing, a required state or accessibility path cannot be verified, or browser evidence is unavailable and material to the claim.
+Implement a complete user-visible transition, not just its happy-path markup.
+Keep state at the narrowest owner that coordinates its consumers. Derive values
+from their source rather than storing synchronized copies. When asynchronous
+inputs can change, prevent an older result from replacing a newer one. Keep
+loading indicators and disabled controls connected to the operation they
+represent; do not use them as authorization or correctness controls.
 
-## Evidence and handoff
+## Preserve the web application's contracts
 
-Report the visual plan, affected files, responsive viewports and states, browser evidence and limitations, asset provenance, and accessibility observations. Every visual review finding must include file/line, viewport/state, evidence, impact, and severity.
+- Follow existing route, URL, component/template, styling, and asset
+  conventions. URL state should survive refresh or sharing when the product's
+  behavior requires it.
+- Keep server decisions authoritative for identity, permissions, prices,
+  inventory, and other protected or durable outcomes. Client-side checks are
+  feedback, not enforcement.
+- Treat API, URL, storage, and user-provided values as untrusted. Use the
+  framework's safe text binding or DOM APIs; do not interpolate untrusted
+  content as executable markup. Validate URL schemes and destinations where
+  user-controlled URLs are accepted.
+- Preserve useful browser behavior: navigation history, focus, form semantics,
+  and operation without pointer-only affordances.
+- Avoid adding dependencies, global state, generic wrappers, or speculative
+  abstractions unless they solve a demonstrated compatibility or ownership
+  problem.
+- Consider rendered output and asset cost. Split or defer work only when the
+  existing build/runtime supports it and the resulting loading behavior remains
+  understandable.
+
+## Common defects to prevent
+
+- A control appears interactive but has no meaningful result or feedback.
+- An error is rendered as empty or successful content, hiding a failed operation.
+- A result from a previous search/filter overwrites the current user's result.
+- A form loses input or focus on a recoverable failure without explaining what
+  needs attention.
+- A client-only state change breaks refresh, back/forward navigation, or a
+  direct link that previously worked.
+- A screenshot or component test is treated as proof of behavior it did not
+  exercise.
+
+When expected user behavior or a server contract is genuinely ambiguous, do
+not invent a success condition. Preserve the current behavior where possible
+and state which unresolved product or API decision prevents a reliable
+implementation.

@@ -1,26 +1,81 @@
 ---
 name: nextjs
-description: Nextjs implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Next.js guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
-# Nextjs
+# Next.js
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Next.js combines React with server rendering, routing, data/cache behavior,
+build tooling, and deployment conventions. First identify the installed Next.js,
+React/React DOM, and Node versions; determine whether the project uses App
+Router (`app/`) or Pages Router (`pages/`), its rendering mode, and deployment
+target. The two routers have different data fetching, layouts, request APIs,
+and migration constraints.
 
-## Procedure
+## Server/client and routing boundaries
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect Next.js manifests, lockfiles, runtime/build configuration, route structure, rendering settings, and test scripts. Preserve server/client component boundaries, data fetching, navigation, caching contracts, and user-visible failures without inventing versions.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- In App Router, Server Components are the default. Keep data access and
+  secrets on the server; mark a narrow `"use client"` boundary only where
+  browser state/events are needed. Do not import server-only packages into a
+  client module.
+- A Client Component may still be pre-rendered. Guard browser-only APIs until
+  they are available and keep the first client render deterministic to avoid
+  hydration mismatch.
+- Route handlers and Server Actions are transport boundaries, not automatic
+  authorization. Validate every input and check the caller's access on the
+  server for every mutation. Do not trust hidden fields, client route state, or
+  a prior page check.
+- Understand which routing model owns a page. Avoid mixing Pages Router
+  `getServerSideProps`/`getStaticProps` patterns with App Router conventions.
+- Keep layouts, loading/error/not-found boundaries, metadata, and route
+  handlers at the framework-defined file locations. A file convention can
+  alter the entire route tree.
 
-## Stop conditions
+## Data fetching, caching, and navigation
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+Treat cache behavior as application semantics. For each fetch/query, identify
+whether it is request-time, cached, revalidated, or user-specific; determine
+the cache key and invalidation owner. Never share tenant/private data through a
+cache key that omits identity or authorization dimensions.
 
-## Evidence and handoff
+Fetch independently parallelizable data concurrently while preserving
+authorization and failure ownership. Avoid request waterfalls and unnecessary
+client bundles. Mutations must invalidate or refresh affected server/cache
+state according to the framework version; invalidation APIs are not
+interchangeable across major/minor releases.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+Test direct navigation, refresh, client navigation, loading/error boundaries,
+deep links, and production behavior. Development mode may mask cache,
+streaming, bundling, or server/client boundary errors.
+
+## Next.js 16.4 developments (checked 2026-12-02)
+
+The official 16.4 release notes describe Cache Components as a newer model
+combining opt-in cache annotations, server/client navigation caching, and
+partial prefetching. In 16.4 the model was recommended for new applications
+and was expected to become the default in 17; existing projects still need
+version-specific migration review. The same release adds `ensureStatic` for
+build-time guarantees, `navigation()`/`prefetch()` for deferring work during
+prefetch, and an agent-assisted upgrade workflow. Some compiler/cache tooling
+remains explicitly experimental.
+
+These features can change when code executes, what is cached, and whether a
+route incurs request-time compute. Do not adopt `'use cache'`, partial
+prefetching, or new APIs merely to match the latest docs. Verify the project's
+installed version, cache isolation requirements, deployment adapter, and
+security advisories first.
+
+## Verification
+
+Use the repository's build, lint, type-check, and test commands. Test
+server/client module boundaries, authorization on mutations, cache
+isolation/invalidation, serialization, not-found/error handling, direct URL
+refresh, and production build/runtime where relevant. Browser tests establish
+navigation and hydration behavior that unit tests cannot.
+
+Version-matched reference starting points:
+
+- [Next.js documentation](https://nextjs.org/docs)
+- [Next.js 16.4 release notes](https://nextjs.org/blog/next-16-4)
+- [Next.js upgrade guide](https://nextjs.org/docs/app/guides/upgrading)
+- [Next.js security releases](https://nextjs.org/blog)

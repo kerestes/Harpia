@@ -6,12 +6,13 @@ import argparse
 import platform
 import sys
 
-from .flow import (
+from harpia.config.paths import virtual_environment_path
+
+from .contracts import (
     OllayaEndpoint,
     validate_harness,
     validate_model_identifier,
     validate_model_preferences,
-    virtual_environment_path,
 )
 
 

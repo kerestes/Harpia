@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from harpia.catalog.loader import (
     AmbiguousAliasError,
@@ -21,6 +22,9 @@ ROOT = Path(__file__).parents[1]
 def test_loads_and_resolves_approved_catalog() -> None:
     catalog = load_catalog(ROOT)
     assert resolve_alias(catalog, "runtimes", "Node.JS") == "nodejs"
+    assert [
+        language.runtime.id for language in catalog.technologies.backend_languages
+    ] == ["jvm", "dotnet", "cpython", "nodejs", "php-runtime"]
     assert resolve_alias(catalog, "frameworks", "spring boot") == "spring-boot"
     assert resolve_alias(catalog, "primary_databases", "mongo") == "mongodb"
     assert normalize_alias("Spring-Boot") == normalize_alias("spring boot")
@@ -44,8 +48,8 @@ def test_ambiguous_alias_is_rejected() -> None:
 
 def test_duplicate_framework_ids_are_rejected() -> None:
     catalog = load_catalog(ROOT)
-    duplicate = catalog.technologies.backend_languages[0].frameworks[1].model_copy(
-        deep=True
+    duplicate = (
+        catalog.technologies.backend_languages[0].frameworks[1].model_copy(deep=True)
     )
     catalog.technologies.backend_languages[1].frameworks.append(duplicate)
     with pytest.raises(CatalogValidationError, match="Duplicate canonical id"):
@@ -87,7 +91,8 @@ def test_database_branches_and_auxiliary_sentinel_resolve_from_catalog() -> None
     )
     assert [item.id for item in document] == ["mongodb"]
     document_model = next(
-        item for item in catalog.technologies.databases.data_models
+        item
+        for item in catalog.technologies.databases.data_models
         if item.id == "document_oriented"
     )
     assert document_model.auto_select is True
@@ -97,7 +102,9 @@ def test_database_branches_and_auxiliary_sentinel_resolve_from_catalog() -> None
     assert no_auxiliary.selection_kind == "selection_sentinel"
     assert no_auxiliary.skill_references == []
     assert catalog.technologies.databases.auxiliary[1].supported_roles == [
-        "cache", "session", "queue"
+        "cache",
+        "session",
+        "queue",
     ]
 
 
@@ -106,3 +113,15 @@ def test_source_backed_questions_do_not_expose_static_choices() -> None:
     for question in catalog.questions.questions:
         if question.options_source is not None:
             assert question.choices is None
+
+
+def test_runtime_descriptor_rejects_skill_selection_field() -> None:
+    from harpia.catalog.models import Runtime
+
+    with pytest.raises(ValidationError, match="skill_references"):
+        Runtime(
+            id="cpython",
+            label="CPython",
+            aliases=["cpython"],
+            skill_references=["cpython"],  # type: ignore[call-arg]
+        )

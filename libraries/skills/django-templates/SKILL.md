@@ -1,26 +1,67 @@
 ---
 name: django-templates
-description: Django Templates implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Django Templates guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
 # Django Templates
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Django templates render presentation from context prepared by a view. Keep
+authorization, database access, and business decisions out of template logic.
+Inspect the configured template backend, installed libraries, context
+processors, autoescape settings, and Django version; custom backends may not
+share Django Template Language behavior.
 
-## Procedure
+## Context and composition
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect Django template directories, context contracts, settings, manifests, lockfiles, and test scripts. Preserve escaping, inheritance, includes, conditional states, and the separation between template presentation and domain logic.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Pass named, purpose-specific context values. Context processors are global
+  dependencies for every render in their configured scope; use them sparingly
+  and avoid hidden database queries or request-sensitive secrets.
+- Template inheritance defines stable block override points. Keep the base
+  template responsible for shared document structure and let child templates
+  override named blocks deliberately.
+- Includes receive explicit context where possible. Avoid relying on ambient
+  parent variables or using includes as hidden application components.
+- Keep loops presentation-only and bounded. A property or template filter can
+  execute Python/database work; inspect what a template access actually calls
+  to avoid N+1 queries and repeated evaluation.
+- Use `{% url %}` and static-file helpers rather than hand-building paths.
+  Missing URL names should fail clearly during development/tests rather than
+  quietly outputting a broken link.
+- Understand missing-variable behavior and filter coercion. Empty string,
+  missing, `None`, and `False` can render similarly unless the template
+  distinguishes them intentionally.
 
-## Stop conditions
+## Escaping and trust
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+HTML autoescape is normally enabled, but `{% autoescape off %}`, `safe`, and
+`mark_safe` bypass it. Never mark user-provided data safe. HTML text escaping
+does not validate JavaScript, CSS, URL, or attribute semantics; use context-
+appropriate encoding and allowlists where required.
 
-## Evidence and handoff
+The `json_script` pattern is safer than interpolating arbitrary data into an
+inline script. User-controlled URL schemes can remain dangerous even if HTML-
+escaped. Keep secrets and authorization-only fields out of template context
+unless the template legitimately needs them.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+## Recent Django template notes
+
+Django 6.1 release notes inspected on 2026-12-02 document CSP nonce support
+through the `csp_nonce_attr` template tag when the CSP context processor is
+configured. This is not a substitute for a reviewed CSP policy; verify
+middleware, nonce lifetime, and the project's target version. Django 6.1 also
+deprecates double-dot variable lookups such as `{{ book..title }}`; use
+ordinary explicit variable paths and review warnings before upgrading.
+
+## Verification
+
+Use rendered-response tests to check inheritance, missing/empty values,
+escaping, conditional states, links, and form messages. Test hostile strings
+in the exact output context. A test of a filter alone does not prove the
+template includes it safely or that the configured backend uses the expected
+autoescape policy.
+
+Version-matched reference starting points:
+
+- [Django 6.1 template language](https://docs.djangoproject.com/en/6.1/ref/templates/language/)
+- [Django templates topic guide](https://docs.djangoproject.com/en/6.1/topics/templates/)
+- [Django 6.1 release notes](https://docs.djangoproject.com/en/6.1/releases/6.1/)

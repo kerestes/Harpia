@@ -2,18 +2,12 @@
 
 from typing import TYPE_CHECKING, Any
 
-from .flow import (
-    DecisionVerification,
-    DryRunPlan,
-    DryRunRequest,
-    InstallerFlow,
-    OllayaEndpoint,
-    TagsResponse,
-    managed_installation_path,
-    virtual_environment_path,
-)
+from harpia.config.paths import managed_installation_path, virtual_environment_path
+
+from .contracts import DecisionVerification, OllayaEndpoint, TagsResponse
 
 if TYPE_CHECKING:
+    from .flow import DryRunPlan, DryRunRequest, InstallerFlow
     from .installer import (
         OFFICIAL_OLLAYA_INSTALLER_COMMAND,
         GpuInfo,
@@ -42,8 +36,12 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    """Load real-installer exports only when the package API is used."""
+    """Load planning and real-installer exports only when requested."""
 
+    if name in {"DryRunPlan", "DryRunRequest", "InstallerFlow"}:
+        from . import flow
+
+        return getattr(flow, name)
     if name in {
         "GpuInfo",
         "InstallRequest",

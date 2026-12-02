@@ -9,7 +9,7 @@ catalog-backed decision discovery, read-only `decide_stack` and
 `check_stack_compatibility` use cases, and their MCP adapters are implemented;
 complete stack compatibility/implementation, init-time stack-selected skill
 materialization, and broader harness workflow remain unimplemented. A strict
-84-resource skill library, typed composition boundary, and direct native skill
+82-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented
@@ -21,13 +21,27 @@ materialization path are implemented separately from initialization.
   interpreter with `venv`. `--dry-run` remains dependency-safe and
   non-destructive; `--apply` invokes the real installer from the repository
   root.
+- `src/harpia/config/paths.py` owns canonical managed-installation and virtual-
+  environment paths, with lazy `platformdirs` loading and the dependency-light
+  XDG/`~/.config/harpia` fallback. `src/harpia/install/contracts.py` owns shared
+  installer/Ollaya types, the config filename, runner/venv protocols, and pure
+  validation; `install.staging` owns the disposable-root staging, promotion, and
+  recovery lifecycle. `install.finalization` owns managed local configuration
+  validation/writing and canonical launcher finalization; `install.registration`
+  owns user-local launcher handling, supported harness MCP registration, and
+  registration snapshot/restore coordination. `install.continuation` remains the
+  managed entrypoint and protocol coordinator. `install.flow` retains
+  flow-specific planning and compatibility re-exports. Config and engine source
+  do not import `install.flow`.
 - `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
-  validation, Ollaya-first onboarding, managed-interpreter continuation,
-  staging/swap and rollback, disposable-root installation/removal, bounded
-  launcher handling, and supported global MCP registration adapters. Onboarding
-  probes the default local endpoint before alternate URLs, requires explicit
-  model/default/download authorization, and persists only after typed
-  `/api/decide` readiness with `choice: ready`.
+  validation, runtime onboarding coordination, managed-interpreter
+  continuation, staging/swap and rollback, disposable-root installation/removal,
+  bounded launcher handling, and supported global MCP registration adapters.
+  An explicitly entered alternate endpoint is probed as selected; if unavailable,
+  onboarding reports it and repeats the local/setup-or-another-URL choice as
+  applicable. Local setup, installer execution, model download, and default
+  model selection retain separate explicit authorization. Onboarding persists
+  only after typed `/api/decide` readiness with `choice: ready`.
 - The host phase creates a staging virtual environment and installs the package;
   dependency-dependent finalization runs through
   `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
@@ -84,7 +98,7 @@ materialization path are implemented separately from initialization.
   imprecise planner label). Unsupported policy restrictions are explicit
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
-- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 84
+- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 82
   portable `SKILL.md` resources. The loader supports repository and installed
   roots and validates metadata, classifications, activation boundaries,
   relationships, and registered source paths. Agent role bindings, explicit
@@ -94,7 +108,8 @@ materialization path are implemented separately from initialization.
   plans.
 - Approved catalog plans resolve only explicit canonical technology IDs;
   relational and document data-model entries reference their family modeling
-  skills, while selection sentinels remain non-skill selections. Direct skill
+  skills, while selection sentinels remain non-skill selections. Runtime
+  descriptors remain catalog metadata but do not select skills. Direct skill
   materialization supports OpenCode, Codex, and Claude Code destinations,
   preserves existing targets, and applies new files through the bounded writer.
   The materializer rechecks caller-provided source provenance, canonical root
@@ -139,12 +154,12 @@ materialization path are implemented separately from initialization.
   deterministic recovery paths. Project initialization uses this writer.
 - Resource lookup supports repository, installed, or `HARPIA_DATA_DIR` content;
   package data-files declare the libraries, catalog marker, and templates.
-- The current canonical planner, `project-discovery` skill, expanded 84-resource
+- The current canonical planner, `project-discovery` skill, expanded 82-resource
   skill library, project/global starter templates, architecture guidance, and
   task templates are present and package-declared. Generic skill composition is
   explicit and typed; it is not inferred from free-form text. The
-  repository-root `.opencode/` directory is ignored local harness output and is
-  not present in the current checkout.
+  repository-root `.opencode/` directory is ignored local harness output, not a
+  canonical source, and may contain local materializations.
 - The canonical agent registry and portable resources include architect,
   concept-tester, delegated implementation roles including
   `database-specialist`, the independent reviewer pair, read-only governance
@@ -194,8 +209,11 @@ materialization path are implemented separately from initialization.
   disposable uninstall behavior, focused support-lookup regressions,
   reviewer/governance-resource contracts, skill loading, composition, catalog
   references, materialization, packaging, and task-signature/MCP-signing
-  behavior. The full suite passed with 269 tests; Ruff, mypy, wheel packaging,
-  and `git diff --check` passed.
+  behavior. The 2026-12-02 installer-staging corrective task records fresh
+  results: 29 focused tests, 287 full-suite tests, Ruff, mypy (74 source files),
+  and `git diff --check` all passed; `reviewer-2` and `qa-engineer` independently
+  reran all five commands with matching results. This context handoff could not
+  independently rerun them because shell execution was denied.
 
 ## Scaffolded or not implemented
 
@@ -326,5 +344,12 @@ materialization path are implemented separately from initialization.
   `BACKLOG-MCP-UNINSTALL-PRESERVED-RUNTIME` was cancelled when the disposable
   lifecycle was approved. That cancellation does not resolve the current
   OpenCode rollback findings above.
+- Three onboarding residuals were accepted by the operator on 2026-12-02 and
+  remain unresolved: when the initial local probe succeeds, local availability
+  is not re-probed if selected after a later retry; after bootstrap failure the
+  retry can offer local setup even though that branch does not execute setup
+  again; and the onboarding test fake does not observe `run_shell()`, leaving
+  premature/denied official-installer invocation without deterministic test
+  coverage. These are accepted risks/gaps, not corrected behavior.
 
 This document is a factual snapshot, not a changelog.

@@ -19,18 +19,22 @@ stale current-state facts instead of appending activity history.
 ## Conditional domain documents
 
 Create a focused document only for a substantial, stable domain that cannot be
-kept clear in the core documents. The authoritative candidate catalog below
-contains the path, function, creation condition, and status for each candidate.
-A new candidate must be proposed with its path, purpose, owner, and evidence and
-requires explicit operator confirmation before creation.
+kept clear in the core documents and benefits from selective reading. The
+context-reviewer owns this routing decision during final context maintenance. It
+may add a candidate to the catalog and create the document in the same pass
+without separate per-document operator confirmation. It must report the path,
+purpose, owner, creation condition, and evidence in its handoff.
 
 ## Context document catalog
 
-The catalog is a planning aid, not a manifest. Initialization creates only the
-five core documents marked **Core**; it does not create optional candidates.
-Each candidate must contain substantial, stable, verified facts that do not fit
-clearly in an existing document. Propose a candidate before creating it and
-obtain explicit operator confirmation.
+The catalog guides selective context routing; it is not an initialization
+manifest. Initialization creates only the four core documents marked **Core**.
+The context-reviewer may create an optional document when its verified facts
+are substantial, stable, distinct from existing owners, and useful to load only
+for relevant work. Prefer updating an existing candidate over creating a
+duplicate. Add new candidate entries together with their document. Keep task
+history, speculative work, and details that fit clearly in an existing owner
+out of optional context files.
 
 | Path | Function | Creation condition | Status |
 |---|---|---|---|

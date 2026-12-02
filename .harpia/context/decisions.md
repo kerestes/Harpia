@@ -70,16 +70,27 @@
   reuses the managed `.venv`, runs `python -m pip install .`, writes direct
   managed and bounded user-local commands, and does not modify shell startup
   files, install GPU drivers, or generate agents.
-- Keep installer validation in the shared `src/harpia/install/flow.py` boundary;
-  the dry-run CLI performs syntax/shape validation only and does not make live
-  gateway calls. Real apply uses Ollaya's typed `/api/tags` and `/api/decide`
-  endpoints and requires the explicit typed answer `choice: ready`.
-- Keep v0.1 onboarding Ollaya-only. Probe `http://127.0.0.1:11435` before
-  alternate endpoints, require explicit model/default/download authorization,
-  use the fixed three-item recommendation mapping (`decima:small`,
-  `winnow:e4b`, `winnow:12b`), and permit alternate endpoints only for
-  already-available models. Persist only the real Ollaya identifier and require
-  typed `choice: ready` readiness before configuration is written.
+- Keep shared installer/Ollaya data contracts, the config filename, runner/venv
+  protocols, and pure validation in `src/harpia/install/contracts.py`; keep the
+  disposable-root staging, promotion, and recovery lifecycle in
+  `install.staging`. Keep planning-specific orchestration and flow-specific
+  failures in `install.flow`, which re-exports relocated symbols for import
+  compatibility. Keep canonical managed-installation and
+  virtual-environment path ownership in `src/harpia/config/paths.py`, with lazy
+  `platformdirs` loading and the dependency-light fallback. Config and engine must
+  not depend on `install.flow`. The dry-run CLI performs syntax/shape validation
+  only and does not make live gateway calls. Real apply uses Ollaya's typed
+  `/api/tags` and `/api/decide` endpoints and requires the explicit typed answer
+  `choice: ready`.
+- Keep v0.1 onboarding Ollaya-only. Treat an explicitly entered alternate URL
+  as the selected endpoint and probe it first; if unavailable, report the
+  failure and repeat the appropriate choice between available local Ollaya or
+  local setup and another URL. Require separate explicit authorization for the
+  official installer, model/default selection, and local model download; use the
+  fixed three-item recommendation mapping (`decima:small`, `winnow:e4b`,
+  `winnow:12b`), and permit alternate endpoints only for already-available
+  models. Persist only the real Ollaya identifier and require typed
+  `choice: ready` readiness before configuration is written.
 - Stream `ollaya pull MODEL` output through the injected subprocess boundary,
   retain the exit code and diagnostics, and never use a bare interactive
   `ollaya run MODEL` invocation.
@@ -190,17 +201,22 @@
   through parent/child intersections and may write only explicitly bounded
   experiment artifacts, future tasks, or temporary workspaces; it does not gain
   production implementation authority.
-- Keep the context index as the single authoritative catalog for optional context
-  documents. Initialization creates only the five core documents; optional
-  documents require a substantial stable domain and explicit operator
-  confirmation before creation.
+- Keep the context index as the authoritative catalog for optional context
+  documents. Initialization creates only the four core documents marked Core.
+  The context-reviewer owns optional-document routing and may add a catalog
+  entry and create a focused document in one maintenance pass when verified
+  facts are stable, substantial, distinct, and useful to load selectively; no
+  separate per-document operator confirmation is required.
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-1 registry with 84
+- Keep the skill library as a strict schema-version-1 registry with 82
   harness-neutral portable resources. Validate metadata, activations,
   classifications, relationships, and registered source paths; load only
   explicitly selected resources from repository or installed roots.
+- Keep runtime identifiers, labels, aliases, language association, and runtime
+  validation in stack metadata; runtime selection does not select a separate
+  skill resource.
 - Keep skill selection typed and activation-specific: role bindings resolve
   identity/role definitions, explicit canonical approved catalog plans resolve
   definition skills, task and invocation selections resolve only their matching
@@ -284,8 +300,12 @@
   execution-boundary observations, the mixed working-tree scope mistake, or
   existing registry/concurrency risks. These remain accepted or deferred
   historical limitations outside the correction.
-- The expanded 84-resource skill library and registry are package-declared and
-  wheel-verified.
+- The operator accepted three unresolved onboarding residuals on 2026-12-02:
+  the initial successful local probe is not repeated on a later retry selection;
+  after a bootstrap failure, the retry may offer local setup without executing
+  setup again; and tests do not observe `run_shell()` to verify that official
+  installer execution occurs only after authorization. These are accepted
+  residual risks/coverage gaps, not resolved findings.
 - Incomplete registration reporting, unreadable-registration classification,
   recursive YAML definitions, special-file manifest/config reads, and path-based
   TOCTOU behavior remain accepted outside the correction scope. REAL-010 and

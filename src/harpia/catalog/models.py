@@ -31,7 +31,7 @@ class Framework(SkillReferences):
     server_rendering: ServerRendering | None = None
 
 
-class Runtime(SkillReferences):
+class Runtime(CatalogModel):
     id: str
     label: str
     aliases: list[str] = Field(default_factory=list)

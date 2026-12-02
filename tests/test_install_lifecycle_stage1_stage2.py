@@ -336,3 +336,62 @@ def test_optional_preference_prompt_wording_and_blank_termination(
     assert prompt.text_messages == [
         "Preferred harness model 1 (optional; press Enter to continue):"
     ]
+
+
+def test_installer_and_staging_share_contract_definitions() -> None:
+    from typing import get_type_hints
+
+    from harpia.install import contracts, installer, staging
+
+    assert installer.CONFIG_FILENAME is contracts.CONFIG_FILENAME
+    assert installer.CommandResult is contracts.CommandResult
+    assert installer.CommandRunner is contracts.CommandRunner
+    assert installer.VenvBuilder is contracts.VenvBuilder
+    assert (
+        get_type_hints(contracts.CommandRunner.run)["return"]
+        is contracts.CommandResult
+    )
+    assert staging.CommandRunner is contracts.CommandRunner
+    assert staging.VenvBuilder is contracts.VenvBuilder
+    assert staging._continuation_artifacts(Path("/managed"), staging=True)[1] == (
+        Path("/managed") / contracts.CONFIG_FILENAME
+    )
+
+
+def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None:
+    from harpia.install.staging import StagingLifecycle
+
+    root = tmp_path / "managed"
+    runner = Runner()
+    continuation = ContinuationState(
+        root,
+        "https://example.test/ollaya",
+        "model:custom",
+        "Codex",
+        ("model:one", "model:two"),
+        "gpu",
+        False,
+    )
+    lifecycle = StagingLifecycle(
+        runner=runner, venv_builder=Venv(), progress=lambda _: None
+    )
+    lifecycle.install(
+        root=root,
+        repository=tmp_path,
+        continuation=continuation,
+        restore_references=lambda: None,
+    )
+
+    for args, _ in runner.calls[1:3]:
+        state = ContinuationState.from_mapping(
+            json.loads(args[args.index("--state") + 1])
+        )
+        mapping = state.as_mapping()
+        original = continuation.as_mapping()
+        assert {
+            key: value for key, value in mapping.items() if key != "managed_root"
+        } == {key: value for key, value in original.items() if key != "managed_root"}
+    final_state = ContinuationState.from_mapping(
+        json.loads(runner.calls[2][0][runner.calls[2][0].index("--state") + 1])
+    )
+    assert final_state.managed_root == root

@@ -17,7 +17,6 @@ import sys
 import termios
 import urllib.error
 import urllib.request
-import uuid
 import venv
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -27,57 +26,34 @@ from typing import Any, Protocol, cast
 from harpia.adapters.harness import RegistrationResult, supported_adapters
 
 from .continuation_state import ContinuationState
-from .flow import (
+from .contracts import (
+    CONFIG_FILENAME,
+    DEFAULT_OLLAYA_ENDPOINT,
+    CommandResult,
+    CommandRunner,
     DecisionVerification,
     InstallError,
     OllayaEndpoint,
     OllayaGateway,
     TagsResponse,
+    VenvBuilder,
     validate_harness,
     validate_model_identifier,
     validate_model_preferences,
 )
-from .paths import external_launcher_path, external_mcp_launcher_path
-
-DEFAULT_OLLAYA_ENDPOINT = "http://127.0.0.1:11435"
-OLLAYA_ONLY_MESSAGE = (
-    "Harpia v0.1 supports Ollaya only; other providers and API-key-based "
-    "providers are not supported."
+from .contracts import (
+    InstallRequest as InstallRequest,
 )
+from .contracts import (
+    RealInstallError as RealInstallError,
+)
+from .onboarding import coordinate_onboarding
+from .paths import external_launcher_path, external_mcp_launcher_path
+from .staging import StagingLifecycle
+
 OFFICIAL_OLLAYA_INSTALLER_COMMAND = "curl -fsSL https://ollaya.dev/install.sh | sh"
 MANAGED_COMMAND_NAME = "harpia"
 MANAGED_MCP_COMMAND_NAME = "harpia-mcp"
-CONFIG_FILENAME = "config.yml"
-
-
-class RealInstallError(InstallError):
-    """Raised when an installation cannot be completed safely."""
-
-
-@dataclass(frozen=True)
-class CommandResult:
-    returncode: int
-    stdout: str = ""
-    stderr: str = ""
-
-
-class CommandRunner(Protocol):
-    def run(
-        self,
-        args: Sequence[str],
-        *,
-        cwd: Path | None = None,
-        env: dict[str, str] | None = None,
-    ) -> CommandResult:
-        """Run an argv command without invoking a shell."""
-
-    def run_shell(self, command: str) -> CommandResult:
-        """Run an explicitly authorized shell command."""
-
-
-class VenvBuilder(Protocol):
-    def create(self, path: Path) -> None:
-        """Create a virtual environment at path."""
 
 
 class Prompt(Protocol):
@@ -441,21 +417,6 @@ class UrllibOllayaGateway:
 
 
 @dataclass(frozen=True)
-class InstallRequest:
-    repository_root: Path
-    managed_root: Path
-    endpoint_url: str | None = None
-    decider_model: str | None = None
-    harness: str | None = None
-    model_preferences: tuple[str, ...] | None = None
-    compute_target: str | None = None
-    authorize_ollaya_install: bool | None = None
-    authorize_model: bool | None = None
-    authorize_model_download: bool | None = None
-    authorize_config: bool | None = None
-
-
-@dataclass(frozen=True)
 class InstallResult:
     managed_root: Path
     virtual_environment: Path
@@ -487,6 +448,65 @@ def _ensure_no_symlink_components(path: Path, *, label: str) -> Path:
                 f"{label} contains a symlinked path component: {current}"
             )
     return lexical
+
+
+class _OnboardingCollaborators:
+    """Expose the installer's onboarding operations through a typed boundary."""
+
+    def __init__(self, installer: Installer, gpu: GpuInfo) -> None:
+        self._installer = installer
+        self._gpu = gpu
+
+    def progress(self, message: str) -> None:
+        self._installer._progress(message)
+
+    def probe(self, endpoint: OllayaEndpoint) -> bool:
+        return self._installer._probe(endpoint)
+
+    def discover(self, endpoint: OllayaEndpoint) -> TagsResponse:
+        return self._installer._discover(endpoint)
+
+    def choose(self, message: str, options: Sequence[str]) -> str:
+        return self._installer._prompt.choose(message, options)
+
+    def text(self, message: str) -> str:
+        return self._installer._prompt.text(message)
+
+    def confirm(self, message: str) -> bool:
+        return self._installer._prompt.confirm(message)
+
+    def install_ollaya(self, request: InstallRequest) -> bool:
+        self._installer._progress("Installing Ollaya")
+        result = self._installer._runner.run_shell(OFFICIAL_OLLAYA_INSTALLER_COMMAND)
+        if result.returncode != 0:
+            raise RealInstallError(_format_ollaya_command_failure(result))
+        present = self._installer._ollaya_detector.detect()
+        default = OllayaEndpoint.from_url(DEFAULT_OLLAYA_ENDPOINT)
+        if not present and request.endpoint_url == default.base_url:
+            raise RealInstallError(_format_ollaya_detection_failure(result))
+        return present
+
+    def choose_recommended_model(self) -> str:
+        selected, _ = self._installer._choose_model(
+            self._installer._recommendations(self._gpu), recommendations=True
+        )
+        return selected
+
+    def choose_model(self, models: Sequence[str]) -> str:
+        selected, _ = self._installer._choose_model(models)
+        return selected
+
+    def confirm_model(self, request: InstallRequest, model: str) -> None:
+        self._installer._confirm_model(request, model)
+
+    def authorize_download(self, request: InstallRequest, model: str) -> None:
+        self._installer._authorize_download(request, model)
+
+    def bootstrap_model(self, model: str) -> None:
+        self._installer._bootstrap_model(model)
+
+    def verify(self, endpoint: OllayaEndpoint, model: str) -> DecisionVerification:
+        return self._installer._verify(endpoint, model)
 
 
 class Installer:
@@ -666,188 +686,15 @@ class Installer:
     def _onboard(
         self, request: InstallRequest, gpu: GpuInfo, detector_present: bool
     ) -> tuple[OllayaEndpoint, str, DecisionVerification]:
-        """Complete Ollaya-first onboarding before managed files are changed."""
+        """Delegate endpoint selection and model readiness to onboarding."""
 
-        print(OLLAYA_ONLY_MESSAGE, flush=True)
-        default = OllayaEndpoint.from_url(DEFAULT_OLLAYA_ENDPOINT)
-        endpoint: OllayaEndpoint | None = None
-        tags: TagsResponse | None = None
-        if request.endpoint_url is None:
-            self._progress(f"Probing local Ollaya endpoint {DEFAULT_OLLAYA_ENDPOINT}")
-            if self._probe(default):
-                endpoint, tags = default, self._discover(default)
-        else:
-            configured_url = request.endpoint_url
-            configured = OllayaEndpoint.from_url(configured_url)
-            if configured.base_url == default.base_url:
-                # The default URL is local onboarding, not an arbitrary alternate
-                # endpoint. If the local CLI is absent, retain the install branch.
-                if detector_present and self._probe(default):
-                    endpoint, tags = default, self._discover(default)
-            elif hasattr(self._gateway, "probe"):
-                # Even a supplied alternate URL is considered only after the
-                # default local endpoint has been probed.
-                self._progress(
-                    f"Probing local Ollaya endpoint {DEFAULT_OLLAYA_ENDPOINT}"
-                )
-                if self._probe(default):
-                    endpoint, tags = default, self._discover(default)
-                elif self._probe(configured):
-                    endpoint, tags = configured, self._discover(configured)
-                else:
-                    raise RealInstallError("Configured Ollaya endpoint is unavailable")
-            elif self._probe(configured):
-                # Legacy injected gateways without a liveness method cannot
-                # distinguish a probe; retain their explicit endpoint behavior.
-                endpoint, tags = configured, self._discover(configured)
-            else:
-                raise RealInstallError("Configured Ollaya endpoint is unavailable")
-
-        if endpoint is None:
-            if not detector_present:
-                authorization = request.authorize_ollaya_install
-                if authorization is None:
-                    authorization = self._prompt.confirm(
-                        "Ollaya is unavailable locally. Authorize the official Ollaya "
-                        f"installer command {OFFICIAL_OLLAYA_INSTALLER_COMMAND}?"
-                    )
-                if not authorization:
-                    raise RealInstallError("Ollaya installation was not authorized")
-                self._progress("Installing Ollaya")
-                result = self._runner.run_shell(OFFICIAL_OLLAYA_INSTALLER_COMMAND)
-                if result.returncode != 0:
-                    raise RealInstallError(_format_ollaya_command_failure(result))
-                detector_present = self._ollaya_detector.detect()
-                if not detector_present and request.endpoint_url == default.base_url:
-                    raise RealInstallError(_format_ollaya_detection_failure(result))
-                if detector_present and self._probe(default):
-                    endpoint, tags = default, self._discover(default)
-            if endpoint is None and detector_present:
-                # An installed CLI can bootstrap a local server/model without
-                # changing a service unit or an external OLLAYA_DEVICE setting.
-                selected, _ = self._choose_model(
-                    self._recommendations(gpu), recommendations=True
-                )
-                self._confirm_model(request, selected)
-                self._authorize_download(request, selected)
-                self._bootstrap_model(selected)
-                if self._probe(default):
-                    endpoint, tags = default, self._discover(default)
-                if (
-                    endpoint is not None
-                    and tags is not None
-                    and selected not in tags.models
-                ):
-                    raise RealInstallError(
-                        f"Ollaya did not report bootstrapped model: {selected}"
-                    )
-                if endpoint is not None and tags is not None:
-                    return endpoint, selected, self._verify(endpoint, selected)
-
-            if endpoint is None:
-                existing = self._prompt.confirm(
-                    "Is an existing Ollaya decider available at another URL?"
-                )
-                if not existing:
-                    raise RealInstallError("No local Ollaya decider is available")
-                alternate = OllayaEndpoint.from_url(
-                    self._prompt.text("Existing Ollaya endpoint")
-                )
-                if not self._probe(alternate):
-                    raise RealInstallError(
-                        "The alternate Ollaya endpoint is unavailable"
-                    )
-                endpoint, tags = alternate, self._discover(alternate)
-
-        assert endpoint is not None
-        assert tags is not None
-        if tags.models:
-            if request.decider_model is not None:
-                model = validate_model_identifier(request.decider_model)
-                if model not in tags.models:
-                    raise RealInstallError(
-                        f"Selected Ollaya model is not available: {model}"
-                    )
-                # A supplied model is an explicit typed request; interactive
-                # onboarding still confirms models selected from a menu.
-                if request.authorize_model is False:
-                    raise RealInstallError("The Harpia default model was not confirmed")
-            else:
-                model, _ = self._choose_model(tags.models)
-                self._confirm_model(request, model)
-        else:
-            if endpoint.base_url != default.base_url:
-                raise RealInstallError(
-                    "The alternate Ollaya endpoint has no existing model; "
-                    "remote model installation is not supported"
-                )
-            model, _ = self._choose_model(
-                self._recommendations(gpu), recommendations=True
-            )
-            self._confirm_model(request, model)
-            self._authorize_download(request, model)
-            self._bootstrap_model(model)
-            if self._probe(endpoint):
-                tags = self._discover(endpoint)
-            if model not in tags.models:
-                raise RealInstallError(
-                    f"Ollaya did not report bootstrapped model: {model}"
-                )
-        return endpoint, model, self._verify(endpoint, model)
+        return coordinate_onboarding(
+            _OnboardingCollaborators(self, gpu), request, detector_present
+        )
 
     @staticmethod
     def _progress(message: str) -> None:
         print(f"Harpia: {message}...", flush=True)
-
-    @staticmethod
-    def _continuation_artifacts(
-        root: Path, *, staging: bool = False
-    ) -> tuple[Path, ...]:
-        artifacts = [root / ".venv" / "bin" / "python", root / CONFIG_FILENAME]
-        if not staging:
-            artifacts.extend((root / "bin" / "harpia", root / "bin" / "harpia-mcp"))
-        return tuple(artifacts)
-
-    @staticmethod
-    def _read_continuation(
-        result: CommandResult, root: Path, *, staging: bool = False
-    ) -> tuple[str, ...]:
-        """Validate the managed process protocol and its required artifacts."""
-
-        if result.returncode != 0:
-            detail = result.stderr.strip() or result.stdout.strip()
-            raise RealInstallError(
-                f"Managed installation continuation failed: {detail}"
-            )
-        raw = result.stdout.strip()
-        try:
-            payload = json.loads(raw)
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise RealInstallError(
-                "Managed installation continuation returned malformed protocol output"
-            ) from exc
-        if not isinstance(payload, dict) or payload.get("status") != "completed":
-            raise RealInstallError(
-                "Managed installation continuation did not report status: completed"
-            )
-        warnings = payload.get("warnings", [])
-        if not isinstance(warnings, list) or any(
-            not isinstance(item, str) for item in warnings
-        ):
-            raise RealInstallError(
-                "Managed installation continuation returned invalid warnings"
-            )
-        missing = tuple(
-            str(path)
-            for path in Installer._continuation_artifacts(root, staging=staging)
-            if not path.is_file()
-        )
-        if missing:
-            raise RealInstallError(
-                "Managed installation continuation did not create required artifacts: "
-                + ", ".join(missing)
-            )
-        return tuple(warnings)
 
     @staticmethod
     def _snapshot_harness_files() -> dict[Path, bytes | None]:
@@ -908,6 +755,15 @@ class Installer:
             else:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
+
+    def _restore_lifecycle_references(
+        self,
+        harness_before: dict[Path, bytes | None],
+        external_before: dict[Path, bytes | None],
+        root: Path,
+    ) -> None:
+        self._restore_harness_files(harness_before)
+        self._restore_external_launchers(external_before, root)
 
     def install(self, request: InstallRequest) -> InstallResult:
         """Build in a staging root and swap only after managed finalization."""
@@ -994,121 +850,30 @@ class Installer:
             )
 
         root.parent.mkdir(parents=True, exist_ok=True)
-        stage = root.parent / f".{root.name}.staging-{uuid.uuid4().hex}"
-        backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
-        old_present = root.exists()
         harness_before = self._snapshot_harness_files()
-        warnings: list[str] = []
-
-        def run_continuation(
-            continuation_root: Path,
-            *,
-            staging: bool,
-            previous_root: Path | None = None,
-        ) -> None:
-            state = ContinuationState(
-                managed_root=continuation_root,
-                endpoint_url=endpoint.base_url,
-                model=model,
-                harness=harness,
-                model_preferences=preferences or (),
-                compute_target=target or "cpu",
-                authorize_config=True,
+        continuation = ContinuationState(
+            managed_root=root,
+            endpoint_url=endpoint.base_url,
+            model=model,
+            harness=harness,
+            model_preferences=preferences or (),
+            compute_target=target or "cpu",
+            authorize_config=True,
+        )
+        warnings = list(
+            StagingLifecycle(
+                runner=self._runner,
+                venv_builder=self._venv_builder,
+                progress=self._progress,
+            ).install(
+                root=root,
+                repository=repository,
+                continuation=continuation,
+                restore_references=lambda: self._restore_lifecycle_references(
+                    harness_before, external_before, root
+                ),
             )
-            args = [
-                str(continuation_root / ".venv" / "bin" / "python"),
-                "-m",
-                "harpia.install.continuation",
-                "--state",
-                state.as_json(),
-            ]
-            if staging:
-                args.append("--staging")
-            elif previous_root is not None:
-                args.extend(("--previous-root", str(previous_root)))
-            result = self._runner.run(tuple(args), cwd=repository)
-            warnings.extend(
-                self._read_continuation(result, continuation_root, staging=staging)
-            )
-
-        old_root_moved = False
-        swapped = False
-        try:
-            stage.mkdir()
-            self._progress("Creating managed virtual environment")
-            self._venv_builder.create(stage / ".venv")
-            interpreter = stage / ".venv" / "bin" / "python"
-            if not interpreter.is_file():
-                raise RealInstallError(
-                    f"Managed venv has no interpreter: {interpreter}"
-                )
-            self._progress("Installing Harpia package")
-            install_result = self._runner.run(
-                (str(interpreter), "-m", "pip", "install", "."), cwd=repository
-            )
-            if install_result.returncode != 0:
-                detail = install_result.stderr.strip() or install_result.stdout.strip()
-                raise RealInstallError(f"Harpia package installation failed: {detail}")
-            self._progress("Preparing under the managed interpreter")
-            run_continuation(stage, staging=True)
-
-            if old_present:
-                root.rename(backup)
-                old_root_moved = True
-            stage.rename(root)
-            swapped = True
-            self._progress("Finalizing under the managed interpreter")
-            run_continuation(
-                root, staging=False, previous_root=root if old_present else None
-            )
-        except (InstallError, OSError) as exc:
-            rollback_error: Exception | None = None
-            try:
-                # Restore references while both the replacement and the backup
-                # remain available. Only after references are safe to point at
-                # the old canonical path may the replacement be removed.
-                if swapped:
-                    self._restore_harness_files(harness_before)
-                    self._restore_external_launchers(external_before, root)
-                if old_root_moved:
-                    if not backup.exists() or backup.is_symlink():
-                        raise OSError(
-                            f"old managed root backup is unavailable: {backup}"
-                        )
-                    displaced = root.parent / f".{root.name}.failed-{uuid.uuid4().hex}"
-                    if root.exists():
-                        root.rename(displaced)
-                    try:
-                        backup.rename(root)
-                    except OSError:
-                        if displaced.exists() and not root.exists():
-                            displaced.rename(root)
-                        raise
-                    if displaced.exists():
-                        shutil.rmtree(displaced)
-                elif swapped and root.exists() and not root.is_symlink():
-                    shutil.rmtree(root)
-                if stage.exists() and not stage.is_symlink():
-                    shutil.rmtree(stage)
-            except (OSError, RealInstallError) as restore_exc:
-                rollback_error = restore_exc
-            if rollback_error is not None:
-                raise RealInstallError(
-                    f"{exc}; safe lifecycle rollback failed: {rollback_error}; "
-                    f"retaining managed root {root}"
-                ) from exc
-            raise
-
-        # Backup removal is post-commit housekeeping. A failure here must not
-        # turn a usable replacement into a rollback attempt.
-        if backup.exists():
-            try:
-                shutil.rmtree(backup)
-            except OSError as cleanup_error:
-                warnings.append(
-                    f"Retained previous managed-root backup after cleanup failure: "
-                    f"{backup}: {cleanup_error}"
-                )
+        )
 
         path_entries = os.environ.get("PATH", "").split(os.pathsep)
         if str(external_command.parent) not in path_entries:
@@ -1183,7 +948,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        from .flow import managed_installation_path
+        from harpia.config.paths import managed_installation_path
 
         result = build_production_installer().install(
             InstallRequest(

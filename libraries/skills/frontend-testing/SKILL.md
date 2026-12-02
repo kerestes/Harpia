@@ -6,47 +6,75 @@ description: Tests frontend behavior through user-visible states, interactions, 
 # Frontend Testing
 
 Frontend tests should answer what a person can do and observe, not how many
-private component methods ran. Choose the lightest environment that can
-faithfully exercise the behavior: a pure view-model rule, a component with its
-real template, a router/application boundary, or a browser journey.
+private component methods ran. Start with a concrete risk or claim, identify
+the boundary that could fail, then choose the lightest environment that
+exercises that boundary. A browser test that mocks away routing or rendering
+cannot prove those behaviors merely because it uses a browser.
 
-## Test rendered behavior
+## Choose the test boundary
 
-- Render the real component/template when the claim concerns displayed content,
-  enabled/disabled controls, conditional state, or accessible semantics.
-- Drive the same user interaction the feature supports: keyboard, pointer, form
-  submission, navigation, or an assistive-technology-relevant control.
-- Assert the resulting state and user-visible output, including loading,
-  empty, error, success, and authorization states that matter to the feature.
-- For forms, test input, validation feedback, submission, and recovery after a
-  failed response. Do not assert only that a handler or service mock was called.
-- At application boundaries, verify the integration contract such as route
-  selection, request mapping, or state transition; keep remote services
-  controlled unless their real integration is the behavior under test.
+- **Pure rule:** exercise a formatter, reducer, validator, or state transition
+  with representative inputs and edge cases when rendering is not part of the
+  claim.
+- **Rendered component/template:** render the actual view for conditional
+  content, form feedback, control state, accessible names, and local
+  interactions. Trigger the way a user interacts and assert the resulting
+  visible state.
+- **Application/route:** exercise route selection, URL parsing, navigation,
+  request mapping, or coordination across views. Keep remote services
+  deterministic unless their live integration is the behavior being tested.
+- **Real browser journey:** exercise browser history, focus, browser APIs,
+  hydration, real layout, cookie/session behavior, or a critical end-to-end
+  path when that is the claim. Use stable user-facing locators and waits for
+  observable conditions rather than arbitrary time delays.
+- **Visual comparison:** compare an intentional baseline under controlled
+  viewport, state, and data. Inspect the changed region; a pixel difference
+  alone is not a functional or accessibility finding.
 
-## Preserve accessibility and resilience
+At every layer, cover only states relevant to the risk: pending, empty, error,
+success, stale, validation, authorization, and recovery may each be distinct.
+For forms, test entering values, feedback, submission, and recovery after a
+failed response—not only a service mock call. Include the event source
+(keyboard, pointer, submit, navigation) that matters to the behavior.
 
-- Query controls by accessible role and name where the test framework supports
-  it; this helps validate user-facing semantics and reduces brittle selectors.
-- Include keyboard and focus behavior when an interaction depends on it.
-  Accessibility-specific evaluation belongs to `frontend-accessibility`.
-- Avoid tests that depend on exact markup nesting, CSS class names, or framework
-  implementation details unless that detail is an explicit interface.
-- Use deterministic fixtures and wait for the state change being asserted.
-  Avoid fixed delays and global shared state.
-- For viewport-specific or pixel-level appearance, use
-  `visual-regression-testing`; for real browser execution and browser APIs, use
-  `playwright-browser-testing`.
+## Keep tests deterministic and diagnostic
 
-## Know what the test proves
+- Query by accessible role/name or label when supported; use a stable explicit
+  hook only when no user-facing locator represents the intended target.
+- Assert observable outcomes rather than exact markup nesting, CSS class names,
+  private method calls, or render counts unless those are intentional contracts.
+- Use deterministic fixtures, isolated state, and waits for the condition under
+  test. Avoid fixed sleeps, broad network-idle assumptions for apps with
+  persistent connections, and shared mutable test data.
+- For asynchronous UI, control response ordering when stale-response behavior
+  matters. Test cancellation only where the frontend owns it; a cancelled
+  browser request does not prove a server mutation was rolled back.
+- Avoid asserting implementation artifacts such as a service mock call when
+  rendered user behavior can be asserted. Keep mocks at the external boundary
+  rather than replacing the component or route whose behavior is under test.
+- Avoid large snapshots as the only assertion. They can expose change but
+  rarely explain which user outcome is protected.
+- Keep shared browser state isolated between cases, particularly cookies,
+  storage, locale, viewport, permissions, and seeded data.
 
-A component test can prove rendering and interaction under its test
-environment; it cannot prove browser layout, server rendering, or real network
-behavior. A mocked API response proves the frontend's response to that fixture,
-not the live provider's contract. Keep a small number of end-to-end paths for
-critical user journeys and preserve faster tests for focused state behavior.
+## State what the evidence establishes
 
-## Further reading
+- A pure test proves the tested rule for its inputs; it does not prove the rule
+  is connected to the UI.
+- A component test proves rendering/interaction in its test environment; it
+  does not prove real browser layout, history, hydration, or assistive technology.
+- A mocked API proves the frontend response to that fixture, not the live
+  provider's contract or availability.
+- A browser test proves the exercised path in that browser, data, and
+  environment; it does not prove every viewport, identity, or failure mode.
+- A visual diff detects a difference, not whether that difference is a defect
+  or whether controls work.
 
-- [Testing Library: Guiding Principles](https://testing-library.com/docs/guiding-principles/)
-- [W3C: WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/)
+Choose a small number of browser journeys for high-risk cross-boundary
+behavior, then keep focused tests at faster layers for local rules and states.
+Do not duplicate every combinatorial input across end-to-end tests.
+
+Separate product failures from test-environment failures: server startup,
+browser launch, missing fixture, and unavailable external services are not
+passing assertions. Report what did not run and do not infer behavior outside
+the tested browser, state, identity, data, and viewport.

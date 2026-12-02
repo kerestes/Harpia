@@ -139,3 +139,4 @@ agents:
   skills:
   - project-governance
   - context-review
+  - context-maintenance

@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from harpia.config import paths
+from harpia.install import (
+    DecisionVerification,
+    DryRunPlan,
+    DryRunRequest,
+    InstallerFlow,
+    OllayaEndpoint,
+    TagsResponse,
+    contracts,
+    flow,
+    managed_installation_path,
+    virtual_environment_path,
+)
+
+
+def test_managed_paths_use_platformdirs_canonical_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected = Path("/platform/config/harpia")
+    monkeypatch.setitem(
+        sys.modules,
+        "platformdirs",
+        type(
+            "Platformdirs",
+            (),
+            {"user_config_path": lambda *args, **kwargs: expected},
+        ),
+    )
+
+    assert paths.managed_installation_path() == expected
+    assert paths.virtual_environment_path() == expected / ".venv"
+
+
+def test_managed_paths_keep_dependency_light_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(sys.modules, "platformdirs", None)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+
+    assert paths.managed_installation_path() == tmp_path / "xdg" / "harpia"
+    assert paths.virtual_environment_path() == tmp_path / "xdg" / "harpia" / ".venv"
+
+
+def test_managed_path_fallback_defaults_to_user_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(sys.modules, "platformdirs", None)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    assert paths.managed_installation_path() == tmp_path / ".config" / "harpia"
+
+
+def test_path_and_contract_imports_do_not_load_flow_or_platformdirs() -> None:
+    code = """
+import sys
+import harpia.config.paths
+import harpia.install.contracts
+assert 'harpia.install.flow' not in sys.modules
+assert 'platformdirs' not in sys.modules
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_config_and_engine_sources_do_not_import_install_flow() -> None:
+    root = Path(__file__).parents[1] / "src" / "harpia"
+    offenders = []
+    for directory in (root / "config", root / "engine"):
+        for source in directory.rglob("*.py"):
+            if "harpia.install.flow" in source.read_text(encoding="utf-8"):
+                offenders.append(source.relative_to(root))
+    assert offenders == []
+
+
+def test_shared_contract_symbols_have_compatibility_reexports() -> None:
+    for name in (
+        "InstallError",
+        "ModelPreferenceError",
+        "UnsupportedHarnessError",
+        "SUPPORTED_HARNESSES",
+        "MAX_MODEL_PREFERENCES",
+        "OllayaEndpoint",
+        "TagsResponse",
+        "DecisionVerification",
+        "OllayaGateway",
+        "validate_model_identifier",
+        "validate_model_preferences",
+        "validate_harness",
+    ):
+        assert getattr(flow, name) is getattr(contracts, name)
+    assert flow.InstallerFlow is InstallerFlow
+    assert flow.DryRunRequest is DryRunRequest
+    assert flow.DryRunPlan is DryRunPlan
+    assert managed_installation_path is paths.managed_installation_path
+    assert virtual_environment_path is paths.virtual_environment_path
+    assert OllayaEndpoint is contracts.OllayaEndpoint
+    assert TagsResponse is contracts.TagsResponse
+    assert DecisionVerification is contracts.DecisionVerification
+
+
+def test_contract_parsing_is_pure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("contract parsing must not perform I/O")
+
+    monkeypatch.setattr("socket.create_connection", forbidden, raising=False)
+    endpoint = contracts.OllayaEndpoint.from_url("https://ollaya.example.test")
+    tags = contracts.TagsResponse.from_payload({"models": [{"name": "winnow:e4b"}]})
+    decision = contracts.DecisionVerification.from_payload(
+        {
+            "answer": {"type": "choice", "value": "ready"},
+            "probabilities": {"ready": 1.0},
+            "total_duration": 1,
+            "eval_duration": 1,
+        }
+    )
+
+    assert endpoint.tags_url == "https://ollaya.example.test/api/tags"
+    assert tags.models == ("winnow:e4b",)
+    assert decision.answer == "ready"

@@ -196,25 +196,29 @@ def test_continuation_protocol_rejects_missing_or_non_completed_status(
     tmp_path: Path, stdout: str, expected: str
 ) -> None:
     from harpia.install.installer import CommandResult
+    from harpia.install.staging import _read_continuation
 
     root = tmp_path / "managed"
     (root / ".venv" / "bin").mkdir(parents=True)
     (root / ".venv" / "bin" / "python").write_text("python", encoding="utf-8")
 
     with pytest.raises(RealInstallError, match=expected):
-        Installer._read_continuation(CommandResult(0, stdout=stdout), root)
+        _read_continuation(CommandResult(0, stdout=stdout), root, staging=False)
 
 
 def test_continuation_protocol_requires_finalized_artifacts(tmp_path: Path) -> None:
     from harpia.install.installer import CommandResult
+    from harpia.install.staging import _read_continuation
 
     root = tmp_path / "managed"
     (root / ".venv" / "bin").mkdir(parents=True)
     (root / ".venv" / "bin" / "python").write_text("python", encoding="utf-8")
 
     with pytest.raises(RealInstallError, match="required artifacts"):
-        Installer._read_continuation(
-            CommandResult(0, stdout='{"status":"completed","warnings":[]}'), root
+        _read_continuation(
+            CommandResult(0, stdout='{"status":"completed","warnings":[]}'),
+            root,
+            staging=False,
         )
 
 
@@ -222,9 +226,9 @@ def test_exact_old_external_launchers_migrate_but_conflicts_are_preserved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    import harpia.install.continuation as continuation_module
+    import harpia.install.registration as registration_module
 
-    monkeypatch.setattr(continuation_module, "supported_adapters", lambda home: {})
+    monkeypatch.setattr(registration_module, "supported_adapters", lambda home: {})
     old_root = tmp_path / "managed"
     new_root = tmp_path / "replacement"
     for root in (old_root, new_root):
@@ -306,7 +310,7 @@ def test_reinstall_registration_targets_new_canonical_launcher(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    import harpia.install.continuation as continuation_module
+    import harpia.install.registration as registration_module
     from harpia.adapters.harness import RegistrationResult
 
     class Adapter:
@@ -329,7 +333,7 @@ def test_reinstall_registration_targets_new_canonical_launcher(
 
     adapter = Adapter()
     monkeypatch.setattr(
-        continuation_module,
+        registration_module,
         "supported_adapters",
         lambda home: {adapter.harness: adapter},
     )
@@ -356,7 +360,7 @@ def test_partial_registration_failure_restores_previous_harness_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    import harpia.install.continuation as continuation_module
+    import harpia.install.registration as registration_module
     from harpia.adapters.harness import RegistrationResult
 
     class Adapter:
@@ -385,7 +389,7 @@ def test_partial_registration_failure_restores_previous_harness_files(
     first.target.write_text("old-first", encoding="utf-8")
     second.target.write_text("old-second", encoding="utf-8")
     monkeypatch.setattr(
-        continuation_module,
+        registration_module,
         "supported_adapters",
         lambda home: {"first": first, "second": second},
     )

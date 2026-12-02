@@ -1,26 +1,73 @@
 ---
 name: server-rendered
-description: Server Rendered implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Server-rendered UI guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
-# Server Rendered
+# Server-rendered UI
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+In server rendering, the server produces an HTML document (or response
+fragment) for a request. Identify which data is fetched at request time, which
+content is static/cached, and which actions require client code. A template
+extension alone does not prove that the complete route is server-rendered:
+frameworks may combine server output, client components, streaming, and
+hydration.
 
-## Procedure
+## Request-to-document contract
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect the selected server-rendering technology, manifests, lockfiles, runtime configuration, routing, and test scripts. Verify request-to-view data ownership, escaping, navigation, and server-side loading/error states.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Treat URL, headers, cookies, query parameters, and form data as input
+  contracts. Validate at the server boundary and authorize access before
+  loading or embedding protected data.
+- Return the correct status, headers, canonical URL, and content type for
+  success, validation failure, not-found, unauthenticated, and forbidden
+  states. Do not encode errors solely in a successful HTML response if the
+  HTTP contract should say otherwise.
+- Preserve query/filter/form state deliberately. POST/redirect/GET is useful
+  after successful mutations when it prevents accidental resubmission; define
+  how validation failures preserve safe input.
+- Prefer native anchors, forms, labels, and buttons. Progressive enhancement
+  means core navigation and actions remain understandable when optional
+  JavaScript fails, not that every feature must function without scripting.
+- Render explicit loading, empty, unavailable, error, and success states.
+  Streaming can deliver a shell before all content, but its fallbacks and
+  partial response behavior are user-visible and should be tested.
 
-## Stop conditions
+## Security, caching, and performance
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+HTML generated on the server is not automatically safe. Use context-appropriate
+encoding, avoid raw untrusted HTML, and never embed secrets or authorization
+tokens in markup or hydration payloads.
 
-## Evidence and handoff
+Cache keys and `Vary` behavior must include every response-affecting dimension:
+identity/tenant, locale, cookies, authorization, query filters, and content
+version where applicable. A cache-control mistake can disclose one user's
+response to another. Private responses should not use shared caches unless the
+cache partitioning contract is proven.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+SSR moves work to request latency and server capacity. Measure database
+round-trips, template work, serialization size, and cold-start behavior before
+optimizing. Avoid performing the same data fetch independently in both server
+and client components.
+
+## Framework-specific evolution
+
+Streaming, partial prerendering, server components, cache directives, and
+resume APIs are framework/version features, not universal SSR standards.
+Identify the selected framework and consult its version-matched documentation
+before applying caching or streaming assumptions. Keep this skill focused on
+server-rendered HTTP/document behavior; use the framework-specific skill for
+its release features and upgrade path.
+
+## Verification
+
+Exercise the actual HTTP response: status, headers, HTML, links/forms, security
+headers, and loading/error/empty states. Test direct navigation and refresh,
+not only client-side navigation. Verify cache behavior across identities and
+locales with isolated fixtures. Accessibility checks should inspect semantic
+HTML and keyboard-relevant markup; a template unit test alone cannot establish
+browser behavior.
+
+Version-matched reference starting points:
+
+- [WHATWG HTML Living Standard](https://html.spec.whatwg.org/)
+- [Rendering on the Web](https://web.dev/articles/rendering-on-the-web)
+- [Next.js 16.4 release notes (framework-specific Cache Components example)](https://nextjs.org/blog/next-16-4)

@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .flow import (
+from .contracts import (
     OllayaEndpoint,
     validate_harness,
     validate_model_identifier,

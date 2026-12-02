@@ -1,26 +1,83 @@
 ---
 name: react
-description: React implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: React guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
 # React
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+React renders a UI from component state and props, but the rendering host and
+framework determine routing, data fetching, server rendering, and deployment.
+Inspect the installed `react`/`react-dom` versions, renderer (DOM/native),
+framework, compiler, TypeScript configuration, and lint rules before using an
+API. Keep components pure: render may run more than once, be interrupted, or
+be replayed in development.
 
-## Procedure
+## State, identity, and component design
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect React project manifests, lockfiles, runtime/build configuration, component conventions, and test scripts. Preserve component state ownership, hooks rules, keys, effects, accessibility, and API failure states without selecting libraries.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Keep state at the narrowest owner that coordinates all consumers. Derive
+  values during render where possible instead of synchronizing redundant state
+  with effects.
+- Keys represent stable identity among siblings. Use a domain key when items
+  can reorder, insert, or delete; array indexes can attach state to the wrong
+  item.
+- Lift state only when multiple components truly coordinate. Context is useful
+  for broad stable dependencies, not a universal replacement for explicit
+  props or server state.
+- Keep render pure and avoid mutation of props/state. Use functional state
+  updates when new state depends on the previous value. Remember that updates
+  may be batched and closures capture the render's values.
+- Hooks must be called in the same order at the top level. Custom hooks should
+  encapsulate reusable stateful behavior, not hide unrelated side effects.
 
-## Stop conditions
+## Effects, events, and async data
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+- Effects synchronize with external systems (subscriptions, imperative widgets,
+  browser APIs). They are not a general data-flow or “after render” mechanism.
+  Derive calculations in render; handle user actions in event handlers.
+- Include reactive dependencies and return cleanup for subscriptions, timers,
+  observers, and connections. Do not silence dependency linting to force an
+  effect to run once; stabilize the correct value or restructure the effect.
+- Prevent stale responses when inputs change during a request. Abort or ignore
+  outdated work and distinguish cancellation from a displayed error.
+- Use Suspense and Error Boundaries only for the documented resource/error
+  types and renderer scope. A component error boundary does not catch every
+  event-handler or asynchronous callback error.
+- Controlled and uncontrolled inputs have different ownership. Choose one
+  intentionally, preserve labels/focus, and test validation and submission
+  states.
 
-## Evidence and handoff
+## Performance and modern React
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+Measure before memoizing. `memo`, `useMemo`, and `useCallback` add dependency
+and invalidation complexity; they are useful only when their inputs and
+consumer behavior make them effective. Use the React Profiler/DevTools to
+identify expensive renders.
+
+React 19.2 (released October 2025) added `<Activity>`, `useEffectEvent`,
+React Performance Tracks, and server-rendering resume/partial-pre-render
+capabilities. `useEffectEvent` is for non-reactive event logic called from an
+Effect; do not use it to bypass dependency correctness. `<Activity>` can
+preserve hidden UI state and defer work, but it affects lifecycle and resource
+use. Partial prerendering/resume APIs depend on the host/framework integration.
+Verify installed React/React DOM versions and current status before using
+these APIs.
+
+React Compiler, Server Components, Actions, and View Transitions have separate
+compiler/host maturity. Do not assume an experimental or canary API is
+available in a plain React app or supported by its framework.
+
+## Verification
+
+Test observable state transitions, user interactions, accessibility labels and
+focus, async loading/error/cancel behavior, and server/client differences
+where used. Use component tests for local UI behavior and browser/integration
+tests for routing, hydration, forms, and actual user workflows. Avoid tests
+that assert private hook calls or render counts without a measured performance
+contract.
+
+Version-matched reference starting points:
+
+- [React Learn](https://react.dev/learn)
+- [React API reference](https://react.dev/reference/react)
+- [React 19.2 release](https://react.dev/blog/2025/10/01/react-19-2)
+- [React blog and release updates](https://react.dev/blog)

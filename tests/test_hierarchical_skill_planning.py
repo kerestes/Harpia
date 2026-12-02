@@ -43,7 +43,6 @@ def test_backend_stack_and_context_are_composed_in_hierarchy() -> None:
         "backend-validation-and-errors",
         "testing-strategy",
         "java",
-        "jvm",
         "spring-boot",
         "relational-data-modeling",
         "postgresql",
@@ -209,3 +208,17 @@ def test_invocation_and_verification_groups_are_typed_and_ordered() -> None:
         "cross-family-review",
         "verification",
     )
+
+
+def test_runtime_choice_in_hierarchical_plan_adds_no_runtime_skill() -> None:
+    resolved = resolve_agent_plan(
+        "backend-developer",
+        resource_root=ROOT,
+        approved_stack_plan=ApprovedStackPlan(
+            backend_language="javascript", runtime="nodejs"
+        ),
+    )
+
+    assert "javascript" in resolved.skill_plan.skill_ids
+    assert "nodejs" not in resolved.skill_plan.skill_ids
+    assert resolved.skill_plan.approved_stack_skill_ids == ("javascript",)

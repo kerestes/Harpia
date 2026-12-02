@@ -30,7 +30,7 @@ typed task or invocation selection / typed verification selection
      -> optional native materialization through the bounded project writer
 ```
 
-The schema-version-1 `libraries/skills/registry.yml` allowlist contains 84
+The schema-version-1 `libraries/skills/registry.yml` allowlist contains 82
 portable `SKILL.md` resources. The loader validates resource metadata, safe
 registered paths, classifications, activations, dependencies, conflicts, and
 references from repository or installed roots. Agent role resources are joined
@@ -42,8 +42,9 @@ relationships, and does not alter the effective permission plan.
 Approved stack planning validates catalog skill references and resolves only
 explicit canonical technology IDs. Relational and document data-model catalog
 entries resolve their family modeling skills; selection sentinels do not load
-skills. The boundary does not infer a complete stack from descriptions,
-aliases, candidates, or model output.
+skills. Runtime descriptors remain validated catalog metadata, but selecting a
+runtime does not select or load a skill. The boundary does not infer a complete
+stack from descriptions, aliases, candidates, or model output.
 
 Direct materialization supports OpenCode, Codex, and Claude Code native skill
 destinations. It copies portable bytes, preserves existing targets and
@@ -217,6 +218,21 @@ clean reinstall is verified. Recognized old Harpia launchers and reserved MCP
 references are migrated; unrelated or conflicting external targets are
 preserved and reported.
 
+Runtime onboarding is coordinated by `install.onboarding` through a typed
+collaborator protocol; `installer.py` supplies the adapter to prompts, gateway,
+installer runner, model selection, and readiness checks. An explicitly entered
+alternate URL is probed first as the selected endpoint. If unavailable, the
+operator is shown a retry choice reflecting whether local Ollaya is currently
+known available; local setup is performed only after selection and its separate
+authorization. The dry-run planning boundary remains in `install.flow`.
+
+The operator accepted three unresolved onboarding residuals on 2026-12-02:
+local availability may change after the initial probe without a recheck on a
+later selection; after bootstrap failure a retry may offer local setup even
+though that fallback does not execute setup again; and tests do not observe the
+official installer's `run_shell()` call, leaving that authorization boundary
+without deterministic coverage. These limitations are not described as fixed.
+
 ## Lifecycle invariant and failure boundary
 
 **Never remove the managed runtime while a `harpia` registration may still
@@ -248,7 +264,12 @@ The host Python performs only dependency-light work:
 
 The host phase must not import dependency-heavy configuration modules merely to
 continue installation. The declared package dependencies belong in the managed
-environment.
+environment. `config.paths` is a dependency-light owner for canonical managed-root
+and virtual-environment paths; it imports `platformdirs` lazily and retains the
+XDG/`~/.config/harpia` fallback. Shared installer/Ollaya data types and pure
+validation live in `install.contracts`; `install.flow` owns planning-specific
+behavior and re-exports relocated names for import compatibility. Config and engine
+modules do not depend on `install.flow`.
 
 ## Stage 2 — Managed-interpreter continuation
 
@@ -260,11 +281,18 @@ After package installation, the installer executes:
 
 The continuation owns dependency-dependent work:
 
-- global configuration validation and writing;
-- canonical managed launcher finalization;
-- bounded external launcher handling;
-- reserved `harpia` MCP registration;
+- `finalization.py` validates and writes global configuration and finalizes
+  canonical managed launchers;
+- `registration.py` handles bounded user-local launchers, reserved `harpia` MCP
+  registration through supported adapters, and registration snapshot/restore
+  coordination;
 - final completion reporting.
+
+`continuation.py` remains the managed-interpreter entrypoint and protocol
+coordinator: it delegates local finalization and external registration, checks
+required artifacts, and emits completion only after those steps succeed.
+Registration rollback retains its existing adapter-target snapshot scope; the
+accepted OpenCode multi-layer rollback limitation remains unresolved.
 
 The continuation state is typed, restricted to non-secret values, and must
 return an explicit machine-readable completion status. Missing, malformed, or
@@ -375,9 +403,22 @@ not invoked in this environment.
   through `writer.py`. Planner rendering and materialization are implemented for
   the three supported harnesses; general stack planning and general scaffolding
   previews are not implemented.
-- `config` separates user-global settings from project-local metadata and owns
-  the installation-local project registry; project policy is repository-local,
-  not global.
+- `config` separates user-global settings from project-local metadata, owns the
+  installation-local project registry and canonical managed/virtual-environment
+  paths, and keeps path lookup dependency-light through lazy `platformdirs`
+  loading. Project policy is repository-local, not global.
+- `install.finalization` owns managed local configuration validation/writing and
+  canonical launcher finalization; `install.registration` owns user-local
+  launcher handling, supported harness MCP registration, and registration
+  snapshot/restore coordination. `install.continuation` remains the managed
+  entrypoint and protocol coordinator.
+- `install.contracts` owns shared installer/Ollaya types, the config filename,
+  runner/venv protocols, and pure validation; `install.staging` owns disposable-
+  root staging, promotion, and recovery. `install.onboarding` owns runtime
+  endpoint/model onboarding coordination over a typed collaborator boundary,
+  with `installer.py` adapting concrete operations. `install.flow` owns
+  side-effect-free dry-run planning and flow-specific failures, while retaining
+  compatibility re-exports. Config and engine do not import `install.flow`.
 - `permissions` owns typed capability boundaries and semantic effective-plan
   resolution. It does not write native harness permission configuration or claim
   complete runtime enforcement.
@@ -443,7 +484,7 @@ live Ollaya and real registered-project MCP interoperability remain unverified.
 ## Persistence
 
 There is no database. Canonical planner sources remain in `libraries/agents/`,
-and the 84-resource portable skill library and registry remain in
+and the 82-resource portable skill library and registry remain in
 `libraries/skills/`; native copies are project-local and are not
 ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration and

@@ -1,26 +1,103 @@
 ---
 name: express
-description: Express implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Express guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
 # Express
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Express is an ordered HTTP middleware/router pipeline. It does not prescribe
+application architecture, validation, authentication, or persistence. Inspect
+the installed Express major, Node engine, lockfile, app/router registration,
+error middleware, proxy topology, and existing HTTP tests before changing a
+route. Keep request handling as an adapter to the project's application
+operations.
 
-## Procedure
+## Pipeline and routing
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect Express manifests, lockfiles, runtime configuration, middleware ordering, route registration, and test scripts. Keep HTTP translation thin, validate inputs, classify errors, and preserve application boundaries.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Register request ID/logging, parsers, security/authentication, routers,
+  not-found handling, and error middleware in deliberate order. Middleware may
+  end the response, mutate request state, call `next()`, or forward an error;
+  forgotten `next`/response paths can hang a request.
+- The centralized error handler is error middleware using the four-argument
+  form `(err, req, res, next)` and
+  normally follows routes. If headers are already sent, delegate rather than
+  attempting to write a second response.
+- Use `Router` to give a route family its own prefix and middleware. Keep
+  route-specific authorization close to the route but enforce resource
+  ownership in the server-side operation that loads/changes the resource.
+- Validate path, query, and body values before they enter application code.
+  `req.query` and `req.params` are untrusted parser output; do not let callers
+  choose SQL fragments, collection names, filesystem paths, redirect targets,
+  or internal URLs.
+- Return stable public errors/statuses. Do not expose stack traces, connection
+  strings, tokens, or internal exception messages. Log structured context while
+  excluding secrets and sensitive request bodies.
 
-## Stop conditions
+## Async behavior and request lifecycle
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+- Express 5 forwards rejected promises from async handlers and middleware to
+  error handling. Express 4 does not provide the same automatic behavior;
+  follow the installed major and established wrapper/error pattern.
+- In Express 5, use `async` handlers directly when rejected errors should reach
+  centralized error middleware. Do not both call `next(err)` and return a
+  rejected Promise for the same failure.
+- A request may disconnect or time out while work continues. Propagate
+  cancellation when the underlying client supports it and ensure cleanup.
+  Avoid detached promises and unbounded work started from a route.
+- Parsers only populate body fields for configured content types. In Express 5,
+  `req.body` can be `undefined` when no body parser ran. Do not silently assume
+  an empty object or trust parsed content without schema validation.
+- `express.urlencoded()` defaults `extended` to `false` in Express 5. Set it
+  explicitly if nested form semantics are part of the contract.
 
-## Evidence and handoff
+## Deployment and security
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+- Set `trust proxy` only to match the real trusted proxy chain. Incorrect
+  settings can let client-supplied forwarding headers influence IP, protocol,
+  or host decisions.
+- Set parser/body limits and upload limits from approved project policy;
+  unbounded parsing can exhaust memory. Ensure proxy/server timeouts and
+  application timeouts cooperate.
+- Express 5 `express.static()` defaults `dotfiles` to `"ignore"`; hidden
+  directories such as `/.well-known` may need a narrowly scoped explicit static
+  mapping. Do not enable all dotfiles globally just to restore one challenge
+  path.
+- Use TLS at the approved edge, secure cookies, appropriate security headers,
+  and CSRF/origin protections for browser-cookie mutations. CORS is not
+  authentication or authorization.
+- Set cache headers only when representation and authorization vary correctly.
+  Do not publicly cache user-specific responses by accident.
+
+## Express 5 migration and current status
+
+Express 5 was made the npm `latest` line in March 2025; the Express site showed
+5.3.0 on 2026-12-02. The official v5 migration guide documents removal and
+behavior changes that affect real routes:
+
+- rejected promises are forwarded to error handling;
+- path wildcards must be named and optional segments use braces;
+- `req.query` is a getter with a changed default parser;
+- `req.body` can be `undefined`;
+- several old response signatures and `req.param()` were removed;
+- static dotfiles default to ignored, and route parameter behavior differs.
+
+Treat that list as upgrade reconnaissance, not permission to migrate. Use the
+installed major's versioned docs and test the route contract before and after
+an upgrade. Express 5 requires Node.js 18 or later; the project's Node version
+must also be supported by its dependency graph.
+
+## Verification
+
+Use HTTP integration tests for middleware order, parsing, route status/headers,
+validation, auth errors, redirect behavior, and error sanitization. Include
+malformed/oversized inputs and failure from async middleware when relevant.
+Unit tests of a handler alone do not prove router order or deployed proxy
+semantics. Run the existing suite against the project's actual lockfile and
+Node version.
+
+Version-matched reference starting points:
+
+- [Express 5 migration guide](https://expressjs.com/en/guide/migrating-5.html)
+- [Express release/support announcement](https://expressjs.com/en/blog/2025-03-31-v5-1-latest-release)
+- [Express security best practices](https://expressjs.com/en/advanced/best-practice-security.html)
+- [Express error handling](https://expressjs.com/en/guide/error-handling/)

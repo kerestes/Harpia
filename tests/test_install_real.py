@@ -345,7 +345,7 @@ def test_failed_install_can_retry_without_stale_runtime_reference(
 def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import harpia.install.continuation as continuation_module
+    import harpia.install.registration as registration_module
     from harpia.adapters.harness import OpenCodeAdapter
     from harpia.install.continuation import finalize_installation
     from harpia.install.continuation_state import ContinuationState
@@ -386,7 +386,7 @@ def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
 
     adapter = OpenCodeAdapter(home=home)
     monkeypatch.setattr(
-        continuation_module,
+        registration_module,
         "supported_adapters",
         lambda home: {"OpenCode": adapter},
     )
@@ -462,16 +462,16 @@ def test_backup_cleanup_is_post_commit_and_reported(
     managed.mkdir()
     (managed / "old-runtime").write_text("usable", encoding="utf-8")
     installer, _ = make_installer()
-    import harpia.install.installer as installer_module
+    import harpia.install.staging as staging_module
 
-    original_rmtree = installer_module.shutil.rmtree
+    original_rmtree = staging_module.shutil.rmtree
 
     def fail_backup_cleanup(path: Path, *args, **kwargs) -> None:
         if Path(path).name.startswith(".managed.backup-"):
             raise OSError("backup cleanup failed")
         original_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr(installer_module.shutil, "rmtree", fail_backup_cleanup)
+    monkeypatch.setattr(staging_module.shutil, "rmtree", fail_backup_cleanup)
     result = installer.install(request(repo, managed))
 
     assert managed.is_dir()
@@ -484,7 +484,7 @@ def test_registration_failure_after_swap_restores_runtime_and_external_refs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    import harpia.install.continuation as continuation_module
+    import harpia.install.registration as registration_module
     from harpia.adapters.harness import RegistrationResult
     from harpia.install.continuation import finalize_installation
     from harpia.install.continuation_state import ContinuationState
@@ -515,7 +515,7 @@ def test_registration_failure_after_swap_restores_runtime_and_external_refs(
     first.target.write_text("old-first", encoding="utf-8")
     second.target.write_text("old-second", encoding="utf-8")
     monkeypatch.setattr(
-        continuation_module,
+        registration_module,
         "supported_adapters",
         lambda home: {"first": first, "second": second},
     )
@@ -559,10 +559,23 @@ def test_registration_failure_after_swap_restores_runtime_and_external_refs(
     external_launcher_path().parent.mkdir(parents=True)
     external_launcher_path().write_bytes(old_launcher)
     installer, _ = make_installer(ProductionContinuationRunner([], []))
+    restore_events: list[str] = []
+    restore_references = installer._restore_lifecycle_references
 
+    def observe_reference_restore(harness_before, external_before, root) -> None:
+        backup = next(tmp_path.glob(".managed.backup-*"))
+        assert root.is_dir() and not (root / "old-runtime").exists()
+        assert (backup / "old-runtime").read_text(encoding="utf-8") == "usable"
+        restore_events.append("references-restored-before-root-recovery")
+        restore_references(harness_before, external_before, root)
+
+    monkeypatch.setattr(
+        installer, "_restore_lifecycle_references", observe_reference_restore
+    )
     with pytest.raises(RealInstallError, match="continuation failed"):
         installer.install(request(repo, managed))
 
+    assert restore_events == ["references-restored-before-root-recovery"]
     assert (managed / "old-runtime").read_text(encoding="utf-8") == "usable"
     assert external_launcher_path().read_bytes() == old_launcher
     assert first.target.read_text(encoding="utf-8") == "old-first"

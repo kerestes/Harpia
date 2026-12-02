@@ -11,6 +11,7 @@ from harpia.install.installer import (
     DEFAULT_OLLAYA_ENDPOINT,
     GpuInfo,
     Installer,
+    InstallRequest,
     RealInstallError,
 )
 
@@ -208,7 +209,7 @@ class SequenceGateway:
         )
 
 
-def test_alternate_endpoint_is_considered_only_after_default_probe() -> None:
+def test_alternate_endpoint_is_authoritative_without_localhost_probe() -> None:
     gateway = SequenceGateway(("existing:model",))
     installer = Installer(
         runner=Runner(),
@@ -237,7 +238,7 @@ def test_alternate_endpoint_is_considered_only_after_default_probe() -> None:
 
     assert endpoint.base_url == "http://alternate.test"
     assert model == "existing:model"
-    assert gateway.probes == [DEFAULT_OLLAYA_ENDPOINT, "http://alternate.test"]
+    assert gateway.probes == ["http://alternate.test"]
 
 
 def test_alternate_endpoint_never_bootstraps_a_missing_model() -> None:
@@ -252,15 +253,291 @@ def test_alternate_endpoint_never_bootstraps_a_missing_model() -> None:
         system_name="Linux",
     )
 
-    request = type(
-        "Request",
-        (),
-        {
-            "endpoint_url": "http://alternate.test",
-            "decider_model": None,
-            "authorize_model": None,
-            "authorize_model_download": None,
-        },
-    )()
+    request = InstallRequest(
+        repository_root=Path.cwd(),
+        managed_root=Path("/tmp/harpia-onboarding-test"),
+        endpoint_url="http://alternate.test",
+    )
     with pytest.raises(RealInstallError, match="remote model installation"):
         installer._onboard(request, GpuInfo(True, "test GPU", 8), True)
+
+
+class RetryPrompt(Prompt):
+    def __init__(self) -> None:
+        self.choices = iter(("Enter another URL",))
+        self.urls = iter(("http://available.test",))
+        self.messages: list[str] = []
+
+    def choose(self, message: str, options: Sequence[str]) -> str:
+        self.messages.append(message)
+        return next(self.choices)
+
+    def text(self, message: str, default: str | None = None) -> str:
+        del message, default
+        return next(self.urls)
+
+
+class RetryingGateway(SequenceGateway):
+    def probe(self, endpoint: OllayaEndpoint) -> bool:
+        self.probes.append(endpoint.base_url)
+        return endpoint.base_url == "http://available.test"
+
+
+def test_unavailable_explicit_alternate_repeats_choice_and_uses_reentered_url(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gateway = RetryingGateway(("existing:model",))
+    prompt = RetryPrompt()
+    installer = Installer(
+        runner=Runner(),
+        venv_builder=type("Venv", (), {"create": lambda self, path: None})(),
+        prompt=prompt,
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=gateway,
+        system_name="Linux",
+    )
+
+    endpoint, model, _ = installer._onboard(
+        InstallRequest(
+            repository_root=Path.cwd(),
+            managed_root=Path("/tmp/harpia-onboarding-test"),
+            endpoint_url="http://unavailable.test",
+            decider_model="existing:model",
+            authorize_model=True,
+        ),
+        GpuInfo(True, "test GPU", 8),
+        True,
+    )
+
+    assert endpoint.base_url == "http://available.test"
+    assert model == "existing:model"
+    assert gateway.probes == [
+        "http://unavailable.test",
+        DEFAULT_OLLAYA_ENDPOINT,
+        "http://available.test",
+    ]
+    assert prompt.messages == ["Local Ollaya is unavailable. Choose a setup source"]
+    output = capsys.readouterr().out
+    assert "Ollaya endpoint is unavailable: http://unavailable.test" in output
+
+
+class ScriptedPrompt(Prompt):
+    def __init__(self, choices: tuple[str, ...], urls: tuple[str, ...]) -> None:
+        self.choices = iter(choices)
+        self.urls = iter(urls)
+        self.selections: list[tuple[str, tuple[str, ...]]] = []
+
+    def choose(self, message: str, options: Sequence[str]) -> str:
+        self.selections.append((message, tuple(options)))
+        return next(self.choices)
+
+    def text(self, message: str, default: str | None = None) -> str:
+        del message, default
+        return next(self.urls)
+
+
+class InteractiveGateway(SequenceGateway):
+    def __init__(self, models: tuple[str, ...], available: set[str]) -> None:
+        super().__init__(models)
+        self.available = available
+
+    def probe(self, endpoint: OllayaEndpoint) -> bool:
+        self.probes.append(endpoint.base_url)
+        return endpoint.base_url in self.available
+
+
+def _interactive_request(endpoint_url: str | None = None) -> InstallRequest:
+    return InstallRequest(
+        repository_root=Path.cwd(),
+        managed_root=Path("/tmp/harpia-onboarding-test"),
+        endpoint_url=endpoint_url,
+        decider_model="existing:model",
+        authorize_model=True,
+    )
+
+
+def test_interactive_unavailable_alternate_reoffers_available_localhost(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    local = DEFAULT_OLLAYA_ENDPOINT
+    prompt = ScriptedPrompt(
+        ("Enter another URL", "Use local Ollaya"),
+        ("http://unavailable.test",),
+    )
+    gateway = InteractiveGateway(("existing:model",), {local})
+    runner = Runner()
+    installer = make_installer(runner)
+    installer._prompt = prompt
+    installer._gateway = gateway
+
+    endpoint, model, _ = installer._onboard(
+        _interactive_request(), GpuInfo(False, "CPU"), True
+    )
+
+    assert endpoint.base_url == local
+    assert model == "existing:model"
+    assert gateway.probes == [local, "http://unavailable.test"]
+    assert prompt.selections[-1][1] == ("Use local Ollaya", "Enter another URL")
+    assert not runner.calls
+    assert "Local Ollaya is unavailable" not in capsys.readouterr().out
+
+
+def test_unavailable_local_retry_reprompts_before_setup_or_download() -> None:
+    class FlakyLocalGateway(InteractiveGateway):
+        def __init__(self) -> None:
+            super().__init__(("existing:model",), {"http://available.test"})
+            self.local_checks = 0
+
+        def probe(self, endpoint: OllayaEndpoint) -> bool:
+            self.probes.append(endpoint.base_url)
+            if endpoint.base_url == DEFAULT_OLLAYA_ENDPOINT:
+                self.local_checks += 1
+                return self.local_checks == 1
+            return endpoint.base_url == "http://available.test"
+
+    prompt = ScriptedPrompt(
+        ("Use local Ollaya", "Enter another URL"),
+        ("http://available.test",),
+    )
+    gateway = FlakyLocalGateway()
+    runner = Runner()
+    installer = make_installer(runner)
+    installer._prompt = prompt
+    installer._gateway = gateway
+
+    endpoint, model, _ = installer._onboard(
+        _interactive_request("http://unavailable.test"),
+        GpuInfo(False, "CPU"),
+        True,
+    )
+
+    assert endpoint.base_url == "http://available.test"
+    assert model == "existing:model"
+    assert gateway.probes == [
+        "http://unavailable.test",
+        DEFAULT_OLLAYA_ENDPOINT,
+        DEFAULT_OLLAYA_ENDPOINT,
+        "http://available.test",
+    ]
+    assert prompt.selections[-1][1] == ("Set up local Ollaya", "Enter another URL")
+    assert not runner.calls
+
+
+class AuthorizationPrompt(ScriptedPrompt):
+    def __init__(self, choices: tuple[str, ...], urls: tuple[str, ...]) -> None:
+        super().__init__(choices, urls)
+        self.confirmations: list[str] = []
+
+    def choose(self, message: str, options: Sequence[str]) -> str:
+        if options in {
+            ("Set up local Ollaya", "Enter another URL"),
+            ("Use local Ollaya", "Enter another URL"),
+        }:
+            return super().choose(message, options)
+        self.selections.append((message, tuple(options)))
+        return options[0]
+
+    def confirm(self, message: str) -> bool:
+        self.confirmations.append(message)
+        return True
+
+
+def test_local_setup_with_existing_cli_requires_model_and_download_authorization() -> (
+    None
+):
+    prompt = AuthorizationPrompt(
+        ("Set up local Ollaya", "Enter another URL"),
+        ("http://available.test",),
+    )
+
+    class BootstrappedLocalGateway(InteractiveGateway):
+        def __init__(self) -> None:
+            super().__init__(("decima:small",), set())
+            self.local_probes = 0
+
+        def probe(self, endpoint: OllayaEndpoint) -> bool:
+            self.probes.append(endpoint.base_url)
+            if endpoint.base_url == DEFAULT_OLLAYA_ENDPOINT:
+                self.local_probes += 1
+                return self.local_probes >= 2
+            return False
+
+    gateway = BootstrappedLocalGateway()
+    runner = Runner()
+    installer = make_installer(runner)
+    installer._prompt = prompt
+    installer._gateway = gateway
+
+    from dataclasses import replace
+
+    endpoint, model, _ = installer._onboard(
+        replace(_interactive_request(), authorize_model=None),
+        GpuInfo(False, "CPU"),
+        True,
+    )
+
+    assert endpoint.base_url == DEFAULT_OLLAYA_ENDPOINT
+    assert model == "decima:small"
+    assert len(prompt.confirmations) == 2
+    assert "Set decima:small as Harpia's default" in prompt.confirmations[0]
+    assert "Download and load Ollaya model decima:small?" in prompt.confirmations[1]
+    assert runner.calls[0] == ("ollaya", "pull", "decima:small")
+    assert all("install.sh" not in call for call in runner.calls)
+    assert prompt.selections[0][1] == ("Set up local Ollaya", "Enter another URL")
+    assert gateway.probes == [DEFAULT_OLLAYA_ENDPOINT, DEFAULT_OLLAYA_ENDPOINT]
+
+
+def test_interactive_local_unavailable_offers_setup_or_existing_endpoint() -> None:
+    prompt = ScriptedPrompt(("Enter another URL",), ("http://available.test",))
+    gateway = InteractiveGateway(("existing:model",), {"http://available.test"})
+    installer = make_installer(Runner())
+    installer._prompt = prompt
+    installer._gateway = gateway
+
+    endpoint, model, _ = installer._onboard(
+        _interactive_request(), GpuInfo(False, "CPU"), False
+    )
+
+    assert endpoint.base_url == "http://available.test"
+    assert model == "existing:model"
+    assert prompt.selections[0][1] == ("Set up local Ollaya", "Enter another URL")
+    assert gateway.probes == [DEFAULT_OLLAYA_ENDPOINT, "http://available.test"]
+
+
+def test_bootstrap_fallback_retries_unavailable_alternate_urls(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class BootstrapFallbackGateway(InteractiveGateway):
+        def __init__(self) -> None:
+            super().__init__(("decima:small", "existing:model"), {"http://available.test"})
+
+        def probe(self, endpoint: OllayaEndpoint) -> bool:
+            self.probes.append(endpoint.base_url)
+            return endpoint.base_url == "http://available.test"
+
+    prompt = AuthorizationPrompt(
+        ("Set up local Ollaya", "Enter another URL", "Enter another URL"),
+        ("http://unavailable.test", "http://available.test"),
+    )
+    gateway = BootstrapFallbackGateway()
+    runner = Runner()
+    installer = make_installer(runner)
+    installer._prompt = prompt
+    installer._gateway = gateway
+
+    endpoint, model, _ = installer._onboard(
+        _interactive_request(), GpuInfo(False, "CPU"), True
+    )
+
+    assert endpoint.base_url == "http://available.test"
+    assert model == "existing:model"
+    assert gateway.probes == [
+        DEFAULT_OLLAYA_ENDPOINT,
+        DEFAULT_OLLAYA_ENDPOINT,
+        "http://unavailable.test",
+        "http://available.test",
+    ]
+    assert "Ollaya endpoint is unavailable: http://unavailable.test" in (
+        capsys.readouterr().out
+    )

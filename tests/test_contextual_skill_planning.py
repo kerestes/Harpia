@@ -72,6 +72,44 @@ def test_valid_selection_resolves_only_explicit_contextual_task_skills() -> None
     assert all(skill.entry.classification == "contextual" for skill in resolved.skills)
 
 
+def test_new_contextual_stubs_and_playwright_have_approved_role_compatibility() -> None:
+    for skill_id in (
+        "api-service-development",
+        "cli-application-development",
+        "background-worker-development",
+    ):
+        resolved = resolve_contextual_skills(
+            ContextualSkillSelection(
+                role="backend-developer", skill_ids=[skill_id]
+            ),
+            resource_root=ROOT,
+        )
+        assert resolved.skill_ids == (skill_id,)
+
+    for role in (
+        "frontend-developer",
+        "design-specialist",
+        "design-reviewer",
+        "reviewer",
+        "reviewer-2",
+    ):
+        resolved = resolve_contextual_skills(
+            ContextualSkillSelection(
+                role=role, skill_ids=["playwright-browser-testing"]
+            ),
+            resource_root=ROOT,
+        )
+        assert resolved.skill_ids == ("playwright-browser-testing",)
+
+    with pytest.raises(ContextualSkillSelectionError, match="not compatible"):
+        resolve_contextual_skills(
+            ContextualSkillSelection(
+                role="security-reviewer", skill_ids=["playwright-browser-testing"]
+            ),
+            resource_root=ROOT,
+        )
+
+
 def test_empty_compatible_roles_are_universal_and_nonempty_roles_are_explicit(
     tmp_path: Path,
 ) -> None:

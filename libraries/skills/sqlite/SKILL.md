@@ -1,26 +1,70 @@
 ---
 name: sqlite
-description: Sqlite implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: SQLite guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
-# Sqlite
+# SQLite
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+SQLite is an embedded database library operating on a database file, not a
+network server. Deployment topology, filesystem permissions, linked library
+build, and process ownership determine concurrency, backup, and recovery
+behavior. Inspect the runtime's actual `sqlite_version()`, compile options,
+journal mode, connection lifecycle, and filesystem before assuming a feature.
 
-## Procedure
+## Transactions, locking, and connection setup
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect SQLite schema/migration tooling, manifests, lockfiles, connection/runtime configuration, journaling assumptions, and test scripts. Verify constraints, transaction scope, locking, portability, and file side effects without assuming a deployment mode.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- SQLite serializes writers. WAL mode allows readers to coexist more effectively
+  with a writer but still permits one writer at a time and creates `-wal` and
+  `-shm` sidecar files. Checkpointing, backup, and process shutdown must account
+  for those files.
+- Keep write transactions short. A transaction that starts as a reader may
+  fail when upgraded to a writer if another connection has modified the
+  database. Handle `SQLITE_BUSY`/`SQLITE_LOCKED` with a bounded, observable
+  retry policy and retry the full idempotent operation when necessary.
+- Enable and verify `PRAGMA foreign_keys = ON` on every connection unless the
+  application has an explicitly different contract. The setting is per
+  connection and changing it inside a transaction has no effect.
+- Do not share a connection concurrently unless the binding and configured
+  threading mode explicitly support it. Set transaction boundaries and
+  connection ownership in the adapter that opens the database.
+- Parameterize values. Validate table/column identifiers before composing
+  dynamic SQL; bind parameters generally cannot substitute for identifiers.
 
-## Stop conditions
+## Files, migrations, and testing
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+Database paths are security and durability boundaries. Resolve them from an
+approved root, avoid unexpected symlink/path substitution, and define file
+permissions, backup, and restore. A successful `COMMIT` should be understood
+against the configured `synchronous` and journal settings; “SQLite is durable”
+is not a universal deployment guarantee.
 
-## Evidence and handoff
+Test process restart, file-backed locking, migration failure, and backup/
+restore with disposable files. In-memory databases can differ by connection
+and do not reproduce disk locking, WAL sidecars, filesystem permissions, or
+crash recovery.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+## Recent SQLite releases
+
+SQLite 3.53.0 (April 2026) added constraint changes through `ALTER TABLE`,
+`REINDEX EXPRESSIONS`, JSON array insertion functions, and query-planner
+improvements. SQLite 3.54.0 followed in October 2026 with further CLI and
+planner changes; 3.54.1 included a heap-buffer-overflow fix affecting 32-bit
+builds. Check the linked library release and compile options before using newer
+syntax or functions; language bindings may ship a different SQLite version
+from the system CLI. Do not assume a binding exposes optional extensions such
+as percentile or carray unless its build enables them.
+
+## Verification
+
+Use the actual linked SQLite library and file-backed integration tests for
+foreign-key enforcement, transactions, lock contention, migrations, restart,
+and connection behavior. Test `PRAGMA` values on connections created through
+the production path. Avoid using `:memory:` as the only evidence for persistent
+database guarantees.
+
+Version-matched reference starting points:
+
+- [SQLite release history](https://www.sqlite.org/changes.html)
+- [SQLite transactions](https://www.sqlite.org/lang_transaction.html)
+- [Write-ahead logging](https://www.sqlite.org/wal.html)
+- [Foreign key support](https://www.sqlite.org/foreignkeys.html)

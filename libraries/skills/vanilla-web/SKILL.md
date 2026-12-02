@@ -1,26 +1,74 @@
 ---
 name: vanilla-web
-description: Vanilla Web implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Vanilla Web guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
 # Vanilla Web
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Native HTML, CSS, and JavaScript provide browser behavior without a component
+framework. Semantic HTML provides behavior before recreating it: anchors navigate,
+buttons act, forms submit, labels name controls, and headings expose document
+structure. Inspect existing build tooling and supported browsers; “vanilla”
+does not imply no dependencies or no compatibility requirements.
 
-## Procedure
+## HTML and interaction
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect HTML/CSS/JavaScript manifests or lockfiles when present, browser/runtime configuration, assets, and test scripts. Preserve semantic HTML, native browser behavior, progressive enhancement, responsive states, and explicit event ownership.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Choose the element that matches the action. A `<button>` is for an action;
+  an `<a href>` is for navigation. Generic `<div>` click handlers lose native
+  keyboard, focus, context-menu, and accessibility behavior.
+- Associate labels with controls, group related fields, and expose validation
+  errors next to the relevant control. Preserve the form's server-side
+  validation and authorization contract.
+- Progressive enhancement keeps important content/actions understandable
+  when optional JavaScript fails. Prefer native navigation/forms and enhance
+  behavior after the document is usable.
+- Manage focus when replacing content, opening/closing dialogs, or presenting
+  errors. Support keyboard operation, visible focus, contrast, zoom/reflow, and
+  reduced-motion preferences.
+- Prefer URL APIs, `URLSearchParams`, and `FormData` over manual parsing of
+  encoded strings. Preserve browser history semantics when changing client
+  state reflected in the URL.
 
-## Stop conditions
+## DOM safety and lifecycle
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+Treat strings from users, APIs, and storage as untrusted. Use `textContent`,
+`createElement`, and explicit attributes rather than concatenating into
+`innerHTML`. `innerHTML` is not safe merely because data came from an API.
+Validate allowed URL schemes and destinations.
 
-## Evidence and handoff
+Scope event listeners, observers, and timers to the DOM node/component
+lifecycle and remove them when the view is replaced. Prefer event delegation
+for stable parent nodes when it reduces listener churn without obscuring
+ownership. Avoid global mutable state for per-view data.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+Native form validation can improve feedback but is client-controlled and can
+be bypassed. The server remains authoritative. For custom widgets, implement
+the complete keyboard/focus/ARIA pattern from WAI-ARIA APG rather than adding
+roles to a generic element and stopping there.
+
+## CSS and browser platform
+
+Use responsive layouts and CSS features supported by the target browser
+matrix. Test zoom, narrow viewports, keyboard focus, forced colors, and
+reduced-motion behavior when relevant. Avoid relying on CSS order or
+specificity accidents; use the existing design tokens and cascade layers if
+the project has them.
+
+HTML, CSS, and JavaScript standards evolve independently from browser
+implementation. Check compatibility data before adopting new APIs, CSS
+selectors, view transitions, or origin-trial features. A proposal or
+experimental API is not a portable web platform contract.
+
+## Verification
+
+Test semantic markup and interactions in a real browser for the affected
+states. Include no-JavaScript or blocked-resource behavior where progressive
+enhancement is part of the task. Automated accessibility checks are useful
+signals but do not replace keyboard and screen-reader-oriented review.
+
+Version-matched reference starting points:
+
+- [WHATWG HTML Living Standard](https://html.spec.whatwg.org/)
+- [WAI-ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/)
+- [MDN Web APIs](https://developer.mozilla.org/en-US/docs/Web/API)
+- [MDN browser compatibility data](https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Page_structures/Compatibility_tables)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from .paths import managed_installation_path
 from .project_config import ProjectConfig, ProjectConfigError, load_project_config
 from .project_registry import (
     ProjectRegistryError,
@@ -64,6 +65,4 @@ def resolve_project_origin(
 
 
 def _default_managed_root() -> Path:
-    from harpia.install.flow import managed_installation_path
-
     return managed_installation_path()

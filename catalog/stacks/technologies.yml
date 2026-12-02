@@ -10,7 +10,6 @@ backend_languages:
       id: jvm
       label: JVM
       aliases: [jvm, java virtual machine]
-      skill_references: [jvm]
     frameworks:
       - id: no-framework
         label: No framework
@@ -30,7 +29,6 @@ backend_languages:
       id: dotnet
       label: .NET
       aliases: [.net, dotnet, dot net]
-      skill_references: [dotnet]
     frameworks:
       - id: no-framework
         label: No framework
@@ -50,7 +48,6 @@ backend_languages:
       id: cpython
       label: CPython
       aliases: [cpython, python runtime]
-      skill_references: [cpython]
     frameworks:
       - id: no-framework
         label: No framework
@@ -70,7 +67,6 @@ backend_languages:
       id: nodejs
       label: Node.js
       aliases: [node, nodejs, node.js, node js]
-      skill_references: [nodejs]
     frameworks:
       - id: no-framework
         label: No framework
@@ -90,7 +86,6 @@ backend_languages:
       id: php-runtime
       label: PHP runtime
       aliases: [php runtime, php interpreter]
-      skill_references: [php-runtime]
     frameworks:
       - id: no-framework
         label: No framework

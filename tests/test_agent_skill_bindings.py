@@ -73,7 +73,11 @@ EXPECTED_ROLE_SKILLS = {
     ],
     "database-reviewer": ["project-governance", "database-gate"],
     "design-reviewer": ["project-governance", "design-gate"],
-    "context-reviewer": ["project-governance", "context-review"],
+    "context-reviewer": [
+        "project-governance",
+        "context-review",
+        "context-maintenance",
+    ],
 }
 
 
@@ -165,6 +169,42 @@ def test_role_bindings_use_identity_or_role_definition_skills_only() -> None:
             assert skill.classification in {"identity", "definition"}
             assert "role" in skill.activations
             assert "task" not in skill.activations
+
+
+def test_context_reviewer_orders_review_before_role_level_maintenance() -> None:
+    agents = load_agent_registry(ROOT)
+    skills = load_skill_registry(ROOT)
+    reviewer = agents.by_id("context-reviewer")
+
+    assert reviewer.skills == [
+        "project-governance",
+        "context-review",
+        "context-maintenance",
+    ]
+    review = skills.by_id("context-review")
+    maintenance = skills.by_id("context-maintenance")
+    assert review.classification == "identity"
+    assert review.activations == ["role"]
+    assert maintenance.classification == "definition"
+    assert maintenance.activations == ["role"]
+
+    review_body = (ROOT / "libraries/skills/context-review/SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    maintenance_body = (
+        ROOT / "libraries/skills/context-maintenance/SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert "It does not edit context files." in review_body.replace("\n", " ")
+    assert "No separate per-document" in maintenance_body
+    assert "add a catalog entry" in maintenance_body
+
+    for index_path in (
+        ROOT / ".harpia/context/index.md",
+        ROOT / "templates/project/.harpia/context/index.md",
+    ):
+        index = index_path.read_text(encoding="utf-8")
+        assert "context-reviewer owns this routing decision" in index
+        assert "without separate per-document operator confirmation" in index
 
 
 def test_generic_database_role_excludes_mutually_exclusive_storage_families() -> None:

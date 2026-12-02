@@ -31,7 +31,6 @@ def test_valid_explicit_plan_resolves_only_selected_definition_skills() -> None:
 
     assert resolved.skill_ids == (
         "java",
-        "jvm",
         "spring-boot",
         "jsp",
         "server-rendered",
@@ -170,3 +169,18 @@ def test_database_model_references_load_family_definition_skills() -> None:
         resource_root=ROOT,
     )
     assert document.skill_ids == ("python", "document-data-modeling")
+
+
+def test_runtime_selection_is_valid_metadata_but_never_selects_a_skill() -> None:
+    for language_id, runtime_id, language_skill in (
+        ("csharp", "dotnet", "csharp"),
+        ("python", "cpython", "python"),
+        ("javascript", "nodejs", "javascript"),
+        ("php", "php-runtime", "php"),
+    ):
+        resolved = resolve_approved_stack_plan(
+            ApprovedStackPlan(backend_language=language_id, runtime=runtime_id),
+            resource_root=ROOT,
+        )
+        assert resolved.plan.runtime == runtime_id
+        assert resolved.skill_ids == (language_skill,)

@@ -1,26 +1,110 @@
 ---
 name: django
-description: Django implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Django guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
 # Django
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Django is an integrated request, ORM, form, migration, template, and security
+framework. Follow the project’s Django and Python versions, settings module,
+database backend, installed apps, ASGI/WSGI entrypoint, and middleware ordering.
+The request path is URL resolution → middleware → view → response; middleware
+may transform both the request and response, and order is observable behavior.
 
-## Procedure
+## Views, forms, and authorization
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect Django project manifests, lockfiles, settings/runtime configuration, URL and app layout, and test scripts. Preserve view/form/model boundaries, middleware behavior, migrations ownership, and CSRF/authentication contracts.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- Keep views focused on HTTP translation and orchestration. Put reusable
+  business rules in the existing application/domain owner rather than
+  duplicating them in templates, signals, or model save hooks.
+- Use forms or serializers as input validation boundaries. Form validation
+  does not replace database constraints for invariants that must hold under
+  concurrent writes.
+- `Model.save()` does not automatically call `full_clean()`. Decide explicitly
+  whether validation belongs in the form, application operation, model method,
+  or database constraint, and make all paths preserve the same invariant.
+- CSRF protection is required for cookie-authenticated mutations. Do not
+  disable CSRF as a workaround for an API integration; use the approved
+  authentication and request contract.
+- Check object-level permissions after loading the resource when policy depends
+  on its owner or state. A template-hidden button is not access control.
+  Choose 403 versus 404 from the disclosure contract, not convenience.
+- Keep request-specific values out of module globals and long-lived singletons.
+  Middleware runs for many requests and can be sync or async depending on the
+  deployed stack; do not block an async path with synchronous I/O without an
+  explicit boundary.
 
-## Stop conditions
+## ORM query behavior and migrations
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+- QuerySets are lazy. Iterating, evaluating in a template, calling `len()`, or
+  converting to `list()` can issue SQL. Avoid repeated evaluation and
+  accidental N+1 access; choose `select_related` for appropriate single-valued
+  relations and `prefetch_related` for collections only after understanding
+  the actual access shape.
+- `FETCH_PEERS` introduced in Django 6.1 can batch on-demand loading for peers
+  from the same QuerySet; it may reduce common N+1 cases, while `FETCH_RAISE`
+  can reveal accidental database access in performance-sensitive code. Verify
+  version/backend support and query behavior before using it. It does not
+  replace explicit query planning for every relationship.
+- `transaction.atomic()` groups database changes, not remote API calls or
+  messages. Keep transactions short, avoid network I/O inside them, and use
+  after-commit/outbox patterns where an external effect must follow a committed
+  change.
+- Model and migration state must agree. Review generated migrations before
+  applying them; constraints, data backfills, and deployment ordering can make
+  a seemingly simple model change incompatible with old application versions.
+- QuerySets may be re-evaluated. If a stable snapshot is required, materialize
+  once deliberately; account for memory and ordering.
 
-## Evidence and handoff
+## Security and operations
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+Use Django's password/authentication primitives, signed-cookie/session
+mechanisms, template autoescaping, and ORM parameterization as designed.
+`mark_safe`, raw SQL, custom redirects, file uploads, and `extra()`/`RawSQL`
+are explicit trust boundaries. Validate redirect destinations and uploaded
+content. Keep `SECRET_KEY`, credentials, and debug diagnostics out of source
+and user-visible errors.
+
+Run deployment checks and verify `ALLOWED_HOSTS`, secure cookies, HTTPS proxy
+settings, CSRF trusted origins, static/media handling, logging redaction, and
+database connection lifecycle in the actual deployment environment.
+
+## Django 6.1 developments (checked 2026-12-02)
+
+Django 6.1 was released in August 2026. Its release notes document ORM fetch
+modes, database-level `ForeignKey.on_delete` options, and the new `MAILERS`
+configuration. The 6.1 notes also describe a move toward calendar versioning
+and deprecations.
+
+- Fetch modes can reduce unexpected per-instance queries or make them fail
+  explicitly, but should be selected with query-count tests and an understanding
+  of when data is fetched.
+- Database-level delete actions execute in SQL and are more efficient for large
+  graphs, but do not trigger the same Python delete signals as Django-managed
+  cascades. Check signal use, backend support, and data semantics before
+  switching.
+- `MAILERS` supports multiple named mail backends. In 6.1, legacy `EMAIL_*`
+  settings are deprecated but remain during transition; plan migration against
+  the project version rather than replacing them blindly.
+- Django 6.1 supports Python 3.12–3.15 (3.15 support begins in 6.1.3).
+  Database minimums also changed, including PostgreSQL 15+, MySQL 8.4+, and
+  SQLite 3.37+. These are release-specific facts, not Harpia stack pins.
+
+Read each relevant version's backwards-incompatible, deprecation, and security
+notes when upgrading. A current docs URL is not proof that an older project
+supports a feature.
+
+## Verification
+
+Use the project's test runner and database configuration. Test generated SQL,
+query counts when they are part of the change, transactions, CSRF, object
+permissions, migrations, and rendered output at the proper boundary. SQLite
+tests may not reproduce production database locking or constraint behavior.
+Avoid depending on global settings mutation or test order.
+
+Version-matched reference starting points:
+
+- [Django 6.1 release notes](https://docs.djangoproject.com/en/6.1/releases/6.1/)
+- [Django release notes and upgrade guidance](https://docs.djangoproject.com/en/6.1/releases/)
+- [QuerySet API](https://docs.djangoproject.com/en/6.1/ref/models/querysets/)
+- [Database transactions](https://docs.djangoproject.com/en/6.1/topics/db/transactions/)
+- [Django security](https://docs.djangoproject.com/en/6.1/topics/security/)

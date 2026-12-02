@@ -125,9 +125,11 @@ agents:
 
 def test_portable_architect_and_context_catalog_contracts() -> None:
     architect = (ROOT / "libraries/agents/architect.md").read_text(encoding="utf-8")
-    reviewer = (
-        ROOT / "libraries/agents/context-reviewer.md"
-    ).read_text(encoding="utf-8")
+    reviewer = " ".join(
+        (ROOT / "libraries/agents/context-reviewer.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
     for index_path in (
         ROOT / ".harpia/context/index.md",
         ROOT / "templates/project/.harpia/context/index.md",
@@ -158,8 +160,24 @@ def test_portable_architect_and_context_catalog_contracts() -> None:
     assert "active repository, harness, and operator Git policy" in architect
     assert "On 2026-11-28" not in architect
     assert "may inspect and manage Git state" not in architect
-    assert "use its candidate catalog" in reviewer
-    assert "Compact `current_state.md`" in reviewer
+    assert "execute the two registered skills in this order" in reviewer
+    assert "1. **Review:**" in reviewer
+    assert "2. **Maintenance:**" in reviewer
+    assert "No separate" in reviewer
+
+
+def test_context_reviewer_can_read_evidence_but_only_edit_context() -> None:
+    reviewer = " ".join(
+        (ROOT / "libraries/agents/context-reviewer.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+
+    assert "Read `AGENTS.md`, the active task" in reviewer
+    assert "relevant implementation and tests" in reviewer
+    assert "Do not modify application code, tests" in reviewer
+    assert "You may read relevant files in those areas as evidence." in reviewer
+    assert "Do not review or modify application code" not in reviewer
 
 
 def test_developer_resources_define_portable_tdd_and_scope_contracts() -> None:

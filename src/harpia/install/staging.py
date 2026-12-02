@@ -1,0 +1,187 @@
+"""Disposable managed-root staging, promotion, and recovery lifecycle."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import uuid
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+
+from .continuation_state import ContinuationState
+from .contracts import (
+    CONFIG_FILENAME,
+    CommandResult,
+    CommandRunner,
+    InstallError,
+    RealInstallError,
+    VenvBuilder,
+)
+
+
+def _continuation_artifacts(root: Path, *, staging: bool) -> tuple[Path, ...]:
+    artifacts = [root / ".venv" / "bin" / "python", root / CONFIG_FILENAME]
+    if not staging:
+        artifacts.extend((root / "bin" / "harpia", root / "bin" / "harpia-mcp"))
+    return tuple(artifacts)
+
+
+def _read_continuation(
+    result: CommandResult, root: Path, *, staging: bool
+) -> tuple[str, ...]:
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise RealInstallError(f"Managed installation continuation failed: {detail}")
+    try:
+        payload = json.loads(result.stdout.strip())
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise RealInstallError(
+            "Managed installation continuation returned malformed protocol output"
+        ) from exc
+    if not isinstance(payload, dict) or payload.get("status") != "completed":
+        raise RealInstallError(
+            "Managed installation continuation did not report status: completed"
+        )
+    warnings = payload.get("warnings", [])
+    if not isinstance(warnings, list) or any(
+        not isinstance(item, str) for item in warnings
+    ):
+        raise RealInstallError(
+            "Managed installation continuation returned invalid warnings"
+        )
+    missing = tuple(
+        str(path) for path in _continuation_artifacts(root, staging=staging)
+        if not path.is_file()
+    )
+    if missing:
+        raise RealInstallError(
+            "Managed installation continuation did not create required artifacts: "
+            + ", ".join(missing)
+        )
+    return tuple(warnings)
+
+
+class StagingLifecycle:
+    """Build and commit a disposable managed root, recovering failures safely."""
+
+    def __init__(
+        self,
+        *,
+        runner: CommandRunner,
+        venv_builder: VenvBuilder,
+        progress: Callable[[str], None],
+    ) -> None:
+        self._runner = runner
+        self._venv_builder = venv_builder
+        self._progress = progress
+
+    def install(
+        self,
+        *,
+        root: Path,
+        repository: Path,
+        continuation: ContinuationState,
+        restore_references: Callable[[], None],
+    ) -> tuple[str, ...]:
+        stage = root.parent / f".{root.name}.staging-{uuid.uuid4().hex}"
+        backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
+        old_present = root.exists()
+        warnings: list[str] = []
+        old_root_moved = False
+        swapped = False
+
+        def run_continuation(
+            continuation_root: Path,
+            *,
+            staging: bool,
+            previous_root: Path | None = None,
+        ) -> None:
+            state = replace(continuation, managed_root=continuation_root)
+            args = [
+                str(continuation_root / ".venv" / "bin" / "python"),
+                "-m", "harpia.install.continuation", "--state", state.as_json(),
+            ]
+            if staging:
+                args.append("--staging")
+            elif previous_root is not None:
+                args.extend(("--previous-root", str(previous_root)))
+            result = self._runner.run(tuple(args), cwd=repository)
+            warnings.extend(
+                _read_continuation(result, continuation_root, staging=staging)
+            )
+
+        try:
+            stage.mkdir()
+            self._progress("Creating managed virtual environment")
+            self._venv_builder.create(stage / ".venv")
+            interpreter = stage / ".venv" / "bin" / "python"
+            if not interpreter.is_file():
+                raise RealInstallError(
+                    f"Managed venv has no interpreter: {interpreter}"
+                )
+            self._progress("Installing Harpia package")
+            install_result = self._runner.run(
+                (str(interpreter), "-m", "pip", "install", "."), cwd=repository
+            )
+            if install_result.returncode != 0:
+                detail = install_result.stderr.strip() or install_result.stdout.strip()
+                raise RealInstallError(f"Harpia package installation failed: {detail}")
+            self._progress("Preparing under the managed interpreter")
+            run_continuation(stage, staging=True)
+
+            if old_present:
+                root.rename(backup)
+                old_root_moved = True
+            stage.rename(root)
+            swapped = True
+            self._progress("Finalizing under the managed interpreter")
+            run_continuation(
+                root, staging=False, previous_root=root if old_present else None
+            )
+        except (InstallError, OSError) as exc:
+            rollback_error: Exception | None = None
+            try:
+                # Restore references while both roots still exist; only then
+                # displace/remove the replacement and recover the old root.
+                if swapped:
+                    restore_references()
+                if old_root_moved:
+                    if not backup.exists() or backup.is_symlink():
+                        raise OSError(
+                            f"old managed root backup is unavailable: {backup}"
+                        )
+                    displaced = root.parent / f".{root.name}.failed-{uuid.uuid4().hex}"
+                    if root.exists():
+                        root.rename(displaced)
+                    try:
+                        backup.rename(root)
+                    except OSError:
+                        if displaced.exists() and not root.exists():
+                            displaced.rename(root)
+                        raise
+                    if displaced.exists():
+                        shutil.rmtree(displaced)
+                elif swapped and root.exists() and not root.is_symlink():
+                    shutil.rmtree(root)
+                if stage.exists() and not stage.is_symlink():
+                    shutil.rmtree(stage)
+            except (OSError, RealInstallError) as restore_exc:
+                rollback_error = restore_exc
+            if rollback_error is not None:
+                raise RealInstallError(
+                    f"{exc}; safe lifecycle rollback failed: {rollback_error}; "
+                    f"retaining managed root {root}"
+                ) from exc
+            raise
+
+        # Backup removal is post-commit housekeeping and must not undo success.
+        if backup.exists():
+            try:
+                shutil.rmtree(backup)
+            except OSError as cleanup_error:
+                warnings.append(
+                    "Retained previous managed-root backup after cleanup failure: "
+                    f"{backup}: {cleanup_error}"
+                )
+        return tuple(warnings)

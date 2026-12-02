@@ -1,26 +1,60 @@
 ---
 name: blade
-description: Blade implementation guidance that inspects the actual project contract, configuration, testing, and technology-specific failure boundaries.
+description: Blade guidance for the technology-specific design, compatibility, and failure boundaries of an approved project.
 ---
 
 # Blade
 
-This technology definition is advisory and is selected only by an approved technology plan. It does not grant permission, select a dependency, or invent a project contract.
+Blade is Laravel's compiled view language. Templates should render an
+authorized, purpose-built view model; keep database queries, authorization,
+and business decisions in the application boundary. Inspect the installed
+Laravel major and view conventions because Blade directives and component
+behavior evolve with Laravel.
 
-## Procedure
+## Output and composition
 
-1. Read the active task, approved architecture, and project conventions. Inspect actual manifests, lockfiles, runtime configuration, and test scripts before making technology-specific assumptions.
-2. Inspect Blade view paths, component contracts, Laravel configuration, manifests, lockfiles, and test scripts. Preserve escaping, layouts, slots, conditional states, and the boundary between view composition and domain behavior.
-3. Keep the technology boundary compatible with the approved architecture. Separate adapter, application, domain, rendering, and persistence responsibilities as applicable; do not copy external setup or assume a framework that the project has not selected.
-4. Implement the smallest approved change, then run the repository's existing deterministic testing and failure-handling procedure. Add no project-specific command, version, budget, threshold, permission, or dependency unless approved.
-5. Report what the technology evidence supports and what remains unverified. This definition is advisory and non-authorizing.
+- `{{ ... }}` is HTML-escaped. `{!! ... !!}` deliberately emits raw output and
+  must not receive untrusted content. Escaping HTML does not validate URL
+  schemes, JavaScript, CSS, or authorization.
+- Use components for reusable pieces with explicit props, slots, and attribute
+  forwarding. Avoid implicit view state that makes a component depend on
+  unrelated caller variables.
+- Use layouts and sections for page structure; use includes for simple partial
+  rendering. Choose the simplest mechanism and pass the data the template needs
+  explicitly.
+- Use `@csrf` and the framework's method-spoofing conventions for forms.
+  Server-side validation remains authoritative; a hidden field or disabled
+  button is never access control.
+- Route helpers should generate links from named routes and parameters. Verify
+  user-controlled redirect destinations and generated URLs against the
+  application's route contract.
+- Avoid heavy PHP work in directives and view composers. Rendering should be
+  predictable; repeated rendering must not duplicate writes, sends, or other
+  effects.
 
-## Stop conditions
+## Security and rendered behavior
 
-- Stop when manifests, lockfiles, runtime configuration, test scripts, or the approved technology contract are missing or contradictory for the decision at hand.
-- Stop when the requested behavior needs an unapproved version, dependency, framework, migration, permission, external effect, or architecture change.
-- Stop when a failure cannot be reproduced or a side effect cannot be inspected safely.
+An HTML-safe value is not automatically safe in a JavaScript or URL context.
+Treat `Htmlable`, custom directives, and `Js::from` as explicit context choices.
+Do not pass whole ORM models when a narrow view model is sufficient; this
+reduces accidental data disclosure and relation access.
 
-## Evidence and handoff
+Test validation errors, old input, empty states, escaping, conditional
+visibility, and asset/route generation using the actual Blade environment.
+Component tests should verify rendered output and interaction contracts rather
+than snapshotting private compiler output.
 
-Report inspected files and relevant lines, technology-specific design choices, deterministic test and failure commands with exit codes, side-effect checks, limitations, and unresolved contract questions. Hand off implementation decisions to the owning role; this advisory skill never authorizes them.
+## Laravel 13 notes (checked 2026-12-02)
+
+Laravel 13's release notes describe expanded PHP attribute support and updated
+controller/authorization and queue declarations. Blade remains presentation
+syntax: these framework-level attributes do not make a Blade directive a
+security boundary or authorize a rendered action. Use the Laravel 13 docs only
+when the Composer lock resolves that major; verify any new directive or
+component syntax against the matching framework.
+
+Version-matched reference starting points:
+
+- [Laravel Blade templates](https://laravel.com/docs/13.x/blade)
+- [Laravel CSRF protection](https://laravel.com/docs/13.x/csrf)
+- [Laravel 13 release notes](https://laravel.com/docs/13.x/releases)

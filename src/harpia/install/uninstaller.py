@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from harpia.adapters.harness import RegistrationOwnership, supported_adapters
+from harpia.config.paths import managed_installation_path
 
-from .flow import managed_installation_path
 from .paths import (
     external_launcher_path,
     external_mcp_launcher_path,

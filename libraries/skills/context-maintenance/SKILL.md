@@ -1,26 +1,63 @@
 ---
 name: context-maintenance
-description: Reconciles maintained project context with verified final implementation state after an approved change or review handoff.
+description: Maintains verified project context by updating facts, removing stale content, and organizing focused domain documents.
 ---
 
 # Context maintenance
 
-Use this skill after implementation and verification when current state, architecture, module ownership, or decisions may have changed.
+Context maintenance is the application stage after context review. The
+`context-reviewer` uses this capability to keep project context accurate,
+concise, and selectively readable. It may edit only paths allowed by its
+effective permission plan, currently within `.harpia/context/**`.
 
-## Procedure
+## Apply the review plan
 
-1. Read the context index and identify the owning core document; load only documents affected by the verified change.
-2. Compare the final repository state, tests, task evidence, and existing context. Separate stable facts, approved decisions, and unresolved questions.
-3. Replace stale current-state facts instead of adding a chronology. Update module ownership or architecture only when verified responsibility changed.
-4. Keep optional context documents uncreated unless the catalog condition and explicit operator confirmation are satisfied.
-5. Review the context diff for factual scope, concise wording, English content, and no unsupported claims.
+1. Read the context index and the reviewer's evidence-backed maintenance plan.
+   Recheck the relevant repository evidence before applying each change.
+2. Update the existing document that owns each verified fact. Replace stale
+   statements instead of adding a chronology.
+3. Move facts when another document is the clear owner. Keep a concise summary
+   and a pointer in a core document when that helps readers find focused detail;
+   do not duplicate the full explanation.
+4. Remove obsolete claims. If a domain document no longer contains useful
+   current facts, remove the document and update its catalog entry after
+   preserving any still-valid facts in their proper owner.
+5. Report the changed paths, sources, unresolved questions, and final diff.
+   Report explicitly when no context update is warranted.
 
-## Stop conditions
+## Organize focused context
 
-- Stop when the final implementation or decision is not verified.
-- Stop when ownership is ambiguous or a new optional context document lacks explicit confirmation.
-- Stop rather than recording task history, assumptions, or residuals as resolved facts.
+The context reviewer owns the logical decision to create a focused document
+when verified facts are stable, substantial, and distinct, and isolating them
+will make unrelated context reads more concise. No separate per-document
+operator confirmation is required for this delegated maintenance decision.
 
-## Evidence and handoff
+When creating a document:
 
-Report the source evidence, document ownership, exact context paths changed, unresolved questions, and the final context diff for architect validation.
+- Prefer an existing catalog candidate when it accurately describes the domain.
+- If no candidate fits, choose a clear path, add a catalog entry with its
+  purpose, owner, and creation condition, and create the document in the same
+  maintenance pass.
+- Put only verified facts for that domain in the new document. Update relevant
+  core documents with a concise pointer instead of duplicating its details.
+- Update the index so agents can decide when to load the document. Do not make
+  every agent read every domain document by default.
+
+Do not create a document for speculative features, task history, a short detail
+that fits clearly in an existing owner, or a duplicate of another context file.
+Choose boundaries from the actual facts: for example, queue processing and
+caching may deserve separate documents, a combined document, or no new document
+depending on their scope and ownership in that project.
+
+## Evidence and boundaries
+
+- Prefer explicit operator decisions and active task criteria, then current
+  implementation and focused tests, fresh verification, existing context, and
+  historical task records. Report conflicts instead of guessing.
+- Keep current-state documents factual and non-chronological. Do not mark an
+  accepted risk or unresolved decision as fixed.
+- Update the context index whenever documents are added, removed, or rerouted.
+- Do not edit application code, tests, agents, skills, technology catalogs, tasks,
+  project configuration, or harness files.
+- This skill does not grant filesystem permission. The effective typed
+  permission plan and active task scope remain authoritative.
