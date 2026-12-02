@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# Local OpenCode adapter output; canonical Harpia content stays in .harpia/
+# and libraries/.
+/.opencode/
+
+# Test and type-check output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local Harpia task state
+.harpia/tasks/current.md
+.harpia/tasks/future/*
+!.harpia/tasks/future/README.md

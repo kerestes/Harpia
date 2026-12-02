@@ -1,0 +1,105 @@
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from harpia.catalog.loader import load_catalog
+from harpia.config.project_origin import ProjectOrigin
+from harpia.decider.ollaya_client import ChoiceDecision, Decision
+from harpia.decider.service import DecisionService
+from harpia.engine.requests import DecideStackRequest
+from harpia.engine.use_cases.decide_stack import decide_stack
+
+
+class FakeService:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def decide(self, **kwargs: Any) -> Decision:
+        self.calls.append(kwargs)
+        if kwargs["response_type"] == "score":
+            from harpia.decider.ollaya_client import ScoreDecision
+
+            return ScoreDecision(model="fake", probabilities={"fit": 1.0}, score=0.5)
+        return ChoiceDecision(
+            model="fake", probabilities={"fit": 1.0}, choice=kwargs["options"][0]["id"]
+        )
+
+
+def test_decide_stack_preserves_catalog_candidates_without_writes(
+    tmp_path: Path,
+) -> None:
+    origin = ProjectOrigin(tmp_path, object(), object())  # type: ignore[arg-type]
+    fake = FakeService()
+    result = decide_stack(
+        DecideStackRequest(tmp_path, "a project description"),
+        catalog=load_catalog(),
+        origin=origin,
+        service=DecisionService(fake),
+    )
+    assert len(result.backend_languages) > 1
+    score_calls = [call for call in fake.calls if call["response_type"] == "score"]
+    assert len(score_calls) >= len(result.backend_languages)
+    assert all(
+        [option["id"] for option in call["options"]] == ["poor-fit", "strong-fit"]
+        for call in score_calls
+    )
+    assert all("Candidate:" in call["question"] for call in score_calls)
+    assert {
+        answer.candidate_id for answer in result.evidence if answer.candidate_id
+    } >= {item.id for item in result.backend_languages}
+    assert result.evidence
+    assert len(result.primary_databases) > 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_noul_decisions_are_explicitly_unresolved(tmp_path: Path) -> None:
+    from harpia.decider.ollaya_client import NoulDecision
+
+    class NoulService:
+        def decide(self, **_: Any) -> Decision:
+            return NoulDecision(model="fake", probabilities={}, noul=0.5)
+
+    origin = ProjectOrigin(tmp_path, object(), object())  # type: ignore[arg-type]
+    result = decide_stack(
+        DecideStackRequest(tmp_path, "a project description"),
+        catalog=load_catalog(),
+        origin=origin,
+        service=DecisionService(NoulService()),
+    )
+    assert result.missing_information
+    assert result.next_questions
+    assert any("unresolved" in question for question in result.next_questions)
+
+
+def test_catalog_failure_propagates_from_use_case(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import harpia.engine.use_cases.decide_stack as use_case
+    from harpia.catalog.loader import CatalogValidationError
+
+    monkeypatch.setattr(
+        use_case, "load_catalog", lambda: (_ for _ in ()).throw(
+            CatalogValidationError("catalog unavailable")
+        )
+    )
+    origin = ProjectOrigin(tmp_path, object(), object())  # type: ignore[arg-type]
+    with pytest.raises(CatalogValidationError, match="catalog unavailable"):
+        decide_stack(
+            DecideStackRequest(tmp_path, "description"), origin=origin
+        )
+
+
+def test_decider_failure_propagates_from_use_case(tmp_path: Path) -> None:
+    class FailingService:
+        def decide(self, **_: Any) -> Decision:
+            raise RuntimeError("decider unavailable")
+
+    origin = ProjectOrigin(tmp_path, object(), object())  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError, match="decider unavailable"):
+        decide_stack(
+            DecideStackRequest(tmp_path, "description"),
+            catalog=load_catalog(),
+            origin=origin,
+            service=DecisionService(FailingService()),
+        )

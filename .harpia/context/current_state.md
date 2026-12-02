@@ -1,0 +1,330 @@
+# Current state
+
+Harpia is an initial Python framework scaffold with working
+metadata/configuration utilities, project initialization and registration,
+minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
+Canonical planner, discovery-skill, and independent-reviewer materialization
+during `harpia init` is implemented for OpenCode, Codex, and Claude Code. Typed
+catalog-backed decision discovery, read-only `decide_stack` and
+`check_stack_compatibility` use cases, and their MCP adapters are implemented;
+complete stack compatibility/implementation, init-time stack-selected skill
+materialization, and broader harness workflow remain unimplemented. A strict
+84-resource skill library, typed composition boundary, and direct native skill
+materialization path are implemented separately from initialization.
+
+## Implemented
+
+- Python package metadata, pinned runtime/development dependencies, and
+  `harpia`/`harpia-mcp` entrypoints.
+- `harpia --version` and an MCP `harpia_status` tool served over stdio.
+- Linux-only `install.sh` prerequisite checks for a compatible Python 3.11-3.15
+  interpreter with `venv`. `--dry-run` remains dependency-safe and
+  non-destructive; `--apply` invokes the real installer from the repository
+  root.
+- `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
+  validation, Ollaya-first onboarding, managed-interpreter continuation,
+  staging/swap and rollback, disposable-root installation/removal, bounded
+  launcher handling, and supported global MCP registration adapters. Onboarding
+  probes the default local endpoint before alternate URLs, requires explicit
+  model/default/download authorization, and persists only after typed
+  `/api/decide` readiness with `choice: ready`.
+- The host phase creates a staging virtual environment and installs the package;
+  dependency-dependent finalization runs through
+  `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
+  non-secret state and machine-readable completion validation.
+- Managed and user-local `harpia` and `harpia-mcp` launchers are direct POSIX
+  wrappers. They invoke the managed interpreter with the correct module and
+  forward only the caller's `"$@"` arguments; no synthetic `harpia` or
+  `harpia-mcp` argument is inserted. A temporary PATH smoke test executed the
+  installed `harpia --version` launcher and returned `0.1.0`.
+- The canonical managed directory is disposable and rebuildable. Installation
+  builds a staging root, promotes it only after staging finalization, performs
+  final continuation and registration, and restores the prior root/references
+  on tested failure paths. The operator confirmed that a clean reinstall now
+  works. Exact recognized previous Harpia launcher and reserved MCP references
+  are migrated during reinstall; unrelated or conflicting external launchers
+  are preserved and reported.
+- OpenCode registration reads both `opencode.json` and `opencode.jsonc`, has
+  narrow support for comments and trailing commas, preserves unrelated settings,
+  and updates recognized stale `harpia` entries in file-backed layers without
+  requiring the OpenCode executable. Fresh registration uses structured argv for
+  the documented V2 command shape
+  `opencode mcp add harpia --global -- <managed harpia-mcp command>`. Codex and
+  Claude Code retain file-backed user-scope adapters. Real CLI evidence remains
+  limited as described below.
+- Global configuration is a strict schema-version-1 YAML document containing
+  the Ollaya-only `decider.provider`, decider settings,
+  `decider.compute_target`, and harness name/preferences. Invalid or different
+  existing configuration is preserved as a conflict, and a pre-existing
+  `harness.yml` remains unowned legacy content.
+- Active installation and removal do not require or write an ownership
+  manifest/digest record. Uninstall validates the canonical managed path,
+  observes supported reserved `harpia` entries, removes registrations before
+  bounded external launchers and the managed root, and preserves unsafe,
+  modified, conflicting, or unverifiable external targets. Explicit
+  confirmation is required; global configuration, projects, Ollaya, models,
+  drivers, and unrelated harness settings are preserved.
+- `harpia init` targets the invocation directory, asks for the repository name
+  first, rejects existing Harpia state or unexpected content before writing,
+  and preserves approved starter files and supported harness directories. It
+  writes validated `.harpia/project.yml`, a project context skeleton, and an
+  `AGENTS.md` only when that file is absent. It does not create
+  `.harpia/agents/` or `.harpia/skills/`.
+- Canonical planner materialization validates the planner and portable
+  `project-discovery` skill resources from repository or installed data, renders
+  native planner formats for OpenCode, Codex, and Claude Code, and copies the
+  canonical skill source without frontmatter rewriting. Initialization also
+  materializes the canonical `reviewer`/`reviewer-2` pair in each harness's
+  native format, using project models before installation preferences, assigning
+  one model to both reviewers when only one is available, and omitting model
+  fields when neither source exists; OpenCode and Claude Code preserve model
+  identifiers as YAML strings, and Codex uses `developer_instructions`. Existing
+  planner, skill, and reviewer targets are preserved and propagated in the
+  initialization result; the CLI reports preserved paths (with an accepted
+  imprecise planner label). Unsupported policy restrictions are explicit
+  degradations and require confirmation before planner files are written. Claude
+  Code planner output includes `name: planner` and `description`.
+- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 84
+  portable `SKILL.md` resources. The loader supports repository and installed
+  roots and validates metadata, classifications, activation boundaries,
+  relationships, and registered source paths. Agent role bindings, explicit
+  approved catalog plans, typed task/invocation selections, and typed
+  verification selections compose deterministically as role, approved-plan,
+  contextual, and trailing verification groups without changing permission
+  plans.
+- Approved catalog plans resolve only explicit canonical technology IDs;
+  relational and document data-model entries reference their family modeling
+  skills, while selection sentinels remain non-skill selections. Direct skill
+  materialization supports OpenCode, Codex, and Claude Code destinations,
+  preserves existing targets, and applies new files through the bounded writer.
+  The materializer rechecks caller-provided source provenance, canonical root
+  containment, regular-file status, and symlink state immediately before a
+  read, but does not provide independent provenance authentication or an atomic
+  descriptor-relative read guarantee (see accepted residual risks).
+- Project initialization uses typed CLI-to-engine request dispatch. Its local
+  `ProjectPolicy` is semantic and repository-specific: it groups filesystem and
+  shell access, refined Git operations (`inspection`, `local_mutations`,
+  `remote_writes`, `destructive`, and `worktree`), Docker operations
+  (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and
+  `destructive`), network access, and secrets. `harpia init` presents the
+  complete selected policy and requires explicit confirmation before any project
+  or registry write. The approved `free-with-git-restrictions` preset remains
+  fail-closed for unknown operations; policy choices are stored in project
+  metadata and the installation-local registry snapshot, never in global
+  configuration. The selected global harness and one or two validated
+  project-scoped agent/model declarations are copied into local metadata.
+- The typed permission resolver intersects the selected agent role baseline with
+  repository policy, task/component/invocation scopes, and harness capabilities.
+  Semantic `allow` is executable, `approve` is `requires_confirmation`, and
+  `deny` is not executable. Repository policy cannot grant
+  `harness_mcp_startup` or `direct_agent_installation_access` to a role whose
+  baseline lacks those capabilities; current read-only reviewer/gate
+  (`read_only_review`), concept-tester, architect, and implementation profiles
+  therefore deny both operations even when the policy summary contains the
+  startup allowance. Architect `coordinate`
+  remains a role capability outside repository-policy narrowing. This is a
+  semantic plan boundary, not complete native permission enforcement in every
+  harness.
+- The installed core registry is a schema-version-1 YAML file at
+  `<managed-root>/runtime/projects.yml`. Initialization registers the normalized
+  project address, name, selected harness, policy, and agent/model snapshot,
+  detects conflicting or duplicate registrations, and normalizes registry read
+  failures into the CLI-handled initialization error boundary. The production
+  initialization path resolves the canonical managed root and exposes no
+  arbitrary registry-root override.
+- `src/harpia/scaffolding/writer.py` provides a reusable bounded project-file
+  writer. It validates resolved targets remain under the project root, preserves
+  pre-existing user files, records each file and directory immediately after
+  creation, and rolls back paths created by its transaction. Write and rollback failures expose
+  deterministic recovery paths. Project initialization uses this writer.
+- Resource lookup supports repository, installed, or `HARPIA_DATA_DIR` content;
+  package data-files declare the libraries, catalog marker, and templates.
+- The current canonical planner, `project-discovery` skill, expanded 84-resource
+  skill library, project/global starter templates, architecture guidance, and
+  task templates are present and package-declared. Generic skill composition is
+  explicit and typed; it is not inferred from free-form text. The
+  repository-root `.opencode/` directory is ignored local harness output and is
+  not present in the current checkout.
+- The canonical agent registry and portable resources include architect,
+  concept-tester, delegated implementation roles including
+  `database-specialist`, the independent reviewer pair, read-only governance
+  gates (`qa-engineer`, `security-reviewer`, `mcp-specialist`,
+  `database-reviewer`, and `design-reviewer`), and `context-reviewer`.
+  `catalog-curator` is removed; no data or Big Data reviewer is registered.
+  Agent instructions remain
+  harness-neutral; typed permission plans are the authority, while native
+  harness enforcement and the broader agent workflow remain incomplete.
+  `database-specialist` remains a delegated implementation role with the
+  `implementation` profile; `database-reviewer` is a separate read-only gate.
+  With no model sources, initialization creates no project agent declarations.
+- The declarative catalog at `catalog/stacks/` is versioned YAML validated by strict typed models and cross-resource reference checks. It includes backend/frontend choices, explicit `no-primary-database` and `no-auxiliary-store` sentinels, and contextual question sources.
+- `check_stack_compatibility` is a read-only, project-independent lookup for one
+  non-blank name in exactly `language`, `framework`, `database`, or
+  `auxiliary_store`. Catalog IDs and curated aliases are matched case-insensitively
+  after punctuation and spacing are removed; unknown or ambiguous names return a
+  deterministic unsupported result. Language resolution accepts the JavaScript
+  language and its Node.js runtime aliases (`javascript`, `node`, `nodejs`,
+  `NodeJs`, and `node.js`) with canonical ID `javascript`; `redis` is supported in
+  the auxiliary-store category. The lookup does not inspect project identity,
+  policy, versions, or complete technology combinations.
+- Ollaya decision support uses configured endpoint/model/timeout values, typed `choice`/`score`/`noul` responses, and a sequential executor that sends the original description plus structured prior answers. It preserves typed evidence and does not invent confidence thresholds or choose a complete stack.
+- `decide_stack` is a read-only engine use case. It authenticates a project directory against local metadata and the installation registry, evaluates independent catalog-backed proposals with nested language/framework and data-model/database branches, preserves unresolved information, and performs no writes.
+- MCP exposes `harpia_status`, a thin `decide_stack` tool accepting only
+  `directory` and `description`, and a thin `check_stack_compatibility` tool
+  accepting only `category` and `name`. The latter is project-independent,
+  translates to the shared engine request, sanitizes expected failures, and
+  returns the catalog support result without complete compatibility approval or
+  implementation behavior. A thin `sign_task` tool accepts task-signature
+  metadata and returns only the task ID and serialized header; signing and
+  finalization are pure operations and do not write task files.
+- Task-signature metadata is typed and deterministic. Explicit keywords are
+  limited to 15 normalized values of at most 64 characters each; fallback
+  keywords are deduplicated and limited to 15; serialized YAML front matter is
+  rejected above 4096 UTF-8 bytes. Version-2 headers omit the unused
+  `corrective_loop_subject` field. Lineage validation and completion metadata
+  preserve task identity. Task templates provide a structured lifecycle-event
+  block for corrective cycles and operator bypasses; `sign_task` does not
+  validate or index these body events, and no history-search MCP tool exists.
+- Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
+  presentation and pre-write rejection, MCP status and `decide_stack`, project
+  policy, project registry and reusable writer rollback, configuration and resource
+  lookup, Ollaya-only onboarding, installer staging/continuation and real
+  isolated lifecycle behavior, launcher conflicts and migration, supported
+  harness adapters, OpenCode JSONC fixtures, registration rollback, and
+  disposable uninstall behavior, focused support-lookup regressions,
+  reviewer/governance-resource contracts, skill loading, composition, catalog
+  references, materialization, packaging, and task-signature/MCP-signing
+  behavior. The full suite passed with 269 tests; Ruff, mypy, wheel packaging,
+  and `git diff --check` passed.
+
+## Scaffolded or not implemented
+
+- General project planning, stack recommendation or confirmation, complete stack
+  combinations, complete compatibility approval/evaluation, stack implementation,
+  and init-time stack-selected agent/skill generation are not implemented. The
+  catalog provides typed discovery resources and the individual support lookup,
+  while explicit approved plans can resolve definition skills through the
+  separate composition boundary.
+- CLI still exposes no project-management decision command beyond the initial
+  `init` command. MCP exposes read-only `decide_stack` and the individual
+  `check_stack_compatibility` lookup in addition to status; there is no complete
+  compatibility or `implement_stack` tool.
+- Init-time stack-selected agent/skill rendering or import, project library
+  installation/upgrades, and broader generated native harness configuration are
+  not implemented. Direct resolved-skill materialization is implemented
+  separately from `harpia init`; canonical planner/discovery materialization is
+  implemented during initialization, and the installer only handles global MCP
+  registration.
+- The real installer is intentionally Linux-only and repository-source-only for
+  this phase. It does not modify shell startup files, install GPU drivers, or
+  remove Ollaya, models, projects, or harness-specific files. The official
+  Ollaya installer remains an explicitly authorized external shell boundary;
+  model pull/load is performed only after explicit authorization. A successful
+  install reports that a new terminal or shell command-lookup refresh may be
+  needed.
+
+## Accepted residual risks and limitations
+
+- `HARPIA-SECOND-MEDIUM-001` remains unresolved and accepted by explicit
+  operator approval: registry persistence uses the predictable
+  `.projects.yml.tmp` path without exclusive creation or ownership tracking. A
+  pre-existing temporary file can be overwritten and removed on failure, and a
+  pre-existing symlink can redirect the write. This is an extreme edge-case
+  risk, not a verified fix.
+- `HARPIA-CYCLE7-HIGH-001` remains unresolved and accepted: OpenCode migration
+  can touch both `opencode.json` and `opencode.jsonc`, while the continuation
+  snapshot/restore boundary does not cover every layer consistently. A later
+  registration failure can therefore leave one layer pointing at a replacement
+  runtime during rollback.
+- `HARPIA-CYCLE7-MEDIUM-001` remains unresolved and accepted: the narrow JSONC
+  trailing-comma cleanup can alter a valid quoted string containing a matching
+  comma/brace sequence. Basic JSONC trailing-comma fixtures passing is not a
+  claim that arbitrary JSONC values are preserved.
+- `HARPIA-CYCLE7-MEDIUM-002` and `HARPIA-CYCLE7-MEDIUM-003` remain unresolved
+  and accepted: stale-reference matching is broader than an exact captured old
+  definition, and OpenCode registration trusts a successful CLI exit without a
+  postcondition reread.
+- `HARPIA-CYCLE7-MEDIUM-004` remains unresolved and accepted: production
+  supplies an absolute managed command while the real experiment verified the
+  bare `harpia-mcp` command. The experiment is not evidence that the production
+  absolute-path variant is fully interoperable.
+- The Low launcher subcommand and missing-CLI branch coverage gaps, and the Low
+  hard-linked external-launcher risk, remain accepted. Real Codex and Claude
+  Code CLI interoperability was not tested; adapter behavior there is supported
+  by deterministic fixtures only.
+- An operator installation with a legacy/conflicting external launcher may
+  preserve that launcher and report a conflict rather than overwrite it. Such a
+  preserved malformed or stale launcher can remain unusable; this does not
+  contradict the verified clean-reinstall path.
+- Corrective planner integration coverage remains incomplete by operator
+  acceptance: not every native artifact, installed-resource path, harness
+  initialization, degradation confirmation, CLI preservation report, or
+  planner-write rollback path has deterministic test coverage.
+- `HARPIA-SEC-CORRECTIVE-MEDIUM-001` remains unresolved and accepted by the
+  operator: materialization validates caller-supplied source/root consistency
+  but does not independently authenticate the source against an immutable
+  loader identity. A forged `Skill` can therefore pass those consistency checks
+  and copy external Markdown into a native destination.
+- `HARPIA-SEC-CORRECTIVE-MEDIUM-002` remains unresolved and accepted by the
+  operator: path-based source validation and `read_bytes()` are not an atomic,
+  descriptor-relative no-follow read. A concurrent replacement can race the
+  validation before the read. Neither accepted finding is described as
+  corrected.
+- Reviewer materialization has an accepted residual coverage gap:
+  `HARPIA-CORRECTION-MEDIUM-001` remains accepted because focused tests do not
+  assert every Codex metadata field or parameterize preservation across all
+  harnesses, although independent probes verified current artifacts and
+  behavior. `HARPIA-CORRECTION-LOW-001` (incomplete TOML control-character
+  escaping) and `HARPIA-CORRECTION-INFO-001` (raw-text zero-model assertion)
+  remain deferred; neither is described as resolved.
+- The repository-policy correction did not bind an untrusted policy object to a
+  project origin (`POLICY-LOW-002`), add global or personal policy, implement
+  worktree lifecycle execution, or provide full native permission enforcement.
+  Inherited agent-foundation path/symlink and execution-boundary observations,
+  the mixed working-tree scope mistake, and existing registry/concurrency risks
+  remain accepted or deferred historical limitations outside this correction.
+- The expanded skill library is package-declared and wheel-verified. Cross-family
+  review diversity was unavailable.
+- The first wheel verification ran before the operator-authorized removal of
+  obsolete package-data entries and exited 2 because the deleted template files
+  `templates/project/.harpia/agents/README.md` and
+  `templates/project/.harpia/skills/README.md` were still referenced. The
+  corrected tree builds successfully; this is historical packaging evidence,
+  not a current build failure.
+
+- `MCP-SERIALIZATION-MEDIUM-002R` is registered as open backlog card
+  `BACKLOG-MCP-POST-RETURN-SERIALIZATION`: FastMCP can still expose framework
+  diagnostics if an unsupported object reaches its post-return serializer.
+- `SECURITY-INPUT-MEDIUM-008` is registered as blocked backlog card
+  `BACKLOG-MCP-DECISION-RESOURCE-BUDGET`: no operator-approved limits exist
+  for description size, accumulated decision state, or Ollaya call count.
+  The remaining `DECIDER-COVERAGE-LOW-007R` test gap and
+  `SECURITY-OLLAYA-LOW-009` numeric-overflow residual are accepted and not
+  implemented. Informational auxiliary-cardinality and parent-language metadata
+  observations remain pending decisions.
+
+- The operator intentionally accepted two support-lookup behaviors: the
+  `no-auxiliary-store` catalog selection sentinel may be reported as supported,
+  and runtime aliases beyond Node.js may resolve through their parent language in
+  the `language` category. These are conscious design choices, not evidence of
+  complete stack compatibility.
+
+- Incomplete uninstall registration reporting, unreadable-registration
+  classification, recursive YAML definitions, special-file manifest/config
+  reads, and path-based filesystem TOCTOU behavior remain accepted outside this
+  correction scope. REAL-010 and REAL-011 are the accepted concurrency risks;
+  REAL-012 and REAL-014 are accepted Low risks. Leading-hyphen model
+  identifiers and broader real-harness interoperability remain outside the
+  authorized scope.
+- Semantic model availability beyond the explicit typed readiness answer and
+  extremely oversized numeric Ollaya payload handling remain deferred prototype
+  risks. REAL-013 (the former real-path CLI test isolation issue) is resolved
+  and verified. SCOPE-002, the template-whitelist observation, remains inherited
+  informational Phase 1 history. Earlier ownership/verification observations
+  remain accepted non-blocking Low residuals.
+- The former preserved-registration/runtime backlog card
+  `BACKLOG-MCP-UNINSTALL-PRESERVED-RUNTIME` was cancelled when the disposable
+  lifecycle was approved. That cancellation does not resolve the current
+  OpenCode rollback findings above.
+
+This document is a factual snapshot, not a changelog.

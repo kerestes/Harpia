@@ -1,0 +1,708 @@
+schema_version: 1
+skills:
+- id: software-architecture
+  source: software-architecture/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: backend-development
+  source: backend-development/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: concept-testing
+  source: concept-testing/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: context-review
+  source: context-review/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: database-gate
+  source: database-gate/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: database-specialist
+  source: database-specialist/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: design-gate
+  source: design-gate/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: design-specialist
+  source: design-specialist/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: frontend-development
+  source: frontend-development/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: mcp-gate
+  source: mcp-gate/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: project-governance
+  source: project-governance/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: qa-gate
+  source: qa-gate/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: review-contract
+  source: review-contract/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: security-gate
+  source: security-gate/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: backend-api-contracts
+  source: backend-api-contracts/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: backend-architecture
+  source: backend-architecture/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: testing-strategy
+  source: testing-strategy/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: test-driven-development
+  source: test-driven-development/SKILL.md
+  classification: definition
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: backend-validation-and-errors
+  source: backend-validation-and-errors/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: catalog-authoring
+  source: catalog-authoring/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: cli-cross-platform
+  source: cli-cross-platform/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: data-modeling
+  source: data-modeling/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: document-data-modeling
+  source: document-data-modeling/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: fastmcp-development
+  source: fastmcp-development/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: frontend-accessibility
+  source: frontend-accessibility/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: frontend-api-integration
+  source: frontend-api-integration/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: frontend-architecture
+  source: frontend-architecture/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: frontend-ssr-csr-hybrid
+  source: frontend-ssr-csr-hybrid/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: frontend-testing
+  source: frontend-testing/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: harness-adapters
+  source: harness-adapters/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: persistence-testing
+  source: persistence-testing/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: relational-data-modeling
+  source: relational-data-modeling/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: safe-scaffolding
+  source: safe-scaffolding/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: schema-migrations
+  source: schema-migrations/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: transactions-and-concurrency
+  source: transactions-and-concurrency/SKILL.md
+  classification: definition
+  activations:
+  - role
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: api-contract-change
+  source: api-contract-change/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: context-maintenance
+  source: context-maintenance/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: cross-family-review
+  source: cross-family-review/SKILL.md
+  classification: contextual
+  activations:
+  - invocation
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: database-review
+  source: database-review/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: design-review
+  source: design-review/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: mcp-review
+  source: mcp-review/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: parallel-worktree-orchestration
+  source: parallel-worktree-orchestration/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: performance-investigation
+  source: performance-investigation/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: playwright-browser-testing
+  source: playwright-browser-testing/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: project-discovery
+  source: project-discovery/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: queue-processing
+  source: queue-processing/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: schema-migration-change
+  source: schema-migration-change/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: security-review
+  source: security-review/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: security-sensitive-change
+  source: security-sensitive-change/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: task-authoring
+  source: task-authoring/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: verification
+  source: verification/SKILL.md
+  classification: contextual
+  activations:
+  - verification
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: visual-regression-testing
+  source: visual-regression-testing/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: java
+  source: java/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: jvm
+  source: jvm/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: spring-boot
+  source: spring-boot/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: jsp
+  source: jsp/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: csharp
+  source: csharp/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: dotnet
+  source: dotnet/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: aspnet-core-mvc
+  source: aspnet-core-mvc/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: razor
+  source: razor/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: python
+  source: python/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: cpython
+  source: cpython/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: django
+  source: django/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: django-templates
+  source: django-templates/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: javascript
+  source: javascript/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: nodejs
+  source: nodejs/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: express
+  source: express/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: php
+  source: php/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: php-runtime
+  source: php-runtime/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: symfony
+  source: symfony/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: twig
+  source: twig/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: laravel
+  source: laravel/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: blade
+  source: blade/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: server-rendered
+  source: server-rendered/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: client-rendered
+  source: client-rendered/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: hybrid
+  source: hybrid/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: vanilla-web
+  source: vanilla-web/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: react
+  source: react/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: nextjs
+  source: nextjs/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: postgresql
+  source: postgresql/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: sqlite
+  source: sqlite/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: mongodb
+  source: mongodb/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: mysql
+  source: mysql/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []
+- id: redis
+  source: redis/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  references: []
+  dependencies: []
+  conflicts: []

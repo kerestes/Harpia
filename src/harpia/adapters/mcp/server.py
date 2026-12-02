@@ -1,0 +1,142 @@
+"""FastMCP server entrypoint for Harpia.
+
+MCP tools translate structured tool arguments into the same typed requests used
+by the other adapters. Protocol output stays on stdout and diagnostics stay on
+stderr.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import ValidationError as FastMCPValidationError
+from fastmcp.server.middleware import Middleware, MiddlewareContext
+
+from harpia import __version__
+from harpia.engine import dispatcher
+
+from .contracts import CheckStackCompatibilityInput, DecideStackInput, SignTaskInput
+from .translator import (
+    compatibility_result_payload,
+    result_payload,
+    task_signature_payload,
+    to_check_stack_compatibility_request,
+    to_request,
+    to_sign_task_request,
+)
+
+
+class _ValidationErrorBoundary(Middleware):
+    """Keep framework validation diagnostics out of the MCP contract."""
+
+    async def on_call_tool(self, context: MiddlewareContext, call_next: Any) -> Any:
+        try:
+            return await call_next(context)
+        except FastMCPValidationError:
+            tool_name = getattr(getattr(context, "message", None), "name", "MCP tool")
+            if tool_name not in {
+                "decide_stack", "check_stack_compatibility", "sign_task"
+            }:
+                tool_name = "MCP tool"
+            raise ToolError(f"Invalid {tool_name} arguments") from None
+
+
+mcp = FastMCP("Harpia", middleware=[_ValidationErrorBoundary()])
+
+
+def get_status() -> dict[str, str]:
+    """Return the scaffold status without protocol-specific formatting."""
+
+    return {"name": "harpia", "version": __version__, "status": "scaffold"}
+
+
+@mcp.tool()
+def harpia_status() -> dict[str, str]:
+    """Return the installed Harpia version and scaffold status."""
+
+    return get_status()
+
+
+@mcp.tool()
+def decide_stack(directory: str, description: str) -> dict[str, Any]:
+    """Propose project technologies for a registered project directory."""
+
+    try:
+        request = to_request(DecideStackInput(directory, description))
+    except (TypeError, ValueError):
+        raise ToolError("Invalid decide_stack arguments") from None
+
+    try:
+        try:
+            result = dispatcher.dispatch(request)
+        except ValueError:
+            raise ToolError("Unable to decide stack for the supplied project") from None
+        except Exception:
+            raise ToolError("Stack decision is temporarily unavailable") from None
+        return result_payload(result)
+    except ToolError:
+        raise
+    except Exception:
+        raise ToolError("Unable to present the stack decision") from None
+
+
+@mcp.tool()
+def check_stack_compatibility(category: str, name: str) -> dict[str, Any]:
+    """Check one catalog technology without project or stack-combination context."""
+
+    try:
+        request = to_check_stack_compatibility_request(
+            CheckStackCompatibilityInput(category, name)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid check_stack_compatibility arguments") from None
+
+    try:
+        try:
+            result = dispatcher.dispatch(request)
+        except ValueError:
+            raise ToolError("Unable to check technology support") from None
+        except Exception:
+            raise ToolError("Compatibility lookup is temporarily unavailable") from None
+        return compatibility_result_payload(result)
+    except ToolError:
+        raise
+    except Exception:
+        raise ToolError("Unable to present the technology support result") from None
+
+
+def main() -> None:
+    """Run the MCP server using stdio transport."""
+
+    mcp.run(transport="stdio")
+
+
+@mcp.tool()
+def sign_task(
+    task_id: str,
+    kind: str,
+    objective: str,
+    scope_summary: str,
+    module: str,
+    origin_task: str | None = None,
+    accepted_findings: list[str] | None = None,
+    keywords: list[str] | None = None,
+    source_path: str | None = None,
+) -> dict[str, str]:
+    """Sign compact task metadata without writing a task file."""
+    try:
+        request = to_sign_task_request(SignTaskInput(
+            task_id, kind, objective, scope_summary, module, origin_task,
+            accepted_findings, keywords, source_path
+        ))
+    except (TypeError, ValueError):
+        raise ToolError("Invalid sign_task arguments") from None
+    try:
+        result = dispatcher.dispatch(request)
+        return task_signature_payload(result)
+    except ValueError:
+        raise ToolError("Invalid sign_task arguments") from None
+    except Exception:
+        raise ToolError("Task signing is temporarily unavailable") from None

@@ -1,0 +1,89 @@
+"""Typed, non-secret state for the managed installer continuation."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from .flow import (
+    OllayaEndpoint,
+    validate_harness,
+    validate_model_identifier,
+    validate_model_preferences,
+)
+
+
+@dataclass(frozen=True)
+class ContinuationState:
+    """Non-secret facts carried across the host/managed interpreter boundary."""
+
+    managed_root: Path
+    endpoint_url: str
+    model: str
+    harness: str
+    model_preferences: tuple[str, ...]
+    compute_target: str
+    authorize_config: bool
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.managed_root, Path):
+            raise TypeError("managed_root must be a path")
+        if not isinstance(self.authorize_config, bool):
+            raise TypeError("authorize_config must be a boolean")
+        OllayaEndpoint.from_url(self.endpoint_url)
+        validate_model_identifier(self.model)
+        validate_harness(self.harness)
+        validate_model_preferences(self.model_preferences)
+        if self.compute_target not in {"cpu", "gpu"}:
+            raise ValueError("compute_target must be cpu or gpu")
+
+    def as_mapping(self) -> dict[str, object]:
+        return {
+            "managed_root": str(self.managed_root),
+            "endpoint_url": self.endpoint_url,
+            "model": self.model,
+            "harness": self.harness,
+            "model_preferences": list(self.model_preferences),
+            "compute_target": self.compute_target,
+            "authorize_config": self.authorize_config,
+        }
+
+    def as_json(self) -> str:
+        return json.dumps(self.as_mapping(), separators=(",", ":"), sort_keys=True)
+
+    @classmethod
+    def from_mapping(cls, value: object) -> ContinuationState:
+        if not isinstance(value, dict):
+            raise ValueError("Continuation state must be an object")
+        allowed = {
+            "managed_root",
+            "endpoint_url",
+            "model",
+            "harness",
+            "model_preferences",
+            "compute_target",
+            "authorize_config",
+        }
+        if set(value) != allowed:
+            raise ValueError("Continuation state contains unsupported fields")
+        root = value["managed_root"]
+        preferences = value["model_preferences"]
+        if not isinstance(root, str) or not isinstance(preferences, list):
+            raise ValueError("Continuation state has invalid path or preferences")
+        scalar_names = ("endpoint_url", "model", "harness", "compute_target")
+        if any(not isinstance(value[name], str) for name in scalar_names):
+            raise ValueError("Continuation state has invalid text fields")
+        if not isinstance(value["authorize_config"], bool):
+            raise ValueError("Continuation state has invalid authorization")
+        if any(not isinstance(item, str) for item in preferences):
+            raise ValueError("Continuation preferences must be strings")
+        return cls(
+            managed_root=Path(root),
+            endpoint_url=value["endpoint_url"],
+            model=value["model"],
+            harness=value["harness"],
+            model_preferences=tuple(preferences),
+            compute_target=value["compute_target"],
+            authorize_config=value["authorize_config"],
+        )

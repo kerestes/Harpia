@@ -1,0 +1,473 @@
+# Architecture
+
+Harpia is one Python application with separate CLI and MCP adapters over
+shared application use cases. The current installer lifecycle is a Linux-only
+bootstrap boundary; it is not a collection of internal services.
+
+## Project-management design
+
+```text
+CLI syntax -> CLI translator ---\
+                                  -> typed request -> engine/use case
+MCP input -> MCP translator ----/                       |
+                                              decider -> plan/result
+                                              confirmation -> scaffolder
+CLI presenter <---------------- result ---------------- MCP presenter
+```
+
+The initial `harpia init`, canonical planner materialization, catalog-backed
+decision discovery, MCP `decide_stack`, and project-independent
+`check_stack_compatibility` support lookup slices are implemented. Complete
+compatibility approval, complete stack combinations, and implementation tools are
+not.
+
+## Implemented skill planning and materialization flow
+
+```text
+agent registry -> typed role bindings -> explicit approved catalog plan /
+typed task or invocation selection / typed verification selection
+     -> ResolvedSkillPlan
+     -> optional native materialization through the bounded project writer
+```
+
+The schema-version-1 `libraries/skills/registry.yml` allowlist contains 84
+portable `SKILL.md` resources. The loader validates resource metadata, safe
+registered paths, classifications, activations, dependencies, conflicts, and
+references from repository or installed roots. Agent role resources are joined
+with only explicit canonical approved-plan selections and typed contextual
+selections. Composition preserves role, approved-plan, contextual, and trailing
+verification group order, deduplicates resources, checks cross-group
+relationships, and does not alter the effective permission plan.
+
+Approved stack planning validates catalog skill references and resolves only
+explicit canonical technology IDs. Relational and document data-model catalog
+entries resolve their family modeling skills; selection sentinels do not load
+skills. The boundary does not infer a complete stack from descriptions,
+aliases, candidates, or model output.
+
+Direct materialization supports OpenCode, Codex, and Claude Code native skill
+destinations. It copies portable bytes, preserves existing targets and
+unrelated files, and writes new files through `scaffolding.writer`. Immediately
+before reading, it rechecks the caller-provided source root, canonical
+registered path, containment, regular-file status, and symlink state. This is
+not independent provenance authentication and is not an atomic
+no-follow/descriptor-relative read; the accepted residual findings
+`HARPIA-SEC-CORRECTIVE-MEDIUM-001` and
+`HARPIA-SEC-CORRECTIVE-MEDIUM-002` remain unresolved. Initialization does not
+automatically materialize a resolved stack skill plan.
+
+## Implemented read-only decision flow
+
+```text
+MCP decide_stack(directory, description)
+  -> typed DecideStackRequest
+  -> trusted project-origin resolution (metadata + registry)
+  -> validated catalog and configured Ollaya settings
+  -> sequential factual questions and independent candidate scoring
+  -> typed DecideStackResult
+  -> structured MCP presentation
+```
+
+The decision use case accepts only a trusted project directory and description.
+It keeps backend language/framework, frontend mode/technology, data model/database,
+and auxiliary-store proposals separate; nested branches require their selected
+context, and explicit no-database/no-auxiliary sentinels remain distinct from
+unresolved answers. It performs no filesystem or configuration writes and does not
+approve compatibility or generate a complete stack.
+
+## Implemented project-independent support lookup flow
+
+```text
+MCP check_stack_compatibility(category, name)
+  -> typed CheckStackCompatibilityRequest
+  -> validated catalog category/alias resolution
+  -> typed CheckStackCompatibilityResult
+  -> structured MCP presentation
+```
+
+The lookup accepts exactly one non-blank name in `language`, `framework`,
+`database`, or `auxiliary_store`; it does not require or accept project identity,
+policy, version, or stack-combination context. Catalog IDs and curated aliases are
+case-insensitive and normalized by removing punctuation and spacing. Unknown and
+ambiguous names are returned as unsupported without selecting an entry. The
+language lookup maps the Node.js runtime aliases to the canonical JavaScript
+language, and the auxiliary-store catalog includes Redis. This is individual
+catalog support discovery, not complete compatibility approval.
+
+## Implemented task-signature flow
+
+```text
+MCP sign_task(metadata)
+  -> typed SignTaskRequest
+  -> pure task-signature normalization and lineage validation
+  -> bounded YAML front matter serialization
+  -> compact {task_id, header} response
+```
+
+Task signing and finalization are pure operations: they validate caller-supplied
+kind and lineage, preserve task identity, and do not read or write task files.
+Explicit keywords are limited to 15 normalized values of at most 64 characters;
+fallback keywords are deterministically deduplicated and limited to 15. Serialized
+YAML front matter is rejected above 4096 UTF-8 bytes. The MCP adapter exposes only
+the task ID and serialized header.
+
+## Implemented initialization flow
+
+```text
+harpia init
+  -> invocation-directory and starter-content validation
+  -> TerminalInitInteraction
+  -> InitializeProjectRequest
+  -> explicit engine dispatcher
+  -> initialize_project use case
+      -> global harness/model snapshot
+      -> repository-local ProjectPolicy construction and confirmation
+      -> planner and reviewer materialization plans
+      -> reusable bounded scaffolding writer
+      -> canonical managed-root project registry
+```
+
+Initialization asks for the repository name first. It validates the target
+before writes, accepts only the approved starter content, preserves existing
+starter and supported harness files, and writes local `.harpia/project.yml`,
+context files, and a missing `AGENTS.md`. It materializes the canonical
+planner, `project-discovery` skill, and `reviewer`/`reviewer-2` pair for the
+selected harness within the same bounded write transaction. Reviewer models use
+project declarations before installation preferences, distribute one model to
+both reviewers, preserve two-model order, and omit the field when both sources
+are empty; OpenCode and Claude Code preserve model identifiers as YAML strings,
+and Codex uses `developer_instructions`. Existing native planner, skill,
+and reviewer targets are preserved and reported. Project policy is local
+metadata; initialization does not modify installation-wide configuration. The
+CLI presents all current policy fields and
+requires explicit confirmation before project files or the registry are written.
+The policy is semantic rather than a native harness permission document: the
+refined Git groups are `inspection`, `local_mutations`, `remote_writes`,
+`destructive`, and `worktree`; Docker has `inspection`, `builds_and_runs`,
+`privileged`, `host_mounts`, and `destructive`; filesystem, shell, network, and
+secrets remain separate groups. `allow` means executable, `approve` means
+confirmation is required, and `deny` means not executable.
+
+The project registry is a schema-version-1 YAML document at
+`<managed-root>/runtime/projects.yml`. It records the normalized project
+address, name, selected harness, semantic policy, and one or two project-scoped
+agent/model declarations. Production initialization obtains the managed root
+from the canonical installation path helper rather than from a caller-provided
+registry path. Conflicting or duplicate records stop initialization.
+
+## Repository policy and permission boundary
+
+The permission resolver builds an effective plan by intersecting the selected
+agent role baseline, repository policy, task scope, component scope, invocation
+scope, and selected harness capabilities. Later boundaries cannot broaden role
+authority. Repository policy therefore cannot grant `harness_mcp_startup` or
+`direct_agent_installation_access` when the selected role baseline lacks either
+capability; the current read-only reviewer/gate (`read_only_review`),
+concept-tester, architect, and implementation profiles deny both operations.
+The architect's `coordinate` capability is a role capability, not a repository
+policy group, and is preserved while repository
+operations are narrowed.
+
+These plans expose semantic states only. Harpia has no global or personal policy,
+no `implement_stack` use case/tool, and no complete native permission
+materialization or enforcement across the supported harnesses. Harness-specific
+planner degradation checks are a separate initialization boundary and do not
+constitute full runtime permission enforcement. Concept-tester invocations may carry
+separately typed, bounded experiment-artifact, future-task, and temporary-workspace
+scopes; delegated plans intersect those scopes with the parent and cannot broaden
+write authority. Relative repository scopes do not match absolute paths, so
+absolute temporary paths require an explicitly approved temporary-workspace scope.
+The resolver performs these checks independently of any one harness; supported
+harness capability declarations remain the adapter boundary.
+
+## Reusable project-file write boundary
+
+`scaffolding.writer` owns bounded application of an approved project-file plan.
+It validates that resolved targets remain under the project root, creates
+parent directories safely, records each created
+path immediately, and creates new files without replacing an existing target.
+On failure it removes only paths created by the transaction; rollback failures
+are returned as deterministic recovery paths. The writer is reusable by future
+scaffolding or MCP use cases but does not implement a general transaction
+framework or any MCP business tool.
+
+## Current installation lifecycle
+
+```text
+install.sh
+  -> dependency-light host bootstrap
+  -> Ollaya onboarding and typed readiness
+  -> disposable/staging managed root
+  -> managed .venv creation
+  -> package installation
+  -> managed-interpreter continuation
+  -> configuration and launcher finalization
+  -> reserved harness MCP registration
+
+uninstall.sh or harpia uninstall
+  -> canonical-root validation
+  -> reserved harness registration inspection/removal
+  -> bounded external-launcher handling
+  -> explicit disposable managed-root removal
+```
+
+The installer builds a replacement in a staging root, promotes it only after
+staging finalization, then performs canonical finalization and registration. A
+clean reinstall is verified. Recognized old Harpia launchers and reserved MCP
+references are migrated; unrelated or conflicting external targets are
+preserved and reported.
+
+## Lifecycle invariant and failure boundary
+
+**Never remove the managed runtime while a `harpia` registration may still
+point to it.**
+
+The implementation orders registration removal before external-launcher and
+managed-root removal, validates the canonical path, and uses staging/backup
+restoration for normal install failure paths. A known preserved reserved
+registration blocks disposable-root removal. Unreadable or ambiguous harness
+classification remains an accepted limitation outside this correction scope;
+it must not be presented as resolved. A failed continuation must return
+non-success and must not claim completion.
+
+This is the governing invariant and is covered in the tested normal paths, but
+not an absolute transaction guarantee: the accepted OpenCode multi-layer
+snapshot limitation can leave a layer pointing at a replacement runtime during
+rollback. The residual is recorded in `current_state.md` and `decisions.md`; it
+is not described as resolved here.
+
+## Stage 1 — Host bootstrap
+
+The host Python performs only dependency-light work:
+
+- Linux and Python prerequisite checks;
+- Ollaya endpoint discovery and typed readiness;
+- user authorization and selection of the Ollaya model;
+- creation of a staging or managed virtual environment;
+- `python -m pip install .` using the managed interpreter.
+
+The host phase must not import dependency-heavy configuration modules merely to
+continue installation. The declared package dependencies belong in the managed
+environment.
+
+## Stage 2 — Managed-interpreter continuation
+
+After package installation, the installer executes:
+
+```text
+<managed-root>/.venv/bin/python -m harpia.install.continuation
+```
+
+The continuation owns dependency-dependent work:
+
+- global configuration validation and writing;
+- canonical managed launcher finalization;
+- bounded external launcher handling;
+- reserved `harpia` MCP registration;
+- final completion reporting.
+
+The continuation state is typed, restricted to non-secret values, and must
+return an explicit machine-readable completion status. Missing, malformed, or
+non-completed continuation output is an installation failure.
+
+## Disposable managed root
+
+The canonical managed Harpia directory is disposable and rebuildable. It may
+contain:
+
+```text
+.venv/
+bin/harpia
+bin/harpia-mcp
+config.yml
+runtime/
+```
+
+Reinstallation may reset and rebuild this directory. Uninstall may remove the
+entire canonical directory after explicit confirmation. The active lifecycle
+does not require internal manifest/digest ownership or legacy manifest
+migration.
+
+Destructive operations must still verify the canonical managed path, reject
+symlinked path components, and never recursively remove an arbitrary
+caller-provided directory.
+
+## Launchers and external boundaries
+
+Managed and user-local launchers are direct POSIX wrappers that execute the
+managed interpreter and pass only the caller's `"$@"` arguments. The two exact
+external paths are:
+
+```text
+$HOME/.local/bin/harpia
+$HOME/.local/bin/harpia-mcp
+```
+
+The following harness paths are outside the disposable managed root:
+
+```text
+~/.config/opencode/opencode.json
+~/.config/opencode/opencode.jsonc
+~/.codex/config.toml
+~/.claude.json
+```
+
+External launcher conflicts are preserved and reported. Harness adapters may
+modify only the reserved MCP server entry named `harpia`; all other servers and
+unrelated settings are preserved. If a reserved harness configuration is
+unreadable, unsafe, or ambiguous, the installer/uninstaller must not assume
+that the entry is absent while deleting the runtime.
+
+## OpenCode registration boundary
+
+OpenCode registration is user-scope and uses the reserved server name `harpia`.
+The adapter reads both supported configuration layers and narrowly strips
+comments/trailing commas before decoding JSONC. Recognized stale entries can be
+updated in file-backed layers without the CLI. Fresh registration invokes the
+official command through structured argv, with the local `harpia-mcp` command
+after `--`, while preserving unrelated settings.
+
+The final review accepted, but did not resolve, four OpenCode limitations:
+
+- snapshots do not consistently cover every mutated JSON/JSONC layer during
+  rollback;
+- trailing-comma cleanup can alter certain quoted string values;
+- stale matching is broader than an exact captured old reference;
+- a successful CLI exit is not followed by a registration postcondition check,
+  and only the bare-command form was verified against a real CLI while
+  production uses an absolute managed command.
+
+Codex and Claude Code use their own file-backed adapters. Their real CLIs were
+not invoked in this environment.
+
+## Target responsibilities
+
+- `adapters/cli` handles terminal syntax, translates `init` into a typed request,
+  and presents terminal output.
+- `adapters/mcp` handles MCP tool schemas and presents MCP results; it exposes
+  status, the thin read-only `decide_stack` adapter, the project-independent
+  `check_stack_compatibility` adapter, and the compact `sign_task` adapter.
+- Each adapter translates inputs into shared typed requests.
+- `engine` owns application use cases and explicit request dispatch, not shell
+  parsing or MCP wire handling. Initial project initialization, read-only
+  `decide_stack`, the individual support lookup, and pure task-signature
+  signing/finalization are implemented; complete compatibility
+  approval/evaluation and implementation use cases are not.
+- `tasks` owns pure typed task-signature normalization, lineage validation,
+  completion metadata, and bounded header serialization. It does not write task
+  files.
+- `decider` owns the configured typed Ollaya client, service boundary, and
+  sequential catalog-question execution. It preserves typed evidence and does not
+  write files, choose a complete stack, or apply confidence thresholds. The planner
+  materialization boundary validates canonical resources, projects policy against
+  per-harness enforcement capabilities, reports degradations, and requires
+  explicit confirmation before writing when restrictions cannot be enforced.
+- `catalog` loads and validates versioned YAML question and technology resources,
+  including cross-resource and skill references, aliases, contextual sources, and
+  explicit selection sentinels. Its category-scoped support resolver normalizes
+  aliases and detects ambiguity; it does not define complete stack combinations.
+- `skills` owns the strict canonical skill registry, typed activation-specific
+  selection, approved-plan catalog resolution, deterministic hierarchical
+  composition, and direct native skill materialization. It does not infer skills
+  from free-form text, grant permissions, or make initialization a complete
+  stack workflow.
+- `scaffolding` validates and applies bounded approved project-file writes
+  through `writer.py`. Planner rendering and materialization are implemented for
+  the three supported harnesses; general stack planning and general scaffolding
+  previews are not implemented.
+- `config` separates user-global settings from project-local metadata and owns
+  the installation-local project registry; project policy is repository-local,
+  not global.
+- `permissions` owns typed capability boundaries and semantic effective-plan
+  resolution. It does not write native harness permission configuration or claim
+  complete runtime enforcement.
+- `agents` loads explicitly registered canonical, harness-neutral agent resources
+  and resolves a selected agent through its typed permission profile and skill
+  plan; agent content remains a separate distributable concern. It also
+  materializes the independent reviewer pair and resolved skills into native
+  OpenCode, Codex, and Claude Code files through bounded no-overwrite plans. The
+  registry includes read-only
+  `qa-engineer`, `security-reviewer`, `mcp-specialist`, `database-reviewer`,
+  and `design-reviewer` gates, while `database-specialist` remains delegated
+  implementation authority and `catalog-curator` is absent. Concept-tester
+  delegation and its typed artifact, future-task, and temporary-workspace
+  scopes are resolved by the shared permission layer.
+- `.harpia/` and `libraries/` remain tracked, harness-neutral sources.
+
+## Decisions and side effects
+
+Decisions are explainable and typed. The decider must not generate arbitrary
+code or silently choose when required project facts are missing.
+
+The scaffolder writer is the component that writes generated project files. It
+rejects paths escaping the project root, preserves unowned user files, and
+reports rollback recovery paths. General planner safeguards and overwrite/merge
+behavior are not implemented.
+
+The installer is separately authorized to write its disposable managed root,
+the two exact external launchers when safe, global configuration, and the
+reserved `harpia` MCP entry through harness adapters. It must not edit shell
+startup files or generate project agents. Registration rollback is narrow and
+not a general transaction system.
+
+## Policy residual boundaries
+
+The corrective repository-policy cycle closed the startup/direct-installation
+role-bypass findings, preserved architect coordination, and added direct CLI
+coverage for complete policy presentation and rejection before writes. The
+unbound project-policy object limitation (`POLICY-LOW-002`), inherited
+agent-foundation path/symlink and execution-boundary observations, mixed
+working-tree scope history, and registry/concurrency residuals remain outside
+this correction and are not resolved by the semantic resolver.
+
+## Decision and MCP residual boundaries
+
+The support lookup intentionally retains two accepted behaviors: the auxiliary
+`no-auxiliary-store` selection sentinel may resolve as supported, and runtime
+aliases beyond Node.js may resolve through their parent language. These choices do
+not constitute complete stack compatibility. The lookup remains read-only and
+does not evaluate combinations or versions.
+
+The final review accepted two unimplemented Medium residuals: post-return FastMCP
+serialization is tracked by `BACKLOG-MCP-POST-RETURN-SERIALIZATION`, and missing
+description/state/call budgets are tracked by the blocked
+`BACKLOG-MCP-DECISION-RESOURCE-BUDGET`. No numeric resource thresholds are
+currently approved. The reviewer-materialization coverage residual
+`HARPIA-CORRECTION-MEDIUM-001` is also accepted: current artifacts and behavior
+were independently probed, but focused tests do not assert every Codex metadata
+field or preservation path for every harness. The related Low TOML escaping and
+Informational raw-text zero-model test observations remain deferred. The
+remaining low coverage and Ollaya numeric-overflow risks are accepted residuals;
+live Ollaya and real registered-project MCP interoperability remain unverified.
+
+## Persistence
+
+There is no database. Canonical planner sources remain in `libraries/agents/`,
+and the 84-resource portable skill library and registry remain in
+`libraries/skills/`; native copies are project-local and are not
+ownership-tracked. Resolved skill materialization is separate from
+`harpia init`. Project/global configuration and
+the installation-local
+project registry remain file-based YAML. Human-readable context and task
+records are Markdown. Harness configuration remains owned by each harness and
+is edited only at the reserved `harpia` entry boundary. The active
+installer/uninstaller lifecycle does not depend on an ownership manifest or
+digest record.
+
+## Growth policy
+
+Keep initial CLI commands declared directly in Typer and route explicit request
+types to use cases. Do not introduce a generic command manifest, plugin loader,
+event bus, or extra service process without a demonstrated requirement.
+
+Harness-specific planner import/render commands remain future work until the
+broader project workflow is approved.
+
+## Accepted project-registry limitation
+
+Registry persistence currently uses a predictable `.projects.yml.tmp` path
+without exclusive creation or ownership tracking. A pre-existing temporary file
+or symlink can therefore be overwritten, redirected, or removed on a registry
+failure. This extreme edge-case risk was explicitly accepted by the operator
+and remains unresolved; it is not a general guarantee of registry transaction
+safety.

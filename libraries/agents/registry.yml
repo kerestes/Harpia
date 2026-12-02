@@ -1,0 +1,141 @@
+schema_version: 1
+agents:
+- id: architect
+  source: architect.md
+  exposure: user-facing
+  role: architect
+  permission_profile: architect
+  skills:
+  - project-governance
+  - software-architecture
+  - backend-architecture
+  - frontend-architecture
+  - data-modeling
+  - catalog-authoring
+  - safe-scaffolding
+  - harness-adapters
+- id: concept-tester
+  source: concept-tester.md
+  exposure: user-facing
+  role: concept-tester
+  permission_profile: concept_tester
+  skills:
+  - project-governance
+  - concept-testing
+- id: backend-developer
+  source: backend-developer.md
+  exposure: delegated
+  role: backend-developer
+  permission_profile: implementation
+  skills:
+  - project-governance
+  - test-driven-development
+  - backend-development
+  - backend-architecture
+  - backend-api-contracts
+  - backend-validation-and-errors
+  - testing-strategy
+- id: frontend-developer
+  source: frontend-developer.md
+  exposure: delegated
+  role: frontend-developer
+  permission_profile: implementation
+  skills:
+  - project-governance
+  - test-driven-development
+  - frontend-development
+  - frontend-architecture
+  - frontend-api-integration
+  - frontend-accessibility
+  - frontend-testing
+  - testing-strategy
+  - frontend-ssr-csr-hybrid
+- id: database-specialist
+  source: database-specialist.md
+  exposure: delegated
+  role: database-specialist
+  permission_profile: implementation
+  skills:
+  - project-governance
+  - test-driven-development
+  - database-specialist
+  - data-modeling
+  - schema-migrations
+  - transactions-and-concurrency
+  - persistence-testing
+  - testing-strategy
+- id: design-specialist
+  source: design-specialist.md
+  exposure: delegated
+  role: design-specialist
+  permission_profile: design
+  skills:
+  - project-governance
+  - design-specialist
+  - frontend-accessibility
+- id: reviewer
+  source: reviewer.md
+  exposure: reviewer
+  role: reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - review-contract
+- id: reviewer-2
+  source: reviewer-2.md
+  exposure: reviewer
+  role: reviewer-2
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - review-contract
+- id: qa-engineer
+  source: qa-engineer.md
+  exposure: gate
+  role: qa-engineer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - qa-gate
+  - testing-strategy
+- id: security-reviewer
+  source: security-reviewer.md
+  exposure: gate
+  role: security-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - security-gate
+- id: mcp-specialist
+  source: mcp-specialist.md
+  exposure: gate
+  role: mcp-specialist
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - mcp-gate
+  - fastmcp-development
+- id: database-reviewer
+  source: database-reviewer.md
+  exposure: gate
+  role: database-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - database-gate
+- id: design-reviewer
+  source: design-reviewer.md
+  exposure: gate
+  role: design-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - design-gate
+- id: context-reviewer
+  source: context-reviewer.md
+  exposure: reviewer
+  role: context-reviewer
+  permission_profile: context_review
+  skills:
+  - project-governance
+  - context-review

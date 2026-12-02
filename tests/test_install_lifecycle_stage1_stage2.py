@@ -1,0 +1,338 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import sysconfig
+from pathlib import Path
+from types import SimpleNamespace
+
+from harpia.adapters.harness import ClaudeCodeAdapter
+from harpia.install.continuation import finalize_installation
+from harpia.install.continuation_state import ContinuationState
+from harpia.install.flow import DecisionVerification, OllayaEndpoint, TagsResponse
+from harpia.install.installer import GpuInfo, Installer, InstallRequest
+from harpia.install.paths import launcher_content
+from harpia.install.uninstaller import apply_uninstall, build_uninstall_plan
+
+
+class Runner:
+    def __init__(self) -> None:
+        self.calls: list[tuple[tuple[str, ...], Path | None]] = []
+
+    def run(self, args, *, cwd=None, env=None):
+        del env
+        self.calls.append((tuple(args), cwd))
+        if "harpia.install.continuation" in args:
+            state = json.loads(args[args.index("--state") + 1])
+            root = Path(state["managed_root"])
+            (root / "bin").mkdir(parents=True, exist_ok=True)
+            if "--staging" not in args:
+                for name in ("harpia", "harpia-mcp"):
+                    (root / "bin" / name).write_text(name, encoding="utf-8")
+            (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
+            return SimpleNamespace(
+                returncode=0,
+                stdout='{"status":"completed","warnings":[]}\n',
+                stderr="",
+            )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def run_shell(self, command):
+        del command
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+class Venv:
+    def create(self, path: Path) -> None:
+        (path / "bin").mkdir(parents=True)
+        (path / "bin" / "python").write_text("managed", encoding="utf-8")
+
+
+class Prompt:
+    def confirm(self, message: str) -> bool:
+        del message
+        return True
+
+    def choose(self, message: str, options: tuple[str, ...]) -> str:
+        del message
+        return options[0]
+
+    def text(self, message: str, default: str | None = None) -> str:
+        del message, default
+        return ""
+
+
+class Detector:
+    def detect(self) -> bool:
+        return True
+
+
+class Gpu:
+    def detect(self) -> GpuInfo:
+        return GpuInfo(False, "CPU")
+
+
+class Gateway:
+    def discover_models(self, endpoint: OllayaEndpoint) -> TagsResponse:
+        del endpoint
+        return TagsResponse(("model:one",))
+
+    def verify_model(
+        self, endpoint: OllayaEndpoint, model: str
+    ) -> DecisionVerification:
+        del endpoint, model
+        return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
+
+
+def test_host_bootstrap_import_isolated_from_managed_dependencies() -> None:
+    code = """
+import builtins
+real = builtins.__import__
+def guarded(name, *args, **kwargs):
+    if name.split('.')[0] in {'pydantic', 'platformdirs', 'yaml'}:
+        raise ModuleNotFoundError(name)
+    return real(name, *args, **kwargs)
+builtins.__import__ = guarded
+import harpia.install.installer
+import harpia.install.uninstaller
+"""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
+    completed = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_continuation_state_is_typed_and_contains_no_secret_fields() -> None:
+    state = ContinuationState(
+        Path("/tmp/harpia"),
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+    mapping = state.as_mapping()
+    assert set(mapping) == {
+        "managed_root",
+        "endpoint_url",
+        "model",
+        "harness",
+        "model_preferences",
+        "compute_target",
+        "authorize_config",
+    }
+    assert ContinuationState.from_mapping(mapping) == state
+
+
+def test_install_invokes_real_managed_interpreter_continuation(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text("[project]\nname='test'\n", encoding="utf-8")
+    runner = Runner()
+    installer = Installer(
+        runner=runner,
+        venv_builder=Venv(),
+        prompt=Prompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+    )
+    installer.install(
+        InstallRequest(
+            repository_root=repo,
+            managed_root=tmp_path / "managed",
+            endpoint_url="http://127.0.0.1:11435",
+            decider_model="model:one",
+            harness="OpenCode",
+            model_preferences=(),
+            compute_target="cpu",
+            authorize_config=True,
+        )
+    )
+    assert runner.calls[1][0][:4] == (
+        str(
+            Path(runner.calls[1][0][0]).parent.parent.parent
+            / ".venv"
+            / "bin"
+            / "python"
+        ),
+        "-m",
+        "harpia.install.continuation",
+        "--state",
+    )
+    state = ContinuationState.from_mapping(json.loads(runner.calls[1][0][4]))
+    assert state.managed_root.name.startswith(".managed.staging-")
+    final_state = ContinuationState.from_mapping(json.loads(runner.calls[2][0][4]))
+    assert final_state.managed_root == tmp_path / "managed"
+
+
+
+def test_production_continuation_finalizes_launchers_at_canonical_root(
+    tmp_path: Path,
+) -> None:
+    staging = tmp_path / ".managed.staging"
+    interpreter = staging / ".venv" / "bin" / "python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.write_text("managed", encoding="utf-8")
+    state = ContinuationState(
+        staging,
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+
+    finalize_installation(state, register=False, staging=True)
+
+    assert not (staging / "bin" / "harpia").exists()
+    assert not (staging / "bin" / "harpia-mcp").exists()
+
+    canonical = tmp_path / "managed"
+    staging.rename(canonical)
+    final_state = ContinuationState(
+        canonical,
+        state.endpoint_url,
+        state.model,
+        state.harness,
+        state.model_preferences,
+        state.compute_target,
+        state.authorize_config,
+    )
+    finalize_installation(final_state, register=False)
+
+    launcher = (canonical / "bin" / "harpia").read_bytes()
+    mcp_launcher = (canonical / "bin" / "harpia-mcp").read_bytes()
+    assert launcher == launcher_content(
+        canonical / ".venv" / "bin" / "python",
+        "harpia.adapters.cli.app",
+        "harpia",
+    )
+    assert mcp_launcher == launcher_content(
+        canonical / ".venv" / "bin" / "python",
+        "harpia.adapters.mcp.server",
+        "harpia-mcp",
+    )
+    assert str(staging).encode() not in launcher
+    assert str(staging).encode() not in mcp_launcher
+
+
+def test_installed_launcher_is_found_through_path_and_forwards_arguments(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "managed"
+    interpreter = root / ".venv" / "bin" / "python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.symlink_to(Path(sys.executable))
+    state = ContinuationState(
+        root,
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+    finalize_installation(state, register=False)
+    path = tmp_path / "path"
+    path.mkdir()
+    launcher = path / "harpia"
+    launcher.write_bytes((root / "bin" / "harpia").read_bytes())
+    launcher.chmod(0o755)
+    environment = dict(
+        os.environ,
+        PATH=str(path),
+        PYTHONPATH=os.pathsep.join(
+            (str(Path(__file__).parents[1] / "src"), sysconfig.get_paths()["purelib"])
+        ),
+    )
+    completed = subprocess.run(
+        ["harpia", "--version"],
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip() == "0.1.0"
+
+
+def test_disposable_uninstall_removes_root_and_reserved_entry_only(
+    tmp_path: Path, monkeypatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    root = tmp_path / "managed"
+    (root / ".venv" / "bin").mkdir(parents=True)
+    (root / "config.yml").write_text("replaceable", encoding="utf-8")
+    adapter = ClaudeCodeAdapter(home=home)
+    adapter.target.parent.mkdir(parents=True)
+    adapter.target.write_text(
+        json.dumps(
+            {
+                "settings": {"keep": True},
+                "mcpServers": {
+                    "other": {"command": "other"},
+                    "harpia": {"command": "modified"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    plan = build_uninstall_plan(root)
+    assert plan.root_present
+    result = apply_uninstall(root, authorized=True)
+    assert result.applied
+    assert not root.exists()
+    remaining = json.loads(adapter.target.read_text(encoding="utf-8"))
+    assert remaining["settings"] == {"keep": True}
+    assert remaining["mcpServers"] == {"other": {"command": "other"}}
+
+
+def test_optional_preference_prompt_wording_and_blank_termination(
+    tmp_path: Path,
+) -> None:
+    class RecordingPrompt(Prompt):
+        def __init__(self) -> None:
+            self.text_messages: list[str] = []
+
+        def text(self, message: str, default: str | None = None) -> str:
+            self.text_messages.append(message)
+            return ""
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text("[project]\nname='test'\n", encoding="utf-8")
+    prompt = RecordingPrompt()
+    installer = Installer(
+        runner=Runner(),
+        venv_builder=Venv(),
+        prompt=prompt,
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+    )
+
+    installer.install(
+        InstallRequest(
+            repository_root=repo,
+            managed_root=tmp_path / "managed",
+            endpoint_url="http://127.0.0.1:11435",
+            decider_model="model:one",
+            harness="OpenCode",
+            model_preferences=None,
+            compute_target="cpu",
+            authorize_config=True,
+        )
+    )
+
+    assert prompt.text_messages == [
+        "Preferred harness model 1 (optional; press Enter to continue):"
+    ]

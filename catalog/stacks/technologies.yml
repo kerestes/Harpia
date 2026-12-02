@@ -1,0 +1,201 @@
+schema_version: 1
+
+# Identifiers are catalog references, not paths to skill files.
+backend_languages:
+  - id: java
+    label: Java
+    aliases: [java, java language]
+    skill_references: [java]
+    runtime:
+      id: jvm
+      label: JVM
+      aliases: [jvm, java virtual machine]
+      skill_references: [jvm]
+    frameworks:
+      - id: no-framework
+        label: No framework
+        aliases: [no framework, none, vanilla]
+      - id: spring-boot
+        label: Spring Boot
+        aliases: [java spring, spring, spring-boot, spring boot, springboot]
+        skill_references: [spring-boot]
+        server_rendering:
+          supported: true
+          renderer_references: [jsp]
+  - id: csharp
+    label: C#
+    aliases: [c#, c sharp, csharp]
+    skill_references: [csharp]
+    runtime:
+      id: dotnet
+      label: .NET
+      aliases: [.net, dotnet, dot net]
+      skill_references: [dotnet]
+    frameworks:
+      - id: no-framework
+        label: No framework
+        aliases: [no framework, none, vanilla]
+      - id: aspnet-core-mvc
+        label: ASP.NET Core MVC
+        aliases: [asp.net core mvc, aspnet core mvc, aspnet-core-mvc]
+        skill_references: [aspnet-core-mvc]
+        server_rendering:
+          supported: true
+          renderer_references: [razor]
+  - id: python
+    label: Python
+    aliases: [python, python 3, py]
+    skill_references: [python]
+    runtime:
+      id: cpython
+      label: CPython
+      aliases: [cpython, python runtime]
+      skill_references: [cpython]
+    frameworks:
+      - id: no-framework
+        label: No framework
+        aliases: [no framework, none, vanilla]
+      - id: django
+        label: Django
+        aliases: [django]
+        skill_references: [django]
+        server_rendering:
+          supported: true
+          renderer_references: [django-templates]
+  - id: javascript
+    label: JavaScript (Node.js)
+    aliases: [javascript, js, ecmascript]
+    skill_references: [javascript]
+    runtime:
+      id: nodejs
+      label: Node.js
+      aliases: [node, nodejs, node.js, node js]
+      skill_references: [nodejs]
+    frameworks:
+      - id: no-framework
+        label: No framework
+        aliases: [no framework, none, vanilla]
+      - id: express
+        label: Express
+        aliases: [express, express.js, expressjs]
+        skill_references: [express]
+        server_rendering:
+          supported: true
+          renderer_references: []
+  - id: php
+    label: PHP
+    aliases: [php, php language]
+    skill_references: [php]
+    runtime:
+      id: php-runtime
+      label: PHP runtime
+      aliases: [php runtime, php interpreter]
+      skill_references: [php-runtime]
+    frameworks:
+      - id: no-framework
+        label: No framework
+        aliases: [no framework, none, vanilla]
+      - id: symfony
+        label: Symfony
+        aliases: [symfony]
+        skill_references: [symfony]
+        server_rendering:
+          supported: true
+          renderer_references: [twig]
+      - id: laravel
+        label: Laravel
+        aliases: [laravel]
+        skill_references: [laravel]
+        server_rendering:
+          supported: true
+          renderer_references: [blade]
+
+frontend:
+  rendering_modes:
+    - id: server-rendered
+      label: Server-rendered
+      aliases: [server rendered, server side rendering, ssr]
+      skill_references: [server-rendered]
+      technology_ids: []
+    - id: client-rendered
+      label: Client-rendered
+      aliases: [client rendered, client side rendering, csr]
+      skill_references: [client-rendered]
+      technology_ids: [vanilla-web, react, nextjs]
+    - id: hybrid
+      label: Hybrid
+      aliases: [hybrid rendering]
+      skill_references: [hybrid]
+      technology_ids: [vanilla-web, react, nextjs]
+  technologies:
+    - id: vanilla-web
+      label: Vanilla Web
+      aliases: [vanilla web, vanilla javascript, vanilla js]
+      skill_references: [vanilla-web]
+    - id: react
+      label: React
+      aliases: [react, react.js, reactjs]
+      skill_references: [react]
+    - id: nextjs
+      label: Next.js
+      aliases: [next.js, nextjs, next]
+      skill_references: [nextjs]
+
+databases:
+  data_models:
+    - id: relational_sql
+      label: Relational SQL database
+      aliases: [relational sql, relational database, sql database]
+      skill_references: [relational-data-modeling]
+      concrete_databases: [postgresql, sqlite, mysql]
+    - id: document_oriented
+      label: Document-oriented database
+      aliases: [document oriented, document database, nosql document]
+      skill_references: [document-data-modeling]
+      concrete_databases: [mongodb]
+      auto_select: true
+    - id: no-primary-database
+      label: No primary database
+      aliases: [no primary database, no database, none]
+      concrete_databases: []
+      auto_select: true
+      selection_kind: selection_sentinel
+  primary:
+    - id: postgresql
+      label: PostgreSQL
+      aliases: [postgresql, postgres, postgres sql]
+      role: primary
+      category: relational_sql
+      skill_references: [postgresql]
+    - id: sqlite
+      label: SQLite
+      aliases: [sqlite, sqlite3]
+      role: primary
+      category: relational_sql
+      supported_roles: [desktop, embedded, local-primary]
+      skill_references: [sqlite]
+    - id: mongodb
+      label: MongoDB
+      aliases: [mongo, mongodb, mongo db]
+      role: primary
+      category: document_oriented
+      skill_references: [mongodb]
+    - id: mysql
+      label: MySQL
+      aliases: [mysql, my sql]
+      role: primary
+      category: relational_sql
+      skill_references: [mysql]
+  auxiliary:
+    - id: no-auxiliary-store
+      label: No auxiliary store
+      aliases: [no auxiliary store, no auxiliary, none]
+      role: auxiliary
+      supported_roles: []
+      selection_kind: selection_sentinel
+    - id: redis
+      label: Redis
+      aliases: [redis, redis cache]
+      role: auxiliary
+      supported_roles: [cache, session, queue]
+      skill_references: [redis]

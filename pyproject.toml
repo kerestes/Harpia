@@ -1,0 +1,163 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harpia-framework"
+version = "0.1.0"
+description = "A portable framework for project-aware agent workflows"
+readme = "README.md"
+requires-python = ">=3.11,<3.16"
+license = "MIT"
+dependencies = [
+  "fastmcp==4.2.6",
+  "httpx==0.29.0",
+  "jinja2==3.1.6",
+  "packaging==26.4",
+  "platformdirs==4.14.7",
+  "pydantic==2.14.4",
+  "pyyaml==6.0.4",
+  "typer==0.29.3",
+]
+
+[dependency-groups]
+dev = [
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.5",
+  "types-PyYAML==6.0.12.20261122",
+]
+
+[project.scripts]
+harpia = "harpia.adapters.cli.app:main"
+harpia-mcp = "harpia.adapters.mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/harpia/libraries/agents" = ["libraries/agents/*.md", "libraries/agents/registry.yml"]
+"share/harpia/libraries/skills" = ["libraries/skills/README.md", "libraries/skills/registry.yml"]
+"share/harpia/libraries/skills/api-contract-change" = ["libraries/skills/api-contract-change/SKILL.md"]
+"share/harpia/libraries/skills/software-architecture" = ["libraries/skills/software-architecture/SKILL.md"]
+"share/harpia/libraries/skills/aspnet-core-mvc" = ["libraries/skills/aspnet-core-mvc/SKILL.md"]
+"share/harpia/libraries/skills/backend-api-contracts" = ["libraries/skills/backend-api-contracts/SKILL.md"]
+"share/harpia/libraries/skills/backend-architecture" = ["libraries/skills/backend-architecture/SKILL.md"]
+"share/harpia/libraries/skills/backend-development" = ["libraries/skills/backend-development/SKILL.md"]
+"share/harpia/libraries/skills/testing-strategy" = ["libraries/skills/testing-strategy/SKILL.md"]
+"share/harpia/libraries/skills/backend-validation-and-errors" = ["libraries/skills/backend-validation-and-errors/SKILL.md"]
+"share/harpia/libraries/skills/blade" = ["libraries/skills/blade/SKILL.md"]
+"share/harpia/libraries/skills/catalog-authoring" = ["libraries/skills/catalog-authoring/SKILL.md"]
+"share/harpia/libraries/skills/cli-cross-platform" = ["libraries/skills/cli-cross-platform/SKILL.md"]
+"share/harpia/libraries/skills/client-rendered" = ["libraries/skills/client-rendered/SKILL.md"]
+"share/harpia/libraries/skills/concept-testing" = ["libraries/skills/concept-testing/SKILL.md"]
+"share/harpia/libraries/skills/context-maintenance" = ["libraries/skills/context-maintenance/SKILL.md"]
+"share/harpia/libraries/skills/context-review" = ["libraries/skills/context-review/SKILL.md"]
+"share/harpia/libraries/skills/cpython" = ["libraries/skills/cpython/SKILL.md"]
+"share/harpia/libraries/skills/cross-family-review" = ["libraries/skills/cross-family-review/SKILL.md"]
+"share/harpia/libraries/skills/csharp" = ["libraries/skills/csharp/SKILL.md"]
+"share/harpia/libraries/skills/data-modeling" = ["libraries/skills/data-modeling/SKILL.md"]
+"share/harpia/libraries/skills/database-gate" = ["libraries/skills/database-gate/SKILL.md"]
+"share/harpia/libraries/skills/database-review" = ["libraries/skills/database-review/SKILL.md"]
+"share/harpia/libraries/skills/database-specialist" = ["libraries/skills/database-specialist/SKILL.md"]
+"share/harpia/libraries/skills/design-gate" = ["libraries/skills/design-gate/SKILL.md"]
+"share/harpia/libraries/skills/design-review" = ["libraries/skills/design-review/SKILL.md"]
+"share/harpia/libraries/skills/design-specialist" = ["libraries/skills/design-specialist/SKILL.md"]
+"share/harpia/libraries/skills/django" = ["libraries/skills/django/SKILL.md"]
+"share/harpia/libraries/skills/django-templates" = ["libraries/skills/django-templates/SKILL.md"]
+"share/harpia/libraries/skills/document-data-modeling" = ["libraries/skills/document-data-modeling/SKILL.md"]
+"share/harpia/libraries/skills/dotnet" = ["libraries/skills/dotnet/SKILL.md"]
+"share/harpia/libraries/skills/express" = ["libraries/skills/express/SKILL.md"]
+"share/harpia/libraries/skills/fastmcp-development" = ["libraries/skills/fastmcp-development/SKILL.md"]
+"share/harpia/libraries/skills/frontend-accessibility" = ["libraries/skills/frontend-accessibility/SKILL.md"]
+"share/harpia/libraries/skills/frontend-api-integration" = ["libraries/skills/frontend-api-integration/SKILL.md"]
+"share/harpia/libraries/skills/frontend-architecture" = ["libraries/skills/frontend-architecture/SKILL.md"]
+"share/harpia/libraries/skills/frontend-development" = ["libraries/skills/frontend-development/SKILL.md"]
+"share/harpia/libraries/skills/frontend-ssr-csr-hybrid" = ["libraries/skills/frontend-ssr-csr-hybrid/SKILL.md"]
+"share/harpia/libraries/skills/frontend-testing" = ["libraries/skills/frontend-testing/SKILL.md"]
+"share/harpia/libraries/skills/harness-adapters" = ["libraries/skills/harness-adapters/SKILL.md"]
+"share/harpia/libraries/skills/hybrid" = ["libraries/skills/hybrid/SKILL.md"]
+"share/harpia/libraries/skills/java" = ["libraries/skills/java/SKILL.md"]
+"share/harpia/libraries/skills/javascript" = ["libraries/skills/javascript/SKILL.md"]
+"share/harpia/libraries/skills/jsp" = ["libraries/skills/jsp/SKILL.md"]
+"share/harpia/libraries/skills/jvm" = ["libraries/skills/jvm/SKILL.md"]
+"share/harpia/libraries/skills/laravel" = ["libraries/skills/laravel/SKILL.md"]
+"share/harpia/libraries/skills/mcp-gate" = ["libraries/skills/mcp-gate/SKILL.md"]
+"share/harpia/libraries/skills/mcp-review" = ["libraries/skills/mcp-review/SKILL.md"]
+"share/harpia/libraries/skills/mongodb" = ["libraries/skills/mongodb/SKILL.md"]
+"share/harpia/libraries/skills/mysql" = ["libraries/skills/mysql/SKILL.md"]
+"share/harpia/libraries/skills/nextjs" = ["libraries/skills/nextjs/SKILL.md"]
+"share/harpia/libraries/skills/nodejs" = ["libraries/skills/nodejs/SKILL.md"]
+"share/harpia/libraries/skills/parallel-worktree-orchestration" = ["libraries/skills/parallel-worktree-orchestration/SKILL.md"]
+"share/harpia/libraries/skills/performance-investigation" = ["libraries/skills/performance-investigation/SKILL.md"]
+"share/harpia/libraries/skills/persistence-testing" = ["libraries/skills/persistence-testing/SKILL.md"]
+"share/harpia/libraries/skills/php" = ["libraries/skills/php/SKILL.md"]
+"share/harpia/libraries/skills/php-runtime" = ["libraries/skills/php-runtime/SKILL.md"]
+"share/harpia/libraries/skills/playwright-browser-testing" = ["libraries/skills/playwright-browser-testing/SKILL.md"]
+"share/harpia/libraries/skills/postgresql" = ["libraries/skills/postgresql/SKILL.md"]
+"share/harpia/libraries/skills/project-discovery" = ["libraries/skills/project-discovery/SKILL.md"]
+"share/harpia/libraries/skills/project-governance" = ["libraries/skills/project-governance/SKILL.md"]
+"share/harpia/libraries/skills/python" = ["libraries/skills/python/SKILL.md"]
+"share/harpia/libraries/skills/qa-gate" = ["libraries/skills/qa-gate/SKILL.md"]
+"share/harpia/libraries/skills/queue-processing" = ["libraries/skills/queue-processing/SKILL.md"]
+"share/harpia/libraries/skills/razor" = ["libraries/skills/razor/SKILL.md"]
+"share/harpia/libraries/skills/react" = ["libraries/skills/react/SKILL.md"]
+"share/harpia/libraries/skills/redis" = ["libraries/skills/redis/SKILL.md"]
+"share/harpia/libraries/skills/relational-data-modeling" = ["libraries/skills/relational-data-modeling/SKILL.md"]
+"share/harpia/libraries/skills/review-contract" = ["libraries/skills/review-contract/SKILL.md"]
+"share/harpia/libraries/skills/safe-scaffolding" = ["libraries/skills/safe-scaffolding/SKILL.md"]
+"share/harpia/libraries/skills/schema-migration-change" = ["libraries/skills/schema-migration-change/SKILL.md"]
+"share/harpia/libraries/skills/schema-migrations" = ["libraries/skills/schema-migrations/SKILL.md"]
+"share/harpia/libraries/skills/security-gate" = ["libraries/skills/security-gate/SKILL.md"]
+"share/harpia/libraries/skills/security-review" = ["libraries/skills/security-review/SKILL.md"]
+"share/harpia/libraries/skills/security-sensitive-change" = ["libraries/skills/security-sensitive-change/SKILL.md"]
+"share/harpia/libraries/skills/server-rendered" = ["libraries/skills/server-rendered/SKILL.md"]
+"share/harpia/libraries/skills/spring-boot" = ["libraries/skills/spring-boot/SKILL.md"]
+"share/harpia/libraries/skills/sqlite" = ["libraries/skills/sqlite/SKILL.md"]
+"share/harpia/libraries/skills/symfony" = ["libraries/skills/symfony/SKILL.md"]
+"share/harpia/libraries/skills/task-authoring" = ["libraries/skills/task-authoring/SKILL.md"]
+"share/harpia/libraries/skills/test-driven-development" = ["libraries/skills/test-driven-development/SKILL.md"]
+"share/harpia/libraries/skills/transactions-and-concurrency" = ["libraries/skills/transactions-and-concurrency/SKILL.md"]
+"share/harpia/libraries/skills/twig" = ["libraries/skills/twig/SKILL.md"]
+"share/harpia/libraries/skills/vanilla-web" = ["libraries/skills/vanilla-web/SKILL.md"]
+"share/harpia/libraries/skills/verification" = ["libraries/skills/verification/SKILL.md"]
+"share/harpia/libraries/skills/visual-regression-testing" = ["libraries/skills/visual-regression-testing/SKILL.md"]
+"share/harpia/catalog/stacks" = ["catalog/stacks/README.md", "catalog/stacks/questions.yml", "catalog/stacks/technologies.yml"]
+"share/harpia/templates/global" = ["templates/global/config.yml", "templates/global/README.md"]
+"share/harpia/templates/project" = ["templates/project/AGENTS.md"]
+"share/harpia/templates/stacks" = ["templates/stacks/README.md"]
+"share/harpia/templates/project/.harpia" = ["templates/project/.harpia/project.yml"]
+"share/harpia/templates/project/.harpia/context" = [
+  "templates/project/.harpia/context/index.md",
+  "templates/project/.harpia/context/current_state.md",
+  "templates/project/.harpia/context/architecture.md",
+  "templates/project/.harpia/context/modules.md",
+  "templates/project/.harpia/context/decisions.md",
+]
+"share/harpia/templates/project/.harpia/tasks" = [
+  "templates/project/.harpia/tasks/README.md",
+  "templates/project/.harpia/tasks/current.template.md",
+]
+"share/harpia/templates/project/.harpia/tasks/future" = ["templates/project/.harpia/tasks/future/README.md"]
+"share/harpia/templates/project/.harpia/tasks/backlog" = ["templates/project/.harpia/tasks/backlog/README.md"]
+"share/harpia/templates/project/.harpia/tasks/past" = ["templates/project/.harpia/tasks/past/README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["harpia"]

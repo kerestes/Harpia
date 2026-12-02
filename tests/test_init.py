@@ -1,0 +1,474 @@
+import importlib
+import re
+from pathlib import Path
+from typing import Literal
+
+import pytest
+import yaml
+
+from harpia.config.project_config import (
+    AgentModelDeclaration,
+    DockerPolicy,
+    GitPolicy,
+    load_project_config,
+)
+from harpia.config.project_registry import load_registry, registry_path
+from harpia.engine.use_cases.initialize_project import (
+    InitializationConflict,
+    InitializationError,
+    InitializeProjectRequest,
+    InitInteraction,
+    initialize_project,
+)
+
+GLOBAL = """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: decider:model
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences:
+    - agent:model
+"""
+
+
+class Interaction(InitInteraction):
+    def __init__(self, name: str = "demo", confirm: bool = True) -> None:
+        self.name = name
+        self.confirm = confirm
+        self.events: list[str] = []
+
+    def ask_repository_name(self) -> str:
+        self.events.append("name")
+        return self.name
+
+    def choose_filesystem_policy(self) -> Literal["allow"]:
+        self.events.append("filesystem")
+        return "allow"
+
+    def choose_shell_policy(self) -> Literal["allow"]:
+        self.events.append("shell")
+        return "allow"
+
+    def choose_git_policy(self) -> GitPolicy:
+        self.events.append("git")
+        return GitPolicy()
+
+    def choose_docker_policy(self) -> DockerPolicy:
+        self.events.append("docker")
+        return DockerPolicy()
+
+    def choose_network_policy(self) -> Literal["allow", "approve", "deny"]:
+        self.events.append("network")
+        return "allow"
+
+    def choose_secrets_policy(self) -> Literal["deny"]:
+        self.events.append("secrets")
+        return "deny"
+
+    def confirm_policy(self, policy) -> bool:
+        self.events.append("policy-confirmation")
+        return self.confirm
+
+    def inform(self, message: str) -> None:
+        self.events.append("inform")
+
+    def choose_agents(
+        self, harness: str, configured_models: list[str]
+    ) -> list[AgentModelDeclaration]:
+        self.events.append("agents")
+        return [AgentModelDeclaration(agent=harness, model=configured_models[0])]
+
+
+@pytest.fixture(autouse=True)
+def canonical_managed_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    module = importlib.import_module("harpia.engine.use_cases.initialize_project")
+    monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
+    return managed
+
+
+def request(
+    tmp_path: Path, target: Path, interaction: Interaction
+) -> InitializeProjectRequest:
+    global_path = tmp_path / "global.yml"
+    global_path.write_text(GLOBAL, encoding="utf-8")
+    return InitializeProjectRequest(
+        project_root=target,
+        global_config_path=global_path,
+        interaction=interaction,
+    )
+
+
+def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    interaction = Interaction()
+
+    result = initialize_project(request(tmp_path, target, interaction))
+
+    assert interaction.events[:7] == [
+        "name",
+        "filesystem",
+        "shell",
+        "git",
+        "docker",
+        "network",
+        "secrets",
+    ]
+    assert result.address == str(target.resolve())
+    config = load_project_config(target / ".harpia" / "project.yml")
+    assert config.project.invocation_address == result.address
+    assert config.harnesses == ["OpenCode"]
+    assert config.policy is not None
+    assert config.policy.unknown_operations == "deny"
+    assert config.policy.git.inspection == "allow"
+    assert config.policy.git.local_mutations == "allow"
+    assert config.policy.git.remote_writes == "deny"
+    assert config.policy.git.destructive == "deny"
+    assert config.policy.git.worktree == "deny"
+    assert config.agents[0].agent == "OpenCode"
+    assert not (target / ".harpia" / "agents").exists()
+    assert not (target / ".harpia" / "skills").exists()
+    assert "agent:model" in (tmp_path / "managed/runtime/projects.yml").read_text()
+
+
+def test_init_materializes_context_and_task_bootstrap_without_active_task(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+
+    initialize_project(request(tmp_path, target, Interaction()))
+
+    context = target / ".harpia" / "context"
+    expected_context = {
+        "index.md",
+        "current_state.md",
+        "architecture.md",
+        "modules.md",
+        "decisions.md",
+    }
+    assert {path.name for path in context.iterdir()} == expected_context
+    index = (context / "index.md").read_text(encoding="utf-8")
+    assert "Not created" in index
+    for domain in (
+        "api.md",
+        "data.md",
+        "db.md",
+        "security.md",
+        "operations.md",
+        "testing.md",
+        "integrations.md",
+    ):
+        assert domain in index
+        assert not (context / domain).exists()
+
+    tasks = target / ".harpia" / "tasks"
+    assert (tasks / "README.md").is_file()
+    assert (tasks / "current.template.md").is_file()
+    assert (tasks / "future" / "README.md").is_file()
+    assert (tasks / "backlog" / "README.md").is_file()
+    assert (tasks / "past" / "README.md").is_file()
+    assert not (tasks / "current.md").exists()
+    assert not (target / ".harpia" / "agents").exists()
+    assert not (target / ".harpia" / "skills").exists()
+
+    agents = (target / "AGENTS.md").read_text(encoding="utf-8")
+    assert ".harpia/context/index.md" in agents
+    assert "English" in agents
+
+
+def test_init_builds_policy_from_each_semantic_group(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    interaction = Interaction()
+    interaction.choose_git_policy = lambda: GitPolicy(local_mutations="approve")  # type: ignore[method-assign]
+    interaction.choose_network_policy = lambda: "deny"  # type: ignore[method-assign]
+
+    result = initialize_project(request(tmp_path, target, interaction))
+
+    assert result.project.policy is not None
+    assert result.project.policy.git.local_mutations == "approve"
+    assert result.project.policy.network == "deny"
+
+
+def test_init_rejects_unexpected_content_without_writes(tmp_path: Path) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "main.py").write_text("", encoding="utf-8")
+
+    with pytest.raises(InitializationConflict):
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    assert not (target / ".harpia").exists()
+
+
+def test_init_preserves_existing_starter_and_harness_content(tmp_path: Path) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "AGENTS.md").write_text("owned", encoding="utf-8")
+    (target / "CLAUDE.md").write_text("owned", encoding="utf-8")
+    harness = target / ".opencode"
+    harness.mkdir()
+    (harness / "settings.json").write_text("{}", encoding="utf-8")
+    planner = harness / "agents" / "planner.md"
+    planner.parent.mkdir()
+    planner.write_text("planner owned", encoding="utf-8")
+
+    result = initialize_project(request(tmp_path, target, Interaction()))
+
+    assert planner in result.preserved_files
+    assert (target / "AGENTS.md").read_text(encoding="utf-8") == "owned"
+    assert (target / "CLAUDE.md").read_text(encoding="utf-8") == "owned"
+    assert (harness / "settings.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_init_rejects_existing_harpia_project_before_policy_questions(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    marker = target / ".harpia"
+    marker.mkdir()
+    (marker / "project.yml").write_text(
+        "\n".join(
+            (
+                "schema_version: 1",
+                "project:",
+                "  name: old",
+                "stack:",
+                "  id: null",
+                "  catalog_version: null",
+                "harnesses: []",
+                "libraries:",
+                "  agents_version: null",
+                "  skills_version: null",
+            )
+        ),
+        encoding="utf-8",
+    )
+    interaction = Interaction()
+
+    with pytest.raises(InitializationConflict):
+        initialize_project(request(tmp_path, target, interaction))
+
+    assert interaction.events == ["name"]
+
+
+def test_init_rejects_agent_for_wrong_harness_without_writing(tmp_path: Path) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    interaction = Interaction()
+    req = request(tmp_path, target, interaction)
+    req = InitializeProjectRequest(
+        **{**req.__dict__, "agents": [AgentModelDeclaration(agent="Codex", model="x")]}
+    )
+
+    with pytest.raises(InitializationError, match="exactly match"):
+        initialize_project(req)
+
+    assert not (target / ".harpia").exists()
+
+
+def test_init_rejects_public_managed_root_override() -> None:
+    with pytest.raises(TypeError, match="managed_root"):
+        InitializeProjectRequest(
+            project_root=Path("."), managed_root=Path("/tmp/other")
+        )  # type: ignore[call-arg]
+
+
+def test_registry_failure_rolls_back_generated_project_files(
+    tmp_path: Path, canonical_managed_root: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    (canonical_managed_root / "runtime").write_text("not-a-directory", encoding="utf-8")
+
+    with pytest.raises(InitializationError, match="rolled back"):
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    assert not (target / ".harpia").exists()
+    assert not (target / "AGENTS.md").exists()
+
+
+def test_invalid_registry_encoding_is_reported_as_initialization_error(
+    tmp_path: Path, canonical_managed_root: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    runtime = canonical_managed_root / "runtime"
+    runtime.mkdir()
+    (runtime / "projects.yml").write_bytes(b"projects: \xff\n")
+
+    with pytest.raises(InitializationError, match="Invalid Harpia project registry"):
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    assert not (target / ".harpia").exists()
+
+
+@pytest.mark.parametrize("failure_name", ["current_state.md", "AGENTS.md"])
+def test_init_rolls_back_project_files_when_materialization_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_name: str
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    module = importlib.import_module("harpia.scaffolding.writer")
+    original = module._write_file
+
+    def fail_at_target(transaction, path: Path, content: str) -> None:
+        if path.name == failure_name:
+            raise OSError(f"injected failure for {failure_name}")
+        original(transaction, path, content)
+
+    monkeypatch.setattr(module, "_write_file", fail_at_target)
+
+    with pytest.raises(InitializationError, match="rolled back"):
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    assert not (target / ".harpia").exists()
+    assert not (target / "AGENTS.md").exists()
+
+
+def test_init_reports_deterministic_recovery_paths_when_rollback_fails(
+    tmp_path: Path, canonical_managed_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    (canonical_managed_root / "runtime").write_text("not-a-directory", encoding="utf-8")
+    module = importlib.import_module("harpia.scaffolding.writer")
+    original_remove = module._remove_created_file
+
+    def fail_rollback(path: Path) -> None:
+        if path.name == "project.yml":
+            raise OSError("injected rollback failure")
+        original_remove(path)
+
+    monkeypatch.setattr(module, "_remove_created_file", fail_rollback)
+
+    with pytest.raises(InitializationError) as raised:
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    message = str(raised.value)
+    assert "recovery paths:" in message
+    assert str(target / ".harpia" / "project.yml") in message
+    assert not (target / ".harpia" / "context").exists()
+
+
+def test_rejecting_policy_confirmation_performs_no_writes(
+    tmp_path: Path, canonical_managed_root: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+
+    with pytest.raises(InitializationError, match="not explicitly confirmed"):
+        initialize_project(request(tmp_path, target, Interaction(confirm=False)))
+
+    assert not (target / ".harpia").exists()
+    assert not (canonical_managed_root / "runtime" / "projects.yml").exists()
+
+
+def test_repositories_keep_different_policy_snapshots(
+    tmp_path: Path, canonical_managed_root: Path
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for target in (first, second):
+        target.mkdir()
+        (target / ".gitignore").write_text("", encoding="utf-8")
+
+    first_interaction = Interaction("first")
+    initialize_project(request(tmp_path, first, first_interaction))
+    second_interaction = Interaction("second")
+    second_interaction.choose_git_policy = lambda: GitPolicy(
+        local_mutations="deny",
+        remote_writes="approve",
+        destructive="deny",
+        worktree="allow",
+    )  # type: ignore[method-assign]
+    initialize_project(request(tmp_path, second, second_interaction))
+
+    first_policy = load_project_config(first / ".harpia" / "project.yml").policy
+    second_policy = load_project_config(second / ".harpia" / "project.yml").policy
+    assert first_policy is not None and second_policy is not None
+    assert first_policy.git.local_mutations == "allow"
+    assert second_policy.git.local_mutations == "deny"
+    snapshot = load_registry(registry_path(canonical_managed_root))
+    assert [item.policy.git.local_mutations for item in snapshot.projects] == [
+        "allow",
+        "deny",
+    ]
+
+
+def test_init_with_no_model_sources_emits_no_reviewer_model_or_decider_agent(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    global_path = tmp_path / "empty-global.yml"
+    empty_global = GLOBAL.replace(
+        "  model_preferences:\n    - agent:model", "  model_preferences: []"
+    )
+    global_path.write_text(empty_global, encoding="utf-8")
+    init_request = InitializeProjectRequest(
+        project_root=target,
+        global_config_path=global_path,
+        interaction=Interaction(),
+    )
+
+    result = initialize_project(init_request)
+
+    assert result.project.agents == []
+    reviewer_files = tuple((target / ".opencode" / "agents").glob("reviewer*.md"))
+    assert len(reviewer_files) == 2
+    assert all(
+        "model:" not in path.read_text(encoding="utf-8")
+        for path in reviewer_files
+    )
+    assert "decider:model" not in "\n".join(
+        path.read_text(encoding="utf-8") for path in reviewer_files
+    )
+
+
+def test_task_templates_expose_matching_signature_contract() -> None:
+    repository = Path(__file__).parents[1]
+    current = (
+        repository / ".harpia/tasks/current.template.md"
+    ).read_text(encoding="utf-8")
+    project = (
+        repository / "templates/project/.harpia/tasks/current.template.md"
+    ).read_text(encoding="utf-8")
+
+    def yaml_blocks(document: str) -> list[object]:
+        return [
+            yaml.safe_load(block)
+            for block in re.findall(r"```yaml\s*(.*?)```", document, re.DOTALL)
+        ]
+
+    current_blocks = yaml_blocks(current)
+    project_blocks = yaml_blocks(project)
+    assert current_blocks == project_blocks
+    assert len(current_blocks) == 2
+    header, lifecycle = current_blocks
+    assert isinstance(header, dict)
+    assert header["signature_version"] == 2
+    assert "corrective_loop_subject" not in header
+    assert lifecycle == {"events": []}

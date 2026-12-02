@@ -1,0 +1,409 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from harpia.adapters.harness import (
+    ClaudeCodeAdapter,
+    McpServerDefinition,
+    OpenCodeAdapter,
+)
+from harpia.adapters.harness.opencode import _strip_jsonc
+from harpia.install.continuation import finalize_installation
+from harpia.install.continuation_state import ContinuationState
+from harpia.install.flow import DecisionVerification, OllayaEndpoint, TagsResponse
+from harpia.install.installer import (
+    GpuInfo,
+    Installer,
+    InstallRequest,
+    RealInstallError,
+)
+from harpia.install.paths import (
+    external_launcher_path,
+    external_mcp_launcher_path,
+    launcher_content,
+)
+from harpia.install.uninstaller import apply_uninstall, build_uninstall_plan
+
+
+class Gateway:
+    def discover_models(self, endpoint: OllayaEndpoint) -> TagsResponse:
+        del endpoint
+        return TagsResponse(("model:one",))
+
+    def verify_model(
+        self, endpoint: OllayaEndpoint, model: str
+    ) -> DecisionVerification:
+        del endpoint, model
+        return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
+
+
+class Prompt:
+    def confirm(self, message: str) -> bool:
+        del message
+        return True
+
+    def choose(self, message: str, options: tuple[str, ...]) -> str:
+        del message
+        return options[0]
+
+    def text(self, message: str, default=None) -> str:
+        del message, default
+        return ""
+
+
+class Venv:
+    def create(self, path: Path) -> None:
+        (path / "bin").mkdir(parents=True)
+        (path / "bin" / "python").write_text("fake", encoding="utf-8")
+
+
+class Runner:
+    def __init__(self, continuation_code: int = 0) -> None:
+        self.calls: list[tuple[str, ...]] = []
+        self.continuation_code = continuation_code
+
+    def run(self, args, *, cwd=None, env=None):
+        del cwd, env
+        self.calls.append(tuple(args))
+        if "harpia.install.continuation" in args:
+            return SimpleNamespace(
+                returncode=self.continuation_code,
+                stdout="",
+                stderr="failed" if self.continuation_code else "",
+            )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def run_shell(self, command):
+        del command
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+class Detector:
+    def detect(self) -> bool:
+        return True
+
+
+class Gpu:
+    def detect(self) -> GpuInfo:
+        return GpuInfo(False, "CPU")
+
+
+def request(repo: Path, managed: Path) -> InstallRequest:
+    return InstallRequest(
+        repository_root=repo,
+        managed_root=managed,
+        endpoint_url="http://127.0.0.1:11435",
+        decider_model="model:one",
+        harness="OpenCode",
+        model_preferences=(),
+        compute_target="cpu",
+        authorize_config=True,
+    )
+
+
+def installer(runner: Runner) -> Installer:
+    return Installer(
+        runner=runner,
+        venv_builder=Venv(),
+        prompt=Prompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+    )
+
+
+def test_failed_managed_continuation_is_non_success_and_cleans_root(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+    managed = tmp_path / "managed"
+    runner = Runner(continuation_code=1)
+
+    with pytest.raises(RealInstallError, match="continuation failed"):
+        installer(runner).install(request(repo, managed))
+    assert not managed.exists()
+
+
+def test_state_round_trip_has_no_secret_or_credential_fields() -> None:
+    state = ContinuationState(
+        Path("/tmp/managed"),
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+    assert set(state.as_mapping()) == {
+        "managed_root",
+        "endpoint_url",
+        "model",
+        "harness",
+        "model_preferences",
+        "compute_target",
+        "authorize_config",
+    }
+    assert ContinuationState.from_mapping(state.as_mapping()) == state
+
+
+def test_uninstall_removes_modified_reserved_entry_and_preserves_other_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    adapter = ClaudeCodeAdapter(home=home)
+    adapter.target.parent.mkdir(parents=True)
+    adapter.target.write_text(
+        json.dumps(
+            {
+                "settings": {"keep": True},
+                "mcpServers": {
+                    "other": {"command": "other"},
+                    "harpia": {"modified": True},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    plan = build_uninstall_plan(managed)
+    assert len(plan.registration_removable) == 1
+    result = apply_uninstall(managed, authorized=True)
+    assert result.applied and not managed.exists()
+    document = json.loads(adapter.target.read_text(encoding="utf-8"))
+    assert document == {
+        "settings": {"keep": True},
+        "mcpServers": {"other": {"command": "other"}},
+    }
+
+@pytest.mark.parametrize(
+    "stdout, expected",
+    [
+        ("", "malformed protocol output"),
+        ('{"status":"failed"}', "status: completed"),
+    ],
+)
+def test_continuation_protocol_rejects_missing_or_non_completed_status(
+    tmp_path: Path, stdout: str, expected: str
+) -> None:
+    from harpia.install.installer import CommandResult
+
+    root = tmp_path / "managed"
+    (root / ".venv" / "bin").mkdir(parents=True)
+    (root / ".venv" / "bin" / "python").write_text("python", encoding="utf-8")
+
+    with pytest.raises(RealInstallError, match=expected):
+        Installer._read_continuation(CommandResult(0, stdout=stdout), root)
+
+
+def test_continuation_protocol_requires_finalized_artifacts(tmp_path: Path) -> None:
+    from harpia.install.installer import CommandResult
+
+    root = tmp_path / "managed"
+    (root / ".venv" / "bin").mkdir(parents=True)
+    (root / ".venv" / "bin" / "python").write_text("python", encoding="utf-8")
+
+    with pytest.raises(RealInstallError, match="required artifacts"):
+        Installer._read_continuation(
+            CommandResult(0, stdout='{"status":"completed","warnings":[]}'), root
+        )
+
+
+def test_exact_old_external_launchers_migrate_but_conflicts_are_preserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    import harpia.install.continuation as continuation_module
+
+    monkeypatch.setattr(continuation_module, "supported_adapters", lambda home: {})
+    old_root = tmp_path / "managed"
+    new_root = tmp_path / "replacement"
+    for root in (old_root, new_root):
+        (root / ".venv" / "bin").mkdir(parents=True)
+        (root / ".venv" / "bin" / "python").write_text("python", encoding="utf-8")
+    state = ContinuationState(
+        new_root,
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+
+    old_command = launcher_content(
+        old_root / ".venv" / "bin" / "python", "harpia.adapters.cli.app", "harpia"
+    )
+    new_command = launcher_content(
+        new_root / ".venv" / "bin" / "python", "harpia.adapters.cli.app", "harpia"
+    )
+    new_mcp = launcher_content(
+        new_root / ".venv" / "bin" / "python",
+        "harpia.adapters.mcp.server",
+        "harpia-mcp",
+    )
+    external_launcher_path().parent.mkdir(parents=True)
+    external_launcher_path().write_bytes(old_command)
+    external_mcp_launcher_path().write_bytes(b"unrelated launcher")
+
+    warnings = finalize_installation(
+        state, previous_root=old_root
+    )
+
+    assert external_launcher_path().read_bytes() == new_command
+    assert external_mcp_launcher_path().read_bytes() == b"unrelated launcher"
+    assert external_mcp_launcher_path().read_bytes() != new_mcp
+    assert any("conflicting user-local launcher" in item for item in warnings)
+
+
+def test_opencode_stale_jsonc_registration_migrates_without_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    target = home / ".config" / "opencode" / "opencode.jsonc"
+    target.parent.mkdir(parents=True)
+    old = tmp_path / "old" / "bin" / "harpia-mcp"
+    new = tmp_path / "new" / "bin" / "harpia-mcp"
+    payload = json.dumps(
+        {
+            "theme": "dark",
+            "mcp": {
+                "servers": {
+                    "other": {"type": "local", "command": ["other"]},
+                    "harpia": {"type": "local", "command": [str(old)]},
+                }
+            },
+        }
+    )
+    target.write_text(payload[:-1] + ",\n}\n", encoding="utf-8")
+
+    result = OpenCodeAdapter(home=home).register(
+        McpServerDefinition("harpia", (str(new),)),
+        previously_owned=True,
+    )
+
+    assert result.status == "completed"
+    document = json.loads(_strip_jsonc(target.read_text(encoding="utf-8")))
+    assert document["theme"] == "dark"
+    assert document["mcp"]["servers"]["other"] == {
+        "type": "local",
+        "command": ["other"],
+    }
+    assert document["mcp"]["servers"]["harpia"]["command"] == [str(new)]
+
+
+def test_reinstall_registration_targets_new_canonical_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    import harpia.install.continuation as continuation_module
+    from harpia.adapters.harness import RegistrationResult
+
+    class Adapter:
+        harness = "Test Harness"
+        target = tmp_path / "harness.json"
+        definition_seen: dict[str, object] | None = None
+
+        def register(self, server, *, previously_owned=False):
+            del previously_owned
+            self.definition_seen = {"command": list(server.command)}
+            return RegistrationResult(
+                self.harness,
+                "user",
+                server.name,
+                "completed",
+                self.definition_seen,
+                self.target,
+                owned=True,
+            )
+
+    adapter = Adapter()
+    monkeypatch.setattr(
+        continuation_module,
+        "supported_adapters",
+        lambda home: {adapter.harness: adapter},
+    )
+    root = tmp_path / "managed"
+    (root / ".venv" / "bin").mkdir(parents=True)
+    interpreter = root / ".venv" / "bin" / "python"
+    interpreter.write_text("python", encoding="utf-8")
+    state = ContinuationState(
+        root,
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+
+    finalize_installation(state)
+
+    assert adapter.definition_seen == {"command": [str(root / "bin" / "harpia-mcp")]}
+
+
+def test_partial_registration_failure_restores_previous_harness_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    import harpia.install.continuation as continuation_module
+    from harpia.adapters.harness import RegistrationResult
+
+    class Adapter:
+        def __init__(self, name: str, *, fail: bool) -> None:
+            self.harness = name
+            self.fail = fail
+            self.target = tmp_path / f"{name}.json"
+
+        def register(self, server, *, previously_owned=False):
+            del previously_owned
+            self.target.write_text(server.name, encoding="utf-8")
+            status = "failed" if self.fail else "completed"
+            return RegistrationResult(
+                self.harness,
+                "user",
+                server.name,
+                status,
+                {"command": list(server.command)},
+                self.target,
+                message="injected failure" if self.fail else "",
+                owned=not self.fail,
+            )
+
+    first = Adapter("first", fail=False)
+    second = Adapter("second", fail=True)
+    first.target.write_text("old-first", encoding="utf-8")
+    second.target.write_text("old-second", encoding="utf-8")
+    monkeypatch.setattr(
+        continuation_module,
+        "supported_adapters",
+        lambda home: {"first": first, "second": second},
+    )
+    root = tmp_path / "managed"
+    (root / ".venv" / "bin").mkdir(parents=True)
+    (root / ".venv" / "bin" / "python").write_text("python", encoding="utf-8")
+    state = ContinuationState(
+        root,
+        "http://127.0.0.1:11435",
+        "model:one",
+        "OpenCode",
+        (),
+        "cpu",
+        True,
+    )
+
+    with pytest.raises(RuntimeError, match="second MCP registration failed"):
+        finalize_installation(state)
+
+    assert first.target.read_text(encoding="utf-8") == "old-first"
+    assert second.target.read_text(encoding="utf-8") == "old-second"

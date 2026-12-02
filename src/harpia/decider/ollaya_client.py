@@ -1,0 +1,221 @@
+"""Typed HTTP adapter for the configured Ollaya ``/api/decide`` endpoint."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+import httpx
+
+
+class OllayaError(ValueError):
+    """Base error for an unusable Ollaya decision."""
+
+
+class OllayaHTTPError(OllayaError):
+    """The decision endpoint did not return success."""
+
+
+class OllayaResponseError(OllayaError):
+    """The endpoint returned a malformed or incomplete decision."""
+
+
+class OllayaModelError(OllayaResponseError):
+    """The response was produced by an unexpected model."""
+
+
+class OllayaStateTruncatedError(OllayaResponseError):
+    """Ollaya discarded part of the supplied state."""
+
+
+@dataclass(frozen=True)
+class OllayaConfig:
+    endpoint_url: str
+    model: str
+    timeout_seconds: float
+
+
+@dataclass(frozen=True)
+class Decision:
+    model: str
+    probabilities: dict[str, float]
+    duration: int | float | None = None
+    confidence: float | None = None
+    legend: Mapping[object, str] | None = None
+    total_duration: int | float | None = None
+    eval_duration: int | float | None = None
+
+
+@dataclass(frozen=True)
+class ChoiceDecision(Decision):
+    choice: str = ""
+
+
+@dataclass(frozen=True)
+class ScoreDecision(Decision):
+    score: float = 0.0
+
+
+@dataclass(frozen=True)
+class NoulDecision(Decision):
+    noul: float = 0.0
+
+
+class DecisionTransport(Protocol):
+    def post(self, url: str, *, json: Mapping[str, Any], timeout: float) -> Any:
+        """Post a JSON request and return a response-like object."""
+
+
+class HttpxDecisionTransport:
+    def post(
+        self, url: str, *, json: Mapping[str, Any], timeout: float
+    ) -> httpx.Response:
+        return httpx.post(url, json=json, timeout=timeout)
+
+
+def _number(
+    value: object, *, probability: bool = False, duration: bool = False
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise OllayaResponseError("numeric Ollaya field is malformed")
+    number = float(value)
+    if (
+        not math.isfinite(number)
+        or (probability and not 0 <= number <= 1)
+        or (duration and number < 0)
+    ):
+        raise OllayaResponseError("numeric Ollaya field is out of range")
+    return number
+
+
+def _probabilities(value: object) -> dict[str, float]:
+    if not isinstance(value, Mapping) or not value:
+        raise OllayaResponseError("probabilities are required")
+    result: dict[str, float] = {}
+    for key, probability in value.items():
+        if not isinstance(key, str) or not key.strip():
+            raise OllayaResponseError("probability labels are malformed")
+        result[key] = _number(probability, probability=True)
+    return result
+
+
+class OllayaClient:
+    """Call Ollaya with injected transport and validate its typed result."""
+
+    def __init__(
+        self, config: OllayaConfig, transport: DecisionTransport | None = None
+    ) -> None:
+        self.config = config
+        self._transport = transport or HttpxDecisionTransport()
+
+    def decide(
+        self,
+        *,
+        question: str,
+        response_type: str,
+        options: Sequence[Mapping[str, str]],
+        state: str,
+    ) -> Decision:
+        if response_type not in {"choice", "score", "noul"}:
+            raise ValueError(f"unsupported response type: {response_type}")
+        url = self.config.endpoint_url.rstrip("/") + "/api/decide"
+        wire_decision: dict[str, Any] = {
+            "type": response_type,
+            "instructions": self._instructions(question, options),
+        }
+        if response_type in {"choice", "score"}:
+            wire_decision["criteria"] = [option["id"] for option in options]
+        payload = {
+            "model": self.config.model,
+            "state": state,
+            "questions": {"decision": wire_decision},
+        }
+        response = self._transport.post(
+            url, json=payload, timeout=self.config.timeout_seconds
+        )
+        status = getattr(response, "status_code", None)
+        if not isinstance(status, int) or not 200 <= status < 300:
+            raise OllayaHTTPError(f"Ollaya /api/decide returned HTTP {status}")
+        try:
+            raw = response.json()
+        except Exception as exc:  # transport-specific JSON errors are normalized
+            raise OllayaResponseError("Ollaya response is not JSON") from exc
+        parsed_decision = self._parse(raw, response_type)
+        if isinstance(parsed_decision, ChoiceDecision):
+            allowed = {option.get("id") for option in options}
+            if allowed and parsed_decision.choice not in allowed:
+                raise OllayaResponseError(
+                    "choice answer is not one of the supplied options"
+                )
+        return parsed_decision
+
+    @staticmethod
+    def _instructions(question: str, options: Sequence[Mapping[str, str]]) -> str:
+        rendered = "\n".join(
+            f"- {option['id']}: {option['label']} — {option['description']}"
+            for option in options
+        )
+        return f"{question}\nOptions:\n{rendered}" if rendered else question
+
+    def _parse(self, raw: object, expected_type: str) -> Decision:
+        if not isinstance(raw, Mapping):
+            raise OllayaResponseError("Ollaya response must be an object")
+        model = raw.get("model")
+        if model != self.config.model:
+            raise OllayaModelError(
+                "Ollaya response model does not match configured model"
+            )
+        if raw.get("state_truncated") is True:
+            raise OllayaStateTruncatedError("Ollaya state was truncated")
+        answer = raw.get("answer")
+        if (
+            answer is None
+            and isinstance(raw.get("answers"), Mapping)
+            and len(raw["answers"]) == 1
+        ):
+            answer = next(iter(raw["answers"].values()))
+        if not isinstance(answer, Mapping):
+            raise OllayaResponseError("Ollaya answer is missing")
+        answer_type = answer.get("type", expected_type)
+        if answer_type != expected_type:
+            raise OllayaResponseError("Ollaya answer type does not match the question")
+        raw_probabilities = answer.get("probabilities", raw.get("probabilities"))
+        probabilities = (
+            {}
+            if expected_type == "noul" and raw_probabilities is None
+            else _probabilities(raw_probabilities)
+        )
+        total_duration = raw.get("total_duration")
+        eval_duration = raw.get("eval_duration")
+        for duration_value in (total_duration, eval_duration):
+            if duration_value is not None:
+                _number(duration_value, duration=True)
+        confidence = answer.get("confidence", raw.get("confidence"))
+        if confidence is not None:
+            confidence = _number(confidence, probability=True)
+        legend = answer.get("legend", raw.get("legend"))
+        if legend is not None:
+            if not isinstance(legend, Mapping) or any(
+                not isinstance(value, str) for value in legend.values()
+            ):
+                raise OllayaResponseError("legend is malformed")
+        common = dict(
+            model=model,
+            probabilities=probabilities,
+            duration=total_duration,
+            total_duration=total_duration,
+            eval_duration=eval_duration,
+            confidence=confidence,
+            legend=legend,
+        )
+        value = answer.get("value", answer.get(expected_type))
+        if expected_type == "choice":
+            if not isinstance(value, str) or not value.strip():
+                raise OllayaResponseError("choice answer is malformed")
+            return ChoiceDecision(choice=value, **common)
+        number = _number(value)
+        if expected_type == "score":
+            return ScoreDecision(score=number, **common)
+        return NoulDecision(noul=number, **common)

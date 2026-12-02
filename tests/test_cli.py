@@ -1,0 +1,110 @@
+import importlib
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from harpia import __version__
+from harpia.adapters.cli.app import app
+
+
+def test_uninstall_apply_command_is_registered(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_home = tmp_path / "config"
+    home = tmp_path / "home"
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    monkeypatch.setenv("HOME", str(home))
+
+    result = CliRunner().invoke(app, ["uninstall", "--apply"])
+
+    assert result.exit_code == 0
+    assert "No Harpia ownership manifest" in result.stdout
+    assert not config_home.exists() or not any(config_home.rglob("*"))
+
+
+def test_version_command_prints_package_version() -> None:
+    result = CliRunner().invoke(app, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.stdout.strip() == __version__
+
+
+GLOBAL_CONFIG = """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: decider:model
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences:
+    - agent:model
+"""
+
+
+def test_init_cli_presents_complete_policy_and_rejects_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    global_config = tmp_path / "global.yml"
+    global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
+
+    cli_module = importlib.import_module("harpia.adapters.cli.app")
+    initialization_module = importlib.import_module(
+        "harpia.engine.use_cases.initialize_project"
+    )
+    dispatch = cli_module.dispatch
+
+    def dispatch_with_test_config(request):
+        return dispatch(replace(request, global_config_path=global_config))
+
+    monkeypatch.setattr(cli_module, "dispatch", dispatch_with_test_config)
+    monkeypatch.setattr(
+        initialization_module, "managed_installation_path", lambda: managed
+    )
+    monkeypatch.chdir(target)
+
+    result = CliRunner().invoke(
+        app,
+        ["init"],
+        input="demo\nallow\nallow\napprove\ndeny\napprove\nallow\napprove\napprove\ndeny\nn\n",
+    )
+
+    assert result.exit_code == 1
+    for field, value in (
+        ("preset", "free-with-git-restrictions"),
+        ("filesystem", "allow"),
+        ("shell", "allow"),
+        ("git.inspection", "allow"),
+        ("git.local_mutations", "approve"),
+        ("git.remote_writes", "deny"),
+        ("git.destructive", "approve"),
+        ("git.worktree", "allow"),
+        ("docker.inspection", "allow"),
+        ("docker.builds_and_runs", "approve"),
+        ("docker.privileged", "deny"),
+        ("docker.host_mounts", "deny"),
+        ("docker.destructive", "deny"),
+        ("network", "approve"),
+        ("secrets", "deny"),
+        ("direct_agent_installation_access", "deny"),
+        ("harness_mcp_startup", "allow"),
+        ("subagent_spawning", "allow"),
+        ("mcp_access", "allow"),
+        ("unknown_operations", "deny"),
+    ):
+        assert f"- {field}: {value}" in result.stdout
+    assert not (target / ".harpia").exists()
+    assert not (managed / "runtime" / "projects.yml").exists()

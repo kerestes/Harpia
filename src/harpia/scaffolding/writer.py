@@ -1,0 +1,255 @@
+"""Apply approved project-file plans with safe, local rollback."""
+
+from __future__ import annotations
+
+import os
+import stat
+import tempfile
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class ProjectFile:
+    """One new project file and the UTF-8 content to materialize."""
+
+    path: Path
+    content: str
+
+
+@dataclass(frozen=True)
+class ProjectWritePlan:
+    """The bounded set of new files a project write may create."""
+
+    root: Path
+    files: tuple[ProjectFile, ...]
+
+
+class ProjectWriteError(RuntimeError):
+    """Raised when a project write fails, including rollback recovery paths."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        created_paths: Iterable[Path] = (),
+        recovery_paths: Iterable[Path] = (),
+    ) -> None:
+        self.created_paths = tuple(created_paths)
+        self.recovery_paths = tuple(recovery_paths)
+        if self.recovery_paths:
+            message = (
+                f"{message} Recovery paths: "
+                + ", ".join(str(path) for path in self.recovery_paths)
+                + "."
+            )
+        else:
+            message = f"{message} Generated project files were rolled back."
+        super().__init__(message)
+
+
+@dataclass
+class ProjectWriteTransaction:
+    """Tracks only paths created by one project-file write attempt."""
+
+    _created_files: list[Path] = field(default_factory=list)
+    _created_directories: list[Path] = field(default_factory=list)
+
+    @property
+    def created_files(self) -> tuple[Path, ...]:
+        return tuple(self._created_files)
+
+    @property
+    def created_directories(self) -> tuple[Path, ...]:
+        return tuple(self._created_directories)
+
+    @property
+    def created_paths(self) -> tuple[Path, ...]:
+        return tuple(self._created_files + self._created_directories)
+
+    def _record_file(self, path: Path) -> None:
+        # This is deliberately called immediately after the file is created.
+        self._created_files.append(path)
+
+    def _record_directory(self, path: Path) -> None:
+        # This is deliberately called immediately after the directory is made.
+        self._created_directories.append(path)
+
+    def _forget_file(self, path: Path) -> None:
+        try:
+            self._created_files.remove(path)
+        except ValueError:
+            pass
+
+    def rollback(self) -> tuple[Path, ...]:
+        """Remove this attempt's files and empty directories, reporting failures."""
+
+        failures: list[Path] = []
+        for path in reversed(self._created_files):
+            try:
+                _remove_created_file(path)
+            except OSError:
+                failures.append(path)
+        for path in reversed(self._created_directories):
+            try:
+                _remove_created_directory(path)
+            except OSError:
+                failures.append(path)
+        return tuple(sorted(set(failures), key=str))
+
+
+def _remove_created_file(path: Path) -> None:
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    # Never recursively remove a path that no longer has the type we created.
+    if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+        raise OSError(f"Created file is no longer a removable file: {path}")
+    path.unlink()
+
+
+def _remove_created_directory(path: Path) -> None:
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+        raise OSError(f"Created directory is no longer a directory: {path}")
+    path.rmdir()
+
+
+def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, ...]]:
+    root = plan.root.expanduser().resolve()
+    try:
+        root_mode = root.lstat().st_mode
+    except OSError as exc:
+        raise ProjectWriteError(f"Project write root is unavailable: {root}") from exc
+    if not stat.S_ISDIR(root_mode):
+        raise ProjectWriteError(f"Project write root is not a directory: {root}")
+
+    resolved: list[ProjectFile] = []
+    seen: set[Path] = set()
+    for planned in plan.files:
+        candidate = planned.path if planned.path.is_absolute() else root / planned.path
+        target = candidate.expanduser().resolve(strict=False)
+        try:
+            relative = target.relative_to(root)
+        except ValueError as exc:
+            raise ProjectWriteError(
+                f"Project write path escapes the project root: {planned.path}"
+            ) from exc
+        if not relative.parts:
+            raise ProjectWriteError(
+                f"Project write target is the project root: {target}"
+            )
+        if target in seen:
+            raise ProjectWriteError(f"Project write target is duplicated: {target}")
+        seen.add(target)
+
+        # Reject symlinked components rather than following them during writes.
+        current = root
+        for part in relative.parts[:-1]:
+            current /= part
+            try:
+                mode = current.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise ProjectWriteError(
+                    f"Project write path is unavailable: {current}"
+                ) from exc
+            if stat.S_ISLNK(mode):
+                raise ProjectWriteError(
+                    f"Project write path contains a symlink: {current}"
+                )
+            if not stat.S_ISDIR(mode):
+                raise ProjectWriteError(
+                    f"Project write parent is not a directory: {current}"
+                )
+        resolved.append(ProjectFile(target, planned.content))
+    return root, tuple(resolved)
+
+
+def _ensure_parent(transaction: ProjectWriteTransaction, parent: Path) -> None:
+    missing: list[Path] = []
+    current = parent
+    while True:
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            missing.append(current)
+            current = current.parent
+            continue
+        except OSError:
+            raise
+        if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+            raise NotADirectoryError(current)
+        break
+
+    for directory in reversed(missing):
+        os.mkdir(directory)
+        transaction._record_directory(directory)
+
+
+def _write_file(
+    transaction: ProjectWriteTransaction, target: Path, content: str
+) -> None:
+    """Create one file without replacing a path that appeared concurrently."""
+
+    try:
+        target.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise FileExistsError(target)
+
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    temporary = Path(temporary_name)
+    transaction._record_file(temporary)
+    try:
+        os.close(fd)
+        temporary.write_text(content, encoding="utf-8")
+        # A hard link is an atomic no-overwrite creation on the same filesystem.
+        os.link(temporary, target)
+        transaction._record_file(target)
+        temporary.unlink()
+        transaction._forget_file(temporary)
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+
+
+def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
+    """Apply a bounded plan and roll back its own paths when application fails."""
+
+    root, files = _validated_files(plan)
+    transaction = ProjectWriteTransaction()
+    try:
+        for planned in files:
+            _ensure_parent(transaction, planned.path.parent)
+            _write_file(transaction, planned.path, planned.content)
+    except (OSError, ValueError) as exc:
+        recovery_paths = transaction.rollback()
+        raise ProjectWriteError(
+            f"Project file write failed: {exc}",
+            created_paths=transaction.created_paths,
+            recovery_paths=recovery_paths,
+        ) from exc
+    del root
+    return transaction
+
+
+__all__ = [
+    "ProjectFile",
+    "ProjectWriteError",
+    "ProjectWritePlan",
+    "ProjectWriteTransaction",
+    "write_project_files",
+]

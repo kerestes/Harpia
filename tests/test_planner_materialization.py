@@ -1,0 +1,74 @@
+from pathlib import Path
+
+from harpia.config.project_config import ProjectPolicy
+from harpia.planner.materialization import plan_planner_materialization
+
+
+def test_renderers_are_deterministic_and_omit_model(tmp_path: Path) -> None:
+    policy = ProjectPolicy.free_with_git_restrictions()
+    for harness, suffix in (
+        ("OpenCode", ".opencode/agents/planner.md"),
+        ("Codex", ".codex/agents/planner.toml"),
+        ("Claude Code", ".claude/agents/planner.md"),
+    ):
+        first = plan_planner_materialization(tmp_path, harness, policy)
+        second = plan_planner_materialization(tmp_path, harness, policy)
+        assert tuple((f.path, f.content) for f in first.files) == tuple(
+            (f.path, f.content) for f in second.files
+        )
+        assert (tmp_path / suffix).name == "planner.md" or "planner" in first.files[
+            0
+        ].content
+        assert "model" not in first.files[0].content.lower()
+
+
+def test_preview_preserves_existing_targets_without_writes(tmp_path: Path) -> None:
+    target = tmp_path / ".opencode/agents/planner.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("user content", encoding="utf-8")
+    planned = plan_planner_materialization(
+        tmp_path, "OpenCode", ProjectPolicy.free_with_git_restrictions()
+    )
+    assert planned.files
+    assert target in planned.preserved
+    assert target.read_text(encoding="utf-8") == "user content"
+
+
+def test_native_skill_metadata_uses_name_and_supported_fields(tmp_path: Path) -> None:
+    planned = plan_planner_materialization(
+        tmp_path, "OpenCode", ProjectPolicy.free_with_git_restrictions()
+    )
+    skill = next(file for file in planned.files if file.path.name == "SKILL.md")
+    assert "name: project-discovery" in skill.content
+    assert "id:" not in skill.content
+    assert "policy_profile:" not in skill.content
+
+
+def test_unsupported_policy_restrictions_are_explicit(tmp_path: Path) -> None:
+    policy = ProjectPolicy(preset="free-with-git-restrictions", network="deny")
+    planned = plan_planner_materialization(tmp_path, "Claude Code", policy)
+    assert planned.degradations == (
+        "network restriction cannot be enforced by the selected harness",
+        "secrets restriction cannot be enforced by the selected harness",
+    )
+
+
+def test_canonical_skill_is_portable_and_copied_byte_for_byte(tmp_path: Path) -> None:
+    from harpia.config.resources import resource_root
+
+    canonical = (
+        resource_root() / "libraries" / "skills" / "project-discovery" / "SKILL.md"
+    ).read_bytes()
+    assert b"name: project-discovery" in canonical
+    assert b"id:" not in canonical
+    assert b"role:" not in canonical
+    assert b"skills:" not in canonical
+    assert b"policy_profile:" not in canonical
+    for harness in ("OpenCode", "Codex", "Claude Code"):
+        planned = plan_planner_materialization(
+            tmp_path,
+            harness,
+            ProjectPolicy.free_with_git_restrictions(),
+        )
+        skill = next(file for file in planned.files if file.path.name == "SKILL.md")
+        assert skill.content.encode() == canonical

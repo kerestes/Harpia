@@ -1,0 +1,118 @@
+schema_version: 1
+
+# Ordered discovery questions. Project facts precede technology affinities.
+questions:
+  - id: project_domain
+    order: 10
+    category: project_fact
+    prompt: "Which broad domain does the project serve?"
+    choices:
+      - id: commerce_and_sales
+        label: Commerce and sales
+        description: "The project supports buying, selling, ordering, or customer revenue workflows."
+      - id: business_operations
+        label: Business operations
+        description: "The project supports internal processes, records, or operational coordination."
+      - id: content_and_communication
+        label: Content and communication
+        description: "The project publishes, manages, or exchanges informational content."
+      - id: data_and_analytics
+        label: Data and analytics
+        description: "The project primarily collects, transforms, reports, or analyzes data."
+      - id: public_and_community
+        label: Public and community services
+        description: "The project serves public users, members, or community participants."
+  - id: primary_interface
+    order: 20
+    category: project_fact
+    prompt: "What is the project's primary interface?"
+    choices:
+      - id: browser_interface
+        label: Browser interface
+        description: "People use the project through pages or an interactive browser experience."
+      - id: programmatic_api
+        label: Programmatic API
+        description: "Other software uses the project through a programmatic HTTP or service API."
+      - id: command_line_interface
+        label: Command-line interface
+        description: "People or scripts use the project through terminal commands."
+      - id: background_processing
+        label: Background processing
+        description: "The project primarily consumes scheduled or queued work without an interactive interface."
+  - id: application_shape
+    order: 30
+    category: project_fact
+    prompt: "What kind of application are you building?"
+    choices:
+      - id: web_application
+        label: Web application
+        description: "An application that serves pages or browser experiences to end users."
+      - id: api_service
+        label: API service
+        description: "A service whose primary interface is HTTP or another programmatic API, without requiring a page-rendering frontend."
+      - id: command_line_tool
+        label: Command-line tool
+        description: "A locally invoked tool whose primary interface is a terminal command."
+      - id: background_worker
+        label: Background worker
+        description: "A process that consumes work asynchronously rather than serving an interactive user interface."
+  - id: processing_profile
+    order: 40
+    category: project_fact
+    prompt: "What processing behavior must the project support?"
+    choices:
+      - id: request_response
+        label: Request-response processing
+        description: "Work completes during a caller request and does not require a durable asynchronous queue."
+      - id: asynchronous_processing
+        label: Asynchronous processing
+        description: "Work is dispatched to be processed outside the initiating request, potentially through a queue."
+      - id: both_processing_modes
+        label: Request-response and asynchronous processing
+        description: "The project needs both direct request handling and separately dispatched asynchronous work."
+  - id: backend_language
+    order: 50
+    category: technology_affinity
+    prompt: "Which backend language candidates fit the application?"
+    response: score
+    selection: multiple
+    options_source: backend_languages
+  - id: backend_framework
+    order: 60
+    category: technology_affinity
+    prompt: "Which backend framework candidates fit the selected language?"
+    response: score
+    selection: multiple
+    options_source: selected_backend_language.frameworks
+  - id: frontend_rendering_mode
+    order: 70
+    category: technology_affinity
+    prompt: "How should the frontend be rendered?"
+    selection: single
+    options_source: frontend_rendering_modes
+  - id: frontend_technology
+    order: 80
+    category: technology_affinity
+    prompt: "Which frontend technology should the project use?"
+    selection: single
+    options_source: frontend_technologies
+  - id: primary_database_model
+    order: 90
+    category: technology_affinity
+    prompt: "Which primary data-model category fits the application?"
+    response: score
+    selection: multiple
+    options_source: database_data_models
+  - id: primary_database
+    order: 95
+    category: technology_affinity
+    prompt: "Which concrete primary database candidates fit the selected data-model category?"
+    response: score
+    selection: multiple
+    options_source: selected_database_data_model.concrete_databases
+  - id: auxiliary_store
+    order: 100
+    category: technology_affinity
+    prompt: "Which auxiliary store roles does the project need?"
+    selection: multiple
+    options_source: auxiliary_stores

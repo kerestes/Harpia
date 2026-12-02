@@ -1,0 +1,16 @@
+schema_version: 1
+
+decider:
+  provider: ollaya
+  # Override this for WSL, remote machines, or a non-default Ollaya binding.
+  endpoint_url: http://127.0.0.1:11435
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  # null delegates model lifetime to the server's configured default.
+  keep_alive: null
+  compute_target: cpu
+
+harness:
+  name: OpenCode
+  model_preferences: []

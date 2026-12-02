@@ -1,0 +1,302 @@
+from pathlib import Path
+
+import pytest
+
+import harpia.config.global_config as global_config
+import harpia.config.resources as resources
+from harpia.config.global_config import (
+    GlobalConfigError,
+    global_config_path,
+    load_global_config,
+)
+from harpia.config.project_config import (
+    ProjectConfigError,
+    find_project_root,
+    load_project_config,
+)
+from harpia.config.resources import resource_root
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_repository_project_config_loads() -> None:
+    config = load_project_config(REPOSITORY_ROOT / ".harpia" / "project.yml")
+
+    assert config.schema_version == 1
+    assert config.project.name == "harpia"
+    assert config.stack.id is None
+
+
+def test_invalid_project_config_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "project.yml"
+    path.write_text("schema_version: 99\n", encoding="utf-8")
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
+
+
+def test_project_name_must_not_be_blank(tmp_path: Path) -> None:
+    path = tmp_path / "project.yml"
+    path.write_text(
+        """
+schema_version: 1
+project:
+  name: "   "
+stack:
+  id: null
+  catalog_version: null
+harnesses: []
+libraries:
+  agents_version: null
+  skills_version: null
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
+
+
+def test_selected_stack_requires_catalog_version(tmp_path: Path) -> None:
+    path = tmp_path / "project.yml"
+    path.write_text(
+        """
+schema_version: 1
+project:
+  name: example
+stack:
+  id: python-web
+  catalog_version: null
+harnesses: []
+libraries:
+  agents_version: null
+  skills_version: null
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
+
+
+def test_find_project_root_walks_to_project_marker() -> None:
+    nested_path = REPOSITORY_ROOT / "src" / "harpia"
+
+    assert find_project_root(nested_path) == REPOSITORY_ROOT
+
+
+def test_find_project_root_returns_none_outside_project(tmp_path: Path) -> None:
+    assert find_project_root(tmp_path) is None
+
+
+def test_resource_root_finds_repository_content() -> None:
+    assert (resource_root() / "libraries" / "skills").is_dir()
+
+
+def test_resource_root_uses_explicit_install_location(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data_root = tmp_path / "share" / "harpia"
+    (data_root / "libraries").mkdir(parents=True)
+    monkeypatch.setenv("HARPIA_DATA_DIR", str(data_root))
+
+    assert resource_root() == data_root
+
+
+def test_resource_root_uses_standard_install_scheme(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    system_root = tmp_path / "system" / "share" / "harpia"
+    (system_root / "libraries").mkdir(parents=True)
+    monkeypatch.delenv("HARPIA_DATA_DIR", raising=False)
+    monkeypatch.setattr(
+        resources.sysconfig,
+        "get_path",
+        lambda name, scheme=None: str(
+            tmp_path / ("user" if scheme == "user-scheme" else "system")
+        ),
+    )
+    monkeypatch.setattr(
+        resources.sysconfig,
+        "get_preferred_scheme",
+        lambda key: "user-scheme",
+    )
+
+    assert resource_root() == system_root
+
+
+def test_resource_root_checks_user_install_scheme(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_data_root = tmp_path / "user" / "share" / "harpia"
+    (user_data_root / "libraries").mkdir(parents=True)
+    monkeypatch.delenv("HARPIA_DATA_DIR", raising=False)
+    monkeypatch.setattr(
+        resources.sysconfig,
+        "get_path",
+        lambda name, scheme=None: str(
+            tmp_path / ("user" if scheme == "user-scheme" else "system")
+        ),
+    )
+    monkeypatch.setattr(
+        resources.sysconfig,
+        "get_preferred_scheme",
+        lambda key: "user-scheme",
+    )
+
+    assert resource_root() == user_data_root
+
+
+def test_global_config_path_does_not_create_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_root = tmp_path / "harpia"
+    monkeypatch.setattr(
+        global_config,
+        "user_config_path",
+        lambda *args, **kwargs: config_root,
+    )
+    path = global_config_path()
+
+    assert path.name == "config.yml"
+    assert path.parent.name == "harpia"
+    assert not config_root.exists()
+
+
+def test_global_config_loads_the_configured_classifier(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+
+    config = load_global_config(path)
+
+    assert config.decider.provider == "ollaya"
+    assert config.decider.model == "winnow:e4b"
+    assert config.decider.keep_alive is None
+    assert config.decider.compute_target == "cpu"
+
+
+def test_global_config_loads_harness_and_compute_target_in_schema_one(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: gpu
+harness:
+  name: OpenCode
+  model_preferences:
+    - primary:model
+""".strip(),
+        encoding="utf-8",
+    )
+
+    config = load_global_config(path)
+
+    assert config.decider.compute_target == "gpu"
+    assert config.harness.name == "OpenCode"
+    assert config.harness.model_preferences == ["primary:model"]
+
+
+def test_global_config_rejects_unknown_harness_fields(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+  unexpected: true
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+def test_global_config_rejects_invalid_harness_preferences(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+harness:
+  name: OpenCode
+  model_preferences: ["model with spaces"]
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+def test_global_config_rejects_unknown_fields(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text("schema_version: 1\nunexpected: true\n", encoding="utf-8")
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+def test_git_policy_uses_refined_repository_groups() -> None:
+    from pydantic import ValidationError
+
+    from harpia.config.project_config import GitPolicy
+
+    policy = GitPolicy(
+        local_mutations="approve",
+        remote_writes="deny",
+        destructive="approve",
+        worktree="allow",
+    )
+
+    assert policy.inspection == "allow"
+    assert policy.local_mutations == "approve"
+    assert policy.remote_writes == "deny"
+    assert policy.destructive == "approve"
+    assert policy.worktree == "allow"
+    with pytest.raises(ValidationError):
+        GitPolicy(mutations="allow")  # type: ignore[call-arg]

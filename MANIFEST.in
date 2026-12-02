@@ -1,0 +1,3 @@
+recursive-include libraries *.md
+recursive-include catalog *.md
+recursive-include templates *.md *.yml

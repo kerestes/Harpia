@@ -1,0 +1,110 @@
+"""Shared typed request contracts for application use cases."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Protocol
+
+from harpia.config.project_config import (
+    AgentModelDeclaration,
+    DockerPolicy,
+    GitPolicy,
+    Permission,
+    ProjectPolicy,
+)
+
+
+class InitInteraction(Protocol):
+    """Interaction boundary injected by terminal or other adapters."""
+
+    def ask_repository_name(self) -> str: ...
+
+    def choose_filesystem_policy(self) -> Literal["allow"]: ...
+
+    def choose_shell_policy(self) -> Literal["allow"]: ...
+
+    def choose_git_policy(self) -> GitPolicy: ...
+
+    def choose_docker_policy(self) -> DockerPolicy: ...
+
+    def choose_network_policy(self) -> Permission: ...
+
+    def choose_secrets_policy(self) -> Literal["deny"]: ...
+
+    def confirm_policy(self, policy: ProjectPolicy) -> bool: ...
+
+    def inform(self, message: str) -> None: ...
+
+    def confirm_degradations(self, degradations: tuple[str, ...]) -> bool: ...
+
+    def choose_agents(
+        self, harness: str, configured_models: list[str]
+    ) -> list[AgentModelDeclaration]: ...
+
+
+@dataclass(frozen=True)
+class InitializeProjectRequest:
+    project_root: Path
+    repository_name: str | None = None
+    policy: ProjectPolicy | None = None
+    agents: list[AgentModelDeclaration] | None = None
+    global_config_path: Path | None = None
+    interaction: InitInteraction | None = None
+
+
+# Short adapter-facing name retained for the initial command contract.
+InitRequest = InitializeProjectRequest
+
+
+@dataclass(frozen=True)
+class DecideStackRequest:
+    """Trusted project input for catalog-backed stack discovery."""
+
+    project_directory: Path
+    project_description: str
+
+
+TechnologySupportCategory = Literal[
+    "language", "framework", "database", "auxiliary_store"
+]
+
+
+@dataclass(frozen=True)
+class CheckStackCompatibilityRequest:
+    """Project-independent request for one catalog technology lookup."""
+
+    category: TechnologySupportCategory
+    name: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.category, str) or self.category not in {
+            "language",
+            "framework",
+            "database",
+            "auxiliary_store",
+        }:
+            raise ValueError("category is invalid")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("name must not be blank")
+
+@dataclass(frozen=True)
+class SignTaskRequest:
+    """Typed request for pure task-signature generation."""
+
+    draft: TaskDraft
+
+
+@dataclass(frozen=True)
+class FinalizeTaskRequest:
+    """Typed request for applying completion metadata to a signed task."""
+
+    signature: TaskSignature
+    result_summary: str
+    verification_summary: str
+    status: TaskStatus
+    replacement_task: str | None = None
+
+
+if TYPE_CHECKING:
+    from harpia.tasks.signing import TaskDraft, TaskSignature, TaskStatus

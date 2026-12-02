@@ -1,0 +1,569 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+from harpia.adapters.harness.opencode import _strip_jsonc
+from harpia.install.flow import DecisionVerification, OllayaEndpoint, TagsResponse
+from harpia.install.installer import (
+    GpuInfo,
+    Installer,
+    InstallRequest,
+    LocalVenvBuilder,
+    RealInstallError,
+    SubprocessRunner,
+)
+from harpia.install.paths import launcher_content
+from harpia.install.uninstaller import apply_uninstall
+
+
+@pytest.fixture(autouse=True)
+def isolate_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
+@dataclass
+class Result:
+    returncode: int = 0
+    stdout: str = ""
+    stderr: str = ""
+
+
+@dataclass
+class FakeRunner:
+    calls: list[tuple[tuple[str, ...], Path | None]]
+    shell_calls: list[str]
+    continuation_result: Result = field(default_factory=Result)
+
+    def run(self, args: Sequence[str], *, cwd: Path | None = None, env=None) -> Result:
+        del env
+        self.calls.append((tuple(args), cwd))
+        if "harpia.install.continuation" in args:
+            if self.continuation_result.returncode == 0:
+                state = json.loads(args[args.index("--state") + 1])
+                root = Path(state["managed_root"])
+                (root / "bin").mkdir(parents=True, exist_ok=True)
+                if "--staging" not in args:
+                    for name in ("harpia", "harpia-mcp"):
+                        (root / "bin" / name).write_text(name, encoding="utf-8")
+                (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
+                return Result(0, '{"status":"completed","warnings":[]}\n')
+            return self.continuation_result
+        return Result()
+
+    def run_shell(self, command: str) -> Result:
+        self.shell_calls.append(command)
+        return Result()
+
+
+class FakeVenv:
+    def create(self, path: Path) -> None:
+        (path / "bin").mkdir(parents=True)
+        (path / "bin" / "python").write_text("fake", encoding="utf-8")
+
+
+class Prompt:
+    def confirm(self, message: str) -> bool:
+        del message
+        return True
+
+    def choose(self, message: str, options: Sequence[str]) -> str:
+        del message
+        return options[0]
+
+    def text(self, message: str, default: str | None = None) -> str:
+        del message, default
+        return ""
+
+
+class Detector:
+    def detect(self) -> bool:
+        return True
+
+
+class Gpu:
+    def detect(self) -> GpuInfo:
+        return GpuInfo(False, "CPU")
+
+
+class Gateway:
+    def discover_models(self, endpoint: OllayaEndpoint) -> TagsResponse:
+        del endpoint
+        return TagsResponse(("model:one",))
+
+    def verify_model(
+        self, endpoint: OllayaEndpoint, model: str
+    ) -> DecisionVerification:
+        del endpoint, model
+        return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
+
+
+def make_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text("[project]\nname='fake'\n", encoding="utf-8")
+    return repo
+
+
+def make_installer(runner: FakeRunner | None = None) -> tuple[Installer, FakeRunner]:
+    actual = runner or FakeRunner([], [])
+    return Installer(
+        runner=actual,
+        venv_builder=FakeVenv(),
+        prompt=Prompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+    ), actual
+
+
+def request(repo: Path, managed: Path) -> InstallRequest:
+    return InstallRequest(
+        repository_root=repo,
+        managed_root=managed,
+        endpoint_url="http://127.0.0.1:11435",
+        decider_model="model:one",
+        harness="OpenCode",
+        model_preferences=(),
+        compute_target="cpu",
+        authorize_config=True,
+    )
+
+
+def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    installer, runner = make_installer()
+
+    installer.install(request(repo, managed))
+
+    assert runner.calls[0][0][1:] == ("-m", "pip", "install", ".")
+    continuation = runner.calls[1][0]
+    assert continuation[:4] == (
+        str(Path(continuation[0]).parent.parent.parent / ".venv" / "bin" / "python"),
+        "-m",
+        "harpia.install.continuation",
+        "--state",
+    )
+    assert "--staging" in continuation
+    state = json.loads(continuation[4])
+    assert set(state) == {
+        "managed_root",
+        "endpoint_url",
+        "model",
+        "harness",
+        "model_preferences",
+        "compute_target",
+        "authorize_config",
+    }
+
+
+def test_continuation_failure_resets_disposable_root(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "old-user-content").write_text("old", encoding="utf-8")
+    installer, _ = make_installer(
+        FakeRunner([], [], Result(1, stderr="managed phase failed"))
+    )
+
+    with pytest.raises(RealInstallError, match="continuation failed"):
+        installer.install(request(repo, managed))
+    assert managed.exists()
+    assert (managed / "old-user-content").read_text(encoding="utf-8") == "old"
+
+
+def test_reinstall_resets_root_without_manifest_or_ownership(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "config.yml").write_text("old", encoding="utf-8")
+    (managed / "manifest.yml").write_text("legacy", encoding="utf-8")
+    installer, _ = make_installer()
+
+    installer.install(request(repo, managed))
+
+    assert not (managed / "manifest.yml").exists()
+    config = managed / "config.yml"
+    assert not config.exists() or config.read_text(encoding="utf-8") != "old"
+
+
+def _write_offline_test_package(repository: Path) -> None:
+    repository.mkdir()
+    (repository / "pyproject.toml").write_text(
+        """[build-system]
+requires = []
+build-backend = "backend"
+backend-path = ["."]
+
+[project]
+name = "managed-continuation-fixture"
+version = "0.0.0"
+""",
+        encoding="utf-8",
+    )
+    (repository / "backend.py").write_text(
+        r"""from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+NAME = "managed_continuation_fixture-0.0.0"
+DIST_INFO = NAME + ".dist-info"
+FILES = {
+    "harpia/__init__.py": "",
+    "harpia/adapters/__init__.py": "",
+    "harpia/adapters/cli/__init__.py": "",
+    "harpia/adapters/cli/app.py": "def main(): print('fixture harpia')\n",
+    "harpia/adapters/mcp/__init__.py": "",
+    "harpia/adapters/mcp/server.py": "def main(): print('fixture mcp')\n",
+    "harpia/install/__init__.py": "",
+    "harpia/install/continuation.py": r'''
+import json
+import sys
+from pathlib import Path
+
+def main():
+    state = json.loads(sys.argv[sys.argv.index("--state") + 1])
+    root = Path(state["managed_root"])
+    (root / "bin").mkdir(parents=True, exist_ok=True)
+    if "--staging" not in sys.argv:
+        (root / "bin" / "harpia").write_text("fixture launcher", encoding="utf-8")
+        (root / "bin" / "harpia-mcp").write_text(
+            "fixture mcp launcher", encoding="utf-8"
+        )
+    (root / "managed-continuation.json").write_text(
+        json.dumps({"executable": sys.executable, "state": state}), encoding="utf-8"
+    )
+    (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
+    print(json.dumps({"status": "completed", "warnings": []}))
+
+if __name__ == "__main__":
+    main()
+''',
+}
+METADATA = "Metadata-Version: 2.1\nName: managed-continuation-fixture\nVersion: 0.0.0\n"
+WHEEL = (
+    "Wheel-Version: 1.0\nGenerator: fixture\n"
+    "Root-Is-Purelib: true\nTag: py3-none-any\n"
+)
+
+def _metadata(path):
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "METADATA").write_text(METADATA)
+    (path / "WHEEL").write_text(WHEEL)
+    return path.name
+
+def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
+    return _metadata(Path(metadata_directory) / DIST_INFO)
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    filename = NAME + "-py3-none-any.whl"
+    with ZipFile(Path(wheel_directory) / filename, "w", ZIP_DEFLATED) as archive:
+        for name, content in FILES.items():
+            archive.writestr(name, content)
+        archive.writestr(DIST_INFO + "/METADATA", METADATA)
+        archive.writestr(DIST_INFO + "/WHEEL", WHEEL)
+        archive.writestr(DIST_INFO + "/RECORD", "")
+    return filename
+""",
+        encoding="utf-8",
+    )
+
+
+def test_real_fixture_executes_installed_continuation(tmp_path: Path) -> None:
+    repository = tmp_path / "fixture"
+    _write_offline_test_package(repository)
+    managed = tmp_path / "managed"
+    installer = Installer(
+        runner=SubprocessRunner(),
+        venv_builder=LocalVenvBuilder(),
+        prompt=Prompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+    )
+
+    installer.install(request(repository, managed))
+
+    evidence = json.loads((managed / "managed-continuation.json").read_text())
+    assert (
+        Path(evidence["executable"]).resolve()
+        == (managed / ".venv" / "bin" / "python").resolve()
+    )
+    assert evidence["state"]["managed_root"] == str(managed)
+    assert "harpia/install/continuation.py" in (repository / "backend.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_uninstall_removes_disposable_root_after_authorization(tmp_path: Path) -> None:
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "config.yml").write_text("replace", encoding="utf-8")
+    result = apply_uninstall(managed, authorized=False)
+    assert not result.applied and managed.exists()
+    result = apply_uninstall(managed, authorized=True)
+    assert result.applied and result.root_removed and not managed.exists()
+
+
+def test_failed_install_can_retry_without_stale_runtime_reference(
+    tmp_path: Path,
+) -> None:
+    class RetryRunner(FakeRunner):
+        fail_once = True
+
+        def run(
+            self, args: Sequence[str], *, cwd: Path | None = None, env=None
+        ) -> Result:
+            if "harpia.install.continuation" in args and self.fail_once:
+                self.fail_once = False
+                self.calls.append((tuple(args), cwd))
+                return Result(1, stderr="managed phase failed")
+            return super().run(args, cwd=cwd, env=env)
+
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "old-runtime").write_text("usable", encoding="utf-8")
+    runner = RetryRunner([], [])
+    installer, _ = make_installer(runner)
+
+    with pytest.raises(RealInstallError):
+        installer.install(request(repo, managed))
+    assert (managed / "old-runtime").read_text(encoding="utf-8") == "usable"
+
+    installer.install(request(repo, managed))
+    assert not (managed / "old-runtime").exists()
+    assert (managed / "config.yml").exists()
+
+
+def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.install.continuation as continuation_module
+    from harpia.adapters.harness import OpenCodeAdapter
+    from harpia.install.continuation import finalize_installation
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.paths import external_launcher_path
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "old-runtime").write_text("usable", encoding="utf-8")
+    old_staging = tmp_path / ".old-staging"
+    old_interpreter = old_staging / ".venv" / "bin" / "python"
+    old_interpreter.parent.mkdir(parents=True)
+    old_interpreter.write_text("old", encoding="utf-8")
+    external_launcher_path().parent.mkdir(parents=True)
+    external_launcher_path().write_bytes(
+        launcher_content(old_interpreter, "harpia.adapters.cli.app", "harpia")
+    )
+    config = home / ".config" / "opencode" / "opencode.jsonc"
+    config.parent.mkdir(parents=True)
+    old_mcp = old_staging / "bin" / "harpia-mcp"
+    config.write_text(
+        json.dumps(
+            {
+                "theme": "dark",
+                "mcp": {
+                    "servers": {
+                        "other": {"type": "local", "command": ["other"]},
+                        "harpia": {"type": "local", "command": [str(old_mcp)]},
+                    }
+                },
+            }
+        )[:-1]
+        + ",\n}\n",
+        encoding="utf-8",
+    )
+
+    adapter = OpenCodeAdapter(home=home)
+    monkeypatch.setattr(
+        continuation_module,
+        "supported_adapters",
+        lambda home: {"OpenCode": adapter},
+    )
+
+    class ProductionRunner(FakeRunner):
+        def run(self, args, *, cwd=None, env=None) -> Result:
+            if "harpia.install.continuation" not in args:
+                return super().run(args, cwd=cwd, env=env)
+            state = ContinuationState.from_mapping(
+                json.loads(args[args.index("--state") + 1])
+            )
+            staging = "--staging" in args
+            previous = (
+                Path(args[args.index("--previous-root") + 1])
+                if "--previous-root" in args
+                else None
+            )
+            warnings = finalize_installation(
+                state, staging=staging, register=not staging, previous_root=previous
+            )
+            return Result(
+                0,
+                json.dumps({"status": "completed", "warnings": list(warnings)}),
+            )
+
+    installer, _ = make_installer(ProductionRunner([], []))
+    installer.install(request(repo, managed))
+
+    assert external_launcher_path().read_bytes() == launcher_content(
+        managed / ".venv" / "bin" / "python", "harpia.adapters.cli.app", "harpia"
+    )
+    document = json.loads(_strip_jsonc(config.read_text(encoding="utf-8")))
+    assert document["mcp"]["servers"]["harpia"]["command"] == [
+        str(managed / "bin" / "harpia-mcp")
+    ]
+    assert document["mcp"]["servers"]["other"] == {
+        "type": "local", "command": ["other"]
+    }
+    assert not list(tmp_path.glob(".managed.backup-*"))
+
+
+def test_failed_promotion_restores_old_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "old-runtime").write_text("usable", encoding="utf-8")
+    installer, _ = make_installer()
+    original_rename = Path.rename
+
+    def fail_promotion(self: Path, target: Path) -> Path:
+        if self.name.startswith(".managed.staging-") and Path(target) == managed:
+            raise OSError("promotion failed")
+        return original_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", fail_promotion)
+    with pytest.raises(OSError, match="promotion failed"):
+        installer.install(request(repo, managed))
+
+    assert (managed / "old-runtime").read_text(encoding="utf-8") == "usable"
+    assert not list(tmp_path.glob(".managed.backup-*"))
+    assert not list(tmp_path.glob(".managed.staging-*"))
+
+
+def test_backup_cleanup_is_post_commit_and_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "old-runtime").write_text("usable", encoding="utf-8")
+    installer, _ = make_installer()
+    import harpia.install.installer as installer_module
+
+    original_rmtree = installer_module.shutil.rmtree
+
+    def fail_backup_cleanup(path: Path, *args, **kwargs) -> None:
+        if Path(path).name.startswith(".managed.backup-"):
+            raise OSError("backup cleanup failed")
+        original_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(installer_module.shutil, "rmtree", fail_backup_cleanup)
+    result = installer.install(request(repo, managed))
+
+    assert managed.is_dir()
+    assert not (managed / "old-runtime").exists()
+    assert list(tmp_path.glob(".managed.backup-*"))
+    assert any("backup cleanup failed" in warning for warning in result.warnings)
+
+
+def test_registration_failure_after_swap_restores_runtime_and_external_refs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    import harpia.install.continuation as continuation_module
+    from harpia.adapters.harness import RegistrationResult
+    from harpia.install.continuation import finalize_installation
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.paths import external_launcher_path
+
+    class Adapter:
+        def __init__(self, name: str, *, fail: bool) -> None:
+            self.harness = name
+            self.fail = fail
+            self.target = tmp_path / f"{name}.json"
+
+        def register(self, server, *, previously_owned=False):
+            del previously_owned
+            self.target.write_text(server.name, encoding="utf-8")
+            return RegistrationResult(
+                self.harness,
+                "user",
+                server.name,
+                "failed" if self.fail else "completed",
+                {"command": list(server.command)},
+                self.target,
+                message="injected failure" if self.fail else "",
+                owned=not self.fail,
+            )
+
+    first = Adapter("first", fail=False)
+    second = Adapter("second", fail=True)
+    first.target.write_text("old-first", encoding="utf-8")
+    second.target.write_text("old-second", encoding="utf-8")
+    monkeypatch.setattr(
+        continuation_module,
+        "supported_adapters",
+        lambda home: {"first": first, "second": second},
+    )
+
+    class ProductionContinuationRunner(FakeRunner):
+        def run(self, args: Sequence[str], *, cwd=None, env=None) -> Result:
+            if "harpia.install.continuation" not in args:
+                return super().run(args, cwd=cwd, env=env)
+            state = ContinuationState.from_mapping(
+                json.loads(args[args.index("--state") + 1])
+            )
+            staging = "--staging" in args
+            previous_index = (
+                args.index("--previous-root") + 1
+                if "--previous-root" in args
+                else None
+            )
+            previous_root = Path(args[previous_index]) if previous_index else None
+            try:
+                warnings = finalize_installation(
+                    state,
+                    register=not staging,
+                    staging=staging,
+                    previous_root=previous_root,
+                )
+            except Exception as exc:
+                return Result(1, stderr=str(exc))
+            return Result(
+                0,
+                json.dumps({"status": "completed", "warnings": list(warnings)}),
+            )
+
+    repo = make_repo(tmp_path)
+    managed = tmp_path / "managed"
+    (managed / ".venv" / "bin").mkdir(parents=True)
+    (managed / ".venv" / "bin" / "python").write_text("old", encoding="utf-8")
+    (managed / "old-runtime").write_text("usable", encoding="utf-8")
+    old_launcher = launcher_content(
+        managed / ".venv" / "bin" / "python", "harpia.adapters.cli.app", "harpia"
+    )
+    external_launcher_path().parent.mkdir(parents=True)
+    external_launcher_path().write_bytes(old_launcher)
+    installer, _ = make_installer(ProductionContinuationRunner([], []))
+
+    with pytest.raises(RealInstallError, match="continuation failed"):
+        installer.install(request(repo, managed))
+
+    assert (managed / "old-runtime").read_text(encoding="utf-8") == "usable"
+    assert external_launcher_path().read_bytes() == old_launcher
+    assert first.target.read_text(encoding="utf-8") == "old-first"
+    assert second.target.read_text(encoding="utf-8") == "old-second"
