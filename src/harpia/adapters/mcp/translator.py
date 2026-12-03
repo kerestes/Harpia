@@ -10,6 +10,7 @@ from typing import Any, cast
 from harpia.engine.requests import (
     CheckStackCompatibilityRequest,
     DecideStackRequest,
+    SelectGatesRequest,
     SignTaskRequest,
     TechnologySupportCategory,
 )
@@ -18,7 +19,12 @@ from harpia.engine.use_cases.check_stack_compatibility import (
 )
 from harpia.engine.use_cases.decide_stack import DecideStackResult
 
-from .contracts import CheckStackCompatibilityInput, DecideStackInput, SignTaskInput
+from .contracts import (
+    CheckStackCompatibilityInput,
+    DecideStackInput,
+    SelectGatesInput,
+    SignTaskInput,
+)
 
 
 def to_request(arguments: DecideStackInput) -> DecideStackRequest:
@@ -132,3 +138,33 @@ def task_signature_payload(result: object) -> dict[str, Any]:
     if not isinstance(result, TaskSignature):
         raise ValueError("unexpected task-signature result")
     return {"task_id": result.task_id, "header": serialize_header(result)}
+
+
+def to_select_gates_request(arguments: SelectGatesInput) -> SelectGatesRequest:
+    """Translate MCP gate-selection inputs into the shared engine request."""
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    if not isinstance(arguments.available_gate_ids, list) or any(
+        not isinstance(item, str) for item in arguments.available_gate_ids
+    ):
+        raise ValueError("available_gate_ids must be strings")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    return SelectGatesRequest(tuple(arguments.available_gate_ids), directory)
+
+
+def gate_selection_payload(result: object) -> dict[str, Any]:
+    """Expose only the declared structured gate-selection result."""
+    from harpia.engine.use_cases.select_gates import GateSelectionResult
+
+    if not isinstance(result, GateSelectionResult):
+        raise ValueError("unexpected gate-selection result")
+    return {
+        "status": result.status,
+        "answers": dict(result.answers),
+        "suggested_gates": list(result.suggested_gates),
+        "unclear_gates": list(result.unclear_gates),
+        "operator_confirmation_required": result.operator_confirmation_required,
+    }

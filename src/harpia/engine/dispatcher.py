@@ -9,11 +9,13 @@ from .requests import (
     DecideStackRequest,
     FinalizeTaskRequest,
     InitializeProjectRequest,
+    SelectGatesRequest,
     SignTaskRequest,
 )
 from .use_cases.check_stack_compatibility import check_stack_compatibility
 from .use_cases.decide_stack import decide_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
+from .use_cases.select_gates import select_gates
 from .use_cases.sign_task import finalize_task, sign_task
 
 
@@ -22,6 +24,8 @@ def dispatch(request: object) -> Any:
 
     if isinstance(request, InitializeProjectRequest):
         return initialize_project(request)
+    if isinstance(request, SelectGatesRequest):
+        return select_gates(request)
     if isinstance(request, SignTaskRequest):
         return sign_task(request)
     if isinstance(request, FinalizeTaskRequest):

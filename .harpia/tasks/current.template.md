@@ -73,12 +73,25 @@ events: []
 
 - <Exact command and expected result>
 
+## Optional gate selection
+
+Before launch, the architect passes only available registered optional gate IDs
+and the repository directory to Harpia MCP `select_gates`; the tool reads this
+task's signed header locally. If all answers are definite, launch with `yes`
+gates only and do not ask for another selection confirmation. Include each
+`unclear` gate as `yes` and ask the operator to authorize launch with the complete
+proposed set. A pending result requires manual handling and never means “all
+gates” or “no gates.” The independent reviewer pair and final context-reviewer
+remain separate.
+
 ## Agents, reviewers, and context
 
 - Implementer: <agent>
 - Independent reviewers: <reviewer and reviewer-2; initial reports are isolated>
-- Optional gates selected by the operator: <list or none>
-- Gate selections declined by the operator: <list or none>
+- Optional gates available to the selector: <registered, currently available gate IDs>
+- Ollaya gate answers: <gate ID: yes | no | unclear>
+- Suggested gates: <yes and unclear gates>
+- Operator confirmation for unclear results: <not required | authorized | declined | pending>
 - Severity vocabulary: Informational, Low, Medium, High, Critical
 - Context reviewer: required after implementation, tests, and code review, before promotion.
 

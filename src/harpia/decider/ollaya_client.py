@@ -54,6 +54,14 @@ class ChoiceDecision(Decision):
 
 
 @dataclass(frozen=True)
+class MultiChoiceDecision:
+    """Validated categorical answers from one batched decision request."""
+
+    model: str
+    answers: dict[str, ChoiceDecision]
+
+
+@dataclass(frozen=True)
 class ScoreDecision(Decision):
     score: float = 0.0
 
@@ -150,6 +158,73 @@ class OllayaClient:
                     "choice answer is not one of the supplied options"
                 )
         return parsed_decision
+
+    def decide_many(
+        self,
+        *,
+        questions: Mapping[str, str],
+        state: str,
+        options: Sequence[Mapping[str, str]],
+    ) -> MultiChoiceDecision:
+        """Ask independently keyed choice questions and validate every answer."""
+        if not questions or any(
+            not key or not prompt for key, prompt in questions.items()
+        ):
+            raise ValueError("questions must contain non-empty keys and prompts")
+        wire_questions = {
+            key: {
+                "type": "choice",
+                "instructions": self._instructions(prompt, options),
+                "criteria": [option["id"] for option in options],
+            }
+            for key, prompt in questions.items()
+        }
+        response = self._transport.post(
+            self.config.endpoint_url.rstrip("/") + "/api/decide",
+            json={
+                "model": self.config.model,
+                "state": state,
+                "questions": wire_questions,
+            },
+            timeout=self.config.timeout_seconds,
+        )
+        status = getattr(response, "status_code", None)
+        if not isinstance(status, int) or not 200 <= status < 300:
+            raise OllayaHTTPError(f"Ollaya /api/decide returned HTTP {status}")
+        try:
+            raw = response.json()
+        except Exception as exc:
+            raise OllayaResponseError("Ollaya response is not JSON") from exc
+        if not isinstance(raw, Mapping):
+            raise OllayaResponseError("Ollaya response must be an object")
+        if raw.get("model") != self.config.model:
+            raise OllayaModelError(
+                "Ollaya response model does not match configured model"
+            )
+        truncated = raw.get("state_truncated")
+        if not isinstance(truncated, bool):
+            raise OllayaResponseError("Ollaya truncation flag is malformed")
+        if truncated:
+            raise OllayaStateTruncatedError("Ollaya state was truncated")
+        raw_answers = raw.get("answers")
+        if not isinstance(raw_answers, Mapping) or set(raw_answers) != set(questions):
+            raise OllayaResponseError("Ollaya answers do not match requested questions")
+        parsed: dict[str, ChoiceDecision] = {}
+        for key in questions:
+            answer = raw_answers[key]
+            if not isinstance(answer, Mapping):
+                raise OllayaResponseError("Ollaya answer is missing")
+            parsed_answer = self._parse(
+                {"model": self.config.model, "answer": answer}, "choice"
+            )
+            if not isinstance(parsed_answer, ChoiceDecision):
+                raise OllayaResponseError("Ollaya choice answer is malformed")
+            if parsed_answer.choice not in {option.get("id") for option in options}:
+                raise OllayaResponseError(
+                    "choice answer is not one of the supplied options"
+                )
+            parsed[key] = parsed_answer
+        return MultiChoiceDecision(self.config.model, parsed)
 
     @staticmethod
     def _instructions(question: str, options: Sequence[Mapping[str, str]]) -> str:

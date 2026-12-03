@@ -2,11 +2,23 @@
 
 ## Status and authorization
 
-- Status: promoted
+- Status: deprecated
 - Type: corrective
 - Authorization: Operator explicitly authorized a new correction-only cycle on 2026-11-28
 - Origin task: `.harpia/tasks/past/2026-11-28-lifecycle-staging-and-rollback-correction.md`
-- Replacement task: none
+- Replacement task:
+  `.harpia/tasks/past/2026-12-02-HARPIA-OPENCODE-PROTOCOL-001-CORR-001.md`
+
+## Corrective lifecycle event — 2026-12-02
+
+- The previous promoted disposition and its accepted findings are preserved
+  below without rewriting their report.
+- The operator explicitly authorized a new correction cycle for
+  `HARPIA-CYCLE7-MEDIUM-001` (JSONC string-value corruption) and
+  `HARPIA-CYCLE7-MEDIUM-003` (missing OpenCode registration postcondition),
+  together with the approved `2026-07-28` protocol requirement.
+- Replacement:
+  `.harpia/tasks/past/2026-12-02-HARPIA-OPENCODE-PROTOCOL-001-CORR-001.md`
 
 ## Objective
 

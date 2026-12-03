@@ -860,24 +860,23 @@ class Installer:
             compute_target=target or "cpu",
             authorize_config=True,
         )
-        warnings = list(
-            StagingLifecycle(
-                runner=self._runner,
-                venv_builder=self._venv_builder,
-                progress=self._progress,
-            ).install(
-                root=root,
-                repository=repository,
-                continuation=continuation,
-                restore_references=lambda: self._restore_lifecycle_references(
-                    harness_before, external_before, root
-                ),
-            )
+        warnings, registrations = StagingLifecycle(
+            runner=self._runner,
+            venv_builder=self._venv_builder,
+            progress=self._progress,
+        ).install(
+            root=root,
+            repository=repository,
+            continuation=continuation,
+            restore_references=lambda: self._restore_lifecycle_references(
+                harness_before, external_before, root
+            ),
         )
+        warning_items = list(warnings)
 
         path_entries = os.environ.get("PATH", "").split(os.pathsep)
         if str(external_command.parent) not in path_entries:
-            warnings.append(
+            warning_items.append(
                 "User-local command directory is not on PATH: "
                 f"{external_command.parent}; shell startup files were not modified"
             )
@@ -892,9 +891,9 @@ class Installer:
             managed_mcp_command=mcp_command_path,
             external_mcp_command=external_mcp_command,
             config_path=root / CONFIG_FILENAME,
-            conflicts=tuple(warnings),
-            warnings=tuple(warnings),
-            registrations=(),
+            conflicts=tuple(warning_items),
+            warnings=tuple(warning_items),
+            registrations=registrations,
         )
 
 
@@ -984,8 +983,13 @@ def main(argv: list[str] | None = None) -> int:
             else sys.stdout
         )
         detail = f": {registration.message}" if registration.message else ""
+        status = (
+            "registration completed"
+            if registration.status == "completed"
+            else registration.status
+        )
         print(
-            f"MCP registration ({registration.harness}): {registration.status}{detail}",
+            f"MCP registration ({registration.harness}): {status}{detail}",
             file=stream,
         )
     return 0

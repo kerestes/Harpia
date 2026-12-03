@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, cast
 
-from .ollaya_client import Decision
+from .ollaya_client import Decision, MultiChoiceDecision
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,14 @@ class DecisionQuestion:
 
 
 class DecisionClient(Protocol):
+    def decide_many(
+        self,
+        *,
+        questions: Mapping[str, str],
+        options: Sequence[Mapping[str, str]],
+        state: str,
+    ) -> MultiChoiceDecision: ...
+
     def decide(
         self,
         *,
@@ -39,4 +47,19 @@ class DecisionService:
             response_type=question.response,
             options=question.options,
             state=state,
+        )
+
+    def answer_many(
+        self,
+        questions: Mapping[str, str],
+        options: Sequence[Mapping[str, str]],
+        state: str,
+    ) -> MultiChoiceDecision:
+        """Answer a set of independently keyed typed choice questions."""
+        decide_many = getattr(self.client, "decide_many", None)
+        if decide_many is None:
+            raise TypeError("decision client does not support batched choices")
+        return cast(
+            MultiChoiceDecision,
+            decide_many(questions=questions, options=options, state=state),
         )

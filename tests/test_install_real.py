@@ -51,7 +51,9 @@ class FakeRunner:
                     for name in ("harpia", "harpia-mcp"):
                         (root / "bin" / name).write_text(name, encoding="utf-8")
                 (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
-                return Result(0, '{"status":"completed","warnings":[]}\n')
+                return Result(
+                    0, '{"status":"completed","warnings":[],"registrations":[]}\n'
+                )
             return self.continuation_result
         return Result()
 
@@ -239,7 +241,7 @@ def main():
         json.dumps({"executable": sys.executable, "state": state}), encoding="utf-8"
     )
     (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
-    print(json.dumps({"status": "completed", "warnings": []}))
+    print(json.dumps({"status": "completed", "warnings": [], "registrations": []}))
 
 if __name__ == "__main__":
     main()
@@ -404,12 +406,22 @@ def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
                 if "--previous-root" in args
                 else None
             )
-            warnings = finalize_installation(
+            warnings, registrations = finalize_installation(
                 state, staging=staging, register=not staging, previous_root=previous
             )
+            from harpia.install.continuation import _registration_mapping
+
             return Result(
                 0,
-                json.dumps({"status": "completed", "warnings": list(warnings)}),
+                json.dumps(
+                    {
+                        "status": "completed",
+                        "warnings": list(warnings),
+                        "registrations": [
+                            _registration_mapping(item) for item in registrations
+                        ],
+                    }
+                ),
             )
 
     installer, _ = make_installer(ProductionRunner([], []))
@@ -423,7 +435,8 @@ def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
         str(managed / "bin" / "harpia-mcp")
     ]
     assert document["mcp"]["servers"]["other"] == {
-        "type": "local", "command": ["other"]
+        "type": "local",
+        "command": ["other"],
     }
     assert not list(tmp_path.glob(".managed.backup-*"))
 
@@ -529,13 +542,11 @@ def test_registration_failure_after_swap_restores_runtime_and_external_refs(
             )
             staging = "--staging" in args
             previous_index = (
-                args.index("--previous-root") + 1
-                if "--previous-root" in args
-                else None
+                args.index("--previous-root") + 1 if "--previous-root" in args else None
             )
             previous_root = Path(args[previous_index]) if previous_index else None
             try:
-                warnings = finalize_installation(
+                warnings, registrations = finalize_installation(
                     state,
                     register=not staging,
                     staging=staging,
@@ -543,9 +554,19 @@ def test_registration_failure_after_swap_restores_runtime_and_external_refs(
                 )
             except Exception as exc:
                 return Result(1, stderr=str(exc))
+            from harpia.install.continuation import _registration_mapping
+
             return Result(
                 0,
-                json.dumps({"status": "completed", "warnings": list(warnings)}),
+                json.dumps(
+                    {
+                        "status": "completed",
+                        "warnings": list(warnings),
+                        "registrations": [
+                            _registration_mapping(item) for item in registrations
+                        ],
+                    }
+                ),
             )
 
     repo = make_repo(tmp_path)

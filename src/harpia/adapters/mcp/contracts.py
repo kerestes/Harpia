@@ -20,6 +20,7 @@ class CheckStackCompatibilityInput:
     category: str
     name: str
 
+
 @dataclass(frozen=True)
 class SignTaskInput:
     """Validated arguments supplied by the MCP task-signing client."""
@@ -33,3 +34,11 @@ class SignTaskInput:
     accepted_findings: list[str] | None = None
     keywords: list[str] | None = None
     source_path: str | None = None
+
+
+@dataclass(frozen=True)
+class SelectGatesInput:
+    """Available optional gate IDs and local project directory."""
+
+    available_gate_ids: list[str]
+    directory: str

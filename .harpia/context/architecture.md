@@ -124,6 +124,33 @@ fallback keywords are deterministically deduplicated and limited to 15. Serializ
 YAML front matter is rejected above 4096 UTF-8 bytes. The MCP adapter exposes only
 the task ID and serialized header.
 
+## Implemented optional gate-selection flow
+
+```text
+MCP select_gates(available_gate_ids, directory)
+  -> typed SelectGatesRequest
+  -> trusted project-origin resolution
+  -> local current-task version-2 header validation
+  -> registered optional-gate filtering
+  -> configured Ollaya multi-answer decision
+  -> typed selected or manual-pending result
+```
+
+The selector reads only the current task's YAML front matter; it does not send
+the task body to Ollaya. Header delimiters must be complete `---` lines, and
+parsed metadata is checked against the task-signing contract before use. An
+empty available-gate list returns a valid empty selection. For eligible gates,
+`yes` is suggested, `no` is omitted, and `unclear` is included and requires
+operator confirmation. Ollaya/configuration failures return `pending` for manual
+handling rather than selecting all or no gates. A non-empty list containing
+only ineligible IDs also returns pending without an Ollaya call; however, mixed
+valid and invalid IDs are filtered to the eligible subset and may still be sent
+to Ollaya. This behavior remains an operator-accepted residual, not a fully
+enforced reject-on-any-invalid-input contract. The operator also accepted
+residual task-governance, distributable-template, test-coverage, and archived
+metadata findings; their exact dispositions are recorded in the corrective task
+archive.
+
 ## Implemented initialization flow
 
 ```text
@@ -313,6 +340,21 @@ accepted OpenCode multi-layer rollback limitation remains unresolved.
 The continuation state is typed, restricted to non-secret values, and must
 return an explicit machine-readable completion status. Missing, malformed, or
 non-completed continuation output is an installation failure.
+Staging validates returned registration records against supported harnesses,
+user scope, the reserved `harpia` name, expected definitions, allowed statuses,
+and per-harness uniqueness. It sanitizes registration and warning text before
+presentation. Target paths are checked as absolute with expected basenames, not
+bound to harness-specific configuration paths; the parser does not require an
+outcome for the selected harness. Nonzero continuation and pip failures may
+still display raw child-process output; these are accepted limitations.
+Staging validates each returned registration against supported harnesses,
+user scope, the reserved `harpia` name, its expected definition, allowed status,
+and per-harness uniqueness. It sanitizes warning and registration messages
+before terminal presentation. Target paths are checked as absolute paths with
+an expected basename, but are not bound to a harness-specific configuration
+path; the parser does not require that a result exists for the selected
+harness. Nonzero continuation and pip failures still present raw child-process
+output in the installer error display; these are accepted limitations.
 
 ## Disposable managed root
 
@@ -369,17 +411,29 @@ The adapter reads both supported configuration layers and narrowly strips
 comments/trailing commas before decoding JSONC. Recognized stale entries can be
 updated in file-backed layers without the CLI. Fresh registration invokes the
 official command through structured argv, with the local `harpia-mcp` command
-after `--`, while preserving unrelated settings.
+after `--`, pins protocol `2026-07-28`, and verifies the stored command and
+protocol after CLI registration or stale migration before reporting success,
+while preserving unrelated settings.
+Structured registration writes pass the previously read bytes as expected
+content to the writer, which detects an edit at its pre-replacement check. This
+is not an atomic compare-and-swap against uncoordinated writers. JSONC comments
+are replaced with whitespace so removing them cannot fuse adjacent tokens;
+trailing commas are removed outside quoted strings, with focused tests covering
+string values containing `,}` and `,]`.
 
-The final review accepted, but did not resolve, four OpenCode limitations:
+The final review accepted, but did not resolve, the following OpenCode
+limitations:
 
 - snapshots do not consistently cover every mutated JSON/JSONC layer during
   rollback;
-- trailing-comma cleanup can alter certain quoted string values;
+- `HARPIA-CORR2-MED-001`: in stale migration, a pre-write concurrent-change
+  abort can return `preserved` even for a previously owned registration, so
+  installation may continue while the old managed command remains. The later
+  expected-content write guard does not cover this abort path; the operator
+  accepted this residual.
 - stale matching is broader than an exact captured old reference;
-- a successful CLI exit is not followed by a registration postcondition check,
-  and only the bare-command form was verified against a real CLI while
-  production uses an absolute managed command.
+- production supplies an absolute managed command while only the bare-command
+  form was verified against a real CLI.
 
 Codex and Claude Code use their own file-backed adapters. Their real CLIs were
 not invoked in this environment.
@@ -390,19 +444,21 @@ not invoked in this environment.
   and presents terminal output.
 - `adapters/mcp` handles MCP tool schemas and presents MCP results; it exposes
   status, the thin read-only `decide_stack` adapter, the project-independent
-  `check_stack_compatibility` adapter, and the compact `sign_task` adapter.
+  `check_stack_compatibility` adapter, the compact `sign_task` adapter, and the
+  optional `select_gates` adapter.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
   `decide_stack`, the individual support lookup, and pure task-signature
-  signing/finalization are implemented; complete compatibility
-  approval/evaluation and implementation use cases are not.
+  signing/finalization and optional `select_gates` are implemented; complete
+  compatibility approval/evaluation and implementation use cases are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
-  completion metadata, and bounded header serialization. It does not write task
-  files.
-- `decider` owns the configured typed Ollaya client, service boundary, and
-  sequential catalog-question execution. It preserves typed evidence and does not
-  write files, choose a complete stack, or apply confidence thresholds. The planner
+  completion metadata, bounded header serialization, and local current-task
+  header parsing and validation for gate selection. It does not write task files.
+- `decider` owns the configured typed Ollaya client and service boundary for
+  sequential catalog-question execution and batched keyed-choice decisions
+  (`decide_many`/`answer_many`). It preserves typed evidence and does not write
+  files, choose a complete stack, or apply confidence thresholds. The planner
   materialization boundary validates canonical resources, projects policy against
   per-harness enforcement capabilities, reports degradations, and requires
   explicit confirmation before writing when restrictions cannot be enforced.

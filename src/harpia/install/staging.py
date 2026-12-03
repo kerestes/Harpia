@@ -5,10 +5,18 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
+
+from harpia.adapters.harness import RegistrationResult
+from harpia.adapters.harness.registration import (
+    RegistrationStatus,
+    json_compatible_definition,
+)
 
 from .continuation_state import ContinuationState
 from .contracts import (
@@ -30,7 +38,7 @@ def _continuation_artifacts(root: Path, *, staging: bool) -> tuple[Path, ...]:
 
 def _read_continuation(
     result: CommandResult, root: Path, *, staging: bool
-) -> tuple[str, ...]:
+) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
         raise RealInstallError(f"Managed installation continuation failed: {detail}")
@@ -51,8 +59,98 @@ def _read_continuation(
         raise RealInstallError(
             "Managed installation continuation returned invalid warnings"
         )
+    raw_registrations = payload.get("registrations")
+    if not isinstance(raw_registrations, list):
+        raise RealInstallError(
+            "Managed installation continuation returned invalid registrations"
+        )
+    registrations: list[RegistrationResult] = []
+    seen_harnesses: set[str] = set()
+    allowed_statuses = {"completed", "skipped", "conflicting", "preserved", "failed"}
+    expected_command = str(root / "bin" / "harpia-mcp")
+    expected_definitions = {
+        "OpenCode": {
+            "type": "local",
+            "command": [expected_command],
+            "protocol": "2026-07-28",
+        },
+        "Codex": {"command": expected_command, "args": []},
+        "Claude Code": {"type": "stdio", "command": expected_command, "args": []},
+    }
+    expected_targets = {
+        "OpenCode": {"opencode.json", "opencode.jsonc"},
+        "Codex": {"config.toml"},
+        "Claude Code": {".claude.json"},
+    }
+    for item in raw_registrations:
+        if not isinstance(item, dict) or set(item) != {
+            "harness",
+            "scope",
+            "name",
+            "status",
+            "definition",
+            "target",
+            "message",
+            "owned",
+        }:
+            raise RealInstallError(
+                "Managed installation continuation returned invalid registrations"
+            )
+        if (
+            not isinstance(item["harness"], str)
+            or not isinstance(item["scope"], str)
+            or not isinstance(item["name"], str)
+            or not isinstance(item["status"], str)
+            or item["status"] not in allowed_statuses
+            or not isinstance(item["message"], str)
+            or not isinstance(item["owned"], bool)
+            or (item["target"] is not None and not isinstance(item["target"], str))
+        ):
+            raise RealInstallError(
+                "Managed installation continuation returned invalid registrations"
+            )
+        harness = item["harness"]
+        target_text = item["target"]
+        if (
+            harness not in expected_definitions
+            or item["scope"] != "user"
+            or item["name"] != "harpia"
+            or harness in seen_harnesses
+            or item["status"] == "failed"
+            or (item["status"] == "completed" and not item["owned"])
+            or not isinstance(target_text, str)
+            or not Path(target_text).is_absolute()
+            or Path(target_text).name not in expected_targets[harness]
+        ):
+            raise RealInstallError(
+                "Managed installation continuation returned incoherent registrations"
+            )
+        try:
+            definition = json_compatible_definition(item["definition"])
+        except ValueError as exc:
+            raise RealInstallError(
+                "Managed installation continuation returned invalid registrations"
+            ) from exc
+        if definition != expected_definitions[harness]:
+            raise RealInstallError(
+                "Managed installation continuation returned incoherent registrations"
+            )
+        seen_harnesses.add(harness)
+        registrations.append(
+            RegistrationResult(
+                harness=item["harness"],
+                scope=item["scope"],
+                name=item["name"],
+                status=cast(RegistrationStatus, item["status"]),
+                definition=definition,
+                target=Path(item["target"]) if item["target"] is not None else None,
+                message=_terminal_safe_text(item["message"]),
+                owned=item["owned"],
+            )
+        )
     missing = tuple(
-        str(path) for path in _continuation_artifacts(root, staging=staging)
+        str(path)
+        for path in _continuation_artifacts(root, staging=staging)
         if not path.is_file()
     )
     if missing:
@@ -60,7 +158,15 @@ def _read_continuation(
             "Managed installation continuation did not create required artifacts: "
             + ", ".join(missing)
         )
-    return tuple(warnings)
+    return tuple(_terminal_safe_text(item) for item in warnings), tuple(registrations)
+
+
+def _terminal_safe_text(value: str) -> str:
+    """Prevent protocol text from injecting terminal control characters."""
+
+    return "".join(
+        " " if unicodedata.category(char).startswith("C") else char for char in value
+    )
 
 
 class StagingLifecycle:
@@ -84,11 +190,12 @@ class StagingLifecycle:
         repository: Path,
         continuation: ContinuationState,
         restore_references: Callable[[], None],
-    ) -> tuple[str, ...]:
+    ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
         stage = root.parent / f".{root.name}.staging-{uuid.uuid4().hex}"
         backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
         old_present = root.exists()
         warnings: list[str] = []
+        registrations: list[RegistrationResult] = []
         old_root_moved = False
         swapped = False
 
@@ -101,16 +208,21 @@ class StagingLifecycle:
             state = replace(continuation, managed_root=continuation_root)
             args = [
                 str(continuation_root / ".venv" / "bin" / "python"),
-                "-m", "harpia.install.continuation", "--state", state.as_json(),
+                "-m",
+                "harpia.install.continuation",
+                "--state",
+                state.as_json(),
             ]
             if staging:
                 args.append("--staging")
             elif previous_root is not None:
                 args.extend(("--previous-root", str(previous_root)))
             result = self._runner.run(tuple(args), cwd=repository)
-            warnings.extend(
-                _read_continuation(result, continuation_root, staging=staging)
+            continuation_warnings, continuation_registrations = _read_continuation(
+                result, continuation_root, staging=staging
             )
+            warnings.extend(continuation_warnings)
+            registrations.extend(continuation_registrations)
 
         try:
             stage.mkdir()
@@ -193,4 +305,4 @@ class StagingLifecycle:
                     "Retained previous managed-root backup after cleanup failure: "
                     f"{backup}: {cleanup_error}"
                 )
-        return tuple(warnings)
+        return tuple(warnings), tuple(registrations)

@@ -216,7 +216,9 @@ def test_continuation_protocol_requires_finalized_artifacts(tmp_path: Path) -> N
 
     with pytest.raises(RealInstallError, match="required artifacts"):
         _read_continuation(
-            CommandResult(0, stdout='{"status":"completed","warnings":[]}'),
+            CommandResult(
+                0, stdout='{"status":"completed","warnings":[],"registrations":[]}'
+            ),
             root,
             staging=False,
         )
@@ -259,9 +261,7 @@ def test_exact_old_external_launchers_migrate_but_conflicts_are_preserved(
     external_launcher_path().write_bytes(old_command)
     external_mcp_launcher_path().write_bytes(b"unrelated launcher")
 
-    warnings = finalize_installation(
-        state, previous_root=old_root
-    )
+    warnings, _registrations = finalize_installation(state, previous_root=old_root)
 
     assert external_launcher_path().read_bytes() == new_command
     assert external_mcp_launcher_path().read_bytes() == b"unrelated launcher"
@@ -411,3 +411,175 @@ def test_partial_registration_failure_restores_previous_harness_files(
 
     assert first.target.read_text(encoding="utf-8") == "old-first"
     assert second.target.read_text(encoding="utf-8") == "old-second"
+
+
+def test_opencode_stale_migration_preserves_existing_options_and_sets_protocol(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    home = tmp_path / "home"
+    target = home / ".config" / "opencode" / "opencode.jsonc"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "harpia": {
+                            "type": "local",
+                            "command": [str(tmp_path / "old" / "harpia-mcp")],
+                            "environment": {"KEEP": "yes"},
+                            "cwd": "/keep",
+                            "timeout": 3000,
+                        },
+                        "other": {"command": ["other"]},
+                    }
+                },
+                "theme": "dark",
+            }
+        )[:-1]
+        + ",\n}\n",
+        encoding="utf-8",
+    )
+
+    result = OpenCodeAdapter(home=home).register(
+        McpServerDefinition("harpia", (str(tmp_path / "new" / "harpia-mcp"),)),
+        previously_owned=True,
+    )
+
+    assert result.status == "completed"
+    document = json.loads(_strip_jsonc(target.read_text(encoding="utf-8")))
+    entry = document["mcp"]["servers"]["harpia"]
+    assert entry == {
+        "type": "local",
+        "command": [str(tmp_path / "new" / "harpia-mcp")],
+        "environment": {"KEEP": "yes"},
+        "cwd": "/keep",
+        "timeout": 3000,
+        "protocol": "2026-07-28",
+    }
+    assert document["mcp"]["servers"]["other"] == {"command": ["other"]}
+    assert document["theme"] == "dark"
+
+
+def test_opencode_malformed_post_cli_configuration_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
+    home = tmp_path / "home"
+    target = home / ".config" / "opencode" / "opencode.json"
+    target.parent.mkdir(parents=True)
+
+    def corrupt_configuration(*args, **kwargs):
+        target.write_text('{ "mcp": [', encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    result = OpenCodeAdapter(home=home, command_runner=corrupt_configuration).register(
+        McpServerDefinition("harpia", ("harpia-mcp",))
+    )
+
+    assert result.status != "completed"
+    assert target.read_text(encoding="utf-8") == '{ "mcp": ['
+
+
+def test_registration_suppresses_only_unselected_unavailable_harnesses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.install.registration as module
+    from harpia.adapters.harness import RegistrationResult
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    class Adapter:
+        def __init__(self, harness: str) -> None:
+            self.harness = harness
+            self.target = tmp_path / f"{harness}.json"
+
+        def register(self, server, *, previously_owned=False):
+            del previously_owned
+            return RegistrationResult(
+                self.harness,
+                "user",
+                server.name,
+                "skipped",
+                {},
+                self.target,
+                message=f"{self.harness} unavailable",
+            )
+
+    adapters = {name: Adapter(name) for name in ("OpenCode", "Codex", "Claude Code")}
+    monkeypatch.setattr(module, "supported_adapters", lambda home: adapters)
+    content = b"#!/bin/sh\n"
+
+    warnings, results = module.register_installation(
+        tmp_path / "harpia-mcp", content, content, selected_harness="OpenCode"
+    )
+
+    assert warnings == ()
+    assert [(result.harness, result.status) for result in results] == [
+        ("OpenCode", "skipped")
+    ]
+
+
+def test_opencode_rejects_malformed_preexisting_configuration_without_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
+    home = tmp_path / "home"
+    target = home / ".config" / "opencode" / "opencode.json"
+    target.parent.mkdir(parents=True)
+    target.write_text('{"mcp": {broken}}', encoding="utf-8")
+    calls: list[bool] = []
+
+    result = OpenCodeAdapter(
+        home=home,
+        command_runner=lambda *args, **kwargs: calls.append(True)
+        or SimpleNamespace(returncode=0, stdout="", stderr=""),
+    ).register(McpServerDefinition("harpia", ("harpia-mcp",)))
+
+    assert result.status != "completed"
+    assert calls == []
+    assert target.read_text(encoding="utf-8") == '{"mcp": {broken}}'
+
+
+def test_reinstall_aborts_on_previously_owned_opencode_layer_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.install.registration as registration_module
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    config_dir = home / ".config" / "opencode"
+    config_dir.mkdir(parents=True)
+    json_path = config_dir / "opencode.json"
+    jsonc_path = config_dir / "opencode.jsonc"
+    json_path.write_text(
+        json.dumps({"mcp": {"servers": {"harpia": {
+            "type": "local", "command": ["/old/harpia-mcp"]
+        }}}}),
+        encoding="utf-8",
+    )
+    jsonc_path.write_text(
+        json.dumps({"mcp": {"servers": {"harpia": {
+            "type": "local", "command": ["/different/harpia-mcp"]
+        }}}}),
+        encoding="utf-8",
+    )
+    before = (json_path.read_bytes(), jsonc_path.read_bytes())
+    adapter = OpenCodeAdapter(home=home)
+    monkeypatch.setattr(
+        registration_module,
+        "supported_adapters",
+        lambda home: {"OpenCode": adapter},
+    )
+
+    with pytest.raises(RuntimeError, match="OpenCode MCP registration failed"):
+        registration_module.register_installation(
+            tmp_path / "new" / "bin" / "harpia-mcp",
+            b"harpia launcher",
+            b"harpia-mcp launcher",
+            previous_root=tmp_path / "old",
+            selected_harness="OpenCode",
+        )
+
+    assert (json_path.read_bytes(), jsonc_path.read_bytes()) == before

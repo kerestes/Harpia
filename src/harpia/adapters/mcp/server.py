@@ -18,13 +18,20 @@ from fastmcp.server.middleware import Middleware, MiddlewareContext
 from harpia import __version__
 from harpia.engine import dispatcher
 
-from .contracts import CheckStackCompatibilityInput, DecideStackInput, SignTaskInput
+from .contracts import (
+    CheckStackCompatibilityInput,
+    DecideStackInput,
+    SelectGatesInput,
+    SignTaskInput,
+)
 from .translator import (
     compatibility_result_payload,
+    gate_selection_payload,
     result_payload,
     task_signature_payload,
     to_check_stack_compatibility_request,
     to_request,
+    to_select_gates_request,
     to_sign_task_request,
 )
 
@@ -39,6 +46,7 @@ class _ValidationErrorBoundary(Middleware):
             "decide_stack",
             "check_stack_compatibility",
             "sign_task",
+            "select_gates",
         }:
             name = "MCP tool"
         logger = logging.getLogger("harpia")
@@ -144,10 +152,19 @@ def sign_task(
 ) -> dict[str, str]:
     """Sign compact task metadata without writing a task file."""
     try:
-        request = to_sign_task_request(SignTaskInput(
-            task_id, kind, objective, scope_summary, module, origin_task,
-            accepted_findings, keywords, source_path
-        ))
+        request = to_sign_task_request(
+            SignTaskInput(
+                task_id,
+                kind,
+                objective,
+                scope_summary,
+                module,
+                origin_task,
+                accepted_findings,
+                keywords,
+                source_path,
+            )
+        )
     except (TypeError, ValueError):
         raise ToolError("Invalid sign_task arguments") from None
     try:
@@ -157,3 +174,21 @@ def sign_task(
         raise ToolError("Invalid sign_task arguments") from None
     except Exception:
         raise ToolError("Task signing is temporarily unavailable") from None
+
+
+@mcp.tool()
+def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any]:
+    """Select applicable optional review gates for a registered project."""
+    try:
+        request = to_select_gates_request(
+            SelectGatesInput(available_gate_ids, directory)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid select_gates arguments") from None
+    try:
+        result = dispatcher.dispatch(request)
+        return gate_selection_payload(result)
+    except ValueError:
+        raise ToolError("Unable to select gates for the supplied project") from None
+    except Exception:
+        raise ToolError("Gate selection is temporarily unavailable") from None

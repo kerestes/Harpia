@@ -107,7 +107,10 @@
 - The managed continuation runs with the managed interpreter, validates the
   generated configuration, finalizes canonical launchers, coordinates the
   reserved `harpia` registration, and returns machine-readable completion
-  status. Continuation state is typed and non-secret.
+  status. Continuation state is typed and non-secret. Registration outcomes
+  are returned as structured records and validated by staging for supported
+  harness/scope/name, expected definition, allowed status, and uniqueness;
+  presentation sanitizes protocol warning/message control characters.
 - Global MCP registration is implemented only for OpenCode, Codex, and Claude
   Code at user scope. The canonical owned entry is the `harpia` server with a
   local stdio `harpia-mcp` definition.
@@ -115,9 +118,13 @@
   `opencode.jsonc`, preserves unrelated settings, migrates recognized stale
   entries without requiring the CLI, and uses structured argv for the
   documented command shape `opencode mcp add harpia --global -- <command>` for
-  fresh registration. The real experiment verified the bare `harpia-mcp`
-  command; production's absolute managed command is not treated as equally
-  verified.
+  fresh registration. Harpia's entry pins protocol `2026-07-28`; registration
+  verifies the stored command and protocol. Structured writes use expected file
+  content at the pre-replacement check, not atomic compare-and-swap. JSONC
+  comment removal preserves token separation, and trailing commas are removed
+  outside quoted strings; focused fixtures preserve values containing `,}` and
+  `,]`. The real experiment verified the bare `harpia-mcp` command; production's
+  absolute managed command is not treated as equally verified.
 - Registration removal is attempted before bounded launcher/runtime removal.
   Unsafe, preserved, modified, conflicting, or unverifiable external targets
   are retained and reported. Registration rollback uses narrow file snapshots;
@@ -164,6 +171,20 @@
   lifecycle events are structured in the task body, outside the signed header.
   The current MCP adapter does not validate or index those events; a future
   history-search contract is separate work.
+- Use configured Ollaya to classify only the currently available, registered
+  optional gates from the locally read current-task header. `yes` selects a
+  gate, `no` omits it, and `unclear` is treated as yes and requires operator
+  confirmation; definite results launch with only yes gates, while pending
+  outcomes require manual handling and never mean all or no gates. Keep the
+  mandatory independent reviewer pair and final context review outside optional
+  gate selection. No probability threshold or automated live Ollaya call is
+  approved. The operator approved promotion of the corrective task with six
+  residual findings accepted, not corrected: the conflicting task README
+  authorization phrase, mixed valid/invalid IDs reaching Ollaya, the
+  scaffolded-template manual-selection wording, absent structured lifecycle
+  events, incomplete keyword-bound test coverage, and non-normalized archived
+  origin metadata. The README scope expansion was declined; exact findings and
+  disposition are in `.harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md`.
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
   `directory` and `description`, while the project-independent
   `check_stack_compatibility` lookup accepts exactly `category` and `name`.
@@ -271,17 +292,22 @@
 - `HARPIA-CYCLE7-HIGH-001` remains unresolved: OpenCode migration can mutate
   both configuration layers while continuation snapshots do not consistently
   restore every mutated layer after a later registration failure.
-- `HARPIA-CYCLE7-MEDIUM-001` remains unresolved: trailing-comma cleanup is not
-  fully string-aware at the final replacement step and can alter valid quoted
-  values.
 - `HARPIA-CYCLE7-MEDIUM-002` remains unresolved: stale matching is broader than
   an exact captured old launcher or registration definition and can affect
   unrelated Harpia-shaped development residue.
-- `HARPIA-CYCLE7-MEDIUM-003` remains unresolved: OpenCode completion is not
-  postcondition-verified by rereading and validating the resulting entry.
+- `HARPIA-CYCLE7-MEDIUM-003` is corrected: OpenCode registration rereads and
+  validates the stored command and protocol before reporting success. The
+  covered postcondition behavior is not evidence that the production
+  absolute-command form is verified against a real CLI; see
+  `HARPIA-CYCLE7-MEDIUM-004`.
 - `HARPIA-CYCLE7-MEDIUM-004` remains unresolved: production uses an absolute
   managed `harpia-mcp` path after `--`, while the real CLI experiment verified
   the bare command form.
+- `HARPIA-CORR2-MED-001` remains unresolved and operator-accepted: a concurrent
+  change detected on a pre-write stale-migration abort can return `preserved`
+  for a previously owned registration, allowing installation to continue with
+  the old managed command. The later expected-content guard does not cover that
+  abort path and provides no atomic compare-and-swap guarantee.
 - The Low launcher-subcommand and missing-CLI coverage gaps and the Low
   hard-linked external-launcher risk remain accepted. Real Codex and Claude
   Code CLI interoperability remains unverified and is an environment
@@ -320,6 +346,13 @@
   setup again; and tests do not observe `run_shell()` to verify that official
   installer execution occurs only after authorization. These are accepted
   residual risks/coverage gaps, not resolved findings.
+- The operator approved the installer MCP integration with three additional
+  residual observations: registration target paths remain informational
+  absolute/basename metadata and are not bound to a harness-specific config
+  path; the selected-harness result is not required in the returned records
+  (deferred Low completeness); and nonzero continuation/pip failures may
+  display raw subprocess output (accepted pre-existing Low diagnostic
+  limitation). These are not described as corrected.
 - Incomplete registration reporting, unreadable-registration classification,
   recursive YAML definitions, special-file manifest/config reads, and path-based
   TOCTOU behavior remain accepted outside the correction scope. REAL-010 and

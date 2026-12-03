@@ -116,3 +116,16 @@ does not validate or index lifecycle events.
 
 - [Harpia architect procedure](../../agents/architect.md)
 - [Harpia task template](../../../.harpia/tasks/current.template.md)
+
+
+## Optional gate selection
+
+The architect uses Harpia MCP `select_gates` before launching a canonical cycle,
+passing only currently available optional gate IDs and the repository directory.
+The use case reads the current task's version-2 metadata header locally. A pending
+result requires manual handling and must not be converted into an all-gates or
+no-gates selection. When all answers are definite, launch with only the `yes`
+gates and do not ask for another gate-selection confirmation. Include `unclear`
+answers as `yes` and ask the operator “May I launch the cycle with these gates?”
+before launching. Record the answers and selected set in the task. The independent
+reviewer pair and final context review remain outside optional gate selection.

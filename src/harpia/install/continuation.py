@@ -7,6 +7,8 @@ import json
 import logging
 from pathlib import Path
 
+from harpia.adapters.harness import RegistrationResult
+
 from .continuation_state import ContinuationState
 from .finalization import finalize_local_installation
 from .registration import register_installation
@@ -25,19 +27,18 @@ def finalize_installation(
     register: bool = True,
     staging: bool = False,
     previous_root: Path | None = None,
-) -> tuple[str, ...]:
+) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
     """Finalize local installation state, then coordinate external registration."""
 
-    command_content, mcp_content = finalize_local_installation(
-        state, staging=staging
-    )
+    command_content, mcp_content = finalize_local_installation(state, staging=staging)
     if not register:
-        return ()
+        return (), ()
     return register_installation(
         state.managed_root / "bin" / "harpia-mcp",
         command_content,
         mcp_content,
         previous_root=previous_root,
+        selected_harness=state.harness,
     )
 
 
@@ -54,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
 
         logger = configure_logging(managed_root=state.managed_root)
         logger.info("Starting managed installation continuation")
-        warnings = finalize_installation(
+        warnings, registrations = finalize_installation(
             state,
             register=not args.staging,
             staging=args.staging,
@@ -79,8 +80,31 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Harpia managed continuation failed: {exc}", file=sys.stderr)
         return 1
     logging.getLogger("harpia").info("Managed installation continuation completed")
-    print(json.dumps({"status": "completed", "warnings": list(warnings)}))
+    print(
+        json.dumps(
+            {
+                "status": "completed",
+                "warnings": list(warnings),
+                "registrations": [
+                    _registration_mapping(item) for item in registrations
+                ],
+            }
+        )
+    )
     return 0
+
+
+def _registration_mapping(result: RegistrationResult) -> dict[str, object]:
+    return {
+        "harness": result.harness,
+        "scope": result.scope,
+        "name": result.name,
+        "status": result.status,
+        "definition": result.definition,
+        "target": str(result.target) if result.target is not None else None,
+        "message": result.message,
+        "owned": result.owned,
+    }
 
 
 if __name__ == "__main__":

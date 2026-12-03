@@ -47,6 +47,20 @@ materialization path are implemented separately from initialization.
   dependency-dependent finalization runs through
   `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
   non-secret state and machine-readable completion validation.
+- The continuation returns structured registration outcomes. Staging validates
+  supported harness, user scope, reserved name, expected definition, allowed
+  status, and uniqueness; warning and registration messages are sanitized
+  before presentation. Accepted limitations: target paths are checked as
+  absolute with expected basenames, not bound to a harness-specific config
+  path; the selected harness result is not required by the parser; and
+  nonzero continuation/pip failures may still display raw child output.
+- The continuation returns structured harness-registration outcomes. Staging
+  validates supported harness, user scope, reserved name, expected definition,
+  status, and uniqueness, and sanitizes registration/warning text before
+  presentation. Accepted limitations remain: targets are checked for absolute
+  form and basename rather than bound to a harness-specific path; the selected
+  harness result is not required by the parser; and nonzero continuation/pip
+  failures can still show raw subprocess output.
 - Managed and user-local `harpia` and `harpia-mcp` launchers are direct POSIX
   wrappers. They invoke the managed interpreter with the correct module and
   forward only the caller's `"$@"` arguments; no synthetic `harpia` or
@@ -62,9 +76,14 @@ materialization path are implemented separately from initialization.
 - OpenCode registration reads both `opencode.json` and `opencode.jsonc`, has
   narrow support for comments and trailing commas, preserves unrelated settings,
   and updates recognized stale `harpia` entries in file-backed layers without
-  requiring the OpenCode executable. Fresh registration uses structured argv for
-  the documented V2 command shape
-  `opencode mcp add harpia --global -- <managed harpia-mcp command>`. Codex and
+  requiring the OpenCode executable. Fresh registration pins protocol
+  `2026-07-28`, uses structured argv for the documented V2 command shape
+  `opencode mcp add harpia --global -- <managed harpia-mcp command>`, and verifies
+  the resulting entry. Structured registration writes compare expected file
+  content at the write boundary, but are not an atomic compare-and-swap against
+  uncoordinated writers. JSONC comments are replaced with whitespace to prevent
+  token fusion, and trailing commas are removed only outside quoted strings;
+  focused tests preserve string values containing `,}` and `,]`. Codex and
   Claude Code retain file-backed user-scope adapters. Real CLI evidence remains
   limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
@@ -192,7 +211,15 @@ materialization path are implemented separately from initialization.
   returns the catalog support result without complete compatibility approval or
   implementation behavior. A thin `sign_task` tool accepts task-signature
   metadata and returns only the task ID and serialized header; signing and
-  finalization are pure operations and do not write task files.
+  finalization are pure operations and do not write task files. MCP also exposes
+  `select_gates`, which reads and validates the current task's version-2 YAML
+  header locally, then asks configured Ollaya to classify supplied registered
+  optional gates. Definite `yes` gates are suggested, `no` gates are omitted,
+  and `unclear` gates are included with operator confirmation required; Ollaya
+  and setup failures return a manual-pending result. An empty available-gate
+  list is a valid empty selection. Mixed valid and invalid gate IDs are still
+  filtered rather than rejected, so a valid ID can reach Ollaya alongside an
+  invalid one.
 - Task-signature metadata is typed and deterministic. Explicit keywords are
   limited to 15 normalized values of at most 64 characters each; fallback
   keywords are deduplicated and limited to 15; serialized YAML front matter is
@@ -209,12 +236,14 @@ materialization path are implemented separately from initialization.
   harness adapters, OpenCode JSONC fixtures, registration rollback, and
   disposable uninstall behavior, focused support-lookup regressions,
   reviewer/governance-resource contracts, skill loading, composition, catalog
-  references, materialization, packaging, and task-signature/MCP-signing
-  behavior. The 2026-12-02 installer-staging corrective task records fresh
-  results: 29 focused tests, 287 full-suite tests, Ruff, mypy (74 source files),
-  and `git diff --check` all passed; `reviewer-2` and `qa-engineer` independently
-  reran all five commands with matching results. This context handoff could not
-  independently rerun them because shell execution was denied.
+  references, materialization, packaging, task-signature/MCP-signing behavior,
+  and gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
+  `test_mcp_gate_selection.py`). The 2026-12-02 installer-staging corrective
+  task records fresh results: 29 focused tests, 287 full-suite tests, Ruff,
+  mypy (74 source files), and `git diff --check` all passed; `reviewer-2` and
+  `qa-engineer` independently reran all five commands with matching results.
+  This context handoff could not independently rerun them because shell
+  execution was denied.
 
 - Shared application logging is implemented in `src/harpia/logging.py`: DEBUG
   rotating managed-root logs, configurable stderr level, descriptor-relative
@@ -263,18 +292,37 @@ materialization path are implemented separately from initialization.
   snapshot/restore boundary does not cover every layer consistently. A later
   registration failure can therefore leave one layer pointing at a replacement
   runtime during rollback.
-- `HARPIA-CYCLE7-MEDIUM-001` remains unresolved and accepted: the narrow JSONC
-  trailing-comma cleanup can alter a valid quoted string containing a matching
-  comma/brace sequence. Basic JSONC trailing-comma fixtures passing is not a
-  claim that arbitrary JSONC values are preserved.
-- `HARPIA-CYCLE7-MEDIUM-002` and `HARPIA-CYCLE7-MEDIUM-003` remain unresolved
-  and accepted: stale-reference matching is broader than an exact captured old
-  definition, and OpenCode registration trusts a successful CLI exit without a
-  postcondition reread.
+- `HARPIA-CYCLE7-MEDIUM-002` remains unresolved and accepted: stale-reference
+  matching is broader than an exact captured old definition.
+- The earlier `HARPIA-CYCLE7-MEDIUM-003` postcondition gap is corrected:
+  registration rereads and validates the stored command and protocol before
+  reporting success. This is covered by deterministic tests; real-CLI
+  interoperability remains limited as described for
+  `HARPIA-CYCLE7-MEDIUM-004`.
 - `HARPIA-CYCLE7-MEDIUM-004` remains unresolved and accepted: production
   supplies an absolute managed command while the real experiment verified the
   bare `harpia-mcp` command. The experiment is not evidence that the production
   absolute-path variant is fully interoperable.
+- The installer registration continuation accepts typed result records and
+  sanitizes their protocol messages, but accepted limitations remain: path
+  targets are informational absolute/basename metadata, selected-harness
+  omission is a deferred Low completeness observation, and raw nonzero
+  continuation/pip output is a pre-existing accepted Low diagnostic residual.
+- `HARPIA-CORR2-MED-001` remains unresolved and accepted by the operator:
+  during stale OpenCode migration, a concurrent change detected before the
+  guarded write can return `preserved` even when the registration was previously
+  owned. Installation may then continue with the old managed command. The
+  expected-content write guard does not cover this earlier abort path and is not
+  an atomic compare-and-swap.
+- The operator approved promotion of the 2026-12-03 Ollaya gate-selection
+  corrective task with six unresolved findings accepted as residuals: the
+  task README's exact-phrase authorization conflicts with automatic launch;
+  mixed valid/invalid available-gate IDs can still reach Ollaya; the scaffolded
+  task template still describes manual gate selection; the corrective task
+  lacks structured lifecycle events; signer-boundary tests omit the keyword
+  count/length cases; and the archived origin's accepted findings are not in
+  signer-normalized order. None is described as corrected. Exact dispositions
+  are in `.harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md`.
 - The Low launcher subcommand and missing-CLI branch coverage gaps, and the Low
   hard-linked external-launcher risk, remain accepted. Real Codex and Claude
   Code CLI interoperability was not tested; adapter behavior there is supported

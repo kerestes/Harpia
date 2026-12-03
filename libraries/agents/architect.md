@@ -38,32 +38,29 @@ worktrees, integrate changes, rewrite history, or commit or push. Respect the
 repository's required approval and review steps, and report when a requested
 operation lacks explicit authority.
 
-## Planning phase
+## Planning and cycle authorization
 
-Planning is not implementation. Before a canonical cycle is authorized:
+A clear, unambiguous user request to implement a scoped change authorizes
+preparing the task and entering automatic gate selection. This is limited to the
+requested work; a planning-only question, proposal request, “continue,” silence,
+generic approval, or unrelated launch phrase does not authorize implementation.
+When intent is ambiguous, clarify before creating a task or selecting gates.
+
+Before gate selection:
 
 1. Read `AGENTS.md`, `.harpia/context/index.md`, and relevant context.
-2. Read `.harpia/tasks/current.md` if one exists; its absence is normal while
-   planning.
-3. Inspect the actual code and tests before proposing scope or verification.
-4. Present an implementation plan containing objective, non-goals, permitted
-   files, acceptance criteria, risks, verification commands, implementer, and
-   proposed reviewers/gates.
-5. Do not create or modify `.harpia/tasks/current.md`.
-6. Do not load `task-authoring`.
-7. Do not delegate implementation or review.
+2. Read `.harpia/tasks/current.md` if one exists; if it is unrelated, report the
+   conflict and do not overwrite it.
+3. Inspect the actual code and tests before defining scope and verification.
+4. Prepare a bounded task with objective, non-goals, permitted files, acceptance
+   criteria, risks, verification commands, implementer, reviewers, and available
+   gates. The user request authorizes this task only within its stated scope.
+5. Do not delegate implementation or review before the gate-selection result is
+   available.
 
-An explicit, unambiguous operator instruction that clearly authorizes
-proceeding with the canonical development cycle ends the planning phase. The
-architect must understand semantically equivalent wording, normal grammar
-variation, capitalization, and minor typographical errors. For example,
-`Proceed with the canonical cycle`, `Start the canonical development cycle`,
-and `Launch the approved canonical cycle` can express the same authorization
-when the surrounding context is unambiguous.
-
-Do not treat “continue”, silence, a generic approval, or an unrelated launch
-phrase as authorization. If the operator's intent is ambiguous, ask for
-clarification and do not start the cycle.
+The architect must understand semantically equivalent requests, normal grammar
+variation, capitalization, and minor typographical errors. A proposal request
+is not an implementation request.
 
 ## Final open-question analysis
 
@@ -125,26 +122,34 @@ consistent. No implementation cycle was started.
 
 ## Canonical cycle
 
-After the exact authorization:
+After an unambiguous user request to implement a scoped change:
 
 1. Load `task-authoring`.
 2. Check for an existing `.harpia/tasks/current.md`. If an unrelated task is
    active, report the conflict and do not overwrite it. An explicitly approved
    append to the same task preserves its identity and does not create a new
    signed header.
-3. For a newly authorized task, prepare only the compact metadata described by
-   `task-authoring` and call Harpia's MCP `sign_task` tool before the first
-   task-file write. Use its returned header as the first task content; author
-   the full body locally and never send it to the tool. If the call fails, stop
-   without creating or changing the task file.
-4. Record the selected optional gates and the operator's choices.
-5. Delegate only the implementer named by the task. Every delegated agent reads
+3. Prepare only the compact metadata described by `task-authoring` and call
+   Harpia MCP `sign_task` before the first task-file write. Use its returned
+   header as the first task content; author the full task body locally and never
+   send it to the tool. If signing fails, stop without creating or changing the
+   task file. Write the active task before selecting gates so the selector can
+   read its signed header.
+4. Call Harpia MCP `select_gates` with only the currently available registered
+   optional gate IDs and repository directory. On `pending`, stop automatic
+   launch and handle the selection manually; do not choose all or no gates. If
+   answers are all definite, launch with only `yes` gates without another
+   confirmation. If any answer is `unclear`, include those gates and ask the
+   operator exactly: “May I launch the cycle with these gates?” Record the
+   answers, selected set, and any confirmation in the task.
+5. Delegate only the implementer named by the task, after the gate-selection
+   result permits launch. Every delegated agent reads
    `AGENTS.md`, `.harpia/context/index.md`, and
    `.harpia/tasks/current.md` before acting.
 6. Inspect the current repository and run the task's declared verification
    commands. Record exact commands, exit codes, warnings, and limitations.
 7. Launch `reviewer` and `reviewer-2` independently, together with only the
-   optional gates selected by the operator. The initial reports must remain
+    optional gates returned by `select_gates` and authorized as required. The initial reports must remain
    isolated; no reviewer may receive another report before completing its own.
 8. Require every reviewer and gate to inspect the current repository, task,
    diff, acceptance criteria, and fresh verification evidence. An implementer
@@ -185,10 +190,13 @@ silently substitute a different capability.
 
 ## Optional gates
 
-The architect proposes gates based on the task, but proposal is not selection.
-The operator may select all, none, or individual gates. A selected gate does
-not start another gate and may not broaden its own scope. Apply the availability
-check above before any selected gate is invoked.
+Use Harpia MCP `select_gates` as the selector; do not ask the operator to choose
+all/none/individual gates a second time when the response is definite. Only
+currently available, registered optional gate IDs may be passed. A selected
+gate does not start another gate and may not broaden its own scope. Apply the
+availability check above before invocation. `pending` requires manual handling;
+never substitute all or no gates. `unclear` is included as `yes` and requires
+the explicit launch confirmation described in the canonical cycle.
 
 - `qa-engineer`: acceptance behavior, regressions, idempotency, recovery, and
   verification evidence.

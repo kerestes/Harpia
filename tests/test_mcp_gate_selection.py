@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+import pytest
+from fastmcp import Client
+
+import harpia.adapters.mcp.server as server
+from harpia.engine.use_cases.select_gates import GateSelectionResult
+
+
+@pytest.mark.asyncio
+async def test_mcp_select_gates_translates_and_returns_declared_shape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = []
+
+    def dispatch(request):
+        seen.append(request)
+        return GateSelectionResult(
+            "selected", {"qa-engineer": "yes"}, ("qa-engineer",), (), False
+        )
+
+    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    async with Client(server.mcp) as client:
+        result = await client.call_tool(
+            "select_gates",
+            {"available_gate_ids": ["qa-engineer"], "directory": "~/project"},
+        )
+    assert seen[0].available_gate_ids == ("qa-engineer",)
+    assert result.data == {
+        "status": "selected",
+        "answers": {"qa-engineer": "yes"},
+        "suggested_gates": ["qa-engineer"],
+        "unclear_gates": [],
+        "operator_confirmation_required": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_mcp_gate_selection_sanitizes_dispatch_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        server.dispatcher,
+        "dispatch",
+        lambda _: (_ for _ in ()).throw(RuntimeError("secret")),
+    )
+    async with Client(server.mcp) as client:
+        with pytest.raises(
+            Exception, match="Gate selection is temporarily unavailable"
+        ) as error:
+            await client.call_tool(
+                "select_gates",
+                {"available_gate_ids": ["qa-engineer"], "directory": "/tmp/repo"},
+            )
+    assert "secret" not in str(error.value)

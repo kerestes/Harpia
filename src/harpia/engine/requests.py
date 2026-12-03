@@ -58,6 +58,14 @@ InitRequest = InitializeProjectRequest
 
 
 @dataclass(frozen=True)
+class SelectGatesRequest:
+    """Available optional gate IDs and trusted repository location."""
+
+    available_gate_ids: tuple[str, ...]
+    project_directory: Path
+
+
+@dataclass(frozen=True)
 class DecideStackRequest:
     """Trusted project input for catalog-backed stack discovery."""
 
@@ -87,6 +95,7 @@ class CheckStackCompatibilityRequest:
             raise ValueError("category is invalid")
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("name must not be blank")
+
 
 @dataclass(frozen=True)
 class SignTaskRequest:

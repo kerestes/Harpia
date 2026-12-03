@@ -108,6 +108,7 @@ def test_malformed_probability_model_status_and_truncation_are_errors() -> None:
     with pytest.raises(OllayaHTTPError):
         c.decide(question="q", response_type="choice", options=[], state={})
 
+
 @pytest.mark.parametrize("duration_field", ["total_duration", "eval_duration"])
 def test_negative_durations_are_rejected(duration_field: str) -> None:
     c, _ = client(payload({"type": "choice", "choice": "yes"}, **{duration_field: -1}))
@@ -134,9 +135,7 @@ def test_malformed_nested_answer_shapes_are_rejected() -> None:
 
 
 def test_invalid_nested_choice_is_rejected() -> None:
-    c, _ = client(
-        payload({"type": "choice", "value": "not-allowed"})
-    )
+    c, _ = client(payload({"type": "choice", "value": "not-allowed"}))
     with pytest.raises(OllayaResponseError, match="not one of"):
         c.decide(
             question="q",
@@ -144,3 +143,95 @@ def test_invalid_nested_choice_is_rejected() -> None:
             options=[{"id": "allowed", "label": "Allowed", "description": ""}],
             state="{}",
         )
+
+
+def test_multi_choice_decision_validates_exact_answer_set() -> None:
+    answers = ("yes", "no", "unclear")
+    answer_probabilities = {"yes": 0.8, "no": 0.1, "unclear": 0.1}
+    transport = FakeTransport(
+        Response(
+            {
+                "model": "model-x",
+                "state_truncated": False,
+                "answers": {
+                    "qa-engineer": {
+                        "type": "choice",
+                        "choice": "yes",
+                        "probabilities": answer_probabilities,
+                    },
+                    "mcp-specialist": {
+                        "type": "choice",
+                        "choice": "unclear",
+                        "probabilities": answer_probabilities,
+                    },
+                },
+            }
+        )
+    )
+    c = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5), transport
+    )
+    result = c.decide_many(
+        questions={"qa-engineer": "Need QA?", "mcp-specialist": "Need MCP?"},
+        options=[
+            {"id": answer, "label": answer, "description": answer} for answer in answers
+        ],
+        state="signed-header",
+    )
+    assert {key: item.choice for key, item in result.answers.items()} == {
+        "qa-engineer": "yes",
+        "mcp-specialist": "unclear",
+    }
+    assert transport.calls[0][1]["state"] == "signed-header"
+    assert transport.calls[0][0] == "https://configured.example/api/decide"
+    assert transport.calls[0][2] == 2.5
+    assert transport.calls[0][1]["model"] == "model-x"
+    assert set(transport.calls[0][1]["questions"]) == {"qa-engineer", "mcp-specialist"}
+
+
+def test_multi_choice_rejects_malformed_answers_and_truncated_state() -> None:
+    options = [
+        {"id": value, "label": value, "description": value}
+        for value in ("yes", "no", "unclear")
+    ]
+    questions = {"qa-engineer": "Need QA?"}
+    responses = [
+        {"model": "model-x", "state_truncated": False, "answers": {}},
+        {
+            "model": "model-x",
+            "state_truncated": False,
+            "answers": {
+                "qa-engineer": {
+                    "type": "choice",
+                    "choice": "other",
+                    "probabilities": {"yes": 1.0},
+                }
+            },
+        },
+        {
+            "model": "model-x",
+            "state_truncated": True,
+            "answers": {
+                "qa-engineer": {
+                    "type": "choice",
+                    "choice": "yes",
+                    "probabilities": {"yes": 1.0},
+                }
+            },
+        },
+        {
+            "model": "model-x",
+            "state_truncated": "false",
+            "answers": {
+                "qa-engineer": {
+                    "type": "choice",
+                    "choice": "yes",
+                    "probabilities": {"yes": 1.0},
+                }
+            },
+        },
+    ]
+    for payload_value in responses:
+        c, _ = client(payload_value)
+        with pytest.raises(OllayaResponseError):
+            c.decide_many(questions=questions, options=options, state="header")

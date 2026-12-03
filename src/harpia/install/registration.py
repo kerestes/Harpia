@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from harpia.adapters.harness import McpServerDefinition, supported_adapters
+from harpia.adapters.harness import (
+    McpServerDefinition,
+    RegistrationResult,
+    supported_adapters,
+)
 
 from .finalization import write_launcher
 from .paths import launcher_content
@@ -16,7 +20,8 @@ def register_installation(
     mcp_content: bytes,
     *,
     previous_root: Path | None = None,
-) -> tuple[str, ...]:
+    selected_harness: str,
+) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
     """Register Harpia and restore the prior harness snapshot on failure."""
 
     previous_command_content = (
@@ -39,6 +44,7 @@ def register_installation(
     )
     snapshots = _snapshot_targets()
     warnings: list[str] = []
+    registrations: list[RegistrationResult] = []
     try:
         external = Path.home() / ".local" / "bin"
         for path, content in (
@@ -70,17 +76,15 @@ def register_installation(
             registration = adapter.register(
                 server, previously_owned=previous_root is not None
             )
+            if registration.status == "skipped" and harness != selected_harness:
+                continue
+            registrations.append(registration)
             if registration.status == "failed":
                 raise RuntimeError(
                     f"{harness} MCP registration failed: "
                     f"{registration.message or registration.status}"
                 )
-            if registration.status in {"preserved", "skipped"}:
-                warnings.append(
-                    f"{harness} MCP registration: "
-                    f"{registration.message or registration.status}"
-                )
-        return tuple(warnings)
+        return tuple(warnings), tuple(registrations)
     except Exception:
         try:
             _restore_targets(snapshots)

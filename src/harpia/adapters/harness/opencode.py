@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 from collections.abc import Callable
 from copy import deepcopy
@@ -62,7 +61,11 @@ class OpenCodeAdapter(FileHarnessAdapter):
             return False
 
     def definition(self, server: McpServerDefinition) -> dict[str, object]:
-        return {"type": "local", "command": list(server.command)}
+        return {
+            "type": "local",
+            "command": list(server.command),
+            "protocol": "2026-07-28",
+        }
 
     def _read_layers(
         self, name: str
@@ -97,8 +100,32 @@ class OpenCodeAdapter(FileHarnessAdapter):
         ]
         if not stale:
             return None
+        try:
+            expected_contents = {path: path.read_bytes() for path, _ in stale}
+        except OSError:
+            return result(
+                self,
+                server,
+                status="preserved",
+                definition=definition,
+                message="OpenCode configuration changed during registration",
+            )
         latest, latest_error = self._read_layers(server.name)
-        if latest_error or latest != layers:
+        try:
+            latest_contents = {path: path.read_bytes() for path, _ in stale}
+        except OSError:
+            return result(
+                self,
+                server,
+                status="preserved",
+                definition=definition,
+                message="OpenCode configuration changed during registration",
+            )
+        if (
+            latest_error
+            or latest != layers
+            or latest_contents != expected_contents
+        ):
             return result(
                 self,
                 server,
@@ -111,23 +138,33 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 updated = deepcopy(document)
                 servers = updated["mcp"]["servers"]
                 assert isinstance(servers, dict)
-                servers[server.name] = definition
-                write_json(path, updated)
-        except (KeyError, OSError, TypeError) as exc:
+                current = servers[server.name]
+                if not isinstance(current, dict):
+                    raise TypeError("OpenCode Harpia entry is not an object")
+                migrated_entry = deepcopy(current)
+                migrated_entry["type"] = "local"
+                migrated_entry["command"] = list(server.command)
+                migrated_entry["protocol"] = "2026-07-28"
+                servers[server.name] = migrated_entry
+                write_json(
+                    path, updated, expected_content=expected_contents[path]
+                )
+        except (KeyError, OSError, TypeError):
             return result(
                 self,
                 server,
                 status="failed",
                 definition=definition,
-                message=f"OpenCode stale registration could not be migrated: {exc}",
+                message="OpenCode stale registration could not be migrated",
             )
+        verified, message, stored_definition = self._persist_and_verify_protocol(server)
         return result(
             self,
             server,
-            status="completed",
-            definition=definition,
-            owned=True,
-            message="Migrated stale Harpia registration",
+            status="completed" if verified else "failed",
+            definition=stored_definition or definition,
+            owned=verified,
+            message=message or "Migrated stale Harpia registration",
         )
 
     def _run_registration_command(
@@ -146,12 +183,13 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 text=True,
                 check=False,
             )
-        except OSError as exc:
-            return False, f"OpenCode registration command could not run: {exc}"
+        except OSError:
+            return False, "OpenCode command failure: registration command could not run"
         if completed.returncode != 0:
-            diagnostics = (completed.stderr or completed.stdout or "").strip()
-            detail = f": {diagnostics}" if diagnostics else ""
-            return False, f"OpenCode registration command failed{detail}"
+            return (
+                False,
+                "OpenCode command failure: registration command returned non-zero",
+            )
         return True, ""
 
     def register(
@@ -164,7 +202,9 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 server,
                 status="failed" if previously_owned else "preserved",
                 definition=definition,
-                message="OpenCode configuration path is unsafe",
+                message=(
+                    "OpenCode configuration-read failure: unsafe configuration path"
+                ),
             )
         layers, error = self._read_layers(server.name)
         if error:
@@ -173,7 +213,15 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 server,
                 status="failed" if previously_owned else "preserved",
                 definition=definition,
-                message=error,
+                message="OpenCode configuration-read failure: configuration unreadable",
+            )
+        if _layers_have_conflicting_entries(layers):
+            return result(
+                self,
+                server,
+                status="failed" if previously_owned else "preserved",
+                definition=definition,
+                message="Conflicting Harpia entries exist across OpenCode layers",
             )
         migrated = self._migrate_stale_layers(server, definition, layers)
         if migrated is not None:
@@ -187,14 +235,149 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 message="OpenCode executable is unavailable",
             )
         completed, message = self._run_registration_command(server)
+        if not completed:
+            return result(
+                self, server, status="failed", definition=definition, message=message
+            )
+        persisted, message, stored_definition = self._persist_and_verify_protocol(
+            server
+        )
         return result(
             self,
             server,
-            status="completed" if completed else "failed",
-            definition=definition,
+            status="completed" if persisted else "failed",
+            definition=stored_definition or definition,
             message=message,
-            owned=completed,
+            owned=persisted,
         )
+
+    def _persist_and_verify_protocol(
+        self, server: McpServerDefinition
+    ) -> tuple[bool, str, dict[str, Any] | None]:
+        if not self._paths_safe():
+            return (
+                False,
+                "OpenCode configuration-read failure: unsafe path after registration",
+                None,
+            )
+        layers, error = self._read_layers(server.name)
+        if error:
+            return (
+                False,
+                "OpenCode configuration-read failure: configuration unreadable",
+                None,
+            )
+        if _layers_have_conflicting_entries(layers):
+            return (
+                False,
+                "Conflicting Harpia entries exist across OpenCode layers",
+                None,
+            )
+        target_entry = next(
+            (current for path, _, current in layers if path == self.target), None
+        )
+        if not isinstance(target_entry, dict):
+            return (
+                False,
+                "OpenCode Harpia registration postcondition is missing or invalid",
+                None,
+            )
+        if (
+            target_entry.get("type") != "local"
+            or target_entry.get("command") != list(server.command)
+        ):
+            return False, "OpenCode Harpia registration command does not match", None
+        if target_entry.get("protocol") != "2026-07-28":
+            snapshot = deepcopy(layers)
+            try:
+                expected_contents = {path: path.read_bytes() for path, _, _ in layers}
+            except OSError as exc:
+                return (
+                    False,
+                    f"OpenCode configuration could not be read before write: {exc}",
+                    None,
+                )
+            latest, latest_error = self._read_layers(server.name)
+            try:
+                latest_contents = {path: path.read_bytes() for path, _, _ in layers}
+            except OSError as exc:
+                return (
+                    False,
+                    f"OpenCode configuration changed before write: {exc}",
+                    None,
+                )
+            if (
+                latest_error
+                or latest != snapshot
+                or latest_contents != expected_contents
+            ):
+                return (
+                    False,
+                    "OpenCode configuration changed during protocol persistence",
+                    None,
+                )
+            if not layers:
+                return (
+                    False,
+                    "OpenCode Harpia registration postcondition is missing",
+                    None,
+                )
+            updates: list[tuple[Path, dict[str, Any]]] = []
+            for path, document, current in layers:
+                if current is None:
+                    continue
+                if not isinstance(current, dict):
+                    return False, "OpenCode Harpia entry is not an object", None
+                updated = deepcopy(document)
+                mcp = updated.get("mcp")
+                servers = mcp.get("servers") if isinstance(mcp, dict) else None
+                if not isinstance(servers, dict):
+                    return (
+                        False,
+                        "OpenCode mcp.servers configuration is not an object",
+                        None,
+                    )
+                changed_entry = deepcopy(current)
+                changed_entry["protocol"] = "2026-07-28"
+                servers[server.name] = changed_entry
+                updates.append((path, updated))
+            try:
+                for path, updated in updates:
+                    write_json(path, updated, expected_content=expected_contents[path])
+            except (OSError, TypeError, ValueError) as exc:
+                return False, f"OpenCode protocol could not be persisted: {exc}", None
+        verified_layers, verify_error = self._read_layers(server.name)
+        if verify_error:
+            return False, verify_error, None
+        if _layers_have_conflicting_entries(verified_layers):
+            return (
+                False,
+                "Conflicting Harpia entries exist across OpenCode layers",
+                None,
+            )
+        verified_entry = next(
+            (
+                current
+                for path, _, current in verified_layers
+                if path == self.target
+            ),
+            None,
+        )
+        if (
+            not isinstance(verified_entry, dict)
+            or verified_entry.get("type") != "local"
+            or verified_entry.get("command") != list(server.command)
+            or verified_entry.get("protocol") != "2026-07-28"
+        ):
+            return (
+                False,
+                "OpenCode Harpia registration postcondition did not verify",
+                None,
+            )
+        # Return the canonical managed definition, not arbitrary preserved
+        # user options such as environment values or headers. The file has
+        # already been independently reread and verified above.
+        return True, "", deepcopy(self.definition(server))
 
     def observe(self, ownership: RegistrationOwnership) -> AdapterObservation:
         if not self._paths_safe():
@@ -301,6 +484,22 @@ class OpenCodeAdapter(FileHarnessAdapter):
         return result(self, server, status="completed", definition=ownership.definition)
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _layers_have_conflicting_entries(
+    layers: list[tuple[Path, dict[str, Any], object]],
+) -> bool:
+    entries = [current for _, _, current in layers if current is not None]
+    return bool(entries) and any(current != entries[0] for current in entries[1:])
+
+
 def _is_stale_harpia_entry(current: object, desired: dict[str, object]) -> bool:
     if not isinstance(current, dict) or current == desired:
         return False
@@ -309,6 +508,7 @@ def _is_stale_harpia_entry(current: object, desired: dict[str, object]) -> bool:
     command = current.get("command")
     return (
         isinstance(command, list)
+        and command != desired.get("command")
         and len(command) == 1
         and isinstance(command[0], str)
         and Path(command[0]).name == "harpia-mcp"
@@ -321,7 +521,9 @@ def _jsonc_file_data(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     except (OSError, UnicodeError) as exc:
         return None, f"Configuration could not be read: {exc}"
     try:
-        document = json.loads(_strip_jsonc(text))
+        document = json.loads(
+            _strip_jsonc(text), object_pairs_hook=_reject_duplicate_keys
+        )
     except (TypeError, ValueError) as exc:
         return None, f"Configuration is not valid OpenCode JSONC: {exc}"
     if not isinstance(document, dict):
@@ -330,13 +532,53 @@ def _jsonc_file_data(path: Path) -> tuple[dict[str, Any] | None, str | None]:
 
 
 def _strip_jsonc(text: str) -> str:
-    """Handle only OpenCode comments and trailing commas before JSON decoding."""
-    output: list[str] = []
+    """Remove JSONC comments and trailing commas outside quoted strings."""
+    without_comments: list[str] = []
     in_string = False
     escaped = False
     index = 0
     while index < len(text):
         char = text[index]
+        if in_string:
+            without_comments.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            without_comments.append(char)
+            index += 1
+        elif char == "/" and index + 1 < len(text) and text[index + 1] == "/":
+            index += 2
+            while index < len(text) and text[index] not in "\r\n":
+                index += 1
+            without_comments.append(" ")
+        elif char == "/" and index + 1 < len(text) and text[index + 1] == "*":
+            index += 2
+            while index + 1 < len(text) and text[index : index + 2] != "*/":
+                if text[index] in "\r\n":
+                    without_comments.append(text[index])
+                index += 1
+            if index + 1 >= len(text):
+                raise ValueError("Unterminated OpenCode JSONC block comment")
+            index += 2
+            without_comments.append(" ")
+        else:
+            without_comments.append(char)
+            index += 1
+
+    cleaned = "".join(without_comments)
+    output: list[str] = []
+    in_string = False
+    escaped = False
+    index = 0
+    while index < len(cleaned):
+        char = cleaned[index]
         if in_string:
             output.append(char)
             if escaped:
@@ -351,16 +593,14 @@ def _strip_jsonc(text: str) -> str:
             in_string = True
             output.append(char)
             index += 1
-        elif char == "/" and index + 1 < len(text) and text[index + 1] == "/":
-            index += 2
-            while index < len(text) and text[index] not in "\r\n":
-                index += 1
-        elif char == "/" and index + 1 < len(text) and text[index + 1] == "*":
-            index += 2
-            while index + 1 < len(text) and text[index : index + 2] != "*/":
-                index += 1
-            index = min(index + 2, len(text))
+        elif char == ",":
+            lookahead = index + 1
+            while lookahead < len(cleaned) and cleaned[lookahead].isspace():
+                lookahead += 1
+            if lookahead >= len(cleaned) or cleaned[lookahead] not in "}]":
+                output.append(char)
+            index += 1
         else:
             output.append(char)
             index += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(output))
+    return "".join(output)

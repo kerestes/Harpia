@@ -142,7 +142,9 @@ def json_file_data(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     return document, None
 
 
-def write_json(path: Path, document: dict[str, Any]) -> None:
+def write_json(
+    path: Path, document: dict[str, Any], *, expected_content: bytes | None = None
+) -> None:
     import json
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -154,6 +156,18 @@ def write_json(path: Path, document: dict[str, Any]) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
+        if expected_content is not None:
+            try:
+                current_content = path.read_bytes()
+            except OSError as exc:
+                raise OSError(
+                    "Configuration changed or became unreadable before replacement: "
+                    f"{exc}"
+                ) from exc
+            if current_content != expected_content:
+                raise OSError("Configuration changed before replacement")
+        # This compare detects changes observed at the final pre-replace
+        # check, but is not an atomic CAS against uncoordinated writers.
         os.replace(temporary, path)
     finally:
         try:

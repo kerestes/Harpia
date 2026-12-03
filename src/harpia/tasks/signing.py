@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Literal
+from typing import Literal, cast
 
 import yaml
 
@@ -229,3 +229,57 @@ def serialize_header(signature: TaskSignature) -> str:
 # Descriptive aliases for callers that prefer the contract terminology.
 TaskSignatureDraft = TaskDraft
 TaskSignatureMetadata = TaskSignature
+
+
+def validate_task_header_metadata(metadata: object, header: str) -> None:
+    """Validate parsed version-2 header values against the signing contract."""
+    from collections.abc import Mapping
+
+    if not isinstance(metadata, Mapping):
+        raise ValueError("task metadata must be a mapping")
+    if len(header.encode("utf-8")) > _MAX_HEADER_BYTES:
+        raise ValueError("serialized YAML front matter exceeds 4096 UTF-8 bytes")
+    if metadata.get("signature_version") != 2:
+        raise ValueError("signature_version is invalid")
+    status = metadata.get("status")
+    if not isinstance(status, str) or status not in _STATUSES:
+        raise ValueError("status is invalid")
+    date_value = metadata.get("date")
+    if not isinstance(date_value, str):
+        raise ValueError("date is invalid")
+    try:
+        task_date = date.fromisoformat(date_value)
+    except ValueError as exc:
+        raise ValueError("date is invalid") from exc
+    if task_date.isoformat() != date_value:
+        raise ValueError("date is not normalized")
+
+    signed = sign_task(
+        TaskDraft(
+            task_id=cast(str, metadata.get("task_id")),
+            kind=cast(TaskKind, metadata.get("kind")),
+            objective=cast(str, metadata.get("objective")),
+            scope_summary=cast(str, metadata.get("scope_summary")),
+            module=cast(str, metadata.get("module")),
+            origin_task=metadata.get("origin_task"),
+            accepted_findings=metadata.get("accepted_findings"),
+            keywords=metadata.get("keywords"),
+            source_path=metadata.get("source_path"),
+        )
+    )
+    canonical = signed.metadata()
+    for name in (
+        "task_id", "kind", "module", "objective", "scope_summary", "keywords",
+        "origin_task", "accepted_findings", "source_path",
+    ):
+        if canonical[name] != metadata.get(name):
+            raise ValueError(f"{name} is not normalized")
+    for name in ("replacement_task", "result_summary", "verification_summary"):
+        if _text(metadata.get(name), name, required=False) != metadata.get(name):
+            raise ValueError(f"{name} is not normalized")
+    result_summary = metadata.get("result_summary")
+    verification_summary = metadata.get("verification_summary")
+    if bool(result_summary) != bool(verification_summary):
+        raise ValueError("completion summaries must be supplied together")
+    if status == "deprecated" and not metadata.get("replacement_task"):
+        raise ValueError("deprecated tasks require replacement_task")

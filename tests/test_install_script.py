@@ -106,3 +106,53 @@ def test_shell_dry_run_does_not_invoke_external_ollaya_commands(
     assert result.returncode == 0, result.stderr
     assert "no external service will be contacted" in result.stdout
     assert not marker.exists()
+
+
+def test_installer_cli_presents_registration_outcome_once(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import harpia.install.installer as installer_module
+    from harpia.adapters.harness import RegistrationResult
+
+    class FakeInstaller:
+        def install(self, request):
+            del request
+            return installer_module.InstallResult(
+                managed_root=tmp_path / "managed",
+                virtual_environment=tmp_path / "managed" / ".venv",
+                managed_command=tmp_path / "managed" / "bin" / "harpia",
+                external_command=tmp_path / "home" / ".local" / "bin" / "harpia",
+                managed_mcp_command=tmp_path / "managed" / "bin" / "harpia-mcp",
+                external_mcp_command=tmp_path
+                / "home"
+                / ".local"
+                / "bin"
+                / "harpia-mcp",
+                config_path=tmp_path / "managed" / "config.yml",
+                registrations=(
+                    RegistrationResult(
+                        "OpenCode",
+                        "user",
+                        "harpia",
+                        "completed",
+                        {
+                            "type": "local",
+                            "command": ["harpia-mcp"],
+                            "protocol": "2026-07-28",
+                        },
+                        message="",
+                        owned=True,
+                    ),
+                ),
+            )
+
+    monkeypatch.setattr(installer_module, "build_production_installer", FakeInstaller)
+    monkeypatch.setattr(
+        "harpia.config.paths.managed_installation_path", lambda: tmp_path / "managed"
+    )
+    assert installer_module.main(["--apply", "--repo-root", str(tmp_path)]) == 0
+    output = capsys.readouterr().out
+    assert output.count("MCP registration (OpenCode)") == 1
+    assert "registration completed" in output
+    assert "verified configuration" not in output
+    assert "connected" not in output

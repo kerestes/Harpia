@@ -8,6 +8,8 @@ import sysconfig
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from harpia.adapters.harness import ClaudeCodeAdapter
 from harpia.install.continuation import finalize_installation
 from harpia.install.continuation_state import ContinuationState
@@ -34,7 +36,7 @@ class Runner:
             (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
             return SimpleNamespace(
                 returncode=0,
-                stdout='{"status":"completed","warnings":[]}\n',
+                stdout='{"status":"completed","warnings":[],"registrations":[]}\n',
                 stderr="",
             )
         return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -170,7 +172,6 @@ def test_install_invokes_real_managed_interpreter_continuation(tmp_path: Path) -
     assert state.managed_root.name.startswith(".managed.staging-")
     final_state = ContinuationState.from_mapping(json.loads(runner.calls[2][0][4]))
     assert final_state.managed_root == tmp_path / "managed"
-
 
 
 def test_production_continuation_finalizes_launchers_at_canonical_root(
@@ -348,8 +349,7 @@ def test_installer_and_staging_share_contract_definitions() -> None:
     assert installer.CommandRunner is contracts.CommandRunner
     assert installer.VenvBuilder is contracts.VenvBuilder
     assert (
-        get_type_hints(contracts.CommandRunner.run)["return"]
-        is contracts.CommandResult
+        get_type_hints(contracts.CommandRunner.run)["return"] is contracts.CommandResult
     )
     assert staging.CommandRunner is contracts.CommandRunner
     assert staging.VenvBuilder is contracts.VenvBuilder
@@ -450,3 +450,202 @@ def test_continuation_failure_logs_sanitized_exception_category(
     assert "cause: RuntimeError" in log_text
     assert marker not in log_text
     assert marker in capsys.readouterr().err
+
+
+def test_continuation_protocol_validates_and_propagates_registration_outcomes(
+    tmp_path: Path,
+) -> None:
+    from harpia.adapters.harness import RegistrationResult
+    from harpia.install.contracts import CommandResult
+    from harpia.install.staging import _read_continuation
+
+    root = tmp_path / "managed"
+    for artifact in (
+        root / ".venv" / "bin" / "python",
+        root / "config.yml",
+        root / "bin" / "harpia",
+        root / "bin" / "harpia-mcp",
+    ):
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_text("ok")
+    registration = {
+        "harness": "OpenCode",
+        "scope": "user",
+        "name": "harpia",
+        "status": "completed",
+        "definition": {
+            "type": "local",
+            "command": [str(root / "bin" / "harpia-mcp")],
+            "protocol": "2026-07-28",
+        },
+        "target": str(root / "opencode.json"),
+        "message": "",
+        "owned": True,
+    }
+    parsed = _read_continuation(
+        CommandResult(
+            0,
+            json.dumps(
+                {"status": "completed", "warnings": [], "registrations": [registration]}
+            ),
+        ),
+        root,
+        staging=False,
+    )
+    assert parsed[0] == ()
+    assert parsed[1] == (
+        RegistrationResult(
+            harness="OpenCode",
+            scope="user",
+            name="harpia",
+            status="completed",
+            definition=registration["definition"],
+            target=Path(registration["target"]),
+            message="",
+            owned=True,
+        ),
+    )
+
+    registration["owned"] = "yes"
+    with pytest.raises(ValueError):
+        _read_continuation(
+            CommandResult(
+                0,
+                json.dumps(
+                    {
+                        "status": "completed",
+                        "warnings": [],
+                        "registrations": [registration],
+                    }
+                ),
+            ),
+            root,
+            staging=False,
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"harness": "Unknown"},
+        {"scope": "project"},
+        {"name": "other"},
+        {"definition": {"type": "local", "command": ["unexpected"]}},
+        {"target": None},
+        {"status": "failed"},
+    ],
+)
+def test_continuation_protocol_rejects_incoherent_registration_records(
+    tmp_path: Path, change: dict[str, object]
+) -> None:
+    from harpia.install.contracts import CommandResult
+    from harpia.install.staging import _read_continuation
+
+    root = tmp_path / "managed"
+    for artifact in (
+        root / ".venv" / "bin" / "python",
+        root / "config.yml",
+        root / "bin" / "harpia",
+        root / "bin" / "harpia-mcp",
+    ):
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_text("ok")
+    registration: dict[str, object] = {
+        "harness": "OpenCode",
+        "scope": "user",
+        "name": "harpia",
+        "status": "completed",
+        "definition": {
+            "type": "local",
+            "command": [str(root / "bin" / "harpia-mcp")],
+            "protocol": "2026-07-28",
+        },
+        "target": str(root / "opencode.json"),
+        "message": "",
+        "owned": True,
+    }
+    registration.update(change)
+    payload = {"status": "completed", "warnings": [], "registrations": [registration]}
+
+    with pytest.raises(ValueError):
+        _read_continuation(CommandResult(0, json.dumps(payload)), root, staging=False)
+
+
+def test_continuation_protocol_rejects_duplicate_registration_records(
+    tmp_path: Path,
+) -> None:
+    from harpia.install.contracts import CommandResult
+    from harpia.install.staging import _read_continuation
+
+    root = tmp_path / "managed"
+    for artifact in (
+        root / ".venv" / "bin" / "python",
+        root / "config.yml",
+        root / "bin" / "harpia",
+        root / "bin" / "harpia-mcp",
+    ):
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_text("ok")
+    registration = {
+        "harness": "OpenCode",
+        "scope": "user",
+        "name": "harpia",
+        "status": "completed",
+        "definition": {
+            "type": "local",
+            "command": [str(root / "bin" / "harpia-mcp")],
+            "protocol": "2026-07-28",
+        },
+        "target": str(root / "opencode.json"),
+        "message": "",
+        "owned": True,
+    }
+    payload = {
+        "status": "completed",
+        "warnings": [],
+        "registrations": [registration, registration],
+    }
+    with pytest.raises(ValueError):
+        _read_continuation(CommandResult(0, json.dumps(payload)), root, staging=False)
+
+
+def test_continuation_protocol_sanitizes_terminal_control_characters(
+    tmp_path: Path,
+) -> None:
+    from harpia.install.contracts import CommandResult
+    from harpia.install.staging import _read_continuation
+
+    root = tmp_path / "managed"
+    for artifact in (
+        root / ".venv" / "bin" / "python",
+        root / "config.yml",
+        root / "bin" / "harpia",
+        root / "bin" / "harpia-mcp",
+    ):
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_text("ok")
+    registration = {
+        "harness": "OpenCode",
+        "scope": "user",
+        "name": "harpia",
+        "status": "completed",
+        "definition": {
+            "type": "local",
+            "command": [str(root / "bin" / "harpia-mcp")],
+            "protocol": "2026-07-28",
+        },
+        "target": str(root / "opencode.json"),
+        "message": "safe\n\x1b[2Jtext",
+        "owned": True,
+    }
+    payload = {
+        "status": "completed",
+        "warnings": ["warning\r\ntext"],
+        "registrations": [registration],
+    }
+    warnings, results = _read_continuation(
+        CommandResult(0, json.dumps(payload)), root, staging=False
+    )
+
+    assert warnings == ("warning  text",)
+    assert results[0].message == "safe  [2Jtext"
