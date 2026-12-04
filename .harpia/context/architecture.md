@@ -79,6 +79,26 @@ context, and explicit no-database/no-auxiliary sentinels remain distinct from
 unresolved answers. It performs no filesystem or configuration writes and does not
 approve compatibility or generate a complete stack.
 
+## Implemented contextual-skill MCP flow
+
+```text
+MCP search_skills(keywords) / load_skill(skill_id)
+  -> typed SearchSkillsRequest / LoadSkillRequest
+  -> engine dispatcher
+  -> contextual-skill use case and canonical skill loader
+  -> typed result
+  -> metadata-only search or full-load payload under a closed output schema
+```
+
+Search considers contextual skills only, matches case-insensitively when any
+keyword occurs in the description, and returns `id`, `name`, and `description`
+without bodies or registry-only classification/activation metadata. With no
+keywords it returns all contextual skills. Explicit loading returns `id`,
+`name`, `description`, `classification`, `activations`, and the full body; the
+loader rejects unknown and non-contextual IDs. The MCP routing test stubs both
+use-case bindings, so it verifies typed dispatch wiring but not the use-case
+bodies in that same path; loader and adapter behavior have separate tests.
+
 ## Logging and diagnostic boundary
 
 `harpia.logging.configure_logging` owns shared application logging. MCP stdio
@@ -467,13 +487,14 @@ not invoked in this environment.
   and presents terminal output.
 - `adapters/mcp` handles MCP tool schemas and presents MCP results; it exposes
   status, the thin read-only `decide_stack` adapter, the project-independent
-  `check_stack_compatibility` adapter, the compact `sign_task` adapter, and the
-  optional `select_gates` adapter.
+  `check_stack_compatibility` adapter, the compact `sign_task` adapter, optional
+  `select_gates`, and contextual-skill search/loading adapters.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
   `decide_stack`, the individual support lookup, and pure task-signature
-  signing/finalization and optional `select_gates` are implemented; complete
+  signing/finalization, optional `select_gates`, and contextual-skill
+  search/loading are implemented; complete
   compatibility approval/evaluation and implementation use cases are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
   completion metadata, bounded header serialization, and local current-task

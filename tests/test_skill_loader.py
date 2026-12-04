@@ -162,3 +162,126 @@ def test_installed_resource_root_lookup(tmp_path: Path) -> None:
 
     assert loaded.source == skills_root / "installed" / "SKILL.md"
     assert loaded.metadata.description == "Installed skill."
+
+
+def test_metadata_listing_reads_only_frontmatter_of_contextual_skills(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    skills_root = _write_registry(
+        tmp_path,
+        [
+            _entry("context-one"),
+            _entry("identity", classification="identity"),
+            _entry("context-two"),
+        ],
+    )
+    _write_skill(
+        skills_root,
+        "context-one",
+        "---\nname: context-one\ndescription: Python workflows.\n---\n\nBODY SECRET\n",
+    )
+    _write_skill(
+        skills_root,
+        "identity",
+        "---\nname: identity\ndescription: Identity.\n---\n\nIdentity body.\n",
+    )
+    _write_skill(
+        skills_root,
+        "context-two",
+        "---\nname: context-two\ndescription: Web testing.\n---\n\nWeb body.\n",
+    )
+
+    from harpia.skills.loader import SkillLoader
+
+    loader = SkillLoader(tmp_path)
+    read_paths: list[Path] = []
+    original = Path.open
+
+    def tracked_open(path: Path, *args: object, **kwargs: object):
+        read_paths.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", tracked_open)
+    metadata = loader.list_contextual_metadata(["PYTHON"])
+
+    assert [(item.id, item.metadata.description) for item in metadata] == [
+        ("context-one", "Python workflows.")
+    ]
+    assert all("BODY SECRET" not in repr(item) for item in metadata)
+    assert skills_root / "context-one" / "SKILL.md" in read_paths
+    assert skills_root / "context-two" / "SKILL.md" in read_paths
+    assert skills_root / "identity" / "SKILL.md" not in read_paths
+
+
+def test_contextual_load_rejects_unknown_and_non_contextual_ids(tmp_path: Path) -> None:
+    from harpia.skills.loader import SkillLoader
+
+    skills_root = _write_registry(
+        tmp_path,
+        [_entry("context"), _entry("identity", classification="identity")],
+    )
+    _write_skill(
+        skills_root,
+        "context",
+        "---\nname: context\ndescription: Context.\n---\n\nFull body.\n",
+    )
+    _write_skill(
+        skills_root,
+        "identity",
+        "---\nname: identity\ndescription: Identity.\n---\n\nFull body.\n",
+    )
+    loader = SkillLoader(tmp_path)
+
+    assert loader.load_contextual("context").body == "Full body.\n"
+    with pytest.raises(SkillResourceError, match="Unknown skill ID"):
+        loader.load_contextual("missing")
+    with pytest.raises(SkillResourceError, match="not contextual"):
+        loader.load_contextual("identity")
+
+
+def test_contextual_metadata_without_keywords_returns_only_contextual_skills(
+    tmp_path: Path,
+) -> None:
+    from harpia.skills.loader import SkillLoader
+
+    skills_root = _write_registry(
+        tmp_path,
+        [_entry("context-a"), _entry("definition", classification="definition")],
+    )
+    _write_skill(
+        skills_root,
+        "context-a",
+        "---\nname: context-a\ndescription: Any description.\n---\n\nBody.\n",
+    )
+    _write_skill(
+        skills_root,
+        "definition",
+        "---\nname: definition\ndescription: Definition description.\n---\n\nBody.\n",
+    )
+
+    result = SkillLoader(tmp_path).list_contextual_metadata()
+
+    assert [item.id for item in result] == ["context-a"]
+
+
+def test_contextual_metadata_keyword_search_uses_or_semantics(tmp_path: Path) -> None:
+    from harpia.skills.loader import SkillLoader
+
+    skills_root = _write_registry(tmp_path, [_entry("python"), _entry("web")])
+    _write_skill(
+        skills_root,
+        "python",
+        "---\nname: python\ndescription: Python workflows.\n---\n\nBody.\n",
+    )
+    _write_skill(
+        skills_root,
+        "web",
+        "---\nname: web\ndescription: Web testing.\n---\n\nBody.\n",
+    )
+    loader = SkillLoader(tmp_path)
+
+    one_keyword_matches = loader.list_contextual_metadata(("absent", "PYTHON"))
+    no_keywords_match = loader.list_contextual_metadata(("absent", "missing"))
+
+    assert [item.id for item in one_keyword_matches] == ["python"]
+    assert no_keywords_match == ()

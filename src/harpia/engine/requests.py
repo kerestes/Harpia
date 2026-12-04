@@ -119,3 +119,17 @@ class FinalizeTaskRequest:
 
 if TYPE_CHECKING:
     from harpia.tasks.signing import TaskDraft, TaskSignature, TaskStatus
+
+
+@dataclass(frozen=True)
+class SearchSkillsRequest:
+    """Search registered contextual skill descriptions using any keyword."""
+
+    keywords: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LoadSkillRequest:
+    """Load the full content of one contextual skill by canonical ID."""
+
+    skill_id: str

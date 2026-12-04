@@ -219,6 +219,15 @@ materialization path are implemented separately from initialization.
   policy, versions, or complete technology combinations.
 - Ollaya decision support uses configured endpoint/model/timeout values, typed `choice`/`score`/`noul` responses, and a sequential executor that sends the original description plus structured prior answers. It preserves typed evidence and does not invent confidence thresholds or choose a complete stack.
 - `decide_stack` is a read-only engine use case. It authenticates a project directory against local metadata and the installation registry, evaluates independent catalog-backed proposals with nested language/framework and data-model/database branches, preserves unresolved information, and performs no writes.
+- MCP exposes `search_skills` and `load_skill` for contextual skills through
+  typed `SearchSkillsRequest`/`LoadSkillRequest` dispatch to shared engine use
+  cases. Search is case-insensitive, matches any supplied keyword against the
+  description, and returns only `id`, `name`, and `description`; absent keywords
+  list all contextual skills. Loading requires a canonical contextual skill ID
+  and returns `id`, `name`, `description`, `classification`, `activations`, and
+  the full body. Both tools publish closed output schemas. The MCP routing test
+  replaces the dispatched use cases with stubs, so the real use-case bodies are
+  not covered end-to-end by that test; loader behavior is tested separately.
 - MCP exposes `harpia_status`, a thin `decide_stack` tool accepting only
   `directory` and `description`, and a thin `check_stack_compatibility` tool
   accepting only `category` and `name`. The latter is project-independent,
@@ -381,6 +390,12 @@ materialization path are implemented separately from initialization.
   the mixed working-tree scope mistake, and existing registry/concurrency risks
   remain accepted or deferred historical limitations outside this correction.
 - The skill library is package-declared and wheel-verified.
+- The operator accepted the contextual-skill corrective task's remaining Low
+  coverage limitation: the MCP dispatcher-routing test stubs the `search_skills`
+  and `load_skill` use cases, so their implementation bodies are not exercised
+  by that integration test. Loader and adapter behavior are covered separately;
+  the gap is not described as corrected. Exact evidence is in
+  `.harpia/tasks/current.md`.
 - `CORR-003-HIGH-001` remains an accepted unresolved risk: unrelated developer
   TDD/scope, database-specialist readiness, and architect role-availability
   tests were removed. `CORR-003-MEDIUM-001` remains an accepted unresolved

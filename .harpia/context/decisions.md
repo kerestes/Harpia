@@ -278,6 +278,15 @@
   targets, and applies new files through the bounded writer after source
   provenance/containment checks.
 
+- Expose contextual skill discovery and explicit loading through MCP as thin
+  adapters over typed engine requests and shared use cases. Search is restricted
+  to contextual skill descriptions, uses case-insensitive any-keyword matching,
+  and returns only ID, name, and description; loading returns the selected
+  contextual skill's metadata and full body. Both output schemas are closed.
+  The operator approved promotion while accepting the remaining Low test gap:
+  the dispatcher integration test stubs the use cases, leaving their bodies
+  outside that routing test (loader and adapter behavior are tested separately).
+  This limitation is accepted, not corrected.
 - Preserve the application logging contract: DEBUG rotating logs under the
   managed root, INFO stderr default with configurable stderr level, no
   diagnostics on MCP stdout, and no raw sensitive MCP payloads. Installer

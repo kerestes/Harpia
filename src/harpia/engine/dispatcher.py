@@ -9,10 +9,13 @@ from .requests import (
     DecideStackRequest,
     FinalizeTaskRequest,
     InitializeProjectRequest,
+    LoadSkillRequest,
+    SearchSkillsRequest,
     SelectGatesRequest,
     SignTaskRequest,
 )
 from .use_cases.check_stack_compatibility import check_stack_compatibility
+from .use_cases.contextual_skills import load_skill, search_skills
 from .use_cases.decide_stack import decide_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
 from .use_cases.select_gates import select_gates
@@ -22,6 +25,10 @@ from .use_cases.sign_task import finalize_task, sign_task
 def dispatch(request: object) -> Any:
     """Dispatch one explicit shared request to its application use case."""
 
+    if isinstance(request, SearchSkillsRequest):
+        return search_skills(request)
+    if isinstance(request, LoadSkillRequest):
+        return load_skill(request)
     if isinstance(request, InitializeProjectRequest):
         return initialize_project(request)
     if isinstance(request, SelectGatesRequest):

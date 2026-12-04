@@ -21,16 +21,22 @@ from harpia.engine import dispatcher
 from .contracts import (
     CheckStackCompatibilityInput,
     DecideStackInput,
+    LoadSkillInput,
+    SearchSkillsInput,
     SelectGatesInput,
     SignTaskInput,
 )
 from .translator import (
     compatibility_result_payload,
     gate_selection_payload,
+    load_skill_payload,
     result_payload,
+    search_skills_payload,
     task_signature_payload,
     to_check_stack_compatibility_request,
+    to_load_skill_request,
     to_request,
+    to_search_skills_request,
     to_select_gates_request,
     to_sign_task_request,
 )
@@ -47,6 +53,8 @@ class _ValidationErrorBoundary(Middleware):
             "check_stack_compatibility",
             "sign_task",
             "select_gates",
+            "search_skills",
+            "load_skill",
         }:
             name = "MCP tool"
         logger = logging.getLogger("harpia")
@@ -66,6 +74,41 @@ class _ValidationErrorBoundary(Middleware):
 
 
 mcp = FastMCP("Harpia", middleware=[_ValidationErrorBoundary()])
+
+_SEARCH_SKILLS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "skills": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "description": {"type": "string"},
+                },
+                "required": ["id", "name", "description"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["skills"],
+    "additionalProperties": False,
+}
+
+_LOAD_SKILL_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "classification": {"type": "string"},
+        "activations": {"type": "array", "items": {"type": "string"}},
+        "body": {"type": "string"},
+    },
+    "required": ["id", "name", "description", "classification", "activations", "body"],
+    "additionalProperties": False,
+}
 
 
 def get_status() -> dict[str, str]:
@@ -192,3 +235,33 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
         raise ToolError("Unable to select gates for the supplied project") from None
     except Exception:
         raise ToolError("Gate selection is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_SEARCH_SKILLS_OUTPUT_SCHEMA)
+def search_skills(keywords: list[str] | None = None) -> dict[str, Any]:
+    """Search contextual skill descriptions and return metadata only."""
+    try:
+        request = to_search_skills_request(SearchSkillsInput(keywords))
+    except (TypeError, ValueError):
+        raise ToolError("Invalid search_skills arguments") from None
+    try:
+        return search_skills_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to search contextual skills") from None
+    except Exception:
+        raise ToolError("Contextual skill search is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_LOAD_SKILL_OUTPUT_SCHEMA)
+def load_skill(skill_id: str) -> dict[str, Any]:
+    """Load metadata and full content for one contextual skill ID."""
+    try:
+        request = to_load_skill_request(LoadSkillInput(skill_id))
+    except (TypeError, ValueError):
+        raise ToolError("Invalid load_skill arguments") from None
+    try:
+        return load_skill_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to load contextual skill") from None
+    except Exception:
+        raise ToolError("Contextual skill loading is temporarily unavailable") from None

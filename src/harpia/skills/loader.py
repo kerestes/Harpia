@@ -25,6 +25,15 @@ class SkillResourceError(SkillRegistryError):
 
 
 @dataclass(frozen=True)
+class ContextualSkillMetadata:
+    """Validated header metadata for a contextual skill, without its body."""
+
+    id: str
+    metadata: SkillMetadata
+    entry: SkillEntry
+
+
+@dataclass(frozen=True)
 class Skill:
     """One selected skill and its validated registry metadata."""
 
@@ -116,12 +125,63 @@ def _parse_skill(path: Path) -> tuple[SkillMetadata, str]:
     return metadata, body
 
 
+def _parse_skill_metadata(path: Path) -> SkillMetadata:
+    """Read and validate only the YAML frontmatter of a skill resource."""
+    try:
+        with path.open(encoding="utf-8") as source:
+            if source.readline().strip() != "---":
+                raise ValueError("missing frontmatter")
+            lines: list[str] = []
+            for line in source:
+                if line.strip() == "---":
+                    return SkillMetadata.model_validate(yaml.safe_load("".join(lines)))
+                lines.append(line)
+            raise ValueError("unterminated frontmatter")
+    except (OSError, UnicodeError, ValueError, yaml.YAMLError, ValidationError) as exc:
+        raise SkillResourceError(f"Invalid skill resource: {path}") from exc
+
+
 class SkillLoader:
     """Resolve explicitly selected skill IDs from one repository/installed root."""
 
     def __init__(self, root: Path | None = None) -> None:
         self.skills_root = _skills_root(root)
         self.registry = load_skill_registry(root)
+
+    def list_contextual_metadata(
+        self, keywords: tuple[str, ...] | list[str] = ()
+    ) -> tuple[ContextualSkillMetadata, ...]:
+        """List contextual metadata, optionally matching any keyword in description."""
+        normalized = tuple(keyword.casefold() for keyword in keywords)
+        results: list[ContextualSkillMetadata] = []
+        for entry in self.registry.skills:
+            if entry.classification != "contextual":
+                continue
+            try:
+                source = _resolved_source(self.skills_root, entry)
+            except SkillRegistryError as exc:
+                raise SkillResourceError(str(exc)) from exc
+            if not source.is_file():
+                raise SkillResourceError(f"Missing registered skill resource: {source}")
+            metadata = _parse_skill_metadata(source)
+            if metadata.name != entry.id:
+                raise SkillResourceError(
+                    f"Skill metadata does not match registry: {source}"
+                )
+            if not normalized or any(
+                keyword in metadata.description.casefold() for keyword in normalized
+            ):
+                results.append(ContextualSkillMetadata(entry.id, metadata, entry))
+        return tuple(results)
+
+    def load_contextual(self, skill_id: str) -> Skill:
+        try:
+            entry = self.registry.by_id(skill_id)
+        except KeyError as exc:
+            raise SkillResourceError(f"Unknown skill ID: {skill_id}") from exc
+        if entry.classification != "contextual":
+            raise SkillResourceError("Skill ID is not contextual")
+        return self.load(skill_id)
 
     def load(self, skill_id: str) -> Skill:
         try:
@@ -165,6 +225,7 @@ def load_skills(
 
 __all__ = [
     "REGISTRY_FILENAME",
+    "ContextualSkillMetadata",
     "Skill",
     "SkillEntry",
     "SkillLoader",

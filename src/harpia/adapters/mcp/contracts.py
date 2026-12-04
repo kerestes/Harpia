@@ -42,3 +42,17 @@ class SelectGatesInput:
 
     available_gate_ids: list[str]
     directory: str
+
+
+@dataclass(frozen=True)
+class SearchSkillsInput:
+    """Optional contextual skill description keywords from the MCP client."""
+
+    keywords: list[str] | None = None
+
+
+@dataclass(frozen=True)
+class LoadSkillInput:
+    """Canonical contextual skill ID supplied by the MCP client."""
+
+    skill_id: str
