@@ -9,6 +9,7 @@ from harpia.adapters.harness import (
     RegistrationResult,
     supported_adapters,
 )
+from harpia.logging import log_config_mutation
 
 from .finalization import write_launcher
 from .paths import launcher_content
@@ -112,12 +113,25 @@ def _snapshot_targets() -> dict[Path, bytes | None]:
 
 def _restore_targets(snapshots: dict[Path, bytes | None]) -> None:
     for target, content in snapshots.items():
-        if content is None:
-            try:
-                if target.is_file() and not target.is_symlink():
-                    target.unlink()
-            except FileNotFoundError:
-                pass
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
+        is_opencode = target.parent.name == "opencode" and target.name in {
+            "opencode.json",
+            "opencode.jsonc",
+        }
+        if is_opencode:
+            log_config_mutation("rollback-restoration", target, "started")
+        try:
+            if content is None:
+                try:
+                    if target.is_file() and not target.is_symlink():
+                        target.unlink()
+                except FileNotFoundError:
+                    pass
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        except Exception:
+            if is_opencode:
+                log_config_mutation("rollback-restoration", target, "failed")
+            raise
+        if is_opencode:
+            log_config_mutation("rollback-restoration", target, "completed")

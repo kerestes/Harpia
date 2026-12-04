@@ -98,3 +98,39 @@ async def test_mcp_success_log_excludes_input_and_keeps_stdout_clean(
     assert marker not in log_text
     assert marker not in captured.err
     assert captured.out == ""
+
+
+def test_mcp_start_and_tool_events_include_safe_process_ids(tmp_path, monkeypatch):
+    import logging
+
+    import harpia.adapters.mcp.server as server
+    from harpia.logging import configure_logging
+
+    logger = configure_logging(managed_root=tmp_path)
+    monkeypatch.setattr("harpia.logging.configure_logging", lambda: logger)
+    monkeypatch.setattr(server.mcp, "run", lambda **kwargs: None)
+    server.main()
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    text = (tmp_path / "runtime" / "logs" / "harpia.log").read_text()
+    assert "Starting Harpia MCP server" in text
+    assert "pid=" in text and "ppid=" in text and "parent=" in text
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_lifecycle_has_pid_and_no_configuration_write_events(
+    tmp_path, monkeypatch
+):
+    import logging
+
+    from harpia.logging import configure_logging
+
+    configure_logging(managed_root=tmp_path)
+    async with Client(mcp) as client:
+        await client.call_tool("harpia_status", {})
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    text = (tmp_path / "runtime" / "logs" / "harpia.log").read_text()
+    assert "harpia_status started pid=" in text
+    assert "harpia_status completed pid=" in text
+    assert "config mutation" not in text

@@ -10,6 +10,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from harpia.logging import log_config_mutation
+
 from .base import (
     AdapterObservation,
     FileHarnessAdapter,
@@ -146,9 +148,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 migrated_entry["command"] = list(server.command)
                 migrated_entry["protocol"] = "2026-07-28"
                 servers[server.name] = migrated_entry
-                write_json(
-                    path, updated, expected_content=expected_contents[path]
-                )
+                _write_config(path, updated, "stale-migration", expected_contents[path])
         except (KeyError, OSError, TypeError):
             return result(
                 self,
@@ -175,6 +175,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
         environment = dict(os.environ)
         environment["HOME"] = str(self.home)
         environment["XDG_CONFIG_HOME"] = str(self.home / ".config")
+        log_config_mutation("delegated-registration", self.target, "started")
         try:
             completed = self._command_runner(
                 args,
@@ -184,12 +185,15 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 check=False,
             )
         except OSError:
+            log_config_mutation("delegated-registration", self.target, "failed")
             return False, "OpenCode command failure: registration command could not run"
         if completed.returncode != 0:
+            log_config_mutation("delegated-registration", self.target, "failed")
             return (
                 False,
                 "OpenCode command failure: registration command returned non-zero",
             )
+        log_config_mutation("delegated-registration", self.target, "completed")
         return True, ""
 
     def register(
@@ -343,7 +347,9 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 updates.append((path, updated))
             try:
                 for path, updated in updates:
-                    write_json(path, updated, expected_content=expected_contents[path])
+                    _write_config(
+                        path, updated, "protocol-persistence", expected_contents[path]
+                    )
             except (OSError, TypeError, ValueError) as exc:
                 return False, f"OpenCode protocol could not be persisted: {exc}", None
         verified_layers, verify_error = self._read_layers(server.name)
@@ -472,7 +478,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 if not isinstance(servers, dict):
                     continue
                 del servers[ownership.name]
-                write_json(path, document)
+                _write_config(path, document, "removal")
         except (OSError, KeyError, TypeError) as exc:
             return result(
                 self,
@@ -604,3 +610,18 @@ def _strip_jsonc(text: str) -> str:
             output.append(char)
             index += 1
     return "".join(output)
+
+
+def _write_config(
+    path: Path,
+    document: dict[str, Any],
+    operation: str,
+    expected_content: bytes | None = None,
+) -> None:
+    log_config_mutation(operation, path, "started")
+    try:
+        write_json(path, document, expected_content=expected_content)
+    except Exception:
+        log_config_mutation(operation, path, "failed")
+        raise
+    log_config_mutation(operation, path, "completed")

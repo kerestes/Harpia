@@ -649,3 +649,25 @@ def test_continuation_protocol_sanitizes_terminal_control_characters(
 
     assert warnings == ("warning  text",)
     assert results[0].message == "safe  [2Jtext"
+
+
+def test_opencode_rollback_restoration_logs_outcome_without_contents(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import logging
+
+    from harpia.install.registration import _restore_targets
+    from harpia.logging import configure_logging
+
+    configure_logging(managed_root=tmp_path / "logs")
+    target = tmp_path / "home" / ".config" / "opencode" / "opencode.json"
+    target.parent.mkdir(parents=True)
+    target.write_text("secret-config-marker", encoding="utf-8")
+    _restore_targets({target: b'{"restored":true}'})
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    text = (tmp_path / "logs" / "runtime" / "logs" / "harpia.log").read_text()
+    assert "operation=rollback-restoration" in text
+    assert "target=opencode.json" in text
+    assert "started" in text and "completed" in text and "pid=" in text
+    assert "secret-config-marker" not in text and "restored" not in text

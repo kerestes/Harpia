@@ -8,6 +8,7 @@ stderr.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from fastmcp import FastMCP
@@ -17,6 +18,7 @@ from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 from harpia import __version__
 from harpia.engine import dispatcher
+from harpia.logging import log_process_start
 
 from .contracts import (
     CheckStackCompatibilityInput,
@@ -45,6 +47,15 @@ from .translator import (
 )
 
 
+def _log_tool_event(level: int, state: str, name: str) -> None:
+    try:
+        logging.getLogger("harpia").log(
+            level, "MCP tool %s %s pid=%s", name, state, os.getpid()
+        )
+    except Exception:
+        return
+
+
 class _ValidationErrorBoundary(Middleware):
     """Keep framework validation diagnostics out of the MCP contract."""
 
@@ -61,19 +72,18 @@ class _ValidationErrorBoundary(Middleware):
             "load_skill",
         }:
             name = "MCP tool"
-        logger = logging.getLogger("harpia")
-        logger.info("MCP tool %s started", name)
+        _log_tool_event(logging.INFO, "started", name)
         try:
             result = await call_next(context)
         except FastMCPValidationError:
-            logger.warning("MCP tool %s failed", name)
+            _log_tool_event(logging.WARNING, "failed", name)
             if name == "MCP tool":
                 raise ToolError("Invalid MCP tool arguments") from None
             raise ToolError(f"Invalid {name} arguments") from None
         except Exception:
-            logger.warning("MCP tool %s failed", name)
+            _log_tool_event(logging.WARNING, "failed", name)
             raise
-        logger.info("MCP tool %s completed", name)
+        _log_tool_event(logging.INFO, "completed", name)
         return result
 
 
@@ -218,7 +228,8 @@ def main() -> None:
 
     from harpia.logging import configure_logging
 
-    configure_logging().info("Starting Harpia MCP server")
+    logger = configure_logging()
+    log_process_start(logger, "MCP server")
     mcp.run(transport="stdio")
 
 

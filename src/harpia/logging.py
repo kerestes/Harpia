@@ -211,3 +211,65 @@ def configure_logging(
             logger.addHandler(file_handler)
     logger._harpia_configuration = current_key  # type: ignore[attr-defined]
     return logger
+
+
+def _parent_executable(ppid: int) -> str:
+    """Return a sanitized Linux comm name without reading argv or environment."""
+
+    try:
+        name = Path(f"/proc/{ppid}/comm").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return "unknown"
+    safe = "".join(char for char in name if char.isalnum() or char in "._-")
+    return safe or "unknown"
+
+
+def process_provenance() -> dict[str, int | str]:
+    """Return process IDs and direct-parent comm, with a safe unknown fallback."""
+
+    try:
+        pid = os.getpid()
+        ppid = os.getppid()
+        parent = _parent_executable(ppid)
+    except Exception:
+        return {"pid": -1, "ppid": -1, "parent": "unknown"}
+    return {"pid": pid, "ppid": ppid, "parent": parent}
+
+
+def log_process_start(
+    logger: logging.Logger, role: str, *, command: str | None = None
+) -> None:
+    """Emit safe process provenance while isolating logging failures."""
+
+    try:
+        fields = process_provenance()
+        suffix = f" command={command}" if command is not None else ""
+        logger.info(
+            "Starting Harpia %s%s pid=%s ppid=%s parent=%s",
+            role,
+            suffix,
+            fields["pid"],
+            fields["ppid"],
+            fields["parent"],
+        )
+    except Exception:
+        return
+
+
+def log_config_mutation(operation: str, target: Path, outcome: str) -> None:
+    """Emit payload-free OpenCode configuration mutation provenance."""
+
+    try:
+        safe_target = (
+            "".join(char for char in target.name if char.isalnum() or char in "._-")
+            or "unknown"
+        )
+        logging.getLogger(_LOGGER_NAME).info(
+            "OpenCode config mutation %s operation=%s target=%s pid=%s",
+            outcome,
+            operation,
+            safe_target,
+            os.getpid(),
+        )
+    except Exception:
+        return

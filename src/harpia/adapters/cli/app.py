@@ -6,6 +6,7 @@ use cases so MCP and other future adapters can reuse it.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Literal, cast
 
@@ -22,6 +23,7 @@ from harpia.config.project_config import (
 from harpia.engine.dispatcher import dispatch
 from harpia.engine.requests import InitializeProjectRequest, InitInteraction
 from harpia.engine.use_cases.initialize_project import InitializationError
+from harpia.logging import log_process_start
 
 app = typer.Typer(
     name="harpia",
@@ -179,6 +181,8 @@ def command_group(
 ) -> None:
     """Manage Harpia projects and agent libraries."""
 
+    command = context.invoked_subcommand or ("version" if show_version else "help")
+    log_process_start(logging.getLogger("harpia"), "CLI", command=command)
     if show_version:
         typer.echo(__version__)
         raise typer.Exit()
@@ -233,5 +237,5 @@ def main() -> None:
 
     from harpia.logging import configure_logging
 
-    configure_logging().info("Starting Harpia CLI")
+    configure_logging()
     app()

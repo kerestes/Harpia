@@ -108,3 +108,23 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
         assert f"- {field}: {value}" in result.stdout
     assert not (target / ".harpia").exists()
     assert not (managed / "runtime" / "projects.yml").exists()
+
+
+def test_cli_start_logs_command_and_process_without_arguments(tmp_path, monkeypatch):
+    import logging
+
+    from harpia.logging import configure_logging
+
+    configure_logging(managed_root=tmp_path)
+    monkeypatch.setattr(
+        "harpia.logging.process_provenance",
+        lambda: {"pid": 101, "ppid": 100, "parent": "shell"},
+    )
+    result = CliRunner().invoke(app, ["--version"])
+    assert result.exit_code == 0
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    text = (tmp_path / "runtime" / "logs" / "harpia.log").read_text()
+    assert "command=version" in text
+    assert "pid=101" in text and "ppid=100" in text and "parent=shell" in text
+    assert "SECRET_ARGUMENT" not in text

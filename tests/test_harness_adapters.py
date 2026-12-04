@@ -984,3 +984,41 @@ def test_opencode_stale_migration_preserves_edit_at_write_boundary(
     assert result.status != "completed"
     assert latest["theme"] == "concurrent edit"
     assert latest["mcp"]["servers"]["harpia"]["command"] == [old_command]
+
+def test_opencode_write_events_include_pid_target_and_no_config_contents(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import logging
+
+    from harpia.logging import configure_logging
+
+    configure_logging(managed_root=tmp_path / "logs")
+    home = tmp_path / "home"
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
+
+    def run_opencode(args, **kwargs):
+        target = home / ".config" / "opencode" / "opencode.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(
+                {
+                    "mcp": {
+                        "servers": {
+                            "harpia": {"type": "local", "command": ["harpia-mcp"]}
+                        }
+                    }
+                }
+            )
+        )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    adapter = OpenCodeAdapter(home=home, command_runner=run_opencode)
+    adapter.register(McpServerDefinition("harpia", ("harpia-mcp",)))
+    for handler in logging.getLogger("harpia").handlers:
+        handler.flush()
+    text = (tmp_path / "logs" / "runtime" / "logs" / "harpia.log").read_text()
+    assert "OpenCode config mutation started" in text
+    assert "operation=delegated-registration" in text
+    assert "target=opencode.json" in text and "pid=" in text
+    assert "OpenCode config mutation completed" in text
+    assert "harpia-mcp" not in text

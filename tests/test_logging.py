@@ -146,3 +146,20 @@ def test_logging_symlinked_path_component_fails_closed(
 
     assert not list(outside.iterdir())
     assert "stderr remains available" in capsys.readouterr().err
+
+
+def test_process_provenance_uses_safe_parent_comm_and_unknown_fallback(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import harpia.logging as logging_module
+
+    monkeypatch.setattr(logging_module.os, "getpid", lambda: 21)
+    monkeypatch.setattr(logging_module.os, "getppid", lambda: 9)
+    monkeypatch.setattr(logging_module, "_parent_executable", lambda ppid: "parent-app")
+    assert logging_module.process_provenance() == {
+        "pid": 21,
+        "ppid": 9,
+        "parent": "parent-app",
+    }
+    monkeypatch.setattr(logging_module, "_parent_executable", lambda ppid: "unknown")
+    assert logging_module.process_provenance()["parent"] == "unknown"
