@@ -251,8 +251,13 @@ preserve two-model order, and omit the field when both sources are empty;
 OpenCode and Claude Code preserve model identifiers as YAML strings, and Codex
 uses `developer_instructions`. Project policy is local
 metadata; initialization does not modify installation-wide configuration. The
-CLI presents all current policy fields and
+CLI presents all current policy fields with concise descriptions and
 requires explicit confirmation before project files or the registry are written.
+Configurable prompts list full values and matching letter shortcuts, accept
+case-insensitive values/shortcuts, retain defaults on empty input, and retry
+invalid answers; fixed-value prompts list only their permitted value. Focused
+tests do not yet protect all description text and spacing (`R2-001`, accepted
+unresolved residual).
 The policy is semantic rather than a native harness permission document: the
 refined Git groups are `inspection`, `local_mutations`, `remote_writes`,
 `destructive`, and `worktree`; Docker has `inspection`, `builds_and_runs`,

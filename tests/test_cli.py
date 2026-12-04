@@ -106,6 +106,10 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
         ("unknown_operations", "deny"),
     ):
         assert f"- {field}: {value}" in result.stdout
+    assert (
+        "- direct_agent_installation_access: deny — direct agent installation access"
+        in result.stdout
+    )
     assert not (target / ".harpia").exists()
     assert not (managed / "runtime" / "projects.yml").exists()
 
@@ -128,3 +132,76 @@ def test_cli_start_logs_command_and_process_without_arguments(tmp_path, monkeypa
     assert "command=version" in text
     assert "pid=101" in text and "ppid=100" in text and "parent=shell" in text
     assert "SECRET_ARGUMENT" not in text
+
+
+def test_permission_choices_retry_invalid_input_and_map_shortcuts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from harpia.adapters.cli.app import TerminalInitInteraction
+
+    answers = iter(("x", "A", "B", "c", "A", "Deny"))
+    prompts: list[str] = []
+    messages: list[str] = []
+
+    def prompt(text: str, *, default: str) -> str:
+        prompts.append(text)
+        return next(answers)
+
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.prompt", prompt)
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+
+    interaction = TerminalInitInteraction()
+    git = interaction.choose_git_policy()
+    network = interaction.choose_network_policy()
+
+    assert git.local_mutations == "allow"
+    assert git.remote_writes == "approve"
+    assert git.destructive == "deny"
+    assert git.worktree == "allow"
+    assert network == "deny"
+    assert prompts == [
+        "Git local mutations policy",
+        "Git local mutations policy",
+        "Git remote writes policy",
+        "Git destructive operations policy",
+        "Git worktree operations policy",
+        "Network access covers outbound network operations policy",
+    ]
+    assert any(
+        "Valid choices" in message and "allow (a)" in message for message in messages
+    )
+
+
+def test_fixed_permission_choices_show_only_available_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from harpia.adapters.cli.app import TerminalInitInteraction
+
+    messages: list[str] = []
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.prompt", lambda *a, **k: "allow")
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+
+    interaction = TerminalInitInteraction()
+    interaction.choose_filesystem_policy()
+    interaction.choose_shell_policy()
+
+    rendered = "\n".join(messages)
+    assert "allow (a)" in rendered
+    assert "approve (b)" not in rendered
+    assert "deny (c)" not in rendered
+
+
+def test_permission_empty_answers_preserve_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from harpia.adapters.cli.app import TerminalInitInteraction
+
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.prompt", lambda *a, **k: "")
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", lambda *a, **k: None)
+
+    interaction = TerminalInitInteraction()
+    assert interaction.choose_git_policy().local_mutations == "allow"
+    assert interaction.choose_git_policy().remote_writes == "deny"
+    assert interaction.choose_docker_policy().builds_and_runs == "approve"
+    assert interaction.choose_network_policy() == "allow"
+    assert interaction.choose_secrets_policy() == "deny"

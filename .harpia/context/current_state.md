@@ -164,7 +164,12 @@ materialization path are implemented separately from initialization.
   (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and
   `destructive`), network access, and secrets. `harpia init` presents the
   complete selected policy and requires explicit confirmation before any project
-  or registry write. The approved `free-with-git-restrictions` preset remains
+  or registry write. Configurable permission prompts list full values and matching
+  letter shortcuts, accept case-insensitive values/shortcuts, retain defaults on
+  empty input, and retry invalid answers; fixed-value prompts list only their
+  permitted value. The confirmation summary describes each policy field. Focused
+  tests do not yet protect all description text and spacing (`R2-001`, accepted
+  unresolved residual). The approved `free-with-git-restrictions` preset remains
   fail-closed for unknown operations; policy choices are stored in project
   metadata and the installation-local registry snapshot, never in global
   configuration. The selected global harness and one or two validated

@@ -35,90 +35,174 @@ app = typer.Typer(
 class TerminalInitInteraction(InitInteraction):
     """Typer presenter and input boundary for the init use case."""
 
+    _permission_labels = {
+        "allow": "allow (a)",
+        "approve": "approve (b)",
+        "deny": "deny (c)",
+    }
+
+    def _choose_permission(
+        self, label: str, *, default: Permission, choices: tuple[Permission, ...]
+    ) -> Permission:
+        typer.echo(f"\n{label}.")
+        if not getattr(self, "_permission_meanings_shown", False):
+            typer.echo(
+                "Permission meanings: allow permits without confirmation; "
+                "approve requires confirmation before allowing; deny does not "
+                "permit the operation."
+            )
+            self._permission_meanings_shown = True
+        typer.echo(
+            "Choices: " + ", ".join(self._permission_labels[item] for item in choices)
+        )
+        while True:
+            answer = (
+                str(typer.prompt(f"{label} policy", default=default)).strip().lower()
+            )
+            if not answer:
+                return default
+            for choice in choices:
+                if (
+                    answer == choice
+                    or answer == {"allow": "a", "approve": "b", "deny": "c"}[choice]
+                ):
+                    return choice
+            typer.echo(
+                "Invalid choice. Valid choices: "
+                + ", ".join(self._permission_labels[item] for item in choices)
+                + "\n"
+            )
+
     def ask_repository_name(self) -> str:
         return str(typer.prompt("Repository name"))
 
     def choose_filesystem_policy(self) -> Literal["allow"]:
-        typer.echo("Filesystem capability group: project files are allowed.")
+        typer.echo("\nFilesystem covers project-file operations.")
         return cast(
             Literal["allow"],
-            str(typer.prompt("Filesystem policy", default="allow")).strip(),
+            self._choose_permission(
+                "Filesystem capability group", default="allow", choices=("allow",)
+            ),
         )
 
     def choose_shell_policy(self) -> Literal["allow"]:
-        typer.echo("Shell capability group: shell operations are allowed.")
+        typer.echo("\nShell covers command execution.")
         return cast(
             Literal["allow"],
-            str(typer.prompt("Shell policy", default="allow")).strip(),
+            self._choose_permission(
+                "Shell capability group", default="allow", choices=("allow",)
+            ),
         )
 
     def choose_git_policy(self) -> GitPolicy:
-        typer.echo("Git capability group: choose each repository-specific operation.")
-        local_mutations = str(
-            typer.prompt("Git local mutations policy", default="allow")
-        ).strip()
-        remote_writes = str(
-            typer.prompt("Git remote writes policy", default="deny")
-        ).strip()
-        destructive = str(
-            typer.prompt("Git destructive policy", default="deny")
-        ).strip()
-        worktree = str(typer.prompt("Git worktree policy", default="deny")).strip()
+        typer.echo("\nGit policy covers repository operations.")
+        local_mutations = self._choose_permission(
+            "Git local mutations", default="allow", choices=("allow", "approve", "deny")
+        )
+        remote_writes = self._choose_permission(
+            "Git remote writes", default="deny", choices=("allow", "approve", "deny")
+        )
+        destructive = self._choose_permission(
+            "Git destructive operations",
+            default="deny",
+            choices=("allow", "approve", "deny"),
+        )
+        worktree = self._choose_permission(
+            "Git worktree operations",
+            default="deny",
+            choices=("allow", "approve", "deny"),
+        )
         return GitPolicy(
-            local_mutations=cast(Permission, local_mutations),
-            remote_writes=cast(Permission, remote_writes),
-            destructive=cast(Permission, destructive),
-            worktree=cast(Permission, worktree),
+            local_mutations=local_mutations,
+            remote_writes=remote_writes,
+            destructive=destructive,
+            worktree=worktree,
         )
 
     def choose_docker_policy(self) -> DockerPolicy:
         typer.echo(
-            "Docker capability group: inspection is allowed; privileged, "
-            "host-mounted, and destructive operations are denied."
+            "\nDocker inspection is allowed; privileged, host-mounted, and "
+            "destructive operations are denied."
         )
-        builds_and_runs = str(
-            typer.prompt("Docker build/run policy", default="approve")
-        ).strip()
+        builds_and_runs = self._choose_permission(
+            "Docker build/run", default="approve", choices=("approve",)
+        )
         return DockerPolicy(builds_and_runs=cast(Literal["approve"], builds_and_runs))
 
     def choose_network_policy(self) -> Literal["allow", "approve", "deny"]:
         return cast(
             Literal["allow", "approve", "deny"],
-            str(typer.prompt("Network policy", default="allow")).strip(),
+            self._choose_permission(
+                "Network access covers outbound network operations",
+                default="allow",
+                choices=("allow", "approve", "deny"),
+            ),
         )
 
     def choose_secrets_policy(self) -> Literal["deny"]:
-        typer.echo("Secrets capability group: access is denied by default.")
+        typer.echo("\nSecrets covers access to credentials and sensitive values.")
         return cast(
             Literal["deny"],
-            str(typer.prompt("Secrets policy", default="deny")).strip(),
+            self._choose_permission(
+                "Secrets capability group", default="deny", choices=("deny",)
+            ),
         )
 
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
-        typer.echo("Selected repository policy:")
-        typer.echo(f"- preset: {policy.preset}")
-        typer.echo(f"- filesystem: {policy.filesystem}")
-        typer.echo(f"- shell: {policy.shell}")
-        typer.echo(f"- git.inspection: {policy.git.inspection}")
-        typer.echo(f"- git.local_mutations: {policy.git.local_mutations}")
-        typer.echo(f"- git.remote_writes: {policy.git.remote_writes}")
-        typer.echo(f"- git.destructive: {policy.git.destructive}")
-        typer.echo(f"- git.worktree: {policy.git.worktree}")
-        typer.echo(f"- docker.inspection: {policy.docker.inspection}")
-        typer.echo(f"- docker.builds_and_runs: {policy.docker.builds_and_runs}")
-        typer.echo(f"- docker.privileged: {policy.docker.privileged}")
-        typer.echo(f"- docker.host_mounts: {policy.docker.host_mounts}")
-        typer.echo(f"- docker.destructive: {policy.docker.destructive}")
-        typer.echo(f"- network: {policy.network}")
-        typer.echo(f"- secrets: {policy.secrets}")
-        typer.echo(
-            "- direct_agent_installation_access: "
-            f"{policy.direct_agent_installation_access}"
+        typer.echo("\nSelected repository policy:")
+
+        def present(field: str, value: object, description: str) -> None:
+            typer.echo(f"- {field}: {value} — {description}")
+
+        present("preset", policy.preset, "repository permission preset")
+        present("filesystem", policy.filesystem, "project-file operations")
+        present("shell", policy.shell, "command execution")
+        present(
+            "git.inspection", policy.git.inspection, "Git status and history inspection"
         )
-        typer.echo(f"- harness_mcp_startup: {policy.harness_mcp_startup}")
-        typer.echo(f"- subagent_spawning: {policy.subagent_spawning}")
-        typer.echo(f"- mcp_access: {policy.mcp_access}")
-        typer.echo(f"- unknown_operations: {policy.unknown_operations}")
+        present("git.local_mutations", policy.git.local_mutations, "local Git changes")
+        present(
+            "git.remote_writes",
+            policy.git.remote_writes,
+            "writes to remote repositories",
+        )
+        present("git.destructive", policy.git.destructive, "destructive Git operations")
+        present("git.worktree", policy.git.worktree, "Git worktree operations")
+        present("docker.inspection", policy.docker.inspection, "Docker inspection")
+        present(
+            "docker.builds_and_runs",
+            policy.docker.builds_and_runs,
+            "Docker builds and runs",
+        )
+        present(
+            "docker.privileged",
+            policy.docker.privileged,
+            "privileged Docker operations",
+        )
+        present("docker.host_mounts", policy.docker.host_mounts, "Docker host mounts")
+        present(
+            "docker.destructive",
+            policy.docker.destructive,
+            "destructive Docker operations",
+        )
+        present("network", policy.network, "outbound network operations")
+        present("secrets", policy.secrets, "credentials and sensitive values")
+        present(
+            "direct_agent_installation_access",
+            policy.direct_agent_installation_access,
+            "direct agent installation access",
+        )
+        present(
+            "harness_mcp_startup", policy.harness_mcp_startup, "harness MCP startup"
+        )
+        present("subagent_spawning", policy.subagent_spawning, "starting subagents")
+        present("mcp_access", policy.mcp_access, "MCP tool access")
+        present(
+            "unknown_operations",
+            policy.unknown_operations,
+            "operations without a specific policy",
+        )
+        typer.echo()
         return typer.confirm(
             "Confirm this repository policy before writing?", default=False
         )
