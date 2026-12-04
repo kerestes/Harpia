@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from harpia.adapters.harness.opencode import _strip_jsonc
+from harpia.install.contracts import ModelNotFoundError
 from harpia.install.flow import DecisionVerification, OllayaEndpoint, TagsResponse
 from harpia.install.installer import (
     GpuInfo,
@@ -100,8 +101,10 @@ class Gateway:
     def verify_model(
         self, endpoint: OllayaEndpoint, model: str
     ) -> DecisionVerification:
-        del endpoint, model
-        return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
+        del endpoint
+        if model == "harpia-installer-nonexistent-model":
+            raise ModelNotFoundError("MODEL_NOT_FOUND")
+        return DecisionVerification("choice", "unavailable", {"unavailable": 1.0}, 1, 1)
 
 
 def make_repo(tmp_path: Path) -> Path:
@@ -601,3 +604,65 @@ def test_registration_failure_after_swap_restores_runtime_and_external_refs(
     assert external_launcher_path().read_bytes() == old_launcher
     assert first.target.read_text(encoding="utf-8") == "old-first"
     assert second.target.read_text(encoding="utf-8") == "old-second"
+
+
+def test_ollaya_gateway_uses_minimal_typed_request_and_recognizes_model_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+    import urllib.error
+
+    from harpia.install.installer import UrllibOllayaGateway
+
+    requests = []
+
+    def fake_urlopen(request, timeout):
+        requests.append((request, timeout))
+        if json.loads(request.data)["model"] == "harpia-installer-nonexistent-model":
+            raise urllib.error.HTTPError(
+                request.full_url,
+                404,
+                "Not Found",
+                {},
+                io.BytesIO(b'{"error":"missing","code":"MODEL_NOT_FOUND"}'),
+            )
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def read(self):
+                return json.dumps(
+                    {
+                        "answer": {"type": "choice", "value": "unavailable"},
+                        "probabilities": {"unavailable": 1.0},
+                        "total_duration": 1,
+                        "eval_duration": 1,
+                    }
+                ).encode()
+
+        return Response()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    gateway = UrllibOllayaGateway(timeout_seconds=2)
+    endpoint = OllayaEndpoint.from_url("http://ollaya.example.test")
+
+    with pytest.raises(ModelNotFoundError):
+        gateway.verify_model(endpoint, "harpia-installer-nonexistent-model")
+    verification = gateway.verify_model(endpoint, "selected:model")
+
+    assert verification.answer == "unavailable"
+    assert len(requests) == 2
+    for request, timeout in requests:
+        assert request.full_url == endpoint.decide_url
+        assert request.method == "POST"
+        assert timeout == 2
+        payload = json.loads(request.data)
+        assert set(payload) == {"model", "state", "questions"}
+        assert payload["questions"]["harpia_liveness"]["criteria"] == [
+            "responded",
+            "unavailable",
+        ]

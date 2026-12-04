@@ -11,6 +11,7 @@ from harpia.install.flow import (
     DryRunRequest,
     InstallCancelledError,
     InstallerFlow,
+    ModelNotFoundError,
     ModelPreferenceError,
     ModelSelectionError,
     NoModelsAvailableError,
@@ -29,6 +30,10 @@ class FakeOllaya:
     verification: DecisionVerification | object
     tags_error: Exception | None = None
     verification_error: Exception | None = None
+    calls: list[str] | None = None
+
+    def __post_init__(self) -> None:
+        self.calls = []
 
     def discover_models(self, endpoint: OllayaEndpoint) -> TagsResponse:
         if self.tags_error is not None:
@@ -40,6 +45,10 @@ class FakeOllaya:
     def verify_model(
         self, endpoint: OllayaEndpoint, model: str
     ) -> DecisionVerification:
+        assert self.calls is not None
+        self.calls.append(model)
+        if model == "harpia-installer-nonexistent-model":
+            raise ModelNotFoundError("MODEL_NOT_FOUND")
         if self.verification_error is not None:
             raise self.verification_error
         if not isinstance(self.verification, DecisionVerification):
@@ -240,7 +249,7 @@ def test_flow_rejects_blank_and_malformed_model_preferences() -> None:
             InstallerFlow().plan(invalid, valid_client())
 
 
-def test_typed_probe_requires_explicit_ready_choice() -> None:
+def test_typed_probe_accepts_unavailable_choice_after_negative_control() -> None:
     client = valid_client()
     client.verification = DecisionVerification(
         answer_type="choice",
@@ -250,8 +259,10 @@ def test_typed_probe_requires_explicit_ready_choice() -> None:
         eval_duration=1,
     )
 
-    with pytest.raises(OllayaResponseError, match="choice: ready"):
-        InstallerFlow().plan(valid_request(), client)
+    plan = InstallerFlow().plan(valid_request(), client)
+
+    assert plan.verification.answer == "unavailable"
+    assert client.calls == ["harpia-installer-nonexistent-model", "winnow:e4b"]
 
 
 def test_gateway_backed_plan_uses_selected_endpoint_and_never_applies_files(
@@ -288,6 +299,7 @@ def test_gateway_backed_plan_uses_selected_endpoint_and_never_applies_files(
 
     assert calls == [
         ("discover", "https://chosen.example.test/custom"),
+        ("verify", "https://chosen.example.test/custom"),
         ("verify", "https://chosen.example.test/custom"),
     ]
     assert plan.endpoint.base_url == "https://chosen.example.test/custom"

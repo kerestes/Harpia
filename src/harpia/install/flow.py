@@ -32,6 +32,9 @@ from .contracts import (
     InstallError as InstallError,
 )
 from .contracts import (
+    ModelNotFoundError as ModelNotFoundError,
+)
+from .contracts import (
     ModelPreferenceError as ModelPreferenceError,
 )
 from .contracts import (
@@ -205,6 +208,19 @@ def _verify_model(
     gateway: OllayaGateway, endpoint: OllayaEndpoint, model: str
 ) -> DecisionVerification:
     try:
+        gateway.verify_model(endpoint, "harpia-installer-nonexistent-model")
+    except ModelNotFoundError:
+        pass
+    except _transport_error_types() as exc:
+        raise OllayaUnavailableError("Ollaya is unavailable") from exc
+    except OllayaResponseError:
+        raise
+    else:
+        raise OllayaResponseError(
+            "Ollaya negative control did not return MODEL_NOT_FOUND"
+        )
+
+    try:
         result = gateway.verify_model(endpoint, model)
     except _transport_error_types() as exc:
         raise OllayaUnavailableError("Ollaya is unavailable") from exc
@@ -214,8 +230,4 @@ def _verify_model(
         raise OllayaResponseError("Malformed Ollaya /api/decide response") from exc
     if not isinstance(result, DecisionVerification):
         raise OllayaResponseError("Malformed Ollaya /api/decide response")
-    if result.answer_type != "choice" or result.answer != "ready":
-        raise OllayaResponseError(
-            "Ollaya /api/decide verification requires typed choice: ready"
-        )
     return result

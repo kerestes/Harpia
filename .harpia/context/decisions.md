@@ -118,8 +118,11 @@
   `platformdirs` loading and the dependency-light fallback. Config and engine must
   not depend on `install.flow`. The dry-run CLI performs syntax/shape validation
   only and does not make live gateway calls. Real apply uses Ollaya's typed
-  `/api/tags` and `/api/decide` endpoints and requires the explicit typed answer
-  `choice: ready`.
+  `/api/tags` and `/api/decide` endpoints. Readiness is liveness-only: the
+  deliberately nonexistent-model negative control must return `MODEL_NOT_FOUND`,
+  and the selected model must return a typed response regardless of its `choice`
+  value. Transport and malformed responses fail closed; answer quality is not
+  evaluated.
 - Keep v0.1 onboarding Ollaya-only. Treat an explicitly entered alternate URL
   as the selected endpoint and probe it first; if unavailable, report the
   failure and repeat the appropriate choice between available local Ollaya or
@@ -127,8 +130,8 @@
   official installer, model/default selection, and local model download; use the
   fixed three-item recommendation mapping (`decima:small`, `winnow:e4b`,
   `winnow:12b`), and permit alternate endpoints only for already-available
-  models. Persist only the real Ollaya identifier and require typed
-  `choice: ready` readiness before configuration is written.
+  models. Persist only the real Ollaya identifier and require the approved
+  liveness check before configuration is written.
 - Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
   `11435`, and retain an explicitly supplied port. Continue supporting absolute
   HTTP(S) URLs and reject IPv6 as unsupported.
@@ -438,8 +441,13 @@
   TOCTOU behavior remain accepted outside the correction scope. REAL-010 and
   REAL-011 are accepted concurrency risks; REAL-012 and REAL-014 are accepted
   Low risks. Leading-hyphen model identifiers remain outside scope.
-- Semantic model availability beyond the explicit typed readiness answer remains
-  deferred until the broader Ollaya contract is defined. Extremely oversized
+- The selected-model liveness check does not establish semantic model
+  capability or answer quality. The operator approved promotion of
+  `HARPIA-OLLAYA-MODEL-LIVENESS-001-CORR-001` while accepting
+  `HARPIA-OLLAYA-MODEL-LIVENESS-001-CORR-001-LOW-001`: tests do not cover a
+  successful or non-`MODEL_NOT_FOUND` negative-control response preventing the
+  selected-model probe. The behavior remains fail-closed by code inspection; a
+  focused regression test is deferred, not corrected. Extremely oversized
   numeric Ollaya payload values can still leak `OverflowError` during typed
   parsing and remain accepted for the prototype. REAL-013, the prior real-path
   CLI test-isolation issue, is resolved and verified. SCOPE-002 and earlier

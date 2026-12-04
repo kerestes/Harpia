@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from harpia.config.global_config import GlobalConfigError, load_global_config
-from harpia.install.contracts import InstallError
+from harpia.install.contracts import InstallError, ModelNotFoundError
 from harpia.install.flow import OllayaEndpoint
 from harpia.install.installer import (
     DEFAULT_OLLAYA_ENDPOINT,
@@ -198,9 +198,11 @@ class SequenceGateway:
         return TagsResponse(models=self.models)
 
     def verify_model(self, endpoint: OllayaEndpoint, model: str):
-        del endpoint, model
+        del endpoint
         from harpia.install.flow import DecisionVerification
 
+        if model == "harpia-installer-nonexistent-model":
+            raise ModelNotFoundError("MODEL_NOT_FOUND")
         return DecisionVerification(
             answer_type="choice",
             answer="ready",
@@ -591,3 +593,28 @@ def test_unicode_bare_port_is_rejected_before_probe() -> None:
         )
 
     assert gateway.probes == []
+
+
+@pytest.mark.parametrize(
+    ("selected_error", "diagnostic"),
+    [
+        (ModelNotFoundError("Ollaya returned MODEL_NOT_FOUND"), "not found"),
+        (ConnectionError("connection lost"), "transport failed"),
+    ],
+)
+def test_selected_model_not_found_is_distinguished_from_transport_failure(
+    selected_error: Exception, diagnostic: str
+) -> None:
+    class GatewayWithSelectedError:
+        def verify_model(self, endpoint: OllayaEndpoint, model: str):
+            del endpoint
+            if model == "harpia-installer-nonexistent-model":
+                raise ModelNotFoundError("Ollaya returned MODEL_NOT_FOUND")
+            raise selected_error
+
+    installer = make_installer(Runner())
+    installer._gateway = GatewayWithSelectedError()
+
+    endpoint = OllayaEndpoint.from_url("http://ollaya.example.test")
+    with pytest.raises(RealInstallError, match=diagnostic):
+        installer._verify(endpoint, "missing:model")

@@ -337,7 +337,7 @@ is not isolated by the focused regression tests.
 ```text
 install.sh
   -> dependency-light host bootstrap
-  -> Ollaya onboarding and typed readiness
+  -> Ollaya onboarding and typed model liveness
   -> disposable/staging managed root
   -> managed .venv creation
   -> package installation
@@ -376,8 +376,13 @@ local setup is performed only after selection and its separate authorization.
 The shell
 `install.sh --dry-run` is a dependency-light, network-free input
 validation/presentation path; injected-gateway `InstallerFlow.plan()` in
-`install.flow` performs discovery and typed readiness but applies no filesystem
-changes.
+`install.flow` performs discovery and the same typed liveness check but applies no
+filesystem changes. The check first requires the deliberately nonexistent
+negative-control model to produce `MODEL_NOT_FOUND`, then requires the selected
+model to return a typed `/api/decide` response. It does not interpret `choice`,
+confidence, probabilities, or answer quality; transport and malformed-response
+errors fail closed. In the real installer, a selected-model `MODEL_NOT_FOUND` is
+reported specifically as a missing selected model.
 
 The operator accepted three unresolved onboarding residuals on 2026-12-02:
 local availability may change after the initial probe without a recheck on a
@@ -410,7 +415,9 @@ is not described as resolved here.
 The host Python performs only dependency-light work:
 
 - Linux and Python prerequisite checks;
-- Ollaya endpoint discovery and typed readiness;
+- Ollaya endpoint discovery and typed model liveness: an explicit
+  `MODEL_NOT_FOUND` from the nonexistent-model negative control, followed by any
+  typed selected-model response;
 - user authorization and selection of the Ollaya model;
 - creation of a staging or managed virtual environment;
 - `python -m pip install .` using the managed interpreter.

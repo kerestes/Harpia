@@ -33,8 +33,10 @@ from .contracts import (
     CommandRunner,
     DecisionVerification,
     InstallError,
+    ModelNotFoundError,
     OllayaEndpoint,
     OllayaGateway,
+    OllayaResponseError,
     TagsResponse,
     VenvBuilder,
     validate_harness,
@@ -382,7 +384,20 @@ class UrllibOllayaGateway:
                 request, timeout=self._timeout_seconds
             ) as response:
                 return json.loads(response.read().decode("utf-8"))
-        except (OSError, ValueError, UnicodeError) as exc:
+        except urllib.error.HTTPError as exc:
+            try:
+                payload = json.loads(exc.read().decode("utf-8"))
+            except (OSError, ValueError, UnicodeError):
+                payload = None
+            if (
+                isinstance(payload, Mapping)
+                and payload.get("code") == "MODEL_NOT_FOUND"
+            ):
+                raise ModelNotFoundError("Ollaya returned MODEL_NOT_FOUND") from exc
+            raise RealInstallError(f"Ollaya request failed: {url}") from exc
+        except (ValueError, UnicodeError) as exc:
+            raise OllayaResponseError("Malformed Ollaya response") from exc
+        except OSError as exc:
             raise RealInstallError(f"Ollaya request failed: {url}") from exc
 
     def probe(self, endpoint: OllayaEndpoint) -> bool:
@@ -402,12 +417,12 @@ class UrllibOllayaGateway:
         # This is a typed probe, not a chat or text-generation request.
         payload = {
             "model": model,
-            "state": "Harpia installer model verification.",
+            "state": "Harpia installer liveness check.",
             "questions": {
-                "harpia_ready": {
+                "harpia_liveness": {
                     "type": "choice",
-                    "instructions": "Is this Ollaya model ready for typed decisions?",
-                    "criteria": ["ready", "unavailable"],
+                    "instructions": "Respond to this typed request.",
+                    "criteria": ["responded", "unavailable"],
                 }
             },
         }
@@ -557,17 +572,37 @@ class Installer:
 
     def _verify(self, endpoint: OllayaEndpoint, model: str) -> DecisionVerification:
         try:
-            verification = self._gateway.verify_model(endpoint, model)
+            self._gateway.verify_model(endpoint, "harpia-installer-nonexistent-model")
+        except ModelNotFoundError:
+            pass
+        except OllayaResponseError as exc:
+            raise RealInstallError(
+                "Ollaya negative-control response was malformed"
+            ) from exc
         except Exception as exc:
             raise RealInstallError(
-                "Ollaya typed readiness verification failed"
+                "Ollaya negative-control transport failed"
+            ) from exc
+        else:
+            raise RealInstallError(
+                "Ollaya negative control did not return MODEL_NOT_FOUND"
+            )
+        try:
+            verification = self._gateway.verify_model(endpoint, model)
+        except ModelNotFoundError as exc:
+            raise RealInstallError(
+                f"Ollaya selected model was not found: {model}"
+            ) from exc
+        except OllayaResponseError as exc:
+            raise RealInstallError(
+                "Ollaya selected-model response was malformed"
+            ) from exc
+        except Exception as exc:
+            raise RealInstallError(
+                "Ollaya selected-model transport failed"
             ) from exc
         if not isinstance(verification, DecisionVerification):
             raise RealInstallError("Ollaya /api/decide verification was malformed")
-        if verification.answer_type != "choice" or verification.answer != "ready":
-            raise RealInstallError(
-                "Ollaya /api/decide verification requires typed choice: ready"
-            )
         return verification
 
     @staticmethod

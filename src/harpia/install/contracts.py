@@ -66,6 +66,10 @@ class RealInstallError(InstallError):
     """Raised when an installation cannot be completed safely."""
 
 
+class ModelNotFoundError(InstallError):
+    """Raised only for Ollaya's explicit MODEL_NOT_FOUND response."""
+
+
 class OllayaResponseError(InstallError):
     """Raised when an Ollaya response is not a typed response."""
 

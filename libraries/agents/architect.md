@@ -145,6 +145,11 @@ After an unambiguous user request to implement a scoped change:
    `.harpia/tasks/current.md` before acting.
 6. Inspect the current repository and run the task's declared verification
    commands. Record exact commands, exit codes, warnings, and limitations.
+   Test verification is a hard gate: every task-declared test command, including
+   the full test suite when declared, must pass before review launch or promotion.
+   Never waive, relabel as out-of-scope, or proceed past a failing test merely
+   because a focused suite passes. Record the failure and block progression until
+   the operator authorizes a correction and the required tests pass.
 7. Launch `reviewer` and `reviewer-2` independently, together with only the
     optional gates returned by `select_gates` and authorized as required. The initial reports must remain
    isolated; no reviewer may receive another report before completing its own.

@@ -68,6 +68,23 @@ implementation agent, independent reviewers, optional gates, application
 behavior verification, and context-reviewer handoff are skipped. Structural
 verification of the planning artifact is the only validation performed.
 
+## Hermetic test isolation follow-up
+
+On 2026-12-04, the operator requested a detailed correction proposal and a
+read-only scan of tests for writes outside their temporary fixtures. The scan
+identified an uninstall-script test that inherited the real `HOME` while
+applying a fake uninstall, plus CLI logging and packaging build artifacts that
+can affect the checkout or user state. The bounded plan is
+`018-hermetic-test-isolation.md`.
+
+This is a planning-only standard-task proposal; it does not authorize
+implementation. It was created under the operator's 2026-11-28 future-task
+planning override. Task-authoring workflow, implementation, review, gates,
+application verification, and context-reviewer handoff are skipped; structural
+verification is the only validation performed. The active task currently
+overlaps two candidate test files, so do not start implementation or modify
+`.harpia/tasks/current.md` until that task is resolved.
+
 ## Other planned sequence
 
 | Order | Task | Status |

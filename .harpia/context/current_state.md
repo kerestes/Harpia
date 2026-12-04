@@ -47,8 +47,14 @@ materialization path are implemented separately from initialization.
   An explicitly entered alternate endpoint is probed as selected; if unavailable,
   onboarding reports it and repeats the local/setup-or-another-URL choice as
   applicable. Local setup, installer execution, model download, and default
-  model selection retain separate explicit authorization. Onboarding persists
-  only after typed `/api/decide` readiness with `choice: ready`.
+  model selection retain separate explicit authorization. Configuration is
+  persisted only after a typed `/api/decide` liveness check: a
+  deliberately nonexistent-model probe must produce Ollaya's explicit
+  `MODEL_NOT_FOUND`, then the selected-model probe must return a typed response.
+  The selected response's `choice` value and answer quality are not evaluated;
+  transport and malformed-response errors fail closed. The selected-model
+  `MODEL_NOT_FOUND` diagnostic identifies the missing model rather than calling it
+  a transport failure.
 - The host phase creates a staging virtual environment and installs the package;
   dependency-dependent finalization runs through
   `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
@@ -462,9 +468,15 @@ materialization path are implemented separately from initialization.
   REAL-012 and REAL-014 are accepted Low risks. Leading-hyphen model
   identifiers and broader real-harness interoperability remain outside the
   authorized scope.
-- Semantic model availability beyond the explicit typed readiness answer and
-  extremely oversized numeric Ollaya payload handling remain deferred prototype
-  risks. REAL-013 (the former real-path CLI test isolation issue) is resolved
+- Negative-control rejection behavior (successful response or a non-
+  `MODEL_NOT_FOUND` error from the control model prevents the selected-model
+  probe) remains an accepted Low coverage gap,
+  `HARPIA-OLLAYA-MODEL-LIVENESS-001-CORR-001-LOW-001`; current code is fail-
+  closed by inspection, but no focused regression test covers these rejection
+  paths. The selected-model liveness check does not evaluate answer quality or
+  semantic model capability. Extremely oversized numeric Ollaya payload handling
+  remains a deferred prototype risk. REAL-013 (the former real-path CLI test
+  isolation issue) is resolved
   and verified. SCOPE-002, the template-whitelist observation, remains inherited
   informational Phase 1 history. Earlier ownership/verification observations
   remain accepted non-blocking Low residuals.

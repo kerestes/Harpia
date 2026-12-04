@@ -14,6 +14,7 @@ from harpia.adapters.harness import (
 from harpia.adapters.harness.opencode import _strip_jsonc
 from harpia.install.continuation import finalize_installation
 from harpia.install.continuation_state import ContinuationState
+from harpia.install.contracts import ModelNotFoundError
 from harpia.install.flow import DecisionVerification, OllayaEndpoint, TagsResponse
 from harpia.install.installer import (
     GpuInfo,
@@ -37,7 +38,9 @@ class Gateway:
     def verify_model(
         self, endpoint: OllayaEndpoint, model: str
     ) -> DecisionVerification:
-        del endpoint, model
+        del endpoint
+        if model == "harpia-installer-nonexistent-model":
+            raise ModelNotFoundError("Ollaya returned MODEL_NOT_FOUND")
         return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
 
 
