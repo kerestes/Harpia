@@ -6,7 +6,7 @@ role: security-reviewer
 permission_profile: read_only_review
 skills:
 - project-governance
-- security-gate
+- security-review
 ---
 
 # Security reviewer gate

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -147,10 +148,39 @@ class OllayaEndpoint:
             )
         candidate = value.strip().rstrip("/")
         parsed = urlsplit(candidate)
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        if parsed.scheme not in {"http", "https"} and "://" in candidate:
             raise InstallError(
                 "Ollaya endpoint must be an absolute http or https URL"
             )
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            address, separator, port = candidate.partition(":")
+            if separator:
+                if (
+                    not port.isascii()
+                    or not port.isdigit()
+                    or not 1 <= int(port) <= 65535
+                ):
+                    raise InstallError("Ollaya endpoint has an invalid port")
+            else:
+                port = "11435"
+            try:
+                address = str(ipaddress.IPv4Address(address))
+            except ipaddress.AddressValueError as exc:
+                raise InstallError(
+                    "Ollaya endpoint must be an IPv4 address or absolute "
+                    "http or https URL"
+                ) from exc
+            candidate = f"http://{address}:{port}"
+            parsed = urlsplit(candidate)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise InstallError(
+                "Ollaya endpoint must be an IPv4 address or absolute http or https URL"
+            )
+        authority = parsed.netloc.rsplit("@", 1)[-1]
+        if not authority.startswith("[") and authority.count(":") > 1:
+            raise InstallError("IPv6 Ollaya endpoints are not supported")
+        if parsed.hostname is not None and ":" in parsed.hostname:
+            raise InstallError("IPv6 Ollaya endpoints are not supported")
         if parsed.username or parsed.password:
             raise InstallError("Ollaya endpoint credentials are not supported")
         if parsed.query or parsed.fragment:

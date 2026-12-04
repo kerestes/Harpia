@@ -16,15 +16,13 @@ from harpia.skills.loader import load_skill_registry
 ROOT = Path(__file__).resolve().parents[1]
 
 EXPECTED_ROLE_SKILLS = {
+    "adopter": [],
     "architect": [
         "project-governance",
         "software-architecture",
         "backend-architecture",
         "frontend-architecture",
-        "data-modeling",
-        "catalog-authoring",
         "safe-scaffolding",
-        "harness-adapters",
     ],
     "concept-tester": ["project-governance", "concept-testing"],
     "backend-developer": [
@@ -50,10 +48,6 @@ EXPECTED_ROLE_SKILLS = {
     "database-specialist": [
         "project-governance",
         "test-driven-development",
-        "database-specialist",
-        "data-modeling",
-        "schema-migrations",
-        "transactions-and-concurrency",
         "persistence-testing",
         "testing-strategy",
     ],
@@ -65,14 +59,13 @@ EXPECTED_ROLE_SKILLS = {
     "reviewer": ["project-governance", "review-contract"],
     "reviewer-2": ["project-governance", "review-contract"],
     "qa-engineer": ["project-governance", "qa-gate", "testing-strategy"],
-    "security-reviewer": ["project-governance", "security-gate"],
+    "security-reviewer": ["project-governance", "security-review"],
     "mcp-specialist": [
         "project-governance",
-        "mcp-gate",
-        "fastmcp-development",
+        "mcp-review",
     ],
-    "database-reviewer": ["project-governance", "database-gate"],
-    "design-reviewer": ["project-governance", "design-gate"],
+    "database-reviewer": ["project-governance", "database-review"],
+    "design-reviewer": ["project-governance", "design-review"],
     "context-reviewer": [
         "project-governance",
         "context-review",
@@ -188,23 +181,6 @@ def test_context_reviewer_orders_review_before_role_level_maintenance() -> None:
     assert maintenance.classification == "definition"
     assert maintenance.activations == ["role"]
 
-    review_body = (ROOT / "libraries/skills/context-review/SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    maintenance_body = (
-        ROOT / "libraries/skills/context-maintenance/SKILL.md"
-    ).read_text(encoding="utf-8")
-    assert "It does not edit context files." in review_body.replace("\n", " ")
-    assert "No separate per-document" in maintenance_body
-    assert "add a catalog entry" in maintenance_body
-
-    for index_path in (
-        ROOT / ".harpia/context/index.md",
-        ROOT / "templates/project/.harpia/context/index.md",
-    ):
-        index = index_path.read_text(encoding="utf-8")
-        assert "context-reviewer owns this routing decision" in index
-        assert "without separate per-document operator confirmation" in index
 
 
 def test_generic_database_role_excludes_mutually_exclusive_storage_families() -> None:

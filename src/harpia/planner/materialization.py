@@ -38,6 +38,7 @@ class SkillResource(BaseModel):
 @dataclass(frozen=True)
 class HarnessPolicyCapabilities:
     """Restrictions that the native planner format can enforce."""
+
     filesystem: bool
     shell: bool
     network: bool
@@ -85,13 +86,7 @@ def _resource(name: str) -> tuple[PlannerResource, str]:
 
 
 def _skill_resource() -> tuple[SkillResource, str]:
-    path = (
-        resource_root()
-        / "libraries"
-        / "skills"
-        / "project-discovery"
-        / "SKILL.md"
-    )
+    path = resource_root() / "libraries" / "skills" / "project-discovery" / "SKILL.md"
     try:
         source = path.read_text(encoding="utf-8")
         raw, _body = source.split("---", 2)[1:]
@@ -184,8 +179,7 @@ def _render(harness: str, root: Path, policy: PlannerPolicy) -> tuple[ProjectFil
         agent_path = root / ".claude/agents/planner.md"
         skill_path = root / ".claude/skills/project-discovery/SKILL.md"
         agent_text = (
-            f"---\nname: {agent.id}\n"
-            f"description: {agent.description}\n---\n" + body
+            f"---\nname: {agent.id}\ndescription: {agent.description}\n---\n" + body
         )
     else:
         raise PlannerMaterializationError(f"Unsupported selected harness: {harness}")
@@ -193,7 +187,11 @@ def _render(harness: str, root: Path, policy: PlannerPolicy) -> tuple[ProjectFil
 
 
 def plan_planner_materialization(
-    root: Path, harness: str, policy: ProjectPolicy
+    root: Path,
+    harness: str,
+    policy: ProjectPolicy,
+    *,
+    replace_targets: tuple[Path, ...] = (),
 ) -> PlannerMaterialization:
     """Build a deterministic, root-contained no-overwrite plan without writing."""
     root = root.expanduser().resolve()
@@ -207,7 +205,12 @@ def plan_planner_materialization(
     preserved: list[Path] = []
     for item in generated:
         if item.path.exists() or item.path.is_symlink():
-            preserved.append(item.path)
+            if item.path in replace_targets:
+                files.append(
+                    ProjectFile(item.path, item.content, replace_existing=True)
+                )
+            else:
+                preserved.append(item.path)
         else:
             files.append(item)
     return PlannerMaterialization(

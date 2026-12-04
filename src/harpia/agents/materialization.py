@@ -43,15 +43,17 @@ def _toml_string(value: str) -> str:
 
 def _yaml_string(value: str) -> str:
     """Serialize an identifier as a YAML scalar while preserving its type."""
-    serialized = yaml.safe_dump(
-        value, default_flow_style=True, sort_keys=False
-    ).strip()
+    serialized = yaml.safe_dump(value, default_flow_style=True, sort_keys=False).strip()
     return serialized.removesuffix("\n...")
 
 
 def plan_reviewer_materialization(
-    root: Path, harness: str, project_models: tuple[str, ...] = (),
+    root: Path,
+    harness: str,
+    project_models: tuple[str, ...] = (),
     installation_models: tuple[str, ...] = (),
+    *,
+    replace_targets: tuple[Path, ...] = (),
 ) -> ReviewerMaterialization:
     """Build a root-contained, no-overwrite native reviewer plan."""
     root = root.expanduser().resolve()
@@ -95,6 +97,8 @@ def plan_reviewer_materialization(
         else:
             raise ValueError(f"Unsupported selected harness: {harness}")
         if path.exists() or path.is_symlink():
+            if path in replace_targets:
+                generated.append(ProjectFile(path, text, replace_existing=True))
             continue
         generated.append(ProjectFile(path, text))
     suffix = ".toml" if harness == "Codex" else ".md"
@@ -104,12 +108,51 @@ def plan_reviewer_materialization(
         "Claude Code": ".claude",
     }[harness]
     preserved = tuple(
-        root / directory / "agents" / f"{identifier}{suffix}"
+        path
         for identifier in ("reviewer", "reviewer-2")
-        if (root / directory / "agents" / f"{identifier}{suffix}").exists()
-        or (root / directory / "agents" / f"{identifier}{suffix}").is_symlink()
+        for path in (root / directory / "agents" / f"{identifier}{suffix}",)
+        if (path.exists() or path.is_symlink()) and path not in replace_targets
     )
     return ReviewerMaterialization(tuple(generated), preserved)
+
+
+def plan_adopter_materialization(
+    root: Path, harness: str, *, replace_targets: tuple[Path, ...] = ()
+) -> ReviewerMaterialization:
+    """Plan the selectable, inert adopter placeholder for one native harness."""
+    root = root.expanduser().resolve()
+    body = _agent_source_body("adopter")
+    description = (
+        "Inert placeholder for future repository adoption; adoption is not implemented."
+    )
+    if harness == "OpenCode":
+        path = root / ".opencode/agents/adopter.md"
+        native = f"---\ndescription: {description}\nmode: subagent\n---\n"
+    elif harness == "Codex":
+        path = root / ".codex/agents/adopter.toml"
+        native = (
+            'name = "adopter"\n'
+            f'description = "{description}"\n'
+            f'developer_instructions = "{_toml_string(body)}"\n'
+        )
+    elif harness == "Claude Code":
+        path = root / ".claude/agents/adopter.md"
+        native = f"---\nname: adopter\ndescription: {description}\n---\n"
+    else:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    text = native if harness == "Codex" else native + body
+    exists = path.exists() or path.is_symlink()
+    if exists and path not in replace_targets:
+        return ReviewerMaterialization((), (path,))
+    return ReviewerMaterialization(
+        (ProjectFile(path, text, replace_existing=exists),), ()
+    )
+
+
+def _agent_source_body(identifier: str) -> str:
+    path = resource_root() / "libraries" / "agents" / f"{identifier}.md"
+    source = path.read_text(encoding="utf-8")
+    return source.split("---", 2)[2].lstrip()
 
 
 def plan_agent_skill_materialization(
@@ -131,9 +174,7 @@ def materialize_agent_skills(
     """Apply one agent's resolved skills through the bounded project writer."""
     if not isinstance(agent_plan, ResolvedAgentPlan):
         raise ValueError("Agent skill materialization requires a resolved agent plan")
-    return materialize_skill_plan(
-        root, harness, agent_plan.skill_plan, preview=preview
-    )
+    return materialize_skill_plan(root, harness, agent_plan.skill_plan, preview=preview)
 
 
 __all__ = [
@@ -141,4 +182,5 @@ __all__ = [
     "materialize_agent_skills",
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
+    "plan_adopter_materialization",
 ]

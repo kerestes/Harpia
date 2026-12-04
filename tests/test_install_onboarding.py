@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from harpia.config.global_config import GlobalConfigError, load_global_config
+from harpia.install.contracts import InstallError
 from harpia.install.flow import OllayaEndpoint
 from harpia.install.installer import (
     DEFAULT_OLLAYA_ENDPOINT,
@@ -327,13 +328,15 @@ class ScriptedPrompt(Prompt):
         self.choices = iter(choices)
         self.urls = iter(urls)
         self.selections: list[tuple[str, tuple[str, ...]]] = []
+        self.text_prompts: list[str] = []
 
     def choose(self, message: str, options: Sequence[str]) -> str:
         self.selections.append((message, tuple(options)))
         return next(self.choices)
 
     def text(self, message: str, default: str | None = None) -> str:
-        del message, default
+        del default
+        self.text_prompts.append(message)
         return next(self.urls)
 
 
@@ -541,3 +544,50 @@ def test_bootstrap_fallback_retries_unavailable_alternate_urls(
     assert "Ollaya endpoint is unavailable: http://unavailable.test" in (
         capsys.readouterr().out
     )
+
+
+def test_interactive_bare_ipv4_is_normalized_before_probe_and_prompt_identifies_input(
+) -> None:
+    expected = "http://100.84.71.9:11435"
+    prompt = ScriptedPrompt(("Enter another URL",), ("100.84.71.9",))
+    gateway = InteractiveGateway(("existing:model",), {expected})
+    installer = make_installer(Runner())
+    installer._prompt = prompt
+    installer._gateway = gateway
+
+    endpoint, model, _ = installer._onboard(
+        _interactive_request(), GpuInfo(False, "CPU"), False
+    )
+
+    assert endpoint.base_url == expected
+    assert model == "existing:model"
+    assert gateway.probes == [DEFAULT_OLLAYA_ENDPOINT, expected]
+    assert prompt.text_prompts == [
+        "Existing Ollaya endpoint (IPv4 address or full URL)"
+    ]
+
+
+def test_invalid_bare_ipv4_is_rejected_before_probe() -> None:
+    gateway = InteractiveGateway(("existing:model",), set())
+    installer = make_installer(Runner())
+    installer._gateway = gateway
+
+    with pytest.raises(ValueError):
+        installer._onboard(
+            _interactive_request("localhost"), GpuInfo(False, "CPU"), True
+        )
+
+    assert gateway.probes == []
+
+
+def test_unicode_bare_port_is_rejected_before_probe() -> None:
+    gateway = InteractiveGateway(("existing:model",), set())
+    installer = make_installer(Runner())
+    installer._gateway = gateway
+
+    with pytest.raises(InstallError):
+        installer._onboard(
+            _interactive_request("100.84.71.9:١١٤٣٥"), GpuInfo(False, "CPU"), True
+        )
+
+    assert gateway.probes == []

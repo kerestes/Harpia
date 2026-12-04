@@ -79,6 +79,10 @@ class Interaction(InitInteraction):
     def inform(self, message: str) -> None:
         self.events.append("inform")
 
+    def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
+        self.events.append(f"replacement:{kind}")
+        return self.confirm
+
     def choose_agents(
         self, harness: str, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
@@ -205,22 +209,20 @@ def test_init_builds_policy_from_each_semantic_group(
     assert result.project.policy.network == "deny"
 
 
-def test_init_rejects_unexpected_content_without_writes(tmp_path: Path) -> None:
+def test_init_routes_unexpected_content_to_adoption_placeholder(tmp_path: Path) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / "main.py").write_text("", encoding="utf-8")
 
-    with pytest.raises(InitializationConflict):
-        initialize_project(request(tmp_path, target, Interaction()))
-
-    assert not (target / ".harpia").exists()
+    initialize_project(request(tmp_path, target, Interaction()))
+    assert (target / ".opencode/agents/adopter.md").is_file()
+    assert not (target / ".opencode/agents/planner.md").exists()
 
 
 def test_init_preserves_existing_starter_and_harness_content(tmp_path: Path) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / "AGENTS.md").write_text("owned", encoding="utf-8")
-    (target / "CLAUDE.md").write_text("owned", encoding="utf-8")
     harness = target / ".opencode"
     harness.mkdir()
     (harness / "settings.json").write_text("{}", encoding="utf-8")
@@ -230,9 +232,9 @@ def test_init_preserves_existing_starter_and_harness_content(tmp_path: Path) -> 
 
     result = initialize_project(request(tmp_path, target, Interaction()))
 
-    assert planner in result.preserved_files
-    assert (target / "AGENTS.md").read_text(encoding="utf-8") == "owned"
-    assert (target / "CLAUDE.md").read_text(encoding="utf-8") == "owned"
+    assert planner not in result.preserved_files
+    assert planner.read_text(encoding="utf-8") != "planner owned"
+    assert (target / "AGENTS.md").read_text(encoding="utf-8") != "owned"
     assert (harness / "settings.json").read_text(encoding="utf-8") == "{}"
 
 
@@ -265,7 +267,7 @@ def test_init_rejects_existing_harpia_project_before_policy_questions(
     with pytest.raises(InitializationConflict):
         initialize_project(request(tmp_path, target, interaction))
 
-    assert interaction.events == ["name"]
+    assert interaction.events == []
 
 
 def test_init_rejects_agent_for_wrong_harness_without_writing(tmp_path: Path) -> None:
@@ -440,8 +442,7 @@ def test_init_with_no_model_sources_emits_no_reviewer_model_or_decider_agent(
     reviewer_files = tuple((target / ".opencode" / "agents").glob("reviewer*.md"))
     assert len(reviewer_files) == 2
     assert all(
-        "model:" not in path.read_text(encoding="utf-8")
-        for path in reviewer_files
+        "model:" not in path.read_text(encoding="utf-8") for path in reviewer_files
     )
     assert "decider:model" not in "\n".join(
         path.read_text(encoding="utf-8") for path in reviewer_files
@@ -450,9 +451,9 @@ def test_init_with_no_model_sources_emits_no_reviewer_model_or_decider_agent(
 
 def test_task_templates_expose_matching_signature_contract() -> None:
     repository = Path(__file__).parents[1]
-    current = (
-        repository / ".harpia/tasks/current.template.md"
-    ).read_text(encoding="utf-8")
+    current = (repository / ".harpia/tasks/current.template.md").read_text(
+        encoding="utf-8"
+    )
     project = (
         repository / "templates/project/.harpia/tasks/current.template.md"
     ).read_text(encoding="utf-8")
@@ -472,3 +473,136 @@ def test_task_templates_expose_matching_signature_contract() -> None:
     assert header["signature_version"] == 2
     assert "corrective_loop_subject" not in header
     assert lifecycle == {"events": []}
+
+
+def test_hard_conflicts_stop_before_any_interaction(tmp_path: Path) -> None:
+    for conflict in (".harpia", "CLAUDE.md"):
+        target = tmp_path / conflict.replace("/", "_")
+        target.mkdir()
+        path = target / conflict
+        if conflict == ".harpia":
+            path.mkdir()
+        else:
+            path.write_text("user content", encoding="utf-8")
+        interaction = Interaction()
+        with pytest.raises(InitializationConflict):
+            initialize_project(request(tmp_path, target, interaction))
+        assert interaction.events == []
+        assert not (tmp_path / "managed/runtime/projects.yml").exists()
+
+
+def test_existing_project_content_uses_only_adopter_and_reviewers(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "main.py").write_text("print('owned')", encoding="utf-8")
+
+    initialize_project(request(tmp_path, target, Interaction()))
+
+    agents = target / ".opencode/agents"
+    assert (agents / "adopter.md").is_file()
+    assert (agents / "reviewer.md").is_file()
+    assert (agents / "reviewer-2.md").is_file()
+    assert not (agents / "planner.md").exists()
+    assert not (target / ".opencode/skills/project-discovery/SKILL.md").exists()
+    assert "not implemented" in (agents / "adopter.md").read_text().lower()
+
+
+def test_declined_existing_agents_replacement_aborts_without_writes(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "main.py").write_text("owned", encoding="utf-8")
+    native = target / ".opencode/agents/reviewer.md"
+    native.parent.mkdir(parents=True)
+    native.write_text("user reviewer", encoding="utf-8")
+    interaction = Interaction()
+    interaction.confirm_replacement = lambda kind, paths: False  # type: ignore[attr-defined]
+
+    with pytest.raises(InitializationError, match="replacement"):
+        initialize_project(request(tmp_path, target, interaction))
+
+    assert native.read_text(encoding="utf-8") == "user reviewer"
+    assert not (target / ".harpia").exists()
+    assert not (tmp_path / "managed/runtime/projects.yml").exists()
+
+
+def test_declined_agents_file_replacement_leaves_project_and_registry_unchanged(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    agents = target / "AGENTS.md"
+    agents.write_bytes(b"operator-owned\x00content")
+    interaction = Interaction()
+    interaction.confirm_replacement = lambda kind, paths: False  # type: ignore[method-assign]
+
+    with pytest.raises(InitializationError, match="AGENTS.md replacement"):
+        initialize_project(request(tmp_path, target, interaction))
+
+    assert agents.read_bytes() == b"operator-owned\x00content"
+    assert not (target / ".harpia").exists()
+    assert not (tmp_path / "managed/runtime/projects.yml").exists()
+
+
+def test_registry_failure_restores_confirmed_replacements_and_modes(
+    tmp_path: Path, canonical_managed_root: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "main.py").write_text("owned source", encoding="utf-8")
+    agents = target / "AGENTS.md"
+    agents.write_bytes(b"original instructions\x00")
+    agents.chmod(0o640)
+    agents_mode = agents.stat().st_mode & 0o777
+    native = target / ".opencode/agents/reviewer.md"
+    native.parent.mkdir(parents=True)
+    native.write_bytes(b"original reviewer")
+    native.chmod(0o600)
+    native_mode = native.stat().st_mode & 0o777
+    unrelated = target / ".opencode/settings.json"
+    unrelated.write_bytes(b'{"keep": true}')
+    (canonical_managed_root / "runtime").write_text("not-a-directory", encoding="utf-8")
+
+    with pytest.raises(InitializationError, match="rolled back"):
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    assert agents.read_bytes() == b"original instructions\x00"
+    assert agents.stat().st_mode & 0o777 == agents_mode
+    assert native.read_bytes() == b"original reviewer"
+    assert native.stat().st_mode & 0o777 == native_mode
+    assert unrelated.read_bytes() == b'{"keep": true}'
+    assert (target / "main.py").read_text(encoding="utf-8") == "owned source"
+    assert not (target / ".harpia").exists()
+
+
+def test_init_rejects_confirmed_harness_replacement_through_symlink_parent(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / "main.py").write_text("owned source", encoding="utf-8")
+    destination = target / "redirected-harness"
+    destination.mkdir()
+    existing = destination / "reviewer.md"
+    existing.write_text("operator-owned reviewer", encoding="utf-8")
+    harness_agents = target / ".opencode" / "agents"
+    harness_agents.parent.mkdir()
+    harness_agents.symlink_to(destination, target_is_directory=True)
+    interaction = Interaction()
+
+    with pytest.raises(InitializationError, match="symlink"):
+        initialize_project(request(tmp_path, target, interaction))
+
+    assert "replacement:Harpia agent/skill" in interaction.events
+    assert existing.read_text(encoding="utf-8") == "operator-owned reviewer"
+    assert not (destination / "reviewer-2.md").exists()
+    assert not (target / ".harpia").exists()
+    assert {path.name for path in target.iterdir()} == {
+        "main.py",
+        ".opencode",
+        "redirected-harness",
+    }
+    assert not (tmp_path / "managed/runtime/projects.yml").exists()

@@ -6,7 +6,7 @@ role: design-reviewer
 permission_profile: read_only_review
 skills:
 - project-governance
-- design-gate
+- design-review
 ---
 
 # Design reviewer gate

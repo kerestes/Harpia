@@ -7,10 +7,6 @@ permission_profile: implementation
 skills:
 - project-governance
 - test-driven-development
-- database-specialist
-- data-modeling
-- schema-migrations
-- transactions-and-concurrency
 - persistence-testing
 - testing-strategy
 ---

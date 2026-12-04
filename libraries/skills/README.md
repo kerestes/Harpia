@@ -49,55 +49,46 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `backend-development` | identity | Builds backend behavior by following a request through transport, application logic, and owned side effects without coupling rules to a framework. |
 | `concept-testing` | identity | Runs a bounded read-only experiment when an approved task needs to test an uncertain concept without treating the result as production approval. |
 | `context-review` | identity | Reviews maintained project context against verified final implementation state. |
-| `database-gate` | identity | Evaluates persistence contracts, migrations, and data safety as a read-only gate. |
-| `database-specialist` | identity | Implements approved storage work after identifying the selected data family and technology without inventing a loader or stack. |
-| `design-gate` | identity | Performs a read-only visual and interaction review of an approved frontend surface. |
-| `design-specialist` | identity | Develops approved visual direction and prototypes before frontend implementation. |
+| `database-review` | identity | Reviews database tasks for data integrity, migration safety, concurrency, and evidence quality. |
+| `design-review` | identity | Evaluates interface hierarchy, interaction clarity, responsive behavior, accessibility, and evidence. |
+| `design-specialist` | identity | Develops coherent visual direction and interaction systems grounded in content, user decisions, and accessibility. |
 | `frontend-development` | identity | Implements maintainable web interfaces by connecting user actions, view state, and rendered behavior to existing application contracts. |
-| `mcp-gate` | identity | Evaluates an approved MCP adapter as a read-only protocol gate while preserving shared engine boundaries. |
+| `mcp-review` | identity | Reviews MCP schemas, adapter translation, protocol results, errors, transport behavior, and side-effect claims. |
 | `project-governance` | identity | Binds implementation to approved context, operator decisions, active-task scope, and explicit stop conditions when project work is planned or changed. |
 | `qa-gate` | identity | Assesses whether observable behavior, failure handling, regressions, and test evidence support the stated quality claim. |
-| `review-contract` | identity | Performs an independent read-only review when an approved changeset needs contract, scope, evidence, and risk assessment. |
-| `security-gate` | identity | Evaluates security boundaries and adversarial risks as a read-only gate. |
+| `review-contract` | identity | Evaluates change claims against observable contracts, affected paths, consumer impact, and evidence. |
+| `security-review` | identity | Analyzes trust boundaries, attacker-controlled data, exploit paths, security invariants, and evidence. |
 | `backend-api-contracts` | definition | Maps an external API contract to backend request, application, and response types while preserving protocol semantics and internal ownership. |
 | `backend-architecture` | definition | Reasons about backend ownership boundaries, request flow, consistency, and integration choices across transport, application, domain, and persistence. |
 | `backend-validation-and-errors` | definition | Separates backend decoding, input validation, domain invariants, and operational failures, then maps them safely at the owning boundary. |
-| `catalog-authoring` | definition | Defines reviewable, validated stack manifests and their supported project conventions. |
 | `cli-cross-platform` | definition | Builds a predictable Harpia CLI that behaves consistently on supported operating systems. |
-| `data-modeling` | definition | Models approved data ownership, lifecycle, relationships, and integrity without selecting an unapproved storage product. |
 | `document-data-modeling` | definition | Document boundaries, embedding/reference tradeoffs, validation, index shape, and atomicity limits. |
-| `fastmcp-development` | definition | Implements approved FastMCP tools as thin adapters over shared typed application requests. |
 | `frontend-accessibility` | definition | Evaluates and improves whether people can perceive, understand, navigate, and operate web interfaces across input methods and assistive technologies. |
 | `frontend-api-integration` | definition | Integrates browser interfaces with existing APIs while preserving wire semantics, request lifecycles, and meaningful user recovery. |
 | `frontend-architecture` | definition | Reasons about frontend component boundaries, state ownership, navigation, and lifecycle from actual application change pressures. |
 | `frontend-ssr-csr-hybrid` | definition | Analyzes how server/client execution boundaries affect frontend security, consistency, caching, and navigation. |
 | `frontend-testing` | definition | Tests frontend behavior through user-visible states, interactions, and integration boundaries without coupling assertions to component internals. |
-| `harness-adapters` | definition | Converts Harpia's canonical agent and skill content into harness-specific configuration without coupling the core engine to a harness. |
 | `persistence-testing` | definition | Verifies persistence behavior against the real storage semantics that matter, using isolated data and explicit limits on test doubles. |
 | `test-driven-development` | definition | Develops behavior in small test-first Red–Green–Refactor cycles, using tests that observe public outcomes rather than implementation details. |
 | `testing-strategy` | definition | Selects test evidence by behavioral risk and boundary, and designs assertions that can distinguish correct behavior from plausible defects. |
 | `relational-data-modeling` | definition | Relational ownership, normalization, keys, constraints, transactions, and query-driven indexes. |
 | `safe-scaffolding` | definition | Plans and applies approved project files with previews, path validation, overwrite protection, and rollback evidence. |
-| `schema-migrations` | definition | Plans bounded approved schema or data-shape evolution with compatibility and rollback reasoning. |
-| `transactions-and-concurrency` | definition | Analyzes approved persistence changes for transaction boundaries, consistency, retries, and concurrency behavior. |
 | `api-contract-change` | contextual | Evolves existing HTTP API contracts without surprising consumers; use for request, response, error, compatibility, versioning, or deprecation changes. |
 | `api-service-development` | contextual | Guides task-scoped design and implementation of a new API service, distinct from changing an existing contract. |
 | `background-worker-development` | contextual | Guides task-scoped implementation of a background worker's lifecycle and processing behavior. |
 | `cli-application-development` | contextual | Guides task-scoped implementation of a project's command-line application interface. |
 | `context-maintenance` | definition | Applies evidence-backed context updates, removes obsolete facts, and creates focused domain documents when selective reading warrants them. |
-| `cross-family-review` | contextual | Coordinates independent read-only reviews across genuinely distinct available model families when the task explicitly selects review diversity. |
-| `database-review` | contextual | Provides a repeatable persistence review procedure for approved data and schema changes. |
-| `design-review` | contextual | Provides a repeatable visual and interaction review procedure for approved frontend work. |
-| `mcp-review` | contextual | Reviews approved MCP protocol boundaries and thin adapters over typed requests without filesystem or permission authority. |
+| `fastmcp-development` | contextual | Builds FastMCP adapters that translate validated MCP inputs to shared typed application operations. |
 | `parallel-worktree-orchestration` | contextual | Plans isolated parallel worktrees when approved tasks have independent ownership, integration order, and verification boundaries. |
 | `performance-investigation` | contextual | Guides task-scoped investigation of performance behavior without inventing budgets or thresholds. |
 | `playwright-browser-testing` | contextual | Exercises frontend behavior in a real browser with Playwright, using stable user-facing locators, state-based waits, and isolated browser contexts. |
 | `project-discovery` | contextual | Collect a concise structured brief before stack decisions. |
 | `queue-processing` | contextual | Designs approved asynchronous job behavior with explicit delivery, retry, idempotency, and failure boundaries. |
-| `schema-migration-change` | contextual | Implements an explicitly approved persistent schema or data-shape change with bounded migration evidence. |
-| `security-review` | contextual | Performs an independent adversarial review of approved changes and trust boundaries without implementation authority. |
+| `schema-migration-change` | contextual | Teaches how to evolve application mappings and persisted data together without breaking readers, writers, or domain meaning. |
+| `schema-migrations` | contextual | Teaches schema-evolution strategies, migration failure modes, compatibility, backfills, DDL costs, and recovery. |
 | `security-sensitive-change` | contextual | Implements and verifies an approved change crossing a security-sensitive trust boundary. |
 | `task-authoring` | contextual | Turns approved work into a bounded, machine-searchable task record with explicit scope, lineage, verification, corrective cycles, and operator bypass events. |
+| `transactions-and-concurrency` | contextual | Teaches invariant-centered transaction design, isolation anomalies, locking, conflict handling, retries, and cross-system consistency. |
 | `verification` | contextual | Evaluates whether fresh, scoped evidence actually supports a software-quality claim, including what the evidence cannot establish. |
 | `visual-regression-testing` | contextual | Detects unintended visual changes by comparing the same approved UI states under controlled viewport, data, and rendering conditions. |
 | `java` | definition | Java release compatibility, type design, resource ownership, and exception semantics. |
@@ -130,4 +121,4 @@ select technologies, grant permissions, or imply complete stack implementation.
 
 ## Packaging and provenance
 
-The registry contains exactly 82 schema-version-1 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.
+The registry contains exactly 73 schema-version-1 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.

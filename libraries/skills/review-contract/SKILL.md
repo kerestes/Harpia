@@ -1,26 +1,68 @@
 ---
 name: review-contract
-description: Performs an independent read-only review when an approved changeset needs contract, scope, evidence, and risk assessment.
+description: Teaches reviewers to trace change claims to observable contracts, affected paths, consumer impact, and evidence.
 ---
 
-# Review contract
+# Change review
 
-Use this skill for an independent review of implementation, governance content, tests, or an integration handoff.
+A useful review tests whether a change preserves the promises that matter and
+whether its evidence would expose a plausible defect. It is not a search for
+preferred style or a second implementation plan.
 
-## Procedure
+## Trace promises to behavior
 
-1. Read the active task, relevant context, permitted files, acceptance criteria, and the final diff without relying on another review.
-2. Trace each acceptance criterion to implementation evidence and inspect boundaries, failure paths, tests, and unintended scope.
-3. Classify findings by Critical, High, Medium, Low, or Informational severity. Distinguish verified defects, limitations, and questions.
-4. Do not change files. Request clarification when the task or contract is contradictory rather than silently accepting a guess.
-5. Produce a concise independent report for the architect and preserve the review's evidence boundary.
+Start from an observable claim: a user-visible result, API response, data
+invariant, CLI outcome, protocol message, or documented compatibility
+guarantee. Follow the relevant path through inputs, decisions, state changes,
+and outputs. Check both the changed implementation and the boundaries that
+translate or persist the behavior.
 
-## Stop conditions
+Compare the old and proposed behavior. Look for:
 
-- Stop and report a governance blocker when authorization, task scope, or a required contract is missing.
-- Stop calling a finding resolved when no post-change evidence supports it.
-- Stop if the review would require implementation authority or filesystem writes.
+- changed defaults, accepted values, error meanings, ordering, or state
+  transitions that consumers may observe;
+- failure paths that now leave partial state, hide an error, or report success
+  before a required effect completes;
+- new assumptions about ordering, retries, identity, persistence, or external
+  systems;
+- shared code whose other callers are not represented in the changed files;
+- tests that assert an implementation detail while missing the promised result.
 
-## Evidence and handoff
+Do not treat a type, comment, task sentence, or test name as proof that the
+running behavior meets the contract. Find the executable path and the oracle
+that observes its result.
 
-Each finding includes source, path and location, criterion, evidence, cause, impact, severity, and possible disposition. State checks run, checks unavailable, and residual limitations.
+## Judge impact and evidence
+
+For each plausible concern, connect the changed condition to a concrete
+failure: what input or state triggers it, which promise is violated, and who
+or what is affected. A hypothetical without a supported path is not a
+confirmed defect.
+
+Distinguish among:
+
+- **Defect:** observed or directly demonstrated behavior violates a concrete
+  contract or invariant.
+- **Risk:** a plausible failure path exists, but available evidence does not
+  establish that it occurs.
+- **Unknown:** a required contract, consumer, environment, or evidence source
+  is unavailable.
+- **Preference:** a different design may be attractive, but no current promise
+  or correctness property is broken.
+
+A passing test proves only the path and conditions it exercised. A fake can
+show application branching but not a real database lock; a unit test can show
+serialization of one value but not consumer compatibility. Match the strength
+of each conclusion to the boundary actually observed.
+
+## Review the smallest meaningful surface
+
+Trace dependencies and consumers far enough to establish the impact, but keep
+the finding tied to the changed contract. Prefer a specific counterexample or
+missing invariant over broad requests to “add more tests,” “improve
+architecture,” or rewrite unrelated code. When two concerns share one cause
+and remedy, treat them as one underlying issue rather than duplicate findings.
+
+The reviewing agent defines task intake, read-only authority, severity labels,
+and report format. This skill provides the reasoning used to evaluate changes;
+it does not define the agent's workflow or permissions.

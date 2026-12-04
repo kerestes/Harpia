@@ -10,7 +10,6 @@ from harpia.agents import resolve_agent_plan
 from harpia.skills import (
     ApprovedStackPlan,
     ContextualSkillSelection,
-    InvocationSkillSelection,
     SkillCompositionError,
     VerificationSkillSelection,
 )
@@ -183,29 +182,22 @@ def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order() 
     assert resolved.skill_plan.verification_skill_ids == ("verification",)
 
 
-def test_invocation_and_verification_groups_are_typed_and_ordered() -> None:
+def test_contextual_and_verification_groups_are_ordered() -> None:
     resolved = resolve_agent_plan(
         "backend-developer",
         resource_root=ROOT,
         contextual_selection=ContextualSkillSelection(
             role="backend-developer", skill_ids=["api-contract-change"]
         ),
-        invocation_selection=InvocationSkillSelection(
-            role="backend-developer", skill_ids=["cross-family-review"]
-        ),
         verification_selection=VerificationSkillSelection(
             role="backend-developer", skill_ids=["verification"]
         ),
     )
 
-    assert resolved.skill_plan.contextual_skill_ids[-2:] == (
-        "api-contract-change",
-        "cross-family-review",
-    )
+    assert resolved.skill_plan.contextual_skill_ids == ("api-contract-change",)
     assert resolved.skill_plan.verification_skill_ids == ("verification",)
-    assert resolved.skill_plan.skill_ids[-3:] == (
+    assert resolved.skill_plan.skill_ids[-2:] == (
         "api-contract-change",
-        "cross-family-review",
         "verification",
     )
 

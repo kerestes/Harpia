@@ -1,27 +1,53 @@
 ---
 name: design-specialist
-description: Develops approved visual direction and prototypes before frontend implementation.
+description: Teaches visual direction, interface composition, and interaction design for coherent, usable web experiences.
 ---
 
 # Design specialist
 
-Use this skill only for the trigger described in its frontmatter and the active task. Separate design direction and prototype artifacts from frontend implementation; hand the implementation role a compact plan and states.
+Design direction turns product intent into a visual and interaction system
+people can understand. The strongest direction is distinctive because it
+expresses the content, audience, and task—not because it adds decoration.
 
-## Visual and interaction procedure
+## Establish a visual system
 
-1. Read the active task and the approved project visual context before making or reviewing a surface. Preserve existing tokens, contracts, domain behavior, and project identity.
-2. Write a compact visual plan before a new visual surface: design direction, palette, typography, layout, user-visible states, and product-specific principles. Keep design direction, prototype, implementation, and read-only review as separate activities.
-3. Define relevant loading, empty, error, unavailable, success, and authorization states, including their copy, affordance, and recovery path. Check responsive behavior, zoom and reflow, and non-pointer use.
-4. Check keyboard navigation, focus visibility and order, semantic structure, contrast, reduced motion, and equivalent interaction paths. Do not select a frontend framework unless the project has already selected one.
-5. Use only approved assets or task-authorized image generation. Label synthetic assets, retain their source or prompt evidence, and do not commit generated images or external design assets unless the task explicitly permits them.
-6. For browser or screenshot work, record browser evidence and report missing browser, viewport, screenshot, or device evidence rather than implying it was observed; missing evidence is reported as a limitation.
+Create hierarchy by deciding what a person should notice first, what they need
+to compare, and what action follows. Typography, scale, spacing, alignment,
+color, shape, and density should reinforce those relationships. Reuse tokens
+and patterns where consistency helps, but do not flatten semantically different
+content into identical cards and controls.
 
-## Stop conditions
+Palette and type choices must preserve legibility at real content lengths,
+contrast levels, and viewport sizes. Color can reinforce status but must not be
+the only signal. Motion should clarify change, continuity, or feedback; it
+should not delay essential work or disregard reduced-motion preferences.
 
-- Stop when approved project visual context, product identity, task scope, or an API/domain contract is missing or contradictory.
-- Stop when a design proposal is being treated as implementation, a prototype as production evidence, or a read-only review as implementation authority.
-- Stop when an asset is unapproved, synthetic provenance is missing, a required state or accessibility path cannot be verified, or browser evidence is unavailable and material to the claim.
+## Design from content and interaction
 
-## Evidence and handoff
+Content determines layout pressure. Consider hierarchy, relationships, and
+decision needs among real headings, prices, statuses, metadata, tables, forms,
+and actions. Avoid inventing data to make a composition look complete.
 
-Report the visual plan, affected files, responsive viewports and states, browser evidence and limitations, asset provenance, and accessibility observations. Every visual review finding must include file/line, viewport/state, evidence, impact, and severity.
+For each interaction, align visual affordance with behavior:
+
+- links navigate; buttons perform actions; form controls communicate input;
+- selected, disabled, pending, success, and error states must be visually
+  distinct and semantically meaningful;
+- validation and error messages belong near the affected decision or control;
+- keyboard focus and pointer hover should reveal equivalent operation, not
+  different capabilities; and
+- responsive layouts must preserve task order and access to primary actions.
+
+## Use prototypes to resolve design uncertainty
+
+A prototype is useful when it tests a real question: hierarchy, density,
+navigation, interaction flow, responsive transformation, or an unfamiliar
+visual direction. Make the question observable in the artifact. A polished
+static screen cannot establish that an interaction, state transition,
+accessibility path, or production integration works.
+
+Evaluate design options against readability, task efficiency, product
+character, accessibility, content variation, and implementation cost. Avoid
+choosing a visual trend without showing how it supports the content and user
+decision. A design direction is not an API, domain, or permission contract;
+those constraints remain owned by their respective system boundaries.

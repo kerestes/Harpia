@@ -1,5 +1,11 @@
 schema_version: 1
 agents:
+- id: adopter
+  source: adopter.md
+  exposure: delegated
+  role: adopter
+  permission_profile: read_only_review
+  skills: []
 - id: architect
   source: architect.md
   exposure: user-facing
@@ -10,10 +16,7 @@ agents:
   - software-architecture
   - backend-architecture
   - frontend-architecture
-  - data-modeling
-  - catalog-authoring
   - safe-scaffolding
-  - harness-adapters
 - id: concept-tester
   source: concept-tester.md
   exposure: user-facing
@@ -58,10 +61,6 @@ agents:
   skills:
   - project-governance
   - test-driven-development
-  - database-specialist
-  - data-modeling
-  - schema-migrations
-  - transactions-and-concurrency
   - persistence-testing
   - testing-strategy
 - id: design-specialist
@@ -105,7 +104,7 @@ agents:
   permission_profile: read_only_review
   skills:
   - project-governance
-  - security-gate
+  - security-review
 - id: mcp-specialist
   source: mcp-specialist.md
   exposure: gate
@@ -113,8 +112,7 @@ agents:
   permission_profile: read_only_review
   skills:
   - project-governance
-  - mcp-gate
-  - fastmcp-development
+  - mcp-review
 - id: database-reviewer
   source: database-reviewer.md
   exposure: gate
@@ -122,7 +120,7 @@ agents:
   permission_profile: read_only_review
   skills:
   - project-governance
-  - database-gate
+  - database-review
 - id: design-reviewer
   source: design-reviewer.md
   exposure: gate
@@ -130,7 +128,7 @@ agents:
   permission_profile: read_only_review
   skills:
   - project-governance
-  - design-gate
+  - design-review
 - id: context-reviewer
   source: context-reviewer.md
   exposure: reviewer

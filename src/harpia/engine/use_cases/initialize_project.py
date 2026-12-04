@@ -8,7 +8,10 @@ from typing import Literal, NoReturn
 
 import yaml
 
-from harpia.agents.materialization import plan_reviewer_materialization
+from harpia.agents.materialization import (
+    plan_adopter_materialization,
+    plan_reviewer_materialization,
+)
 from harpia.config.global_config import (
     GlobalConfig,
     GlobalConfigError,
@@ -45,7 +48,7 @@ from harpia.scaffolding.writer import (
 )
 
 SUPPORTED_HARNESS_DIRECTORIES = frozenset({".opencode", ".claude", ".codex"})
-APPROVED_STARTER_FILES = frozenset({".gitignore", "AGENTS.md", "CLAUDE.md"})
+APPROVED_STARTER_FILES = frozenset({".gitignore", "AGENTS.md"})
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,7 @@ class InitializeProjectResult:
     registered: bool
     created_files: tuple[Path, ...]
     preserved_files: tuple[Path, ...] = ()
+    adoption_mode: bool = False
 
 
 class InitializationError(ValueError):
@@ -109,6 +113,11 @@ class _MissingInteraction:
         del degradations
         return False
 
+    def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
+        del kind, paths
+        self._fail()
+        return False
+
     def choose_agents(
         self, harness: str, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
@@ -134,7 +143,7 @@ def _is_approved_starter_entry(entry: Path) -> bool:
     return False
 
 
-def _check_initial_project(root: Path) -> None:
+def _check_initial_project(root: Path) -> bool:
     marker = root / ".harpia" / "project.yml"
     if marker.is_file():
         try:
@@ -144,17 +153,14 @@ def _check_initial_project(root: Path) -> None:
                 f"A Harpia project already exists but is invalid: {marker}"
             ) from exc
         raise InitializationConflict(f"Harpia project already initialized: {root}")
-    if (root / ".harpia").exists():
+    if (root / ".harpia").exists() or (root / ".harpia").is_symlink():
         raise InitializationConflict(
             "Initialization stopped: existing .harpia content is not an "
             f"initial project: {root}"
         )
-    for entry in root.iterdir():
-        if not _is_approved_starter_entry(entry):
-            raise InitializationConflict(
-                "Initialization stopped before writes; unexpected project "
-                f"content: {entry.name}"
-            )
+    if (root / "CLAUDE.md").exists() or (root / "CLAUDE.md").is_symlink():
+        raise InitializationConflict("Initialization stopped: root CLAUDE.md exists.")
+    return any(not _is_approved_starter_entry(entry) for entry in root.iterdir())
 
 
 def _context_sources() -> tuple[tuple[str, str], ...]:
@@ -234,6 +240,9 @@ def _write_new_project_files(
     harness: str,
     project_models: tuple[str, ...],
     installation_models: tuple[str, ...],
+    adoption_mode: bool,
+    replacement_targets: tuple[Path, ...],
+    replace_agents_file: bool,
 ) -> tuple[ProjectWriteTransaction, tuple[Path, ...]]:
     metadata_root = root / ".harpia"
     files = [
@@ -251,16 +260,31 @@ def _write_new_project_files(
     )
     # Planner materialization is part of the same bounded transaction. Existing
     # native targets are deliberately omitted and therefore preserved.
-    planner_plan = plan_planner_materialization(
-        root, harness, config.policy or ProjectPolicy.free_with_git_restrictions()
-    )
-    files.extend(planner_plan.files)
+    planner_plan = None
+    if not adoption_mode:
+        planner_plan = plan_planner_materialization(
+            root,
+            harness,
+            config.policy or ProjectPolicy.free_with_git_restrictions(),
+            replace_targets=replacement_targets,
+        )
+        files.extend(planner_plan.files)
     reviewer_plan = plan_reviewer_materialization(
-        root, harness, project_models, installation_models
+        root,
+        harness,
+        project_models,
+        installation_models,
+        replace_targets=replacement_targets,
     )
     files.extend(reviewer_plan.files)
+    adopter_plan = None
+    if adoption_mode:
+        adopter_plan = plan_adopter_materialization(
+            root, harness, replace_targets=replacement_targets
+        )
+        files.extend(adopter_plan.files)
     agents_path = root / "AGENTS.md"
-    if not agents_path.exists():
+    if not agents_path.exists() or replace_agents_file:
         try:
             content = (
                 resource_root() / "templates" / "project" / "AGENTS.md"
@@ -269,10 +293,14 @@ def _write_new_project_files(
             raise InitializationError(
                 "Harpia project templates are unavailable."
             ) from exc
-        files.append(ProjectFile(agents_path, content))
+        files.append(
+            ProjectFile(agents_path, content, replace_existing=replace_agents_file)
+        )
     return (
         write_project_files(ProjectWritePlan(root, tuple(files))),
-        planner_plan.preserved + reviewer_plan.preserved,
+        (planner_plan.preserved if planner_plan else ())
+        + reviewer_plan.preserved
+        + (adopter_plan.preserved if adopter_plan else ()),
     )
 
 
@@ -301,13 +329,19 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         raise InitializationError(f"Project target is not a directory: {root}")
     interaction: InitInteraction = request.interaction or _MissingInteraction()
 
-    # This is intentionally the first interaction, before configuration or policy.
+    adoption_mode = _check_initial_project(root)
+    if any((root / name).is_dir() for name in SUPPORTED_HARNESS_DIRECTORIES):
+        interaction.inform(
+            "A supported native harness directory exists; exact Harpia targets "
+            "may be replaced after confirmation."
+        )
+
+    # Hard conflicts are validated before the first interaction.
     name = request.repository_name or interaction.ask_repository_name()
     name = name.strip()
     if not name:
         raise InitializationError("Repository name must not be blank.")
 
-    _check_initial_project(root)
     try:
         global_config = load_global_config(request.global_config_path)
     except GlobalConfigError as exc:
@@ -360,19 +394,64 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         raise InitializationError(str(exc)) from exc
 
     try:
-        planned_planner = plan_planner_materialization(
-            root, global_config.harness.name, preset
+        planned_planner = (
+            None
+            if adoption_mode
+            else plan_planner_materialization(root, global_config.harness.name, preset)
         )
-        if planned_planner.degradations:
+        if planned_planner and planned_planner.degradations:
             confirm = getattr(interaction, "confirm_degradations", None)
             if not callable(confirm) or not confirm(planned_planner.degradations):
                 raise InitializationError(
                     "Planner policy degradation was not explicitly confirmed."
                 )
+        replacement_targets: tuple[Path, ...] = ()
+        if (root / "AGENTS.md").exists() or (root / "AGENTS.md").is_symlink():
+            if not interaction.confirm_replacement("AGENTS.md", (root / "AGENTS.md",)):
+                raise InitializationError("AGENTS.md replacement was not confirmed.")
+            replace_agents_file = True
+        else:
+            replace_agents_file = False
+        collisions_list: list[Path] = []
+        if not adoption_mode:
+            collisions_list.extend(
+                plan_planner_materialization(
+                    root, global_config.harness.name, preset
+                ).preserved
+            )
+        collisions_list.extend(
+            plan_reviewer_materialization(
+                root,
+                global_config.harness.name,
+                tuple(declaration.model for declaration in selected_agents),
+                tuple(global_config.harness.model_preferences),
+            ).preserved
+        )
+        if adoption_mode:
+            collisions_list.extend(
+                plan_adopter_materialization(root, global_config.harness.name).preserved
+            )
+        collisions = tuple(dict.fromkeys(collisions_list))
+        if collisions:
+            interaction.inform(
+                "Exact Harpia agent/skill targets selected for replacement: "
+                + ", ".join(map(str, collisions))
+            )
+            if not interaction.confirm_replacement("Harpia agent/skill", collisions):
+                raise InitializationError(
+                    "Harpia agent/skill replacement was not confirmed."
+                )
+            replacement_targets = collisions
         transaction, preserved = _write_new_project_files(
-            root, config, _context_sources(), global_config.harness.name,
+            root,
+            config,
+            _context_sources(),
+            global_config.harness.name,
             tuple(declaration.model for declaration in selected_agents),
             tuple(global_config.harness.model_preferences),
+            adoption_mode,
+            replacement_targets,
+            replace_agents_file,
         )
     except (ProjectWriteError, ValueError) as exc:
         raise InitializationError(str(exc)) from exc
@@ -391,7 +470,9 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         raise InitializationError(
             f"Core registration failed: {exc}.{recovery}"
         ) from exc
-    return InitializeProjectResult(config, address, registered, created, preserved)
+    return InitializeProjectResult(
+        config, address, registered, created, preserved, adoption_mode
+    )
 
 
 __all__ = [

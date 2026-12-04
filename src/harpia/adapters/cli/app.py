@@ -61,9 +61,7 @@ class TerminalInitInteraction(InitInteraction):
         destructive = str(
             typer.prompt("Git destructive policy", default="deny")
         ).strip()
-        worktree = str(
-            typer.prompt("Git worktree policy", default="deny")
-        ).strip()
+        worktree = str(typer.prompt("Git worktree policy", default="deny")).strip()
         return GitPolicy(
             local_mutations=cast(Permission, local_mutations),
             remote_writes=cast(Permission, remote_writes),
@@ -79,9 +77,7 @@ class TerminalInitInteraction(InitInteraction):
         builds_and_runs = str(
             typer.prompt("Docker build/run policy", default="approve")
         ).strip()
-        return DockerPolicy(
-            builds_and_runs=cast(Literal["approve"], builds_and_runs)
-        )
+        return DockerPolicy(builds_and_runs=cast(Literal["approve"], builds_and_runs))
 
     def choose_network_policy(self) -> Literal["allow", "approve", "deny"]:
         return cast(
@@ -127,6 +123,12 @@ class TerminalInitInteraction(InitInteraction):
 
     def inform(self, message: str) -> None:
         typer.echo(message)
+
+    def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
+        typer.echo(f"Existing {kind} targets will be replaced:")
+        for path in paths:
+            typer.echo(f"- {path}")
+        return typer.confirm(f"Replace these exact {kind} targets?", default=False)
 
     def confirm_degradations(self, degradations: tuple[str, ...]) -> bool:
         typer.echo("Planner policy degradations:")
@@ -201,6 +203,11 @@ def init() -> None:
     typer.echo(
         f"Registered project with Harpia core ({len(result.project.agents)} agent(s))."
     )
+    if result.adoption_mode:
+        typer.echo(
+            "Repository adoption is not implemented; only the inert adopter "
+            "placeholder was materialized."
+        )
     for path in result.preserved_files:
         typer.echo(f"Preserved existing planner target: {path}")
 

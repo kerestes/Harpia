@@ -3,7 +3,10 @@ from pathlib import Path
 
 import yaml
 
-from harpia.agents.materialization import plan_reviewer_materialization
+from harpia.agents.materialization import (
+    plan_adopter_materialization,
+    plan_reviewer_materialization,
+)
 
 
 def _frontmatter(content: str) -> dict[str, object]:
@@ -21,8 +24,10 @@ def test_reviewer_contracts_are_equivalent_but_textually_distinct() -> None:
         ("relevant context", "applicable context"),
         ("read-only",),
         ("objective findings", "objective evidence"),
-        ("Critical, High, Medium, Low, or Informational",
-         "Critical, High, Medium, Low, or Informational."),
+        (
+            "Critical, High, Medium, Low, or Informational",
+            "Critical, High, Medium, Low, or Informational.",
+        ),
     )
     assert all(
         all(
@@ -125,3 +130,26 @@ def test_existing_reviewer_files_and_symlinks_are_preserved(tmp_path: Path) -> N
     assert existing.read_text(encoding="utf-8") == "existing"
     assert link.is_symlink()
     assert set(plan.preserved) == {existing, link}
+
+
+def test_adopter_placeholder_is_selectable_and_parseable_in_all_native_formats(
+    tmp_path: Path,
+) -> None:
+    for harness, suffix in (
+        ("OpenCode", ".md"),
+        ("Codex", ".toml"),
+        ("Claude Code", ".md"),
+    ):
+        plan = plan_adopter_materialization(tmp_path, harness)
+        assert len(plan.files) == 1
+        artifact = plan.files[0]
+        assert artifact.path.name == f"adopter{suffix}"
+        assert "adoption are not implemented" in artifact.content.lower()
+        if harness == "Codex":
+            native = tomllib.loads(artifact.content)
+            assert native["name"] == "adopter"
+            assert "scan files" in native["developer_instructions"]
+        else:
+            metadata = _frontmatter(artifact.content)
+            assert metadata.get("name", "adopter") == "adopter"
+            assert "does not scan files" in artifact.content

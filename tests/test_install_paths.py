@@ -128,3 +128,54 @@ def test_contract_parsing_is_pure(monkeypatch: pytest.MonkeyPatch) -> None:
     assert endpoint.tags_url == "https://ollaya.example.test/api/tags"
     assert tags.models == ("winnow:e4b",)
     assert decision.answer == "ready"
+
+
+@pytest.mark.parametrize(
+    ("entered", "expected"),
+    [
+        ("100.84.71.9", "http://100.84.71.9:11435"),
+        ("100.84.71.9:8080", "http://100.84.71.9:8080"),
+        ("https://ollaya.example.test:8443/path/", "https://ollaya.example.test:8443/path"),
+    ],
+)
+def test_ollaya_endpoint_normalizes_ipv4_and_preserves_url_behavior(
+    entered: str, expected: str
+) -> None:
+    assert OllayaEndpoint.from_url(entered).base_url == expected
+
+
+@pytest.mark.parametrize(
+    "entered",
+    [
+        "localhost",
+        "100.84.71",
+        "999.84.71.9",
+        "100.84.71.9:abc",
+        "100.84.71.9:70000",
+        "2001:db8::1",
+        "http://[2001:db8::1]:11435",
+        "https://[::1]/api",
+    ],
+)
+def test_ollaya_endpoint_rejects_invalid_bare_inputs_and_ipv6(entered: str) -> None:
+    with pytest.raises(contracts.InstallError):
+        OllayaEndpoint.from_url(entered)
+
+
+@pytest.mark.parametrize(
+    "entered",
+    ["http://2001:db8::1", "http://2001:db8::1:8080"],
+)
+def test_ollaya_endpoint_rejects_unbracketed_ipv6_url_authority(entered: str) -> None:
+    with pytest.raises(contracts.InstallError):
+        OllayaEndpoint.from_url(entered)
+
+
+def test_ollaya_endpoint_rejects_unicode_decimal_bare_port() -> None:
+    with pytest.raises(contracts.InstallError):
+        OllayaEndpoint.from_url("100.84.71.9:١١٤٣٥")
+
+
+def test_ollaya_endpoint_unsupported_scheme_uses_absolute_url_diagnostic() -> None:
+    with pytest.raises(contracts.InstallError, match="absolute http or https URL"):
+        OllayaEndpoint.from_url("ftp://host:21")

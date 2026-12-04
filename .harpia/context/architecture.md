@@ -30,7 +30,7 @@ typed task or invocation selection / typed verification selection
      -> optional native materialization through the bounded project writer
 ```
 
-The schema-version-1 `libraries/skills/registry.yml` allowlist contains 82
+The schema-version-1 `libraries/skills/registry.yml` allowlist contains 73
 portable `SKILL.md` resources. The loader validates resource metadata, safe
 registered paths, classifications, activations, dependencies, conflicts, and
 references from repository or installed roots. Agent role resources are joined
@@ -38,6 +38,9 @@ with only explicit canonical approved-plan selections and typed contextual
 selections. Composition preserves role, approved-plan, contextual, and trailing
 verification group order, deduplicates resources, checks cross-group
 relationships, and does not alter the effective permission plan.
+`fastmcp-development` is task activated and has no compatible-role restriction
+in the registry, but remains available only through explicit contextual
+selection.
 
 Approved stack planning validates catalog skill references and resolves only
 explicit canonical technology IDs. Relational and document data-model catalog
@@ -162,22 +165,26 @@ harpia init
   -> initialize_project use case
       -> global harness/model snapshot
       -> repository-local ProjectPolicy construction and confirmation
-      -> planner and reviewer materialization plans
+      -> mode-specific planner/adopter and reviewer materialization plans
       -> reusable bounded scaffolding writer
       -> canonical managed-root project registry
 ```
 
-Initialization asks for the repository name first. It validates the target
-before writes, accepts only the approved starter content, preserves existing
-starter and supported harness files, and writes local `.harpia/project.yml`,
-context files, and a missing `AGENTS.md`. It materializes the canonical
-planner, `project-discovery` skill, and `reviewer`/`reviewer-2` pair for the
-selected harness within the same bounded write transaction. Reviewer models use
-project declarations before installation preferences, distribute one model to
+Initialization stops before interaction or writes if any `.harpia` path or a
+root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
+are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
+harness directories; any other root content selects adoption-placeholder mode
+without stack inference. Both modes write local `.harpia/project.yml`,
+context/task files, and an `AGENTS.md` after explicit confirmation if it
+already exists. Starter mode materializes the canonical planner,
+`project-discovery` skill, and reviewer pair; adoption mode materializes only
+the inert, selectable adopter placeholder and reviewer pair, not
+planner/discovery. Existing exact Harpia agent/skill targets require explicit
+replacement confirmation, while unrelated native files are preserved. Reviewer
+models use project declarations before installation preferences, distribute one model to
 both reviewers, preserve two-model order, and omit the field when both sources
 are empty; OpenCode and Claude Code preserve model identifiers as YAML strings,
-and Codex uses `developer_instructions`. Existing native planner, skill,
-and reviewer targets are preserved and reported. Project policy is local
+and Codex uses `developer_instructions`. Project policy is local
 metadata; initialization does not modify installation-wide configuration. The
 CLI presents all current policy fields and
 requires explicit confirmation before project files or the registry are written.
@@ -225,11 +232,18 @@ harness capability declarations remain the adapter boundary.
 `scaffolding.writer` owns bounded application of an approved project-file plan.
 It validates that resolved targets remain under the project root, creates
 parent directories safely, records each created
-path immediately, and creates new files without replacing an existing target.
+path immediately, creates new files without replacing an existing target, and
+performs only explicitly confirmed planned replacements.
+Before resolving planned targets, it checks the original lexical parent
+components and rejects symlinks, preventing a confirmed Harpia target from
+redirecting through an in-project symlink.
 On failure it removes only paths created by the transaction; rollback failures
 are returned as deterministic recovery paths. The writer is reusable by future
 scaffolding or MCP use cases but does not implement a general transaction
-framework or any MCP business tool.
+framework or any MCP business tool. Replacement and rollback remain vulnerable
+to concurrent edits (`HARPIA-INIT-MED-002`, unresolved); the accepted
+`HARPIA-INIT-CORR-LOW-001` test gap means new-file-only symlink-parent rejection
+is not isolated by the focused regression tests.
 
 ## Current installation lifecycle
 
@@ -259,13 +273,22 @@ preserved and reported.
 
 Runtime onboarding is coordinated by `install.onboarding` through a typed
 collaborator protocol; `installer.py` supplies the adapter to prompts, gateway,
-installer runner, model selection, and readiness checks. An explicitly entered
-alternate URL is probed first as the selected endpoint. If unavailable, the
-operator is shown a retry choice reflecting whether local Ollaya is currently
-known available; local setup is performed only after selection and its separate
-authorization. The shell `install.sh --dry-run` is a dependency-light,
-network-free input validation/presentation path; injected-gateway
-`InstallerFlow.plan()` in
+installer runner, model selection, and readiness checks. Endpoint validation in
+`install.contracts` accepts bare IPv4 and normalizes it to HTTP with port
+`11435` unless a port is explicit; full absolute HTTP(S) URLs retain their
+existing normalization. IPv6 is unsupported, including unbracketed IPv6 URL
+authorities. Bare IPv4 ports require ASCII decimal digits. Unsupported URL
+schemes receive the absolute HTTP(S)-URL diagnostic. Three accepted
+informational endpoint residuals remain unresolved: malformed bracketed URLs
+may raise raw `ValueError`, the non-string endpoint diagnostic omits IPv4, and
+an onboarding rejection test uses a broad `ValueError` assertion; see
+`current_state.md` and `decisions.md`. An explicitly entered alternate endpoint
+is probed first as the selected endpoint. If unavailable, the operator is shown
+a retry choice reflecting whether local Ollaya is currently known available;
+local setup is performed only after selection and its separate authorization.
+The shell
+`install.sh --dry-run` is a dependency-light, network-free input
+validation/presentation path; injected-gateway `InstallerFlow.plan()` in
 `install.flow` performs discovery and typed readiness but applies no filesystem
 changes.
 
@@ -556,10 +579,17 @@ Informational raw-text zero-model test observations remain deferred. The
 remaining low coverage and Ollaya numeric-overflow risks are accepted residuals;
 live Ollaya and real registered-project MCP interoperability remain unverified.
 
+The operator approved promotion of
+`HARPIA-SKILLS-DATABASE-REFINE-001-CORR-003` with two accepted unresolved
+residuals: `CORR-003-HIGH-001` (unrelated agent-contract tests removed) and
+`CORR-003-MEDIUM-001` (canonical context-index structural coverage removed).
+They remain risks, not corrected findings; see the active task for the exact
+review findings and operator disposition.
+
 ## Persistence
 
 There is no database. Canonical planner sources remain in `libraries/agents/`,
-and the 82-resource portable skill library and registry remain in
+and the 73-resource portable skill library and registry remain in
 `libraries/skills/`; native copies are project-local and are not
 ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration and

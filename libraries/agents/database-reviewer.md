@@ -6,7 +6,7 @@ role: database-reviewer
 permission_profile: read_only_review
 skills:
 - project-governance
-- database-gate
+- database-review
 ---
 
 # Database reviewer gate

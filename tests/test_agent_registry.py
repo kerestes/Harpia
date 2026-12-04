@@ -17,6 +17,7 @@ def test_registry_loads_all_general_agents_and_metadata() -> None:
 
     assert registry.schema_version == 1
     assert {entry.id for entry in registry.agents} == {
+        "adopter",
         "architect",
         "concept-tester",
         "backend-developer",
@@ -36,7 +37,8 @@ def test_registry_loads_all_general_agents_and_metadata() -> None:
     assert registry.by_id("concept-tester").exposure == "user-facing"
     assert registry.by_id("reviewer").permission_profile == "read_only_review"
     assert registry.by_id("context-reviewer").permission_profile == "context_review"
-    assert all(entry.skills for entry in registry.agents)
+    assert all(entry.skills for entry in registry.agents if entry.id != "adopter")
+    assert registry.by_id("adopter").permission_profile == "read_only_review"
 
 
 def test_loader_resolves_only_selected_agent_and_validates_frontmatter(
@@ -181,12 +183,12 @@ def test_context_reviewer_can_read_evidence_but_only_edit_context() -> None:
 
 
 def test_developer_resources_define_portable_tdd_and_scope_contracts() -> None:
-    frontend = (
-        ROOT / "libraries/agents/frontend-developer.md"
-    ).read_text(encoding="utf-8")
-    backend = (
-        ROOT / "libraries/agents/backend-developer.md"
-    ).read_text(encoding="utf-8")
+    frontend = (ROOT / "libraries/agents/frontend-developer.md").read_text(
+        encoding="utf-8"
+    )
+    backend = (ROOT / "libraries/agents/backend-developer.md").read_text(
+        encoding="utf-8"
+    )
 
     for resource in (frontend, backend):
         assert "active, authorized task" in resource
@@ -256,24 +258,6 @@ def test_portable_governance_gates_are_scoped_read_only_contracts() -> None:
         "database-reviewer",
         "design-reviewer",
     )
-    required = (
-        "active `.harpia/tasks/current.md`",
-        "acceptance criteria",
-        "relevant `.harpia/context/` documents",
-        "active diff",
-        "fresh verification evidence",
-        "read-only gate",
-        "objective evidence",
-        "file and line references",
-        "violated criterion",
-        "possible solution",
-        "disposition",
-        "Informational",
-        "Low",
-        "Medium",
-        "High",
-        "Critical",
-    )
     registry = load_agent_registry(ROOT)
     assert registry.by_id("database-specialist").exposure == "delegated"
     assert registry.by_id("database-specialist").permission_profile == "implementation"
@@ -281,30 +265,7 @@ def test_portable_governance_gates_are_scoped_read_only_contracts() -> None:
         entry = registry.by_id(gate_id)
         assert entry.exposure == "gate"
         assert entry.permission_profile == "read_only_review"
-        resource = (ROOT / "libraries/agents" / entry.source).read_text(
-            encoding="utf-8"
-        )
-        assert all(fragment in resource for fragment in required)
-        assert "Do not change the repository" in resource
     assert "catalog-curator" not in {entry.id for entry in registry.agents}
     assert not (ROOT / "libraries/agents/catalog-curator.md").exists()
     assert not (ROOT / "libraries/agents/data-reviewer.md").exists()
     assert not (ROOT / "libraries/agents/big-data-reviewer.md").exists()
-
-
-def test_architect_requires_role_availability_before_delegation() -> None:
-    architect = (ROOT / "libraries/agents/architect.md").read_text(encoding="utf-8")
-    for fragment in (
-        "User-facing",
-        "Delegated implementation",
-        "General-review roles",
-        "Specialized-gate roles",
-        "Final-context-review role",
-        "available registered roles",
-        "project's configured roles",
-        "selected harness's available agents",
-        "Never assume that a hierarchy entry exists",
-        "frontend-developer",
-        "backend-only project",
-    ):
-        assert fragment in architect

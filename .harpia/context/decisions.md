@@ -18,22 +18,41 @@
 - Package distributable libraries, catalog markers, and templates as
   `share/harpia` data-files; allow `HARPIA_DATA_DIR` to select a non-standard
   resource location.
-- Implement the initial `harpia init` slice through an explicit typed CLI-to-engine request. It targets the invocation directory, asks for the repository name first, validates approved starter content before writes, preserves existing starter and supported harness files, and writes local project metadata/context without creating `.harpia/agents/` or `.harpia/skills/`.
+- Implement `harpia init` through an explicit typed CLI-to-engine request. It
+  targets the invocation directory and stops before interaction or writes if
+  `.harpia` or root `CLAUDE.md` exists. Starter content is `.git`, README/license
+  files, `.gitignore`, `AGENTS.md`, and supported harness directories; any other
+  root content selects adoption-placeholder mode without stack inference.
+  Starter mode materializes planner, discovery skill, and reviewers; adoption
+  mode materializes the inert adopter placeholder and reviewers only. Require
+  explicit confirmation before replacing an existing `AGENTS.md` or exact
+  Harpia agent/skill targets, while preserving unrelated native files. Write
+  local project metadata/context without creating `.harpia/agents/` or
+  `.harpia/skills/`.
 - Keep project policy local to project metadata and the installation-local core registry; `harpia init` must not modify installation-wide configuration. Represent the approved `free-with-git-restrictions` policy by semantic filesystem, shell, refined Git (`inspection`, `local_mutations`, `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and `destructive`), network, and secrets groups, with strict validation and deny-by-default unknown operations. Present the complete policy and require explicit confirmation before project or registry writes.
 - Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
-- Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file write boundary. It validates root-contained paths, preserves pre-existing files, tracks created paths immediately, and rolls back only its own paths while reporting deterministic recovery paths. It is reusable by future scaffolding/MCP use cases and is not a general transaction framework.
+- Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
+  write boundary. It validates root-contained paths, rejects symlinked lexical
+  parents before resolving planned targets, preserves pre-existing files unless
+  replacement is explicitly confirmed, tracks created paths immediately, and
+  rolls back its own paths while reporting deterministic recovery paths. It is
+  reusable by future scaffolding/MCP use cases and is not a general transaction
+  framework.
 - Keep harness-neutral agents and skills in the tracked Harpia sources.
   Harness-specific agent/skill files are generated/imported into local native
   directories. The root `.opencode/` directory is ignored; its importer command
   is future work.
 - Keep `reviewer` and `reviewer-2` as the canonical independent, read-only
-  reviewer pair. During `harpia init`, materialize only their native OpenCode,
-  Codex, and Claude Code artifacts through the bounded no-overwrite writer; use
+  reviewer pair. During `harpia init`, materialize their native OpenCode,
+  Codex, and Claude Code artifacts through the bounded writer; use
   project model declarations before installation preferences, share one model
   when only one is available, preserve declaration order for two models, and
   omit `model` when both sources are empty. OpenCode and Claude Code preserve
   model identifiers as YAML strings. The Ollaya decider model is not a reviewer
-  fallback, and Codex uses `developer_instructions`.
+  fallback, and Codex uses `developer_instructions`. Existing exact native
+  Harpia targets may be replaced only after explicit confirmation; unrelated
+  native files are preserved. Adoption-mode adopter materialization is an
+  inert placeholder, not a working scan/adoption capability.
 - Keep governance roles explicit in the portable registry: `qa-engineer`,
   `security-reviewer`, `mcp-specialist`, `database-reviewer`, and
   `design-reviewer` are read-only gates using `read_only_review`;
@@ -91,6 +110,9 @@
   `winnow:12b`), and permit alternate endpoints only for already-available
   models. Persist only the real Ollaya identifier and require typed
   `choice: ready` readiness before configuration is written.
+- Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
+  `11435`, and retain an explicitly supplied port. Continue supporting absolute
+  HTTP(S) URLs and reject IPv6 as unsupported.
 - Stream `ollaya pull MODEL` output through the injected subprocess boundary,
   retain the exit code and diagnostics, and never use a bare interactive
   `ollaya run MODEL` invocation.
@@ -197,8 +219,8 @@
   compatibility approval or implementation tools under this decision.
 - Model harness-enforceable planner capabilities explicitly; compute policy
   degradations and require explicit operator confirmation before writing planner
-  files when a restriction is unsupported. Preserve pre-existing planner and
-  skill targets and report their paths through initialization. Claude Code
+  files when a restriction is unsupported. Identify colliding planner and skill
+  targets and require explicit replacement confirmation. Claude Code
   planner files must include `name: planner` and `description`.
 
 - Keep the effective agent permission model as an intersection of role baseline,
@@ -231,7 +253,7 @@
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-1 registry with 82
+- Keep the skill library as a strict schema-version-1 registry with 73
   harness-neutral portable resources. Validate metadata, activations,
   classifications, relationships, and registered source paths; load only
   explicitly selected resources from repository or installed roots.
@@ -271,6 +293,9 @@
   dispositions and review evidence.
 
 ## Accepted residual risks
+- The corrective task's `HARPIA-INIT-CORR-LOW-001` new-file symlink-parent test
+  gap is accepted as non-blocking and remains unresolved; it is not described as
+  corrected.
 - The operator accepted that the support lookup may report the
   `no-auxiliary-store` catalog selection sentinel as supported. The operator also
   accepted runtime aliases beyond Node.js resolving through their parent language
@@ -346,6 +371,15 @@
   setup again; and tests do not observe `run_shell()` to verify that official
   installer execution occurs only after authorization. These are accepted
   residual risks/coverage gaps, not resolved findings.
+- The corrective task `HARPIA-OLLAYA-IPV4-PORT-001-CORR-001` corrected only the
+  three accepted origin findings it was authorized to address:
+  `MED-001` rejects unbracketed IPv6 URL authorities, `LOW-001` requires ASCII
+  decimal digits in bare IPv4 ports, and `LOW-002` gives unsupported URL
+  schemes the absolute HTTP(S)-URL diagnostic. Three accepted informational
+  origin findings remain unresolved: malformed bracketed URLs may raise raw
+  `ValueError` from `urlsplit`; the non-string endpoint diagnostic omits IPv4;
+  and one onboarding rejection test still asserts broad `ValueError` rather
+  than `InstallError`. These residuals are not described as corrected.
 - The operator approved the installer MCP integration with three additional
   residual observations: registration target paths remain informational
   absolute/basename metadata and are not bound to a harness-specific config
@@ -365,9 +399,18 @@
   CLI test-isolation issue, is resolved and verified. SCOPE-002 and earlier
   ownership/verification observations remain informational or non-blocking
   accepted history.
+- The operator approved promotion of
+  `HARPIA-SKILLS-DATABASE-REFINE-001-CORR-003` with accepted unresolved
+  residuals `CORR-003-HIGH-001` (unrelated agent-contract tests were removed)
+  and `CORR-003-MEDIUM-001` (canonical context-index structural coverage was
+  removed). These remain risks, not corrected findings; see
+  `.harpia/tasks/current.md` for the evidence and disposition.
 
 ## Open
 
+- The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
+  remains unresolved, unaccepted, and outside the symlink-parent correction;
+  operator disposition is pending.
 - Approve the first concrete stack definitions before adding catalog entries.
 - Validate the broader Ollaya discovery/authentication and model-availability
   contract against its implementation before expanding readiness semantics.

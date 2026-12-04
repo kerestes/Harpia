@@ -9,10 +9,7 @@ skills:
 - software-architecture
 - backend-architecture
 - frontend-architecture
-- data-modeling
-- catalog-authoring
 - safe-scaffolding
-- harness-adapters
 ---
 
 # Harpia architect

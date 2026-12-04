@@ -1,28 +1,60 @@
 ---
 name: fastmcp-development
-description: Implements approved FastMCP tools as thin adapters over shared typed application requests.
+description: Teaches how to build FastMCP protocol adapters that translate validated MCP inputs to shared typed application operations.
 ---
 
 # FastMCP development
 
-Use this skill only for the active task and approved contract. Define protocol input/output at the adapter, translate to a typed request, dispatch shared use cases, sanitize expected errors, and keep filesystem effects out of the adapter.
+An MCP tool is a protocol adapter around an application capability. Its
+declaration, input validation, translation, execution, and serialized result
+form one observable contract. The adapter should expose the use case without
+reimplementing its business rules or leaking framework objects into the
+application.
 
-Use a thin adapter over a shared typed request; do not turn protocol translation into an application use case.
+## Shape the tool boundary
 
-## Procedure
+- Give each tool a narrow name and description that tell a client what
+  capability it invokes and what result to expect.
+- Define input fields with deliberate requiredness, types, defaults, and
+  descriptions. Keep protocol input validation at the adapter and validate
+  business invariants again at their owning application boundary.
+- Translate wire-shaped values into the application's typed request. Do not
+  pass a FastMCP request/context object deep into domain or engine code.
+- Dispatch the shared use case used by other entrypoints. A protocol-specific
+  adapter should not grow a second implementation of a decision already owned
+  by the application.
+- Translate expected application outcomes into stable MCP results; do not
+  return internal exceptions, arbitrary model objects, or implementation
+  details that clients cannot safely interpret.
 
-1. Read the active task, approved contracts, relevant architecture, repository policy, and actual project conventions before planning a change.
-2. Identify the adapter, typed request, use case, domain rule, persistence or external-effect boundary, and test owner. Preserve dependency direction and keep gates separate from implementation authority.
-3. Implement or review only the approved behavior. Require an approved contract before adding an endpoint, schema, migration, queue, retry, permission, or external effect. Inspect actual manifests, lockfiles, runtime configuration, and test scripts when the technology makes them relevant; never invent versions or commands.
-4. Use deterministic fixtures and tests. Cover expected failures, invalid input, side effects, repeatability, recovery, and boundary translation appropriate to this skill.
-5. Report limitations and unverified external behavior rather than replacing missing evidence with assumptions.
+## Preserve protocol and execution semantics
 
-## Stop conditions
+MCP schema acceptance is not proof that the application receives the intended
+meaning. Exercise missing, malformed, unsupported, boundary, and valid inputs
+through the adapter. Check that the output is serializable and that errors
+preserve the distinction between caller mistakes, expected domain outcomes,
+and unexpected failures without disclosing secrets or stack traces.
 
-- Stop when an approved contract, architecture boundary, data owner, security decision, or task whitelist is missing or contradictory.
-- Stop before an unapproved endpoint, schema, migration, queue, retry, permission, dependency, or external side effect.
-- Stop when a test cannot distinguish the intended behavior from fixture or environment behavior, or when side effects cannot be inspected safely.
+Keep transport lifecycle concerns at the adapter: cancellation, request
+context, session-scoped state, and stdio framing should not become hidden
+application dependencies. For stdio, protocol messages must remain on stdout
+and diagnostics on stderr. A tool annotation or description of read-only or
+idempotent behavior is not enforcement; the use case and its effects must
+match that claim.
 
-## Evidence and handoff
+## Keep side effects and ownership visible
 
-Report the approved contract and boundary map, changed files, deterministic test commands and exit codes, expected failures and side-effect checks, limitations, and severity-ordered deviations. A gate hands off findings; it does not authorize implementation.
+Trace persistence, filesystem, network, subprocess, and external-service
+effects through the dispatched use case. Protocol translation should not add
+unreviewed effects or bypass the application's policy boundary. A result must
+not imply atomicity across external systems or report success before required
+effects have completed.
+
+## Evidence at the MCP boundary
+
+Use focused adapter tests for schema-to-request translation, expected and
+unexpected errors, result serialization, and transport-specific behavior.
+Use use-case tests for business rules and integration tests when engine or
+transport behavior is material. A direct use-case test alone cannot establish
+the MCP wire contract; a schema test alone cannot establish that the real
+operation or serializer behaves as declared.

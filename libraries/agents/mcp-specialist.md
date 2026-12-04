@@ -6,8 +6,7 @@ role: mcp-specialist
 permission_profile: read_only_review
 skills:
 - project-governance
-- mcp-gate
-- fastmcp-development
+- mcp-review
 ---
 
 # MCP specialist gate

@@ -16,6 +16,7 @@ class ProjectFile:
 
     path: Path
     content: str
+    replace_existing: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,7 @@ class ProjectWriteTransaction:
 
     _created_files: list[Path] = field(default_factory=list)
     _created_directories: list[Path] = field(default_factory=list)
+    _replaced_files: dict[Path, tuple[bytes, int]] = field(default_factory=dict)
 
     @property
     def created_files(self) -> tuple[Path, ...]:
@@ -86,6 +88,11 @@ class ProjectWriteTransaction:
         """Remove this attempt's files and empty directories, reporting failures."""
 
         failures: list[Path] = []
+        for path, (content, mode) in reversed(tuple(self._replaced_files.items())):
+            try:
+                _restore_file(path, content, mode)
+            except OSError:
+                failures.append(path)
         for path in reversed(self._created_files):
             try:
                 _remove_created_file(path)
@@ -108,6 +115,21 @@ def _remove_created_file(path: Path) -> None:
     if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
         raise OSError(f"Created file is no longer a removable file: {path}")
     path.unlink()
+
+
+def _restore_file(path: Path, content: bytes, mode: int) -> None:
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".restore", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _remove_created_directory(path: Path) -> None:
@@ -133,7 +155,44 @@ def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, .
     seen: set[Path] = set()
     for planned in plan.files:
         candidate = planned.path if planned.path.is_absolute() else root / planned.path
-        target = candidate.expanduser().resolve(strict=False)
+        candidate = candidate.expanduser()
+        try:
+            lexical_relative = candidate.relative_to(root)
+        except ValueError as exc:
+            raise ProjectWriteError(
+                f"Project write path escapes the project root: {planned.path}"
+            ) from exc
+
+        # Inspect the original lexical parents before resolving them: resolving
+        # first would hide an in-project symlink by exposing only its destination.
+        lexical_parent = root
+        for part in lexical_relative.parts[:-1]:
+            if part == "..":
+                if lexical_parent == root:
+                    raise ProjectWriteError(
+                        f"Project write path escapes the project root: {planned.path}"
+                    )
+                lexical_parent = lexical_parent.parent
+                continue
+            lexical_parent /= part
+            try:
+                mode = lexical_parent.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise ProjectWriteError(
+                    f"Project write path is unavailable: {lexical_parent}"
+                ) from exc
+            if stat.S_ISLNK(mode):
+                raise ProjectWriteError(
+                    f"Project write path contains a symlink: {lexical_parent}"
+                )
+            if not stat.S_ISDIR(mode):
+                raise ProjectWriteError(
+                    f"Project write parent is not a directory: {lexical_parent}"
+                )
+
+        target = candidate.parent.resolve(strict=False) / candidate.name
         try:
             relative = target.relative_to(root)
         except ValueError as exc:
@@ -168,7 +227,18 @@ def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, .
                 raise ProjectWriteError(
                     f"Project write parent is not a directory: {current}"
                 )
-        resolved.append(ProjectFile(target, planned.content))
+        if planned.replace_existing:
+            try:
+                existing_mode = target.lstat().st_mode
+            except FileNotFoundError as exc:
+                raise ProjectWriteError(
+                    f"Replacement target does not exist: {target}"
+                ) from exc
+            if not stat.S_ISREG(existing_mode):
+                raise ProjectWriteError(
+                    f"Replacement target is not a regular file: {target}"
+                )
+        resolved.append(ProjectFile(target, planned.content, planned.replace_existing))
     return root, tuple(resolved)
 
 
@@ -194,16 +264,26 @@ def _ensure_parent(transaction: ProjectWriteTransaction, parent: Path) -> None:
 
 
 def _write_file(
-    transaction: ProjectWriteTransaction, target: Path, content: str
+    transaction: ProjectWriteTransaction,
+    target: Path,
+    content: str,
+    replace_existing: bool = False,
 ) -> None:
     """Create one file without replacing a path that appeared concurrently."""
 
     try:
-        target.lstat()
+        target_mode = target.lstat().st_mode
     except FileNotFoundError:
-        pass
-    else:
-        raise FileExistsError(target)
+        target_mode = None
+    if target_mode is not None:
+        if not replace_existing:
+            raise FileExistsError(target)
+        if not stat.S_ISREG(target_mode):
+            raise OSError(f"Replacement target is not a regular file: {target}")
+        transaction._replaced_files[target] = (
+            target.read_bytes(),
+            stat.S_IMODE(target_mode),
+        )
 
     fd, temporary_name = tempfile.mkstemp(
         prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
@@ -213,11 +293,16 @@ def _write_file(
     try:
         os.close(fd)
         temporary.write_text(content, encoding="utf-8")
-        # A hard link is an atomic no-overwrite creation on the same filesystem.
-        os.link(temporary, target)
-        transaction._record_file(target)
-        temporary.unlink()
-        transaction._forget_file(temporary)
+        if replace_existing and target_mode is not None:
+            os.chmod(temporary, stat.S_IMODE(target_mode))
+            os.replace(temporary, target)
+            transaction._forget_file(temporary)
+        else:
+            # A hard link is an atomic no-overwrite creation on the same filesystem.
+            os.link(temporary, target)
+            transaction._record_file(target)
+            temporary.unlink()
+            transaction._forget_file(temporary)
     except Exception:
         try:
             os.close(fd)
@@ -234,7 +319,12 @@ def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
     try:
         for planned in files:
             _ensure_parent(transaction, planned.path.parent)
-            _write_file(transaction, planned.path, planned.content)
+            if planned.replace_existing:
+                _write_file(
+                    transaction, planned.path, planned.content, replace_existing=True
+                )
+            else:
+                _write_file(transaction, planned.path, planned.content)
     except (OSError, ValueError) as exc:
         recovery_paths = transaction.rollback()
         raise ProjectWriteError(

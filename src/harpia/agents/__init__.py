@@ -14,6 +14,7 @@ from .loader import (
 from .materialization import (
     ReviewerMaterialization,
     materialize_agent_skills,
+    plan_adopter_materialization,
     plan_agent_skill_materialization,
     plan_reviewer_materialization,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "materialize_agent_skills",
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
+    "plan_adopter_materialization",
     "Exposure",
     "PermissionProfileName",
     "ResolvedAgentPlan",

@@ -1,28 +1,70 @@
 ---
 name: mcp-review
-description: Reviews approved MCP protocol boundaries and thin adapters over typed requests without filesystem or permission authority.
+description: Teaches reviewers to evaluate MCP schemas, adapter translation, protocol results, errors, transport behavior, and side-effect claims.
 ---
 
 # MCP review
 
-Use this skill only for the active task and approved contract. Trace tool input validation, translation, dispatch, serialization, errors, and pure/read-only behavior. Confirm no filesystem writes or hidden permission grant occurs.
+An MCP server exposes a protocol contract, not an unrestricted view of the
+application. Review the protocol boundary from declared capability through
+input, typed application request, execution result, and serialized response.
+The host can reason only about what the server actually declares and returns.
 
-Use a thin adapter over a shared typed request; do not turn protocol translation into an application use case.
+## Schema and input semantics
 
-## Procedure
+Compare tool/resource/prompt declarations with the implementation:
 
-1. Read the active task, approved contracts, relevant architecture, repository policy, and actual project conventions before planning a change.
-2. Identify the adapter, typed request, use case, domain rule, persistence or external-effect boundary, and test owner. Preserve dependency direction and keep gates separate from implementation authority.
-3. Implement or review only the approved behavior. Require an approved contract before adding an endpoint, schema, migration, queue, retry, permission, or external effect. Inspect actual manifests, lockfiles, runtime configuration, and test scripts when the technology makes them relevant; never invent versions or commands.
-4. Use deterministic fixtures and tests. Cover expected failures, invalid input, side effects, repeatability, recovery, and boundary translation appropriate to this skill.
-5. Report limitations and unverified external behavior rather than replacing missing evidence with assumptions.
+- Required, optional, nullable, and defaulted inputs must have consistent
+  meanings between the schema and translator.
+- Reject or deliberately handle missing, extra, malformed, and unsupported
+  values. A schema accepted by a client does not guarantee that application
+  code receives the intended type or meaning.
+- Keep protocol field names and wire types at the adapter. Translate to
+  application-owned typed requests rather than leaking MCP-specific objects
+  into use cases.
+- Do not imply support for capabilities or optional fields that are not
+  implemented in the selected transport/runtime.
 
-## Stop conditions
+## Translation, execution, and results
 
-- Stop when an approved contract, architecture boundary, data owner, security decision, or task whitelist is missing or contradictory.
-- Stop before an unapproved endpoint, schema, migration, queue, retry, permission, dependency, or external side effect.
-- Stop when a test cannot distinguish the intended behavior from fixture or environment behavior, or when side effects cannot be inspected safely.
+Follow each tool call across the adapter boundary. The adapter should translate
+protocol input, dispatch the shared application operation, and map its result
+back to the protocol. Business decisions belong to the shared use case, not a
+second copy hidden in MCP-only code.
 
-## Evidence and handoff
+Check that:
 
-Report the approved contract and boundary map, changed files, deterministic test commands and exit codes, expected failures and side-effect checks, limitations, and severity-ordered deviations. A gate hands off findings; it does not authorize implementation.
+- expected application failures map to stable, useful protocol results;
+- unexpected internal exceptions do not leak paths, secrets, stack traces, or
+  implementation details;
+- output serialization handles every supported result shape and does not
+  expose arbitrary internal objects;
+- content blocks and structured results preserve their intended relationship
+  for clients; and
+- cancellation, request lifetime, session state, and transport-specific
+  behavior do not silently change the operation's contract.
+
+## Side effects and declared properties
+
+Trace filesystem, network, subprocess, persistence, and external-service
+effects from the actual use case. Read-only or idempotent hints are descriptive
+metadata, not enforcement. A tool advertised as read-only must not mutate
+state through hidden adapter behavior, and a mutating tool must make its
+effects and failure outcomes understandable to the caller.
+
+Stdout/stderr separation matters for stdio transports: protocol messages must
+not be corrupted by diagnostic text. Other transports have their own framing,
+connection lifecycle, and error conventions; do not assume stdio behavior
+applies to all MCP transports.
+
+## Evidence for protocol claims
+
+Schema validation alone does not prove runtime translation or result
+serialization. Exercise the protocol-facing tool with valid, malformed,
+unsupported, expected-failure, and serialization-edge inputs. Test the actual
+transport when framing, lifecycle, cancellation, or stdout/stderr separation is
+part of the claim. A direct use-case unit test cannot prove MCP wire behavior.
+
+Use the protocol and SDK versions actually supported by the server when
+checking optional capabilities. Do not infer a feature from a tool name,
+annotation, SDK type, or a different server's behavior.

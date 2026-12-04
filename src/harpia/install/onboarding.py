@@ -63,7 +63,7 @@ def _choose_existing_endpoint(
             local_available = False
             continue
         alternate = OllayaEndpoint.from_url(
-            collaborators.text("Existing Ollaya endpoint")
+            collaborators.text("Existing Ollaya endpoint (IPv4 address or full URL)")
         )
         if collaborators.probe(alternate):
             return alternate, collaborators.discover(alternate), False

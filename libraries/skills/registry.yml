@@ -32,30 +32,6 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: database-gate
-  source: database-gate/SKILL.md
-  classification: identity
-  activations:
-  - role
-  references: []
-  dependencies: []
-  conflicts: []
-- id: database-specialist
-  source: database-specialist/SKILL.md
-  classification: identity
-  activations:
-  - role
-  references: []
-  dependencies: []
-  conflicts: []
-- id: design-gate
-  source: design-gate/SKILL.md
-  classification: identity
-  activations:
-  - role
-  references: []
-  dependencies: []
-  conflicts: []
 - id: design-specialist
   source: design-specialist/SKILL.md
   classification: identity
@@ -66,14 +42,6 @@ skills:
   conflicts: []
 - id: frontend-development
   source: frontend-development/SKILL.md
-  classification: identity
-  activations:
-  - role
-  references: []
-  dependencies: []
-  conflicts: []
-- id: mcp-gate
-  source: mcp-gate/SKILL.md
   classification: identity
   activations:
   - role
@@ -98,14 +66,6 @@ skills:
   conflicts: []
 - id: review-contract
   source: review-contract/SKILL.md
-  classification: identity
-  activations:
-  - role
-  references: []
-  dependencies: []
-  conflicts: []
-- id: security-gate
-  source: security-gate/SKILL.md
   classification: identity
   activations:
   - role
@@ -156,28 +116,10 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: catalog-authoring
-  source: catalog-authoring/SKILL.md
-  classification: definition
-  activations:
-  - role
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
 - id: cli-cross-platform
   source: cli-cross-platform/SKILL.md
   classification: definition
   activations:
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
-- id: data-modeling
-  source: data-modeling/SKILL.md
-  classification: definition
-  activations:
-  - role
   - approved-plan
   references: []
   dependencies: []
@@ -192,10 +134,10 @@ skills:
   conflicts: []
 - id: fastmcp-development
   source: fastmcp-development/SKILL.md
-  classification: definition
+  classification: contextual
   activations:
-  - role
-  - approved-plan
+  - task
+  compatible_roles: []
   references: []
   dependencies: []
   conflicts: []
@@ -244,15 +186,6 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: harness-adapters
-  source: harness-adapters/SKILL.md
-  classification: definition
-  activations:
-  - role
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
 - id: persistence-testing
   source: persistence-testing/SKILL.md
   classification: definition
@@ -272,24 +205,6 @@ skills:
   conflicts: []
 - id: safe-scaffolding
   source: safe-scaffolding/SKILL.md
-  classification: definition
-  activations:
-  - role
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
-- id: schema-migrations
-  source: schema-migrations/SKILL.md
-  classification: definition
-  activations:
-  - role
-  - approved-plan
-  references: []
-  dependencies: []
-  conflicts: []
-- id: transactions-and-concurrency
-  source: transactions-and-concurrency/SKILL.md
   classification: definition
   activations:
   - role
@@ -344,39 +259,27 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: cross-family-review
-  source: cross-family-review/SKILL.md
-  classification: contextual
-  activations:
-  - invocation
-  compatible_roles: []
-  references: []
-  dependencies: []
-  conflicts: []
 - id: database-review
   source: database-review/SKILL.md
-  classification: contextual
+  classification: identity
   activations:
-  - task
-  compatible_roles: []
+  - role
   references: []
   dependencies: []
   conflicts: []
 - id: design-review
   source: design-review/SKILL.md
-  classification: contextual
+  classification: identity
   activations:
-  - task
-  compatible_roles: []
+  - role
   references: []
   dependencies: []
   conflicts: []
 - id: mcp-review
   source: mcp-review/SKILL.md
-  classification: contextual
+  classification: identity
   activations:
-  - task
-  compatible_roles: []
+  - role
   references: []
   dependencies: []
   conflicts: []
@@ -439,12 +342,20 @@ skills:
   references: []
   dependencies: []
   conflicts: []
-- id: security-review
-  source: security-review/SKILL.md
+- id: schema-migrations
+  source: schema-migrations/SKILL.md
   classification: contextual
   activations:
   - task
   compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: security-review
+  source: security-review/SKILL.md
+  classification: identity
+  activations:
+  - role
   references: []
   dependencies: []
   conflicts: []
@@ -459,6 +370,15 @@ skills:
   conflicts: []
 - id: task-authoring
   source: task-authoring/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: transactions-and-concurrency
+  source: transactions-and-concurrency/SKILL.md
   classification: contextual
   activations:
   - task

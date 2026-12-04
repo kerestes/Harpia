@@ -9,7 +9,7 @@ catalog-backed decision discovery, read-only `decide_stack` and
 `check_stack_compatibility` use cases, and their MCP adapters are implemented;
 complete stack compatibility/implementation, init-time stack-selected skill
 materialization, and broader harness workflow remain unimplemented. A strict
-82-resource skill library, typed composition boundary, and direct native skill
+73-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented
@@ -38,6 +38,9 @@ materialization path are implemented separately from initialization.
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
   bounded launcher handling, and supported global MCP registration adapters.
+  Endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP on port
+  `11435` by default, and retains an explicitly supplied port. Existing absolute
+  HTTP(S) URL normalization remains supported; IPv6 support is not intended.
   An explicitly entered alternate endpoint is probed as selected; if unavailable,
   onboarding reports it and repeats the local/setup-or-another-URL choice as
   applicable. Local setup, installer execution, model download, and default
@@ -98,11 +101,18 @@ materialization path are implemented separately from initialization.
   modified, conflicting, or unverifiable external targets. Explicit
   confirmation is required; global configuration, projects, Ollaya, models,
   drivers, and unrelated harness settings are preserved.
-- `harpia init` targets the invocation directory, asks for the repository name
-  first, rejects existing Harpia state or unexpected content before writing,
-  and preserves approved starter files and supported harness directories. It
-  writes validated `.harpia/project.yml`, a project context skeleton, and an
-  `AGENTS.md` only when that file is absent. It does not create
+- `harpia init` targets the invocation directory and checks for hard conflicts
+  before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
+  initialization without project or registry writes. It asks for the repository
+  name first. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
+  supported harness directories are starter entries; any other root content
+  selects adoption-placeholder mode without inferring a stack. Both modes write
+  validated `.harpia/project.yml` and the project context/task skeleton. In
+  starter mode, init materializes the planner, `project-discovery`, and
+  reviewers; adoption mode materializes the inert adopter placeholder and
+  reviewers, but not the planner/discovery workflow. Existing `AGENTS.md` and
+  exact Harpia agent/skill targets require explicit confirmation before
+  replacement; unrelated native files are preserved. Init does not create
   `.harpia/agents/` or `.harpia/skills/`.
 - Canonical planner materialization validates the planner and portable
   `project-discovery` skill resources from repository or installed data, renders
@@ -113,19 +123,21 @@ materialization path are implemented separately from initialization.
   one model to both reviewers when only one is available, and omitting model
   fields when neither source exists; OpenCode and Claude Code preserve model
   identifiers as YAML strings, and Codex uses `developer_instructions`. Existing
-  planner, skill, and reviewer targets are preserved and propagated in the
-  initialization result; the CLI reports preserved paths (with an accepted
-  imprecise planner label). Unsupported policy restrictions are explicit
+  exact native Harpia targets require explicit confirmation before replacement;
+  unrelated native files are preserved. The CLI reports preserved paths (with
+  an accepted imprecise planner label). Unsupported policy restrictions are explicit
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
-- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 82
+- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 73
   portable `SKILL.md` resources. The loader supports repository and installed
   roots and validates metadata, classifications, activation boundaries,
   relationships, and registered source paths. Agent role bindings, explicit
   approved catalog plans, typed task/invocation selections, and typed
   verification selections compose deterministically as role, approved-plan,
   contextual, and trailing verification groups without changing permission
-  plans.
+  plans. `fastmcp-development` is task-activated with no restricted
+  compatible-role list and remains
+  explicitly selected rather than automatically bound to an agent.
 - Approved catalog plans resolve only explicit canonical technology IDs;
   relational and document data-model entries reference their family modeling
   skills, while selection sentinels remain non-skill selections. Runtime
@@ -174,7 +186,7 @@ materialization path are implemented separately from initialization.
   deterministic recovery paths. Project initialization uses this writer.
 - Resource lookup supports repository, installed, or `HARPIA_DATA_DIR` content;
   package data-files declare the libraries, catalog marker, and templates.
-- The current canonical planner, `project-discovery` skill, expanded 82-resource
+- The current canonical planner, `project-discovery` skill, expanded 73-resource
   skill library, project/global starter templates, architecture guidance, and
   task templates are present and package-declared. Generic skill composition is
   explicit and typed; it is not inferred from free-form text. The
@@ -191,6 +203,9 @@ materialization path are implemented separately from initialization.
   harness enforcement and the broader agent workflow remain incomplete.
   `database-specialist` remains a delegated implementation role with the
   `implementation` profile; `database-reviewer` is a separate read-only gate.
+  The `reviewer` and `reviewer-2` identities each bind `project-governance` and
+  `review-contract`; `context-reviewer` binds `project-governance`,
+  `context-review`, and `context-maintenance`.
   With no model sources, initialization creates no project agent declarations.
 - The declarative catalog at `catalog/stacks/` is versioned YAML validated by strict typed models and cross-resource reference checks. It includes backend/frontend choices, explicit `no-primary-database` and `no-auxiliary-store` sentinels, and contextual question sources.
 - `check_stack_compatibility` is a read-only, project-independent lookup for one
@@ -281,6 +296,13 @@ materialization path are implemented separately from initialization.
 
 ## Accepted residual risks and limitations
 
+- The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
+  remains unresolved and was outside the symlink-parent corrective scope:
+  replacement and rollback are not guarded against concurrent edits. The
+  corrective task's `HARPIA-INIT-CORR-LOW-001` new-file symlink-parent test gap
+  is operator-accepted as a non-blocking residual; a future regression limited
+  to new-file creation could evade the current multi-file tests. Neither finding
+  is described as fixed.
 - `HARPIA-SECOND-MEDIUM-001` remains unresolved and accepted by explicit
   operator approval: registry persistence uses the predictable
   `.projects.yml.tmp` path without exclusive creation or ownership tracking. A
@@ -358,8 +380,14 @@ materialization path are implemented separately from initialization.
   Inherited agent-foundation path/symlink and execution-boundary observations,
   the mixed working-tree scope mistake, and existing registry/concurrency risks
   remain accepted or deferred historical limitations outside this correction.
-- The expanded skill library is package-declared and wheel-verified. Cross-family
-  review diversity was unavailable.
+- The skill library is package-declared and wheel-verified.
+- `CORR-003-HIGH-001` remains an accepted unresolved risk: unrelated developer
+  TDD/scope, database-specialist readiness, and architect role-availability
+  tests were removed. `CORR-003-MEDIUM-001` remains an accepted unresolved
+  coverage gap: structural checks of the canonical context-index catalog were
+  removed and not restored. The operator approved these residuals for promotion;
+  neither is described as corrected. See `.harpia/tasks/current.md` for review
+  evidence and disposition.
 - The first wheel verification ran before the operator-authorized removal of
   obsolete package-data entries and exited 2 because the deleted template files
   `templates/project/.harpia/agents/README.md` and
@@ -408,6 +436,16 @@ materialization path are implemented separately from initialization.
   again; and the onboarding test fake does not observe `run_shell()`, leaving
   premature/denied official-installer invocation without deterministic test
   coverage. These are accepted risks/gaps, not corrected behavior.
+- The corrective task `HARPIA-OLLAYA-IPV4-PORT-001-CORR-001` corrected the three
+  named origin findings: `MED-001` rejects unbracketed IPv6 URL authorities,
+  `LOW-001` requires ASCII decimal digits for bare IPv4 ports, and `LOW-002`
+  reports unsupported URL schemes with the absolute HTTP(S)-URL diagnostic.
+  Focused tests cover these parser behaviors and verify a Unicode bare port is
+  rejected before onboarding probes the gateway. Three accepted informational
+  origin findings remain unresolved: malformed bracketed URLs may raise raw
+  `ValueError` from `urlsplit`; the non-string endpoint diagnostic omits IPv4;
+  and an onboarding rejection test asserts broad `ValueError` rather than
+  `InstallError`.
 - The application-logging corrective task's operator-approved promotion retains
   unresolved hard-link, FIFO, single-writer, file-descriptor, and test-coverage
   residuals; continuation parse failures before logging setup are stderr-only.

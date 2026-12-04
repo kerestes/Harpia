@@ -72,6 +72,37 @@ def test_valid_selection_resolves_only_explicit_contextual_task_skills() -> None
     assert all(skill.entry.classification == "contextual" for skill in resolved.skills)
 
 
+def test_database_migration_and_transaction_skills_are_selectable_by_any_role() -> None:
+    skill_ids = ["schema-migrations", "schema-migration-change",
+                 "transactions-and-concurrency"]
+
+    for role in ("architect", "database-specialist", "backend-developer"):
+        resolved = resolve_contextual_skills(
+            ContextualSkillSelection(role=role, skill_ids=skill_ids),
+            resource_root=ROOT,
+        )
+
+        assert resolved.skill_ids == tuple(skill_ids)
+        assert [skill.metadata.name for skill in resolved.skills] == skill_ids
+        assert all(
+            skill.entry.classification == "contextual" for skill in resolved.skills
+        )
+        assert all(not skill.entry.compatible_roles for skill in resolved.skills)
+
+
+def test_fastmcp_implementation_skill_is_selectable_by_implementing_roles() -> None:
+    for role in ("architect", "backend-developer"):
+        resolved = resolve_contextual_skills(
+            ContextualSkillSelection(
+                role=role, skill_ids=["fastmcp-development"]
+            ),
+            resource_root=ROOT,
+        )
+
+        assert resolved.skill_ids == ("fastmcp-development",)
+        assert resolved.skills[0].entry.classification == "contextual"
+
+
 def test_new_contextual_stubs_and_playwright_have_approved_role_compatibility() -> None:
     for skill_id in (
         "api-service-development",
