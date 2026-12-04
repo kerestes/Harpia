@@ -27,18 +27,22 @@ combinations, and application source generation are not.
 MCP implement_stack(plan, directory)
   -> typed ImplementStackRequest
   -> engine dispatcher / implement_stack use case
+  -> installation-wide global harness selection
   -> canonical stack-agent selection and role-skill resolution
-  -> OpenCode, Codex, and Claude Code agent/skill write plans
+  -> selected-harness agent/skill write plans
   -> bounded project writer and merged .harpia/project.yml inventory
   -> structured MCP result
 ```
 
-The operation uses explicit catalog-backed selections; server-rendered mode is
-accepted only when the selected framework explicitly declares support. It writes
-agent and skill artifacts plus project inventory metadata, not application
-source or starter files. Existing native agent/skill targets are preserved, and
-repeated inventory updates merge selected entries while retaining unrelated
-entries. Claude Code carries native skill preload metadata; OpenCode and Codex
+The operation uses explicit catalog-backed selections and loads the installation-
+wide global configuration as its sole harness-selection source; project-local
+harness metadata and caller-supplied overrides do not select the materialization
+target. Server-rendered mode is accepted only when the selected framework
+explicitly declares support. It writes agent and skill artifacts plus project
+inventory metadata, not application source or starter files. This is not complete
+stack compatibility approval or application scaffolding. Existing native
+agent/skill targets are preserved, and repeated inventory updates merge
+selected entries while retaining unrelated entries. Claude Code carries native skill preload metadata; OpenCode and Codex
 include required-skill instructions and the skill resources without claiming
 equivalent automatic preload. `implement_stack` result payloads report created
 and preserved paths; replaced project-config paths are not currently included.

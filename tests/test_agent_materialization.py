@@ -176,14 +176,10 @@ def test_context_reviewer_materializes_all_role_skills(tmp_path: Path) -> None:
     ):
         plan = plan_context_reviewer_materialization(tmp_path, harness)
         agent = next(
-            item
-            for item in plan.files
-            if item.path.name == f"context-reviewer{suffix}"
+            item for item in plan.files if item.path.name == f"context-reviewer{suffix}"
         )
         skills = {
-            item.path.parts[-2]
-            for item in plan.files
-            if item.path.name == "SKILL.md"
+            item.path.parts[-2] for item in plan.files if item.path.name == "SKILL.md"
         }
         assert skills == {
             "project-governance",
@@ -212,9 +208,7 @@ def test_codex_agent_description_is_escaped_in_toml(
 
     monkeypatch.setattr(AgentLoader, "load", load_with_special_description)
     plan = plan_adopter_materialization(tmp_path, "Codex")
-    agent_file = next(
-        item for item in plan.files if item.path.name == "adopter.toml"
-    )
+    agent_file = next(item for item in plan.files if item.path.name == "adopter.toml")
 
     assert tomllib.loads(agent_file.content)["description"] == expected
 
@@ -245,9 +239,7 @@ def test_opencode_agents_receive_native_path_permissions(tmp_path: Path) -> None
 
     reviewer_plan = plan_context_reviewer_materialization(tmp_path, "OpenCode")
     reviewer = next(
-        item
-        for item in reviewer_plan.files
-        if item.path.name == "context-reviewer.md"
+        item for item in reviewer_plan.files if item.path.name == "context-reviewer.md"
     )
     reviewer_rules = _frontmatter(reviewer.content)["permissions"]
     assert {"action": "edit", "resource": "*", "effect": "deny"} in reviewer_rules
@@ -276,20 +268,30 @@ def test_unsupported_harnesses_disclose_best_effort_scopes(
     assert "permissions:" not in agent.content
 
 
-def test_implement_stack_materializes_agents_skills_and_inventory_for_all_harnesses(
-    tmp_path: Path,
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_implement_stack_materializes_only_centrally_selected_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
 ) -> None:
+    import importlib
+    from types import SimpleNamespace
+
     import yaml
 
     from harpia.engine.requests import ImplementStackRequest
     from harpia.engine.use_cases.implement_stack import implement_stack
     from harpia.skills import ApprovedStackPlan
 
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(harness=SimpleNamespace(name=harness)),
+    )
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
     (project / ".harpia/project.yml").write_text(
         "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
-        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: [OpenCode]\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
     )
@@ -301,8 +303,15 @@ def test_implement_stack_materializes_agents_skills_and_inventory_for_all_harnes
     assert "frontend-developer" in result.agent_ids
     assert "design-reviewer" in result.agent_ids
     assert "backend-developer" not in result.agent_ids
-    for folder in (".opencode", ".codex", ".claude"):
-        assert (project / folder).is_dir()
+    selected_folder = {
+        "OpenCode": ".opencode",
+        "Codex": ".codex",
+        "Claude Code": ".claude",
+    }[harness]
+    unselected_folders = {".opencode", ".codex", ".claude"} - {selected_folder}
+    assert (project / selected_folder).is_dir()
+    for folder in unselected_folders:
+        assert not (project / folder).exists()
     stored = yaml.safe_load((project / ".harpia/project.yml").read_text())
     from harpia.config.project_config import load_project_config
 
@@ -316,42 +325,82 @@ def test_implement_stack_materializes_agents_skills_and_inventory_for_all_harnes
     for agent_id, inventory_item in (
         (item["agent_id"], item) for item in stored["agent_inventory"]
     ):
-        for harness, suffix, folder in (
-            ("OpenCode", ".md", ".opencode"),
-            ("Codex", ".toml", ".codex"),
-            ("Claude Code", ".md", ".claude"),
-        ):
-            artifact = project / folder / "agents" / f"{agent_id}{suffix}"
-            content = artifact.read_text(encoding="utf-8")
-            for required_skill in inventory_item["required_skill_ids"]:
-                assert required_skill in content, (harness, agent_id, required_skill)
-    assert (project / ".opencode/agents/frontend-developer.md").is_file()
-    assert (project / ".codex/agents/frontend-developer.toml").is_file()
-    claude_agent = project / ".claude/agents/frontend-developer.md"
-    assert claude_agent.is_file()
-    assert "skills: [" in claude_agent.read_text(encoding="utf-8")
-    assert "`react`" in claude_agent.read_text(encoding="utf-8")
-    assert (project / ".agents/skills/react/SKILL.md").is_file()
-    assert (project / ".opencode/skills/react/SKILL.md").is_file()
-    assert (project / ".claude/skills/react/SKILL.md").is_file()
-    assert "`react`" in (project / ".opencode/agents/frontend-developer.md").read_text(
-        encoding="utf-8"
+        suffix, folder = {
+            "OpenCode": (".md", ".opencode"),
+            "Codex": (".toml", ".codex"),
+            "Claude Code": (".md", ".claude"),
+        }[harness]
+        artifact = project / folder / "agents" / f"{agent_id}{suffix}"
+        content = artifact.read_text(encoding="utf-8")
+        for required_skill in inventory_item["required_skill_ids"]:
+            assert required_skill in content, (harness, agent_id, required_skill)
+    suffix = {"OpenCode": ".md", "Codex": ".toml", "Claude Code": ".md"}[harness]
+    frontend_agent = (
+        project / selected_folder / "agents" / f"frontend-developer{suffix}"
     )
-    assert "react" in (project / ".codex/agents/frontend-developer.toml").read_text(
-        encoding="utf-8"
-    )
+    assert frontend_agent.is_file()
+    assert "react" in frontend_agent.read_text(encoding="utf-8")
+    skill_folder = ".agents" if harness == "Codex" else selected_folder
+    assert (project / skill_folder / "skills/react/SKILL.md").is_file()
+    if harness != "Codex":
+        assert not (project / ".agents").exists()
     assert not (project / "src").exists()
     assert not (project / "package.json").exists()
     assert not (project / "pyproject.toml").exists()
 
 
-def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
-    tmp_path: Path,
+def test_implement_stack_rejects_unavailable_global_config_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import importlib
+
     from harpia.engine.requests import ImplementStackRequest
     from harpia.engine.use_cases.implement_stack import implement_stack
     from harpia.skills import ApprovedStackPlan
 
+    project = tmp_path / "project"
+    (project / ".harpia").mkdir(parents=True)
+    config = project / ".harpia/project.yml"
+    config.write_text(
+        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n",
+        encoding="utf-8",
+    )
+    before = config.read_bytes()
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+
+    def unavailable():
+        raise ValueError("global config unavailable")
+
+    monkeypatch.setattr(module, "load_global_config", unavailable, raising=False)
+    with pytest.raises(ValueError, match="global config unavailable"):
+        implement_stack(
+            ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+        )
+
+    assert config.read_bytes() == before
+    assert not (project / ".opencode").exists()
+    assert not (project / ".codex").exists()
+    assert not (project / ".claude").exists()
+
+
+def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(harness=SimpleNamespace(name="OpenCode")),
+    )
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
     (project / ".harpia/project.yml").write_text(
@@ -378,12 +427,19 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import importlib
+    from types import SimpleNamespace
 
     from harpia.engine.requests import ImplementStackRequest
     from harpia.engine.use_cases.implement_stack import implement_stack
     from harpia.scaffolding.writer import ProjectWriteError
     from harpia.skills import ApprovedStackPlan
 
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(harness=SimpleNamespace(name="OpenCode")),
+    )
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
     config = project / ".harpia/project.yml"

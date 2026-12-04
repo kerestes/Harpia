@@ -64,8 +64,11 @@
   native files are preserved. Agent permissions remain semantic; native
   harness enforcement is not guaranteed. Expose `implement_stack` as a typed engine use case and thin MCP adapter for
   explicit approved stack plans. It selects and materializes registered agents
-  and required skills for OpenCode, Codex, and Claude Code, and merges the project
-  inventory through the bounded writer; it does not generate application source.
+  and required skills only for the harness named in Harpia's installation-wide
+  global configuration; project-local harness metadata and caller-supplied
+  overrides do not select the target. It merges project inventory through the
+  bounded writer and does not approve complete stack compatibility or generate
+  application source/scaffolds.
   Require explicit catalog support for server-rendered frontend selections. The
   post-implementation context-review workflow remains specified in agent
   contracts and is not automatically orchestrated.
@@ -318,6 +321,14 @@
   dispositions and review evidence.
 
 ## Accepted residual risks
+- The operator approved promotion of `HARPIA-STACK-HARNESS-MATERIALIZATION-001`
+  with three unresolved test-evidence gaps accepted as residuals, not corrected
+  findings or observed runtime defects: preservation of pre-existing unselected
+  harness files is not asserted; the rollback test retains a vacuous assertion
+  about an unselected destination; and central-configuration failure is tested
+  with a stub rather than the real loader failure. The implementation and tests
+  were freshly verified in the task record; see `.harpia/tasks/past/2026-12-04-HARPIA-STACK-HARNESS-MATERIALIZATION-001.md`
+  for exact findings, disposition, and verification results.
 - The operator approved `HARPIA-CONTEXT-ADOPTION-BOOTSTRAP-001-CORR-002`
   with accepted unresolved residuals: OpenCode path patterns can miss
   root-level protected paths; subagent delegation is not constrained by the

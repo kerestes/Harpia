@@ -10,6 +10,7 @@ import yaml
 from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import plan_stack_agent_materialization
 from harpia.agents.planning import resolve_agent_plan
+from harpia.config.global_config import load_global_config
 from harpia.config.project_config import AgentSkillInventory, load_project_config
 from harpia.config.resources import resource_root
 from harpia.engine.requests import ImplementStackRequest
@@ -21,7 +22,6 @@ from harpia.scaffolding.writer import (
 )
 from harpia.skills import ApprovedStackPlan, plan_skill_materialization
 
-HARNESS_NAMES = ("OpenCode", "Codex", "Claude Code")
 ALWAYS_SELECTED_AGENTS = (
     "reviewer",
     "reviewer-2",
@@ -62,6 +62,8 @@ def select_stack_agents(plan: ApprovedStackPlan) -> tuple[str, ...]:
 
 def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:
     """Validate, plan, and apply bounded native agent/skill writes."""
+    global_config = load_global_config()
+    harness = global_config.harness.name
     root = request.project_root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError("Project root must be an existing directory")
@@ -82,21 +84,19 @@ def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:
     all_skill_ids: list[str] = []
     files: list[ProjectFile] = []
     preserved: set[Path] = set()
-    for harness in HARNESS_NAMES:
-        agent_materialization = plan_stack_agent_materialization(root, harness, plans)
-        files.extend(agent_materialization.files)
-        preserved.update(agent_materialization.preserved)
+    agent_materialization = plan_stack_agent_materialization(root, harness, plans)
+    files.extend(agent_materialization.files)
+    preserved.update(agent_materialization.preserved)
     for plan in plans:
         for skill_id in plan.skill_plan.skill_ids:
             if skill_id not in all_skill_ids:
                 all_skill_ids.append(skill_id)
-        for harness in HARNESS_NAMES:
-            materialized = plan_skill_materialization(root, harness, plan.skill_plan)
-            existing_targets = {item.path for item in files}
-            files.extend(
-                item for item in materialized.files if item.path not in existing_targets
-            )
-            preserved.update(materialized.preserved)
+        materialized = plan_skill_materialization(root, harness, plan.skill_plan)
+        existing_targets = {item.path for item in files}
+        files.extend(
+            item for item in materialized.files if item.path not in existing_targets
+        )
+        preserved.update(materialized.preserved)
     inventory = [
         AgentSkillInventory(
             agent_id=plan.agent.metadata.id,

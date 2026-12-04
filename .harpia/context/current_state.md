@@ -7,11 +7,12 @@ Canonical planner, discovery-skill, and independent-reviewer materialization
 during `harpia init` is implemented for OpenCode, Codex, and Claude Code. Typed
 catalog-backed decision discovery, read-only `decide_stack` and
 `check_stack_compatibility` use cases, and their MCP adapters are implemented.
-The `implement_stack` engine/MCP workflow validates approved stack plans, selects
-canonical agents and skills, materializes them for OpenCode, Codex, and Claude
-Code, and merges the project agent inventory through bounded writes; complete
-stack compatibility approval and application-source generation remain
-unimplemented. A strict 73-resource skill library, typed composition boundary, and direct native skill
+The `implement_stack` engine/MCP workflow validates explicit approved stack
+plans, selects canonical agents and skills, and materializes them only for the
+harness named by the installation-wide global configuration. It merges the
+project agent inventory through bounded writes. Complete stack compatibility
+approval and application-source generation remain unimplemented. A strict
+73-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented

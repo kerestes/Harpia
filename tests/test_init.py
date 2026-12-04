@@ -706,8 +706,20 @@ def test_init_rejects_confirmed_harness_replacement_through_symlink_parent(
     [(False, "planner"), (True, "adopter")],
 )
 def test_init_inventory_survives_later_stack_implementation(
-    tmp_path: Path, adoption_mode: bool, initial_agent: str
+    tmp_path: Path,
+    adoption_mode: bool,
+    initial_agent: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(harness=SimpleNamespace(name="OpenCode")),
+    )
     from harpia.engine.requests import ImplementStackRequest
     from harpia.engine.use_cases.implement_stack import implement_stack
     from harpia.skills import ApprovedStackPlan
