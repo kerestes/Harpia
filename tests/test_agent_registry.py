@@ -37,8 +37,9 @@ def test_registry_loads_all_general_agents_and_metadata() -> None:
     assert registry.by_id("concept-tester").exposure == "user-facing"
     assert registry.by_id("reviewer").permission_profile == "read_only_review"
     assert registry.by_id("context-reviewer").permission_profile == "context_review"
-    assert all(entry.skills for entry in registry.agents if entry.id != "adopter")
-    assert registry.by_id("adopter").permission_profile == "read_only_review"
+    assert all(entry.skills for entry in registry.agents)
+    assert registry.by_id("adopter").permission_profile == "adopter"
+    assert registry.by_id("adopter").skills == ["project-discovery"]
 
 
 def test_loader_resolves_only_selected_agent_and_validates_frontmatter(
@@ -162,10 +163,10 @@ def test_portable_architect_and_context_catalog_contracts() -> None:
     assert "active repository, harness, and operator Git policy" in architect
     assert "On 2026-11-28" not in architect
     assert "may inspect and manage Git state" not in architect
-    assert "execute the two registered skills in this order" in reviewer
-    assert "1. **Review:**" in reviewer
-    assert "2. **Maintenance:**" in reviewer
-    assert "No separate" in reviewer
+    assert "Bootstrap mode" in reviewer
+    assert "Refresh mode" in reviewer
+    assert "context-review" in reviewer
+    assert "context-maintenance" in reviewer
 
 
 def test_context_reviewer_can_read_evidence_but_only_edit_context() -> None:
@@ -175,8 +176,9 @@ def test_context_reviewer_can_read_evidence_but_only_edit_context() -> None:
         .split()
     )
 
-    assert "Read `AGENTS.md`, the active task" in reviewer
-    assert "relevant implementation and tests" in reviewer
+    assert "Do not require an index to exist" in reviewer
+    assert "inspect the repository read-only" in reviewer
+    assert "evidence" in reviewer
     assert "Do not modify application code, tests" in reviewer
     assert "You may read relevant files in those areas as evidence." in reviewer
     assert "Do not review or modify application code" not in reviewer

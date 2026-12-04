@@ -29,14 +29,88 @@ def test_reviewers_and_gates_are_read_only_even_with_broad_invocation_scope() ->
     assert not plan.can_write("src/app.py")
 
 
-def test_context_reviewer_is_limited_to_context() -> None:
+def test_context_reviewer_reads_project_evidence_but_writes_only_context() -> None:
     plan = build_effective_permission_plan(
         "context_review",
         invocation_scope=boundary(write=(".",)),
     )
+    assert plan.can_read("src/main.py")
+    assert plan.can_read(".harpia/context/index.md")
+    assert not plan.can_read(".env")
+    assert not plan.can_read("config/.env.production")
+    assert not plan.can_read("secrets/provider.json")
+    assert not plan.can_read(".opencode/agents/context-reviewer.md")
     assert plan.can_write(".harpia/context/current_state.md")
     assert not plan.can_write("src/app.py")
 
+
+def test_adopter_can_read_and_use_mcp_without_write_or_shell() -> None:
+    plan = build_effective_permission_plan("adopter")
+    assert plan.can_read("src/main.py")
+    assert plan.can_execute("mcp")
+    assert plan.can_read(".harpia/context/index.md")
+    assert not plan.can_read(".harpia/project.yml")
+    assert not plan.can_read(".harpia/tasks/current.md")
+    assert not plan.can_read(".opencode/opencode.json")
+    assert not plan.can_read(".git/config")
+    assert not plan.can_read("node_modules/pkg/package.json")
+    assert not plan.can_read(".env")
+    assert not plan.can_read("config/.env.production")
+    assert not plan.can_read("secrets/provider.json")
+    assert not plan.can_read("secrets.json")
+    assert not plan.can_read("config/credentials.yaml")
+    assert not plan.can_read(".netrc")
+    assert not plan.can_read("service-account.json")
+    assert not plan.can_read("secrets.json")
+    assert not plan.can_read("config/credentials.yaml")
+    assert not plan.can_read(".netrc")
+    assert not plan.can_read("service-account.json")
+    assert not plan.can_read("secrets.json")
+    assert not plan.can_read("config/credentials.yaml")
+    assert not plan.can_read(".netrc")
+    assert not plan.can_read("service-account.json")
+    assert not plan.can_read("certs/service.pem")
+    assert not plan.can_read("certs/archive.p12")
+    assert not plan.can_write("src/main.py")
+    assert not plan.can_execute("shell")
+    assert not plan.can_execute("network")
+    assert not plan.can_execute("secrets")
+
+
+def test_adopter_denied_read_paths_survive_a_broad_invocation_scope() -> None:
+    plan = build_effective_permission_plan(
+        "adopter",
+        invocation_scope=boundary(
+            read=(".",),
+            write=(".",),
+            capabilities={"filesystem.read", "filesystem.write", "mcp"},
+        ),
+    )
+
+    assert plan.can_read("src/main.py")
+    assert not plan.can_read(".harpia/project.yml")
+    assert not plan.can_read(".env")
+    assert not plan.can_read("nested/config/.env.production")
+    assert not plan.can_read("nested/secrets/provider.json")
+    assert not plan.can_read("nested/secrets.json")
+    assert not plan.can_read("nested/credentials.yaml")
+    assert not plan.can_read("nested/.netrc")
+    assert not plan.can_read("nested/service-account.json")
+    assert not plan.can_read("nested/certs/service.pem")
+    assert not plan.can_write("src/main.py")
+
+
+def test_adopter_reports_best_effort_path_scope() -> None:
+    plan = build_effective_permission_plan(
+        "adopter",
+        harness=HarnessCapabilities(path_scopes=False),
+    )
+
+    assert plan.can_read("src/main.py")
+    assert not plan.can_read(".env")
+    assert plan.can_read(".harpia/context/index.md")
+    assert not plan.harness_enforced_path_scopes
+    assert any("path" in degradation for degradation in plan.degradations)
 
 def test_concept_artifact_scope_rejects_repository_root_and_unsafe_areas() -> None:
     with pytest.raises(ValidationError):
@@ -56,6 +130,7 @@ def test_concept_artifact_scope_cannot_write_production_or_context_paths() -> No
     )
     assert plan.can_write(".harpia/experiments/run-1/evidence.json")
     assert not plan.can_write("src/main.py")
+    assert not plan.can_write(".harpia/context/index.md")
     assert not plan.can_write("tests/test_main.py")
     assert not plan.can_write(".harpia/context/current_state.md")
     assert not plan.can_write(".harpia/tasks/current.md")
@@ -91,9 +166,22 @@ def test_harness_unsupported_path_enforcement_is_degraded_and_not_claimed() -> N
         invocation_scope=boundary(write=(".harpia/context",)),
         harness=HarnessCapabilities(path_scopes=False),
     )
-    assert not plan.can_write(".harpia/context/current_state.md")
+    assert plan.can_write(".harpia/context/current_state.md")
+    assert not plan.can_write("src/main.py")
+    assert plan.can_read("src/main.py")
     assert any("path" in item for item in plan.degradations)
     assert not plan.harness_enforced_path_scopes
+
+
+@pytest.mark.parametrize(
+    ("harness", "path_scopes"),
+    (("OpenCode", True), ("Codex", False), ("Claude Code", False)),
+)
+def test_harness_path_scope_support_matches_verified_native_controls(
+    harness: str,
+    path_scopes: bool,
+) -> None:
+    assert HarnessCapabilities.for_harness(harness).path_scopes is path_scopes
 
 
 def test_invalid_path_scope_fails_closed() -> None:
@@ -141,7 +229,8 @@ def test_project_policy_preserves_allow_approval_and_deny_states() -> None:
 
 
 @pytest.mark.parametrize(
-    "profile", ["read_only_review", "concept_tester", "architect", "implementation"]
+    "profile",
+    ["read_only_review", "concept_tester", "architect", "implementation", "adopter"],
 )
 def test_repository_policy_cannot_grant_harness_startup_or_direct_installation(
     profile: str,

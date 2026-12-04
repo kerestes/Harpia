@@ -24,5 +24,7 @@ Record:
 
 Summarize the brief in plain language, distinguish facts from assumptions, and
 ask the user to correct or confirm it. Preserve unanswered items as unknown;
-do not fill gaps with guesses. Once confirmed, pass the structured brief to the
-planner for catalog-backed stack decisions.
+do not fill gaps with guesses. A planner uses the confirmed brief for
+catalog-backed technology proposals; an adopter combines it with repository
+evidence to describe the technologies already present. Do not treat either
+conversation or brief as proof of implementation.

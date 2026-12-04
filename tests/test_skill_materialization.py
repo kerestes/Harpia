@@ -91,6 +91,24 @@ def test_existing_targets_and_symlinks_are_preserved(
     assert all(item.path not in {target, link} for item in planned.files)
 
 
+def test_confirmed_skill_target_can_be_replaced_without_losing_ownership_flag(
+    tmp_path: Path,
+) -> None:
+    resolved = resolve_agent_plan("reviewer", resource_root=ROOT)
+    target = tmp_path / ".opencode/skills/project-governance/SKILL.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("stale generated skill", encoding="utf-8")
+
+    planned = plan_skill_materialization(
+        tmp_path, "OpenCode", resolved.skill_plan, replace_targets=(target,)
+    )
+
+    replacement = next(item for item in planned.files if item.path == target)
+    assert replacement.replace_existing
+    assert replacement.content != "stale generated skill"
+    assert target not in planned.preserved
+
+
 def test_resolved_agent_plan_is_the_materialization_input(tmp_path: Path) -> None:
     agent_plan = resolve_agent_plan("reviewer", resource_root=ROOT)
 

@@ -12,8 +12,10 @@ effective permission plan, currently within `.harpia/context/**`.
 
 ## Apply the review plan
 
-1. Read the context index and the reviewer's evidence-backed maintenance plan.
-   Recheck the relevant repository evidence before applying each change.
+1. Read the context index when one exists, then read the reviewer's
+   evidence-backed maintenance plan. If this is bootstrap and the index is
+   absent, use the bootstrap plan as the initial document map. Recheck relevant
+   repository evidence before applying each change.
 2. Update the existing document that owns each verified fact. Replace stale
    statements instead of adding a chronology.
 3. Move facts when another document is the clear owner. Keep a concise summary
@@ -24,6 +26,12 @@ effective permission plan, currently within `.harpia/context/**`.
    preserving any still-valid facts in their proper owner.
 5. Report the changed paths, sources, unresolved questions, and final diff.
    Report explicitly when no context update is warranted.
+
+For bootstrap, create the initial core documents and index from verified
+evidence-backed content. Do not copy generic starter claims forward as if they
+were facts. The index must describe only documents that exist after the
+maintenance pass and must remove the bootstrap marker when the initial context
+is complete.
 
 ## Organize focused context
 

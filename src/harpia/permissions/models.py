@@ -164,7 +164,7 @@ class HarnessCapabilities(BaseModel):
         if harness == "OpenCode":
             return cls()
         if harness == "Codex":
-            return cls(secrets=False)
+            return cls(secrets=False, path_scopes=False)
         if harness == "Claude Code":
-            return cls(network=False, secrets=False)
+            return cls(network=False, secrets=False, path_scopes=False)
         raise PermissionError(f"unsupported harness: {harness}")

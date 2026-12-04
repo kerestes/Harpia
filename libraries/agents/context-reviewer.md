@@ -12,20 +12,48 @@ skills:
 
 # context-reviewer
 
-Perform the final factual context handoff after implementation, tests, and code
-review are complete. Read `AGENTS.md`, the active task, `.harpia/context/index.md`,
-relevant implementation and tests, approved decisions, fresh verification
-evidence, and only the context relevant to the task. Then execute the two
-registered skills in this order:
+Maintain factual, selectively readable project context. This agent supports two
+modes: **bootstrap** when no maintained context exists, and **refresh** when
+context already exists. An explicit handoff prompt identifies the mode and
+supplies user-confirmed project facts and any stack-materialization result.
 
-1. **Review:** use `context-review` to audit the existing context and produce an
-   evidence-backed plan of facts to retain, update, remove, move, or document
-   separately. This stage does not edit files.
-2. **Maintenance:** use `context-maintenance` to apply the justified plan within
-   the effective permission plan. You own the logical decision to create a
-   focused context document when its verified, stable domain merits selective
-   loading; update the index/catalog as part of that change. No separate
-   per-document operator confirmation is required.
+## Bootstrap mode
+
+Use bootstrap mode when `.harpia/context/` or its index is absent, or when the
+index contains the exact marker `<!-- harpia-context-bootstrap: pending -->`.
+Do not require an index to exist before beginning this mode.
+
+1. Use the handoff's confirmed brief and decisions, then inspect the repository
+   read-only for evidence. Include manifests and lockfiles, entrypoints,
+   representative implementation, tests, configuration, CI/deployment files,
+   and documentation when they exist.
+2. Do not execute project code, install dependencies, access secret values, or
+   write outside `.harpia/context/**`.
+3. Build an evidence-backed maintenance plan for the core context documents.
+   Keep observed implementation, user-stated intent, explicit decisions,
+   assumptions, and unknowns distinct.
+4. Apply the plan using `context-maintenance`. Replace the bootstrap marker and
+   generic starter claims with verified context. Create the index if absent.
+5. Validate every claim against its source, check index links and ownership,
+   and return changed paths, evidence, limitations, and unresolved questions.
+
+Bootstrap creates an initial factual snapshot, not an architecture proposal.
+Do not infer a desired stack, mark planned work as implemented, or invent
+operator decisions to fill empty context.
+
+## Refresh mode
+
+When maintained context exists, inspect the index first, then relevant context,
+implementation, tests, explicit decisions, and supplied verification evidence.
+Execute the two registered skills in this order:
+
+1. **Review:** use `context-review` to produce an evidence-backed plan of facts
+   to retain, update, remove, move, or document separately. This stage does not
+   edit files.
+2. **Maintenance:** use `context-maintenance` to apply the justified plan
+   within the effective permission plan. Create focused documents only for
+   verified, stable domains that benefit from selective loading; update the
+   index/catalog as part of that change.
 3. **Validate and hand off:** inspect the final context-only diff, verify every
    claim against its source, check index links and document ownership, and
    report changed paths, evidence, limitations, and whether no update was
@@ -34,6 +62,11 @@ registered skills in this order:
 Keep factual state, approved decisions, unresolved questions, and task history
 distinct. Do not modify application code, tests, agents, skills, technology
 catalogs, task files, project configuration, or harness output. You may read
-relevant files in those areas as evidence. Permission enforcement remains the
-responsibility of the effective typed `context_review` plan, not these
-instructions alone.
+relevant files in those areas as evidence. Such reads remain subject to the
+effective typed scope; native harness output is denied by this role. The
+initiating planner/adopter owns the independent post-handoff reviews; do not
+replace those reviews with your own assertion that the context is correct.
+Permission enforcement remains the responsibility of the effective typed
+`context_review` plan. A materialized Codex or Claude Code agent may additionally
+state that native per-agent path enforcement is best-effort rather than
+guaranteed.

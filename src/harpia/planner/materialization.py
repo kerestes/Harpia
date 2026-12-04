@@ -157,14 +157,22 @@ def _policy_text(policy: PlannerPolicy) -> str:
     )
 
 
-def _render(harness: str, root: Path, policy: PlannerPolicy) -> tuple[ProjectFile, ...]:
+def _render(
+    harness: str,
+    root: Path,
+    policy: PlannerPolicy,
+    *,
+    primary: bool,
+    include_discovery_skill: bool,
+) -> tuple[ProjectFile, ...]:
     (agent, agent_body), (_skill, skill_text) = load_planner_resources()
     body = agent_body + _policy_text(policy)
+    mode = "primary" if primary else "subagent"
     if harness == "OpenCode":
         agent_path = root / ".opencode/agents/planner.md"
         skill_path = root / ".opencode/skills/project-discovery/SKILL.md"
         agent_text = (
-            f"---\ndescription: {agent.description}\nmode: primary\n---\n" + body
+            f"---\ndescription: {agent.description}\nmode: {mode}\n---\n" + body
         )
     elif harness == "Codex":
         agent_path = root / ".codex/agents/planner.toml"
@@ -183,7 +191,10 @@ def _render(harness: str, root: Path, policy: PlannerPolicy) -> tuple[ProjectFil
         )
     else:
         raise PlannerMaterializationError(f"Unsupported selected harness: {harness}")
-    return ProjectFile(agent_path, agent_text), ProjectFile(skill_path, skill_text)
+    files = [ProjectFile(agent_path, agent_text)]
+    if include_discovery_skill:
+        files.append(ProjectFile(skill_path, skill_text))
+    return tuple(files)
 
 
 def plan_planner_materialization(
@@ -192,6 +203,8 @@ def plan_planner_materialization(
     policy: ProjectPolicy,
     *,
     replace_targets: tuple[Path, ...] = (),
+    primary: bool = True,
+    include_discovery_skill: bool = True,
 ) -> PlannerMaterialization:
     """Build a deterministic, root-contained no-overwrite plan without writing."""
     root = root.expanduser().resolve()
@@ -200,7 +213,13 @@ def plan_planner_materialization(
     effective = project_planner_policy(policy)
     capabilities = harness_policy_capabilities(harness)
     degradations = _degradations(effective, capabilities)
-    generated = _render(harness, root, effective)
+    generated = _render(
+        harness,
+        root,
+        effective,
+        primary=primary,
+        include_discovery_skill=include_discovery_skill,
+    )
     files: list[ProjectFile] = []
     preserved: list[Path] = []
     for item in generated:

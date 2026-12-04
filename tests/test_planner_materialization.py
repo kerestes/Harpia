@@ -53,6 +53,20 @@ def test_unsupported_policy_restrictions_are_explicit(tmp_path: Path) -> None:
     )
 
 
+def test_planner_can_be_materialized_as_subagent_without_duplicate_skill(
+    tmp_path: Path,
+) -> None:
+    planned = plan_planner_materialization(
+        tmp_path,
+        "OpenCode",
+        ProjectPolicy.free_with_git_restrictions(),
+        primary=False,
+        include_discovery_skill=False,
+    )
+    assert len(planned.files) == 1
+    assert "mode: subagent" in planned.files[0].content
+
+
 def test_canonical_skill_is_portable_and_copied_byte_for_byte(tmp_path: Path) -> None:
     from harpia.config.resources import resource_root
 

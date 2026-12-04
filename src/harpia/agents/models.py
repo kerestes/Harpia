@@ -16,6 +16,7 @@ PermissionProfileName = Literal[
     "design",
     "read_only_review",
     "context_review",
+    "adopter",
 ]
 
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")

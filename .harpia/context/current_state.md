@@ -106,20 +106,26 @@ materialization path are implemented separately from initialization.
   initialization without project or registry writes. It asks for the repository
   name first. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
   supported harness directories are starter entries; any other root content
-  selects adoption-placeholder mode without inferring a stack. Both modes write
-  validated `.harpia/project.yml` and the project context/task skeleton. In
-  starter mode, init materializes the planner, `project-discovery`, and
-  reviewers; adoption mode materializes the inert adopter placeholder and
-  reviewers, but not the planner/discovery workflow. Existing `AGENTS.md` and
-  exact Harpia agent/skill targets require explicit confirmation before
-  replacement; unrelated native files are preserved. Init does not create
-  `.harpia/agents/` or `.harpia/skills/`.
-- Canonical planner materialization validates the planner and portable
-  `project-discovery` skill resources from repository or installed data, renders
-  native planner formats for OpenCode, Codex, and Claude Code, and copies the
-  canonical skill source without frontmatter rewriting. Initialization also
-  materializes the canonical `reviewer`/`reviewer-2` pair in each harness's
-  native format, using project models before installation preferences, assigning
+  selects adoption mode without inferring a stack. Both modes write validated
+  `.harpia/project.yml`, the context/task skeleton, planner, adopter,
+  context-reviewer, and independent reviewer pair. OpenCode marks the planner
+  primary for starter projects and the adopter primary for projects with
+  existing code; both are materialized in every supported harness so they can
+  review the context handoff. The adopter is no longer an inert placeholder:
+  it shares `project-discovery`, has a read-only filesystem/MCP permission
+  profile, and inventories repository evidence without writing project files.
+  The context-reviewer is materialized with its governance and context skills.
+  The starter context index carries a bootstrap marker until a factual context
+  handoff replaces it. Existing `AGENTS.md` and exact Harpia agent/skill targets
+  require explicit confirmation before replacement; unrelated native files
+  are preserved. Init does not create `.harpia/agents/` or `.harpia/skills/`.
+- Canonical planner/adopter/context-reviewer materialization validates agent
+  resources and resolves role skills through the strict registries. It renders
+  native agent formats and portable skill sources for OpenCode, Codex, and
+  Claude Code. `project-discovery` is a role definition skill bound to adopter
+  and separately materialized with planner. Initialization also materializes
+  the canonical `reviewer`/`reviewer-2` pair in each harness's native format,
+  using project models before installation preferences, assigning
   one model to both reviewers when only one is available, and omitting model
   fields when neither source exists; OpenCode and Claude Code preserve model
   identifiers as YAML strings, and Codex uses `developer_instructions`. Existing
@@ -171,7 +177,15 @@ materialization path are implemented separately from initialization.
   startup allowance. Architect `coordinate`
   remains a role capability outside repository-policy narrowing. This is a
   semantic plan boundary, not complete native permission enforcement in every
-  harness.
+  harness. OpenCode adopter/context-reviewer materializations include per-agent
+  read/edit rules: the adopter is read-only and can read `.harpia/context/**`,
+  while the context-reviewer can edit only `.harpia/context/**`; both profiles
+  deny shell and apply typed secret/protected-path denials. OpenCode's emitted
+  path patterns have an accepted root-level mismatch and do not constrain
+  subagent delegation, so they do not provide complete enforcement. Codex and
+  Claude Code retain semantic typed path plans but do not have per-agent native
+  path rules; generated instructions and init output disclose best-effort
+  behavior. Runtime permission denials were not exercised.
 - The installed core registry is a schema-version-1 YAML file at
   `<managed-root>/runtime/projects.yml`. Initialization registers the normalized
   project address, name, selected harness, policy, and agent/model snapshot,
@@ -192,11 +206,13 @@ materialization path are implemented separately from initialization.
   explicit and typed; it is not inferred from free-form text. The
   repository-root `.opencode/` directory is ignored local harness output, not a
   canonical source, and may contain local materializations.
-- The canonical agent registry and portable resources include architect,
+- The canonical agent registry and portable resources include planner, adopter,
+  architect,
   concept-tester, delegated implementation roles including
   `database-specialist`, the independent reviewer pair, read-only governance
   gates (`qa-engineer`, `security-reviewer`, `mcp-specialist`,
-  `database-reviewer`, and `design-reviewer`), and `context-reviewer`.
+  `database-reviewer`, and `design-reviewer`), and the context-writing
+  `context-reviewer`.
   `catalog-curator` is removed; no data or Big Data reviewer is registered.
   Agent instructions remain
   harness-neutral; typed permission plans are the authority, while native
@@ -207,6 +223,12 @@ materialization path are implemented separately from initialization.
   `review-contract`; `context-reviewer` binds `project-governance`,
   `context-review`, and `context-maintenance`.
   With no model sources, initialization creates no project agent declarations.
+- The adopter and planner call `context-reviewer` after a successful future
+  `implement_stack` operation, then request independent read-only reviews from
+  each other. The MCP `implement_stack` tool is not implemented; these
+  post-materialization instructions are not yet executable as an end-to-end
+  Harpia flow. Native harness artifacts do not guarantee runtime enforcement of
+  the semantic adopter permission profile.
 - The declarative catalog at `catalog/stacks/` is versioned YAML validated by strict typed models and cross-resource reference checks. It includes backend/frontend choices, explicit `no-primary-database` and `no-auxiliary-store` sentinels, and contextual question sources.
 - `check_stack_compatibility` is a read-only, project-independent lookup for one
   non-blank name in exactly `language`, `framework`, `database`, or

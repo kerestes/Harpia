@@ -10,6 +10,7 @@ import yaml
 
 from harpia.agents.materialization import (
     plan_adopter_materialization,
+    plan_context_reviewer_materialization,
     plan_reviewer_materialization,
 )
 from harpia.config.global_config import (
@@ -258,17 +259,18 @@ def _write_new_project_files(
         ProjectFile(tasks_root / relative_path, content)
         for relative_path, content in _task_sources()
     )
-    # Planner materialization is part of the same bounded transaction. Existing
-    # native targets are deliberately omitted and therefore preserved.
-    planner_plan = None
-    if not adoption_mode:
-        planner_plan = plan_planner_materialization(
-            root,
-            harness,
-            config.policy or ProjectPolicy.free_with_git_restrictions(),
-            replace_targets=replacement_targets,
-        )
-        files.extend(planner_plan.files)
+    # Onboarding-agent materialization is part of the same bounded transaction.
+    # Exact confirmed native targets may be replaced; all other existing
+    # targets are preserved.
+    planner_plan = plan_planner_materialization(
+        root,
+        harness,
+        config.policy or ProjectPolicy.free_with_git_restrictions(),
+        replace_targets=replacement_targets,
+        primary=not adoption_mode,
+        include_discovery_skill=False,
+    )
+    files.extend(planner_plan.files)
     reviewer_plan = plan_reviewer_materialization(
         root,
         harness,
@@ -277,12 +279,17 @@ def _write_new_project_files(
         replace_targets=replacement_targets,
     )
     files.extend(reviewer_plan.files)
-    adopter_plan = None
-    if adoption_mode:
-        adopter_plan = plan_adopter_materialization(
-            root, harness, replace_targets=replacement_targets
-        )
-        files.extend(adopter_plan.files)
+    adopter_plan = plan_adopter_materialization(
+        root,
+        harness,
+        replace_targets=replacement_targets,
+        primary=adoption_mode,
+    )
+    files.extend(adopter_plan.files)
+    context_reviewer_plan = plan_context_reviewer_materialization(
+        root, harness, replace_targets=replacement_targets
+    )
+    files.extend(context_reviewer_plan.files)
     agents_path = root / "AGENTS.md"
     if not agents_path.exists() or replace_agents_file:
         try:
@@ -298,9 +305,10 @@ def _write_new_project_files(
         )
     return (
         write_project_files(ProjectWritePlan(root, tuple(files))),
-        (planner_plan.preserved if planner_plan else ())
+        planner_plan.preserved
         + reviewer_plan.preserved
-        + (adopter_plan.preserved if adopter_plan else ()),
+        + adopter_plan.preserved
+        + context_reviewer_plan.preserved,
     )
 
 
@@ -394,12 +402,14 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         raise InitializationError(str(exc)) from exc
 
     try:
-        planned_planner = (
-            None
-            if adoption_mode
-            else plan_planner_materialization(root, global_config.harness.name, preset)
+        planned_planner = plan_planner_materialization(
+            root,
+            global_config.harness.name,
+            preset,
+            primary=not adoption_mode,
+            include_discovery_skill=False,
         )
-        if planned_planner and planned_planner.degradations:
+        if planned_planner.degradations:
             confirm = getattr(interaction, "confirm_degradations", None)
             if not callable(confirm) or not confirm(planned_planner.degradations):
                 raise InitializationError(
@@ -413,12 +423,15 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         else:
             replace_agents_file = False
         collisions_list: list[Path] = []
-        if not adoption_mode:
-            collisions_list.extend(
-                plan_planner_materialization(
-                    root, global_config.harness.name, preset
-                ).preserved
-            )
+        collisions_list.extend(
+            plan_planner_materialization(
+                root,
+                global_config.harness.name,
+                preset,
+                primary=not adoption_mode,
+                include_discovery_skill=False,
+            ).preserved
+        )
         collisions_list.extend(
             plan_reviewer_materialization(
                 root,
@@ -427,10 +440,30 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
                 tuple(global_config.harness.model_preferences),
             ).preserved
         )
-        if adoption_mode:
-            collisions_list.extend(
-                plan_adopter_materialization(root, global_config.harness.name).preserved
+        adopter_plan = plan_adopter_materialization(
+            root,
+            global_config.harness.name,
+            primary=adoption_mode,
+        )
+        context_reviewer_plan = plan_context_reviewer_materialization(
+            root, global_config.harness.name
+        )
+        agent_permission_degradations = tuple(
+            dict.fromkeys(
+                (
+                    *adopter_plan.degradations,
+                    *context_reviewer_plan.degradations,
+                )
             )
+        )
+        for degradation in agent_permission_degradations:
+            interaction.inform(
+                "Best-effort agent filesystem boundary: "
+                f"{degradation}. The selected harness does not enforce this "
+                "per-agent path restriction natively."
+            )
+        collisions_list.extend(adopter_plan.preserved)
+        collisions_list.extend(context_reviewer_plan.preserved)
         collisions = tuple(dict.fromkeys(collisions_list))
         if collisions:
             interaction.inform(

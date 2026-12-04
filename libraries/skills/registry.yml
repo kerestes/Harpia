@@ -317,9 +317,9 @@ skills:
   conflicts: []
 - id: project-discovery
   source: project-discovery/SKILL.md
-  classification: contextual
+  classification: definition
   activations:
-  - task
+  - role
   compatible_roles: []
   references: []
   dependencies: []

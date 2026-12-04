@@ -1,4 +1,4 @@
-"""Bounded native materialization of the canonical independent reviewers."""
+"""Bounded native materialization of canonical agents and their role skills."""
 
 from __future__ import annotations
 
@@ -15,13 +15,15 @@ from harpia.skills.materialization import (
     plan_skill_materialization,
 )
 
-from .planning import ResolvedAgentPlan
+from .loader import AgentLoader
+from .planning import ResolvedAgentPlan, resolve_agent_plan
 
 
 @dataclass(frozen=True)
 class ReviewerMaterialization:
     files: tuple[ProjectFile, ...]
     preserved: tuple[Path, ...]
+    degradations: tuple[str, ...] = ()
 
 
 def _reviewer_source(identifier: str) -> tuple[dict[str, str], str]:
@@ -38,7 +40,24 @@ def _reviewer_source(identifier: str) -> tuple[dict[str, str], str]:
 
 
 def _toml_string(value: str) -> str:
-    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    escapes = {
+        "\\": "\\\\",
+        '"': '\\"',
+        "\b": "\\b",
+        "\t": "\\t",
+        "\n": "\\n",
+        "\f": "\\f",
+        "\r": "\\r",
+    }
+    escaped: list[str] = []
+    for character in value:
+        if character in escapes:
+            escaped.append(escapes[character])
+        elif ord(character) < 0x20 or ord(character) == 0x7F:
+            escaped.append(f"\\u{ord(character):04X}")
+        else:
+            escaped.append(character)
+    return "".join(escaped)
 
 
 def _yaml_string(value: str) -> str:
@@ -117,51 +136,188 @@ def plan_reviewer_materialization(
 
 
 def plan_adopter_materialization(
-    root: Path, harness: str, *, replace_targets: tuple[Path, ...] = ()
+    root: Path,
+    harness: str,
+    *,
+    replace_targets: tuple[Path, ...] = (),
+    primary: bool = False,
 ) -> ReviewerMaterialization:
-    """Plan the selectable, inert adopter placeholder for one native harness."""
-    root = root.expanduser().resolve()
-    body = _agent_source_body("adopter")
-    description = (
-        "Inert placeholder for future repository adoption; adoption is not implemented."
+    """Plan the canonical adopter and its resolved role skills."""
+    return _plan_support_agent_materialization(
+        root,
+        harness,
+        "adopter",
+        replace_targets=replace_targets,
+        primary=primary,
     )
+
+
+def plan_context_reviewer_materialization(
+    root: Path,
+    harness: str,
+    *,
+    replace_targets: tuple[Path, ...] = (),
+) -> ReviewerMaterialization:
+    """Plan the context reviewer and its resolved role skills."""
+    return _plan_support_agent_materialization(
+        root,
+        harness,
+        "context-reviewer",
+        replace_targets=replace_targets,
+        primary=False,
+    )
+
+
+def _opencode_permission_rules(
+    agent_plan: ResolvedAgentPlan,
+) -> list[dict[str, str]]:
+    """Render the typed role boundary as OpenCode V2 agent permission rules."""
+
+    plan = agent_plan.permissions
+    rules: list[dict[str, str]] = []
+    if "filesystem.read" in plan.capabilities:
+        rules.append({"action": "read", "resource": "*", "effect": "allow"})
+        rules.extend(
+            {
+                "action": "read",
+                "resource": path,
+                "effect": "deny",
+            }
+            for path in plan.read_denied_paths
+        )
+    else:
+        rules.append({"action": "read", "resource": "*", "effect": "deny"})
+
+    # Grep's permission resource is the search expression, not a file path.
+    # Deny it so it cannot bypass path-specific read rules.
+    rules.extend(
+        (
+            {"action": "grep", "resource": "*", "effect": "deny"},
+            {"action": "shell", "resource": "*", "effect": "deny"},
+            {"action": "external_directory", "resource": "*", "effect": "deny"},
+            {"action": "edit", "resource": "*", "effect": "deny"},
+        )
+    )
+    if "filesystem.write" in plan.capabilities:
+        for path in plan.write_paths:
+            rules.append(
+                {
+                    "action": "edit",
+                    "resource": f"{path.rstrip('/')}/**",
+                    "effect": "allow",
+                }
+            )
+    return rules
+
+
+def _plan_support_agent_materialization(
+    root: Path,
+    harness: str,
+    agent_id: str,
+    *,
+    replace_targets: tuple[Path, ...],
+    primary: bool,
+) -> ReviewerMaterialization:
+    root = root.expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Project root is not a directory: {root}")
+    agent = AgentLoader().load(agent_id)
+    resolved = resolve_agent_plan(agent_id, harness=harness)
+    body = agent.body
+    description = agent.metadata.description
+    mode = "primary" if primary else "subagent"
     if harness == "OpenCode":
-        path = root / ".opencode/agents/adopter.md"
-        native = f"---\ndescription: {description}\nmode: subagent\n---\n"
+        path = root / f".opencode/agents/{agent_id}.md"
+        metadata = {
+            "description": description,
+            "mode": mode,
+            "permissions": _opencode_permission_rules(resolved),
+        }
+        native_frontmatter = yaml.safe_dump(
+            metadata, sort_keys=False, allow_unicode=True
+        ).rstrip()
+        native = f"---\n{native_frontmatter}\n---\n"
     elif harness == "Codex":
-        path = root / ".codex/agents/adopter.toml"
+        path = root / f".codex/agents/{agent_id}.toml"
+        if not resolved.permissions.harness_enforced_path_scopes:
+            body += (
+                "\n\n## Best-effort filesystem boundary\n\n"
+                "This Codex agent definition cannot enforce per-agent file path "
+                "permissions. Follow the path boundaries above as instructions, "
+                "but do not claim that Codex enforces them natively.\n"
+            )
         native = (
-            'name = "adopter"\n'
-            f'description = "{description}"\n'
+            f'name = "{agent_id}"\n'
+            f'description = "{_toml_string(description)}"\n'
             f'developer_instructions = "{_toml_string(body)}"\n'
         )
     elif harness == "Claude Code":
-        path = root / ".claude/agents/adopter.md"
-        native = f"---\nname: adopter\ndescription: {description}\n---\n"
+        path = root / f".claude/agents/{agent_id}.md"
+        metadata = {"name": agent_id, "description": description}
+        native_frontmatter = yaml.safe_dump(
+            metadata, sort_keys=False, allow_unicode=True
+        ).rstrip()
+        native = f"---\n{native_frontmatter}\n---\n"
+        if not resolved.permissions.harness_enforced_path_scopes:
+            body += (
+                "\n\n## Best-effort filesystem boundary\n\n"
+                "This Claude Code agent definition cannot enforce per-agent "
+                "file path permissions. Follow the path boundaries above as "
+                "instructions, but do not claim that Claude Code enforces them "
+                "natively.\n"
+            )
     else:
         raise ValueError(f"Unsupported selected harness: {harness}")
-    text = native if harness == "Codex" else native + body
-    exists = path.exists() or path.is_symlink()
-    if exists and path not in replace_targets:
-        return ReviewerMaterialization((), (path,))
+    files = [ProjectFile(path, native if harness == "Codex" else native + body)]
+    preserved: list[Path] = []
+    if path.exists() or path.is_symlink():
+        if path in replace_targets:
+            files[0] = ProjectFile(
+                path, files[0].content, replace_existing=True
+            )
+        else:
+            files.clear()
+            preserved.append(path)
+
+    skills = plan_agent_skill_materialization(
+        root, harness, resolved, replace_targets=replace_targets
+    )
+    for skill_file in skills.files:
+        if skill_file.path in replace_targets:
+            files.append(
+                ProjectFile(
+                    skill_file.path,
+                    skill_file.content,
+                    replace_existing=skill_file.path.exists()
+                    or skill_file.path.is_symlink(),
+                )
+            )
+        else:
+            files.append(skill_file)
+    preserved.extend(skills.preserved)
     return ReviewerMaterialization(
-        (ProjectFile(path, text, replace_existing=exists),), ()
+        tuple(files),
+        tuple(preserved),
+        resolved.permissions.degradations,
     )
 
 
-def _agent_source_body(identifier: str) -> str:
-    path = resource_root() / "libraries" / "agents" / f"{identifier}.md"
-    source = path.read_text(encoding="utf-8")
-    return source.split("---", 2)[2].lstrip()
-
-
 def plan_agent_skill_materialization(
-    root: Path, harness: str, agent_plan: ResolvedAgentPlan
+    root: Path,
+    harness: str,
+    agent_plan: ResolvedAgentPlan,
+    *,
+    replace_targets: tuple[Path, ...] = (),
 ) -> SkillMaterialization:
     """Materialize exactly the skills in one resolved agent plan."""
     if not isinstance(agent_plan, ResolvedAgentPlan):
         raise ValueError("Agent skill materialization requires a resolved agent plan")
-    return plan_skill_materialization(root, harness, agent_plan.skill_plan)
+    return plan_skill_materialization(
+        root,
+        harness,
+        agent_plan.skill_plan,
+        replace_targets=replace_targets,
+    )
 
 
 def materialize_agent_skills(
@@ -180,6 +336,7 @@ def materialize_agent_skills(
 __all__ = [
     "ReviewerMaterialization",
     "materialize_agent_skills",
+    "plan_context_reviewer_materialization",
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
     "plan_adopter_materialization",

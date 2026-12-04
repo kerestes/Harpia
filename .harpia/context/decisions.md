@@ -22,13 +22,23 @@
   targets the invocation directory and stops before interaction or writes if
   `.harpia` or root `CLAUDE.md` exists. Starter content is `.git`, README/license
   files, `.gitignore`, `AGENTS.md`, and supported harness directories; any other
-  root content selects adoption-placeholder mode without stack inference.
-  Starter mode materializes planner, discovery skill, and reviewers; adoption
-  mode materializes the inert adopter placeholder and reviewers only. Require
-  explicit confirmation before replacing an existing `AGENTS.md` or exact
-  Harpia agent/skill targets, while preserving unrelated native files. Write
-  local project metadata/context without creating `.harpia/agents/` or
-  `.harpia/skills/`.
+  root content selects adoption mode without stack inference. Both modes
+  materialize planner, adopter, context-reviewer, the independent reviewer
+  pair, and their role skills. OpenCode makes planner primary in starter mode
+  and adopter primary in adoption mode, while retaining both for peer review.
+  The adopter reads repository evidence and has a semantic read-only filesystem
+  profile with generic Harpia MCP access; it may read `.harpia/context/**` but
+  not other protected Harpia metadata. The context-reviewer reads project
+  evidence and writes only `.harpia/context/**`. OpenCode materialization emits
+  per-agent read/edit path rules and denies shell/grep bypasses. Codex and Claude
+  Code retain semantic permission plans but their per-agent path instructions
+  are best-effort, not native enforcement; initialization reports this limit.
+  The context-reviewer bootstraps or refreshes
+  facts after stack materialization; planner and adopter independently review
+  that context read-only. Require explicit confirmation before replacing an
+  existing `AGENTS.md` or exact Harpia agent/skill targets, while preserving
+  unrelated native files. Write local project metadata/context without
+  creating `.harpia/agents/` or `.harpia/skills/`.
 - Keep project policy local to project metadata and the installation-local core registry; `harpia init` must not modify installation-wide configuration. Represent the approved `free-with-git-restrictions` policy by semantic filesystem, shell, refined Git (`inspection`, `local_mutations`, `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and `destructive`), network, and secrets groups, with strict validation and deny-by-default unknown operations. Present the complete policy and require explicit confirmation before project or registry writes.
 - Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
@@ -51,8 +61,10 @@
   model identifiers as YAML strings. The Ollaya decider model is not a reviewer
   fallback, and Codex uses `developer_instructions`. Existing exact native
   Harpia targets may be replaced only after explicit confirmation; unrelated
-  native files are preserved. Adoption-mode adopter materialization is an
-  inert placeholder, not a working scan/adoption capability.
+  native files are preserved. Agent permissions remain semantic; native
+  harness enforcement is not guaranteed. The post-`implement_stack`
+  context-review workflow is specified in agent contracts, but the
+  `implement_stack` MCP tool remains unimplemented.
 - Keep governance roles explicit in the portable registry: `qa-engineer`,
   `security-reviewer`, `mcp-specialist`, `database-reviewer`, and
   `design-reviewer` are read-only gates using `read_only_review`;
@@ -302,6 +314,16 @@
   dispositions and review evidence.
 
 ## Accepted residual risks
+- The operator approved `HARPIA-CONTEXT-ADOPTION-BOOTSTRAP-001-CORR-002`
+  with accepted unresolved residuals: OpenCode path patterns can miss
+  root-level protected paths; subagent delegation is not constrained by the
+  caller's OpenCode rules; context-reviewer wording about harness evidence is
+  ambiguous; and OpenCode runtime permission denials were not executed. The
+  operator explicitly accepted best-effort Codex/Claude path instructions
+  because their custom agent definitions do not provide per-agent path
+  enforcement. These findings are not described as fixed. Generic `mcp`
+  capability was intentionally preserved; no tool-specific MCP restriction or
+  `implement_stack` behavior was added.
 - The corrective task's `HARPIA-INIT-CORR-LOW-001` new-file symlink-parent test
   gap is accepted as non-blocking and remains unresolved; it is not described as
   corrected.

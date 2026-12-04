@@ -69,6 +69,40 @@ def test_repository_registry_loads_and_selected_skill_has_typed_metadata() -> No
     assert len(selected) == len(registry.skills)
 
 
+def test_skills_readme_matches_registry_and_canonical_frontmatter() -> None:
+    registry = load_skill_registry(ROOT)
+    readme = (ROOT / "libraries/skills/README.md").read_text(encoding="utf-8")
+    readme_rows: dict[str, tuple[str, str]] = {}
+    for line in readme.splitlines():
+        if not line.startswith("| `"):
+            continue
+        columns = [column.strip() for column in line.strip("|").split("|")]
+        readme_rows[columns[0].strip("`")] = (columns[1], columns[2])
+
+    assert set(readme_rows) == {entry.id for entry in registry.skills}
+    updated_skill_ids = {
+        "api-service-development",
+        "background-worker-development",
+        "cli-application-development",
+        "cli-cross-platform",
+        "context-maintenance",
+        "context-review",
+        "performance-investigation",
+        "project-discovery",
+        "queue-processing",
+        "safe-scaffolding",
+        "security-sensitive-change",
+    }
+    for entry in registry.skills:
+        if entry.id not in updated_skill_ids:
+            continue
+        skill = load_skill(entry.id, ROOT)
+        assert readme_rows[entry.id] == (
+            entry.classification,
+            skill.metadata.description,
+        )
+
+
 def test_loader_reads_only_explicitly_selected_skill(tmp_path: Path) -> None:
     skills_root = _write_registry(
         tmp_path,

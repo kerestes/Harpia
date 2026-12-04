@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
+from functools import cache
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -50,12 +52,15 @@ def _operation_permission(value: object) -> OperationPermission:
 
 
 class PermissionProfile(BaseModel):
+    """Role baseline; read-denial patterns cannot be widened by later scopes."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: str
     capabilities: frozenset[Capability]
     read_paths: tuple[str, ...]
     write_paths: tuple[str, ...]
+    read_denied_paths: tuple[str, ...] = ()
     required_scopes: frozenset[str] = frozenset()
 
 
@@ -67,6 +72,7 @@ class PermissionPlan(BaseModel):
     profile: str
     capabilities: frozenset[Capability]
     read_paths: tuple[str, ...]
+    read_denied_paths: tuple[str, ...]
     write_paths: tuple[str, ...]
     temporary_workspace_paths: tuple[str, ...] = ()
     experiment_artifact_paths: tuple[str, ...] = ()
@@ -94,8 +100,10 @@ class PermissionPlan(BaseModel):
         return state == "allow" or (state == "requires_confirmation" and confirmed)
 
     def can_read(self, path: str, *, confirmed: bool = False) -> bool:
-        return self.can_execute("filesystem.read", confirmed=confirmed) and _contains(
-            self.read_paths, path
+        return (
+            self.can_execute("filesystem.read", confirmed=confirmed)
+            and _contains(self.read_paths, path)
+            and not _matches_any_read_deny(self.read_denied_paths, path)
         )
 
     def can_write(self, path: str, *, confirmed: bool = False) -> bool:
@@ -143,6 +151,7 @@ class PermissionPlan(BaseModel):
             profile=self.profile,
             capabilities=capabilities,
             read_paths=reads,
+            read_denied_paths=self.read_denied_paths,
             write_paths=writes,
             temporary_workspace_paths=temporary,
             experiment_artifact_paths=artifacts,
@@ -171,6 +180,41 @@ def _contains(scopes: tuple[str, ...], path: str) -> bool:
         scope == "." or candidate == scope or candidate.startswith(scope + "/")
         for scope in scopes
     )
+
+
+def _matches_any_read_deny(patterns: tuple[str, ...], path: str) -> bool:
+    """Match immutable, case-insensitive path globs; ``**`` spans path segments."""
+    candidate = path.strip().replace("\\", "/").casefold()
+    if candidate.startswith("/"):
+        return False
+    try:
+        candidate = normalize_path(candidate)
+    except PermissionError:
+        return False
+    path_parts = tuple(candidate.split("/"))
+
+    def matches(pattern: str) -> bool:
+        pattern_parts = tuple(pattern.casefold().split("/"))
+
+        @cache
+        def visit(pattern_index: int, path_index: int) -> bool:
+            if pattern_index == len(pattern_parts):
+                return path_index == len(path_parts)
+            segment = pattern_parts[pattern_index]
+            if segment == "**":
+                return visit(pattern_index + 1, path_index) or (
+                    path_index < len(path_parts)
+                    and visit(pattern_index, path_index + 1)
+                )
+            return (
+                path_index < len(path_parts)
+                and fnmatchcase(path_parts[path_index], segment)
+                and visit(pattern_index + 1, path_index + 1)
+            )
+
+        return visit(0, 0)
+
+    return any(matches(pattern) for pattern in patterns)
 
 
 def _intersect(left: tuple[str, ...], right: tuple[str, ...]) -> tuple[str, ...]:
@@ -205,6 +249,63 @@ def _apply_boundary(
 
 def _profile(name: str) -> PermissionProfile:
     common_read: tuple[str, ...] = (".",)
+    secret_read_denials = (
+        "**/.env*",
+        ".env*",
+        "**/secrets",
+        "**/secrets/**",
+        "**/secrets.*",
+        "secrets.*",
+        "**/.secrets",
+        "**/.secrets/**",
+        "**/credentials",
+        "**/credentials/**",
+        "**/credentials.*",
+        "credentials.*",
+        "**/.netrc",
+        ".netrc",
+        "**/service-account*.json",
+        "service-account*.json",
+        "**/.ssh",
+        "**/.ssh/**",
+        "**/.aws",
+        "**/.aws/**",
+        "**/.azure",
+        "**/.azure/**",
+        "**/certs",
+        "**/certs/**",
+        "**/certificates",
+        "**/certificates/**",
+        "**/*.pem",
+        "**/*.key",
+        "**/*.p12",
+        "**/*.pfx",
+        "**/*.jks",
+        "**/id_rsa*",
+        "**/id_ed25519*",
+    )
+    generated_read_denials = (
+        "**/.git",
+        "**/.git/**",
+        "**/node_modules",
+        "**/node_modules/**",
+        "**/vendor",
+        "**/vendor/**",
+        "**/.venv",
+        "**/.venv/**",
+        "**/build",
+        "**/build/**",
+        "**/dist",
+        "**/dist/**",
+        "**/.next",
+        "**/.next/**",
+        "**/target",
+        "**/target/**",
+        "**/coverage",
+        "**/coverage/**",
+        "**/.cache",
+        "**/.cache/**",
+    )
     if name == "architect":
         return PermissionProfile(
             name=name,
@@ -247,12 +348,55 @@ def _profile(name: str) -> PermissionProfile:
             read_paths=common_read,
             write_paths=(),
         )
+    if name == "adopter":
+        return PermissionProfile(
+            name=name,
+            capabilities=frozenset({"filesystem.read", "mcp", "coordinate"}),
+            read_paths=common_read,
+            write_paths=(),
+            read_denied_paths=(
+                *secret_read_denials,
+                *generated_read_denials,
+                ".harpia",
+                "**/.harpia",
+                ".harpia/project.yml",
+                ".harpia/tasks/**",
+                ".harpia/agents/**",
+                ".harpia/skills/**",
+                "**/.harpia/project.yml",
+                "**/.harpia/tasks/**",
+                "**/.harpia/agents/**",
+                "**/.harpia/skills/**",
+                ".opencode",
+                ".opencode/**",
+                "**/.opencode",
+                "**/.opencode/**",
+                ".codex",
+                ".codex/**",
+                "**/.codex",
+                "**/.codex/**",
+                ".claude",
+                ".claude/**",
+                "**/.claude",
+                "**/.claude/**",
+            ),
+        )
     if name == "context_review":
         return PermissionProfile(
             name=name,
             capabilities=frozenset({"filesystem.read", "filesystem.write"}),
-            read_paths=(".harpia/context",),
+            read_paths=common_read,
             write_paths=(".harpia/context",),
+            read_denied_paths=(
+                *secret_read_denials,
+                *generated_read_denials,
+                "**/.opencode",
+                "**/.opencode/**",
+                "**/.codex",
+                "**/.codex/**",
+                "**/.claude",
+                "**/.claude/**",
+            ),
         )
     raise PermissionError(f"unknown permission profile: {name}")
 
@@ -395,6 +539,7 @@ def build_effective_permission_plan(
     role = _profile(profile)
     capabilities = role.capabilities
     read_paths = role.read_paths
+    read_denied_paths = role.read_denied_paths
     write_paths = role.write_paths
     temporary_workspace_paths: tuple[str, ...] = ()
     experiment_artifact_paths: tuple[str, ...] = ()
@@ -462,24 +607,20 @@ def build_effective_permission_plan(
                 degradations.append(
                     f"{capability} restriction cannot be enforced by selected harness"
                 )
-        bounded_paths = any(path != "." for path in (*read_paths, *write_paths))
+        bounded_paths = bool(read_denied_paths) or any(
+            path != "." for path in (*read_paths, *write_paths)
+        )
         if bounded_paths and not native.path_scopes:
-            read_paths = ()
-            write_paths = ()
-            capabilities = frozenset(
-                item
-                for item in capabilities
-                if item not in {"filesystem.read", "filesystem.write"}
-            )
             enforced_paths = False
             degradations.append(
-                "bounded filesystem path restriction cannot be enforced "
-                "by selected harness"
+                "per-agent filesystem path restrictions are best-effort; "
+                "selected harness does not enforce them natively"
             )
     return PermissionPlan(
         profile=role.name,
         capabilities=capabilities,
         read_paths=read_paths,
+        read_denied_paths=read_denied_paths,
         write_paths=write_paths,
         temporary_workspace_paths=temporary_workspace_paths,
         experiment_artifact_paths=experiment_artifact_paths,

@@ -185,7 +185,7 @@ harpia init
   -> initialize_project use case
       -> global harness/model snapshot
       -> repository-local ProjectPolicy construction and confirmation
-      -> mode-specific planner/adopter and reviewer materialization plans
+      -> mode-specific planner/adopter, context-reviewer, and reviewer plans
       -> reusable bounded scaffolding writer
       -> canonical managed-root project registry
 ```
@@ -193,18 +193,35 @@ harpia init
 Initialization stops before interaction or writes if any `.harpia` path or a
 root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
-harness directories; any other root content selects adoption-placeholder mode
-without stack inference. Both modes write local `.harpia/project.yml`,
-context/task files, and an `AGENTS.md` after explicit confirmation if it
-already exists. Starter mode materializes the canonical planner,
-`project-discovery` skill, and reviewer pair; adoption mode materializes only
-the inert, selectable adopter placeholder and reviewer pair, not
-planner/discovery. Existing exact Harpia agent/skill targets require explicit
-replacement confirmation, while unrelated native files are preserved. Reviewer
-models use project declarations before installation preferences, distribute one model to
-both reviewers, preserve two-model order, and omit the field when both sources
-are empty; OpenCode and Claude Code preserve model identifiers as YAML strings,
-and Codex uses `developer_instructions`. Project policy is local
+harness directories; any other root content selects adoption mode without stack
+inference. Both modes write local `.harpia/project.yml`, context/task files,
+planner, adopter, context-reviewer, and reviewer-pair artifacts for the selected
+harness. OpenCode selects planner as primary for starter projects and adopter as
+primary for adoption; the other onboarding agent remains available as a
+subagent for independent review. Adopter's role skill is `project-discovery`; the
+context-reviewer receives its registered context/governance skills. The
+template context index carries a bootstrap marker so the context-reviewer knows
+that template text is not verified project knowledge. The adopter has a
+semantic read-only filesystem profile with Harpia MCP access; it may read
+`.harpia/context/**` for independent context review but not other protected
+Harpia metadata. The context-reviewer reads project evidence and may edit only
+`.harpia/context/**`. OpenCode materialization renders per-agent read/edit rules,
+denies shell, and denies grep as a path-read bypass. Codex and Claude Code keep
+the semantic plan but do not receive unsupported native per-agent path fields;
+materialized instructions and initialization warnings identify their boundaries
+as best-effort. The typed plan continues to describe intended access and reports
+`harness_enforced_path_scopes=false` for those harnesses. OpenCode's emitted
+path patterns have an accepted root-level mismatch, and its subagent action is
+not constrained, so delegation may bypass the caller's native path rules. The
+operator also accepted ambiguous context-reviewer wording concerning harness
+evidence; actual OpenCode runtime denials were not exercised. These limits are
+not claims of corrected enforcement. Existing exact
+Harpia agent/skill targets require explicit replacement confirmation, while
+unrelated native files are preserved. Reviewer models use project declarations
+before installation preferences, distribute one model to both reviewers,
+preserve two-model order, and omit the field when both sources are empty;
+OpenCode and Claude Code preserve model identifiers as YAML strings, and Codex
+uses `developer_instructions`. Project policy is local
 metadata; initialization does not modify installation-wide configuration. The
 CLI presents all current policy fields and
 requires explicit confirmation before project files or the registry are written.
@@ -222,12 +239,22 @@ agent/model declarations. Production initialization obtains the managed root
 from the canonical installation path helper rather than from a caller-provided
 registry path. Conflicting or duplicate records stop initialization.
 
+After a future successful `implement_stack` operation, planner or adopter
+explicitly calls context-reviewer with a bootstrap/refresh prompt. The
+context-reviewer creates or updates factual core context; planner and adopter
+then independently review it read-only from user-intent and repository-evidence
+perspectives. The MCP `implement_stack` operation is not implemented yet, so
+this handoff is an agent contract rather than a working runtime flow.
+
 ## Repository policy and permission boundary
 
 The permission resolver builds an effective plan by intersecting the selected
 agent role baseline, repository policy, task scope, component scope, invocation
 scope, and selected harness capabilities. Later boundaries cannot broaden role
-authority. Repository policy therefore cannot grant `harness_mcp_startup` or
+authority. Role-level read-denial patterns remain immutable under broad invocation
+scopes; adopter read access includes `.harpia/context/**` but denies other
+protected `.harpia` paths, and context-review writes are limited to that context
+directory. Repository policy therefore cannot grant `harness_mcp_startup` or
 `direct_agent_installation_access` when the selected role baseline lacks either
 capability; the current read-only reviewer/gate (`read_only_review`),
 concept-tester, architect, and implementation profiles deny both operations.
@@ -237,7 +264,13 @@ operations are narrowed.
 
 These plans expose semantic states only. Harpia has no global or personal policy,
 no `implement_stack` use case/tool, and no complete native permission
-materialization or enforcement across the supported harnesses. Harness-specific
+enforcement across the supported harnesses. Generic `mcp` capability remains
+part of the adopter profile and was intentionally not narrowed. OpenCode renders
+native per-agent rules but retains the accepted root-pattern mismatch and
+unconstrained subagent delegation residuals; Codex/Claude path rules are
+instruction-level best-effort only. OpenCode runtime denial behavior was not
+executed, and the context-reviewer harness-evidence wording remains an accepted
+ambiguity. Harness-specific
 planner degradation checks are a separate initialization boundary and do not
 constitute full runtime permission enforcement. Concept-tester invocations may carry
 separately typed, bounded experiment-artifact, future-task, and temporary-workspace

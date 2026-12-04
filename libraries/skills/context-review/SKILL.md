@@ -10,6 +10,31 @@ what the current context says, what the verified repository supports, and which
 facts should be updated, removed, moved, or documented separately. It does not
 edit context files.
 
+## Bootstrap when maintained context is absent
+
+Bootstrap applies when `.harpia/context/` or its index is absent, or when the
+index contains the exact marker `<!-- harpia-context-bootstrap: pending -->`.
+In this mode there is no trustworthy maintained context baseline to review:
+
+- Do not require an index before starting repository inspection.
+- Inspect the available source tree, manifests/lockfiles, entrypoints,
+  configuration, tests, CI/deployment definitions, and documentation that
+  provide evidence about the project.
+- Exclude generated, vendored, cached, and dependency directories from broad
+  scans. Never expose secret values; record only safe facts about relevant
+  configuration.
+- Build an initial maintenance plan for the core context documents and index.
+- Separate observed implementation, user-provided claims, explicit decisions,
+  assumptions, and unknowns. A file declaration is evidence of configuration,
+  not necessarily evidence of runtime use.
+- Do not execute project code, install dependencies, or modify files during
+  this analysis stage.
+
+The initial plan should identify evidence paths for current state, architecture,
+module ownership, and decisions. A decision belongs in `decisions.md` only when
+it was explicitly made; unresolved stack, design, or compatibility questions
+remain open.
+
 ## Review the evidence
 
 - Read the context index first, then only the documents relevant to the change.

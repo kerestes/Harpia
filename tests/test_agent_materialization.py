@@ -1,10 +1,12 @@
 import tomllib
 from pathlib import Path
 
+import pytest
 import yaml
 
 from harpia.agents.materialization import (
     plan_adopter_materialization,
+    plan_context_reviewer_materialization,
     plan_reviewer_materialization,
 )
 
@@ -132,7 +134,7 @@ def test_existing_reviewer_files_and_symlinks_are_preserved(tmp_path: Path) -> N
     assert set(plan.preserved) == {existing, link}
 
 
-def test_adopter_placeholder_is_selectable_and_parseable_in_all_native_formats(
+def test_adopter_is_materialized_with_discovery_skill_in_all_native_formats(
     tmp_path: Path,
 ) -> None:
     for harness, suffix in (
@@ -141,15 +143,134 @@ def test_adopter_placeholder_is_selectable_and_parseable_in_all_native_formats(
         ("Claude Code", ".md"),
     ):
         plan = plan_adopter_materialization(tmp_path, harness)
-        assert len(plan.files) == 1
-        artifact = plan.files[0]
-        assert artifact.path.name == f"adopter{suffix}"
-        assert "adoption are not implemented" in artifact.content.lower()
+        agent = next(
+            item for item in plan.files if item.path.name == f"adopter{suffix}"
+        )
+        skill = next(item for item in plan.files if item.path.name == "SKILL.md")
+        assert skill.path.parts[-2:] == ("project-discovery", "SKILL.md")
+        assert "context-reviewer" in agent.content
+        assert "check_stack_compatibility" in agent.content
+        assert "not implemented" not in agent.content.lower()
         if harness == "Codex":
-            native = tomllib.loads(artifact.content)
+            native = tomllib.loads(agent.content)
             assert native["name"] == "adopter"
-            assert "scan files" in native["developer_instructions"]
+            assert "read-only" in native["developer_instructions"]
         else:
-            metadata = _frontmatter(artifact.content)
+            metadata = _frontmatter(agent.content)
             assert metadata.get("name", "adopter") == "adopter"
-            assert "does not scan files" in artifact.content
+            if harness == "OpenCode":
+                assert metadata["mode"] == "subagent"
+
+
+def test_adopter_can_be_primary_for_adoption_initialization(tmp_path: Path) -> None:
+    plan = plan_adopter_materialization(tmp_path, "OpenCode", primary=True)
+    agent = next(item for item in plan.files if item.path.name == "adopter.md")
+    assert _frontmatter(agent.content)["mode"] == "primary"
+
+
+def test_context_reviewer_materializes_all_role_skills(tmp_path: Path) -> None:
+    for harness, suffix in (
+        ("OpenCode", ".md"),
+        ("Codex", ".toml"),
+        ("Claude Code", ".md"),
+    ):
+        plan = plan_context_reviewer_materialization(tmp_path, harness)
+        agent = next(
+            item
+            for item in plan.files
+            if item.path.name == f"context-reviewer{suffix}"
+        )
+        skills = {
+            item.path.parts[-2]
+            for item in plan.files
+            if item.path.name == "SKILL.md"
+        }
+        assert skills == {
+            "project-governance",
+            "context-review",
+            "context-maintenance",
+        }
+        assert "Bootstrap mode" in agent.content
+
+
+def test_codex_agent_description_is_escaped_in_toml(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from harpia.agents.loader import AgentLoader
+
+    original_load = AgentLoader.load
+    expected = 'Description with "quotes" and \\ slash\rcarriage\x01\x7f\nnext line'
+
+    def load_with_special_description(self, agent_id: str):
+        agent = original_load(self, agent_id)
+        return replace(
+            agent,
+            metadata=agent.metadata.model_copy(update={"description": expected}),
+        )
+
+    monkeypatch.setattr(AgentLoader, "load", load_with_special_description)
+    plan = plan_adopter_materialization(tmp_path, "Codex")
+    agent_file = next(
+        item for item in plan.files if item.path.name == "adopter.toml"
+    )
+
+    assert tomllib.loads(agent_file.content)["description"] == expected
+
+
+def test_opencode_agents_receive_native_path_permissions(tmp_path: Path) -> None:
+    adopter_plan = plan_adopter_materialization(tmp_path, "OpenCode")
+    adopter = next(
+        item for item in adopter_plan.files if item.path.name == "adopter.md"
+    )
+    adopter_rules = _frontmatter(adopter.content)["permissions"]
+    assert {"action": "edit", "resource": "*", "effect": "deny"} in adopter_rules
+    assert {
+        "action": "read",
+        "resource": "**/.env*",
+        "effect": "deny",
+    } in adopter_rules
+    assert {
+        "action": "read",
+        "resource": "**/secrets.*",
+        "effect": "deny",
+    } in adopter_rules
+    assert {
+        "action": "read",
+        "resource": ".harpia/project.yml",
+        "effect": "deny",
+    } in adopter_rules
+    assert not any(rule["action"].startswith("harpia_") for rule in adopter_rules)
+
+    reviewer_plan = plan_context_reviewer_materialization(tmp_path, "OpenCode")
+    reviewer = next(
+        item
+        for item in reviewer_plan.files
+        if item.path.name == "context-reviewer.md"
+    )
+    reviewer_rules = _frontmatter(reviewer.content)["permissions"]
+    assert {"action": "edit", "resource": "*", "effect": "deny"} in reviewer_rules
+    assert {
+        "action": "edit",
+        "resource": ".harpia/context/**",
+        "effect": "allow",
+    } in reviewer_rules
+
+
+@pytest.mark.parametrize(
+    ("harness", "suffix"),
+    (("Codex", ".toml"), ("Claude Code", ".md")),
+)
+def test_unsupported_harnesses_disclose_best_effort_scopes(
+    tmp_path: Path,
+    harness: str,
+    suffix: str,
+) -> None:
+    adopter_plan = plan_adopter_materialization(tmp_path, harness)
+    agent = next(
+        item for item in adopter_plan.files if item.path.name == f"adopter{suffix}"
+    )
+    assert any("best-effort" in item.lower() for item in agent.content.splitlines())
+    assert any("path" in item.lower() for item in adopter_plan.degradations)
+    assert "permissions:" not in agent.content

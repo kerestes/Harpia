@@ -4,8 +4,9 @@ agents:
   source: adopter.md
   exposure: delegated
   role: adopter
-  permission_profile: read_only_review
-  skills: []
+  permission_profile: adopter
+  skills:
+  - project-discovery
 - id: architect
   source: architect.md
   exposure: user-facing

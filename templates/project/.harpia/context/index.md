@@ -1,5 +1,11 @@
 # Project context index
 
+<!-- harpia-context-bootstrap: pending -->
+
+This is an unverified starter index. The `context-reviewer` must bootstrap the
+project context from repository evidence before it is treated as maintained
+project knowledge.
+
 This index is the entrypoint for Harpia's project context. Read it first, then
 read only the documents relevant to the current task. Context is factual,
 concise, and maintained by the owner of each document; it is not a chronology.

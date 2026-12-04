@@ -39,10 +39,17 @@ harness:
 
 
 class Interaction(InitInteraction):
-    def __init__(self, name: str = "demo", confirm: bool = True) -> None:
+    def __init__(
+        self,
+        name: str = "demo",
+        confirm: bool = True,
+        confirm_degradations: bool = True,
+    ) -> None:
         self.name = name
         self.confirm = confirm
+        self.degradation_confirmation = confirm_degradations
         self.events: list[str] = []
+        self.messages: list[str] = []
 
     def ask_repository_name(self) -> str:
         self.events.append("name")
@@ -78,6 +85,11 @@ class Interaction(InitInteraction):
 
     def inform(self, message: str) -> None:
         self.events.append("inform")
+        self.messages.append(message)
+
+    def confirm_degradations(self, degradations: tuple[str, ...]) -> bool:
+        self.events.append("degradation-confirmation")
+        return self.degradation_confirmation
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
         self.events.append(f"replacement:{kind}")
@@ -154,6 +166,12 @@ def test_init_materializes_context_and_task_bootstrap_without_active_task(
 
     initialize_project(request(tmp_path, target, Interaction()))
 
+    agents = target / ".opencode" / "agents"
+    assert "mode: primary" in (agents / "planner.md").read_text(encoding="utf-8")
+    assert "mode: subagent" in (agents / "adopter.md").read_text(encoding="utf-8")
+    assert (agents / "context-reviewer.md").is_file()
+    assert (target / ".opencode/skills/project-discovery/SKILL.md").is_file()
+
     context = target / ".harpia" / "context"
     expected_context = {
         "index.md",
@@ -209,14 +227,82 @@ def test_init_builds_policy_from_each_semantic_group(
     assert result.project.policy.network == "deny"
 
 
-def test_init_routes_unexpected_content_to_adoption_placeholder(tmp_path: Path) -> None:
+def test_init_installs_adopter_as_entry_agent_for_existing_code(tmp_path: Path) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / "main.py").write_text("", encoding="utf-8")
 
     initialize_project(request(tmp_path, target, Interaction()))
-    assert (target / ".opencode/agents/adopter.md").is_file()
-    assert not (target / ".opencode/agents/planner.md").exists()
+    agents = target / ".opencode/agents"
+    assert (agents / "adopter.md").is_file()
+    assert (agents / "planner.md").is_file()
+    assert (agents / "context-reviewer.md").is_file()
+    assert (target / ".opencode/skills/project-discovery/SKILL.md").is_file()
+    assert (target / ".opencode/skills/context-review/SKILL.md").is_file()
+    assert "mode: primary" in (agents / "adopter.md").read_text(encoding="utf-8")
+    assert "mode: subagent" in (agents / "planner.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("confirm_degradations", (True, False))
+def test_adoption_init_respects_planner_degradation_confirmation(
+    tmp_path: Path,
+    confirm_degradations: bool,
+) -> None:
+    target = tmp_path / "existing"
+    target.mkdir()
+    (target / "main.py").write_text("print('existing')\n", encoding="utf-8")
+    global_path = tmp_path / "global.yml"
+    global_path.write_text(
+        GLOBAL.replace("name: OpenCode", "name: Claude Code"),
+        encoding="utf-8",
+    )
+    interaction = Interaction(confirm_degradations=confirm_degradations)
+    request_value = InitializeProjectRequest(
+        project_root=target,
+        agents=[],
+        global_config_path=global_path,
+        interaction=interaction,
+    )
+
+    if confirm_degradations:
+        initialize_project(request_value)
+        assert "degradation-confirmation" in interaction.events
+        assert (target / ".claude/agents/adopter.md").is_file()
+    else:
+        with pytest.raises(InitializationError, match="degradation"):
+            initialize_project(request_value)
+        assert "degradation-confirmation" in interaction.events
+        assert not (target / ".harpia").exists()
+        assert not (tmp_path / "managed/runtime/projects.yml").exists()
+
+
+@pytest.mark.parametrize("harness", ("Codex", "Claude Code"))
+def test_init_reports_best_effort_agent_path_scopes(
+    tmp_path: Path,
+    harness: str,
+) -> None:
+    target = tmp_path / "existing"
+    target.mkdir()
+    (target / "main.py").write_text("print('existing')\n", encoding="utf-8")
+    global_path = tmp_path / "global.yml"
+    global_path.write_text(
+        GLOBAL.replace("name: OpenCode", f"name: {harness}"),
+        encoding="utf-8",
+    )
+    interaction = Interaction()
+    request_value = InitializeProjectRequest(
+        project_root=target,
+        agents=[],
+        global_config_path=global_path,
+        interaction=interaction,
+    )
+
+    initialize_project(request_value)
+
+    assert any(
+        "best-effort" in message.lower() and "path" in message.lower()
+        for message in interaction.messages
+    )
 
 
 def test_init_preserves_existing_starter_and_harness_content(tmp_path: Path) -> None:
@@ -491,7 +577,7 @@ def test_hard_conflicts_stop_before_any_interaction(tmp_path: Path) -> None:
         assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
-def test_existing_project_content_uses_only_adopter_and_reviewers(
+def test_existing_project_content_installs_adoption_and_context_agents(
     tmp_path: Path,
 ) -> None:
     target = tmp_path / "project"
@@ -502,11 +588,13 @@ def test_existing_project_content_uses_only_adopter_and_reviewers(
 
     agents = target / ".opencode/agents"
     assert (agents / "adopter.md").is_file()
+    assert (agents / "planner.md").is_file()
+    assert (agents / "context-reviewer.md").is_file()
     assert (agents / "reviewer.md").is_file()
     assert (agents / "reviewer-2.md").is_file()
-    assert not (agents / "planner.md").exists()
-    assert not (target / ".opencode/skills/project-discovery/SKILL.md").exists()
-    assert "not implemented" in (agents / "adopter.md").read_text().lower()
+    assert (target / ".opencode/skills/project-discovery/SKILL.md").is_file()
+    assert (target / ".opencode/skills/context-maintenance/SKILL.md").is_file()
+    assert "not implemented" not in (agents / "adopter.md").read_text().lower()
 
 
 def test_declined_existing_agents_replacement_aborts_without_writes(

@@ -48,7 +48,7 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `software-architecture` | identity | Applies software architecture principles, SOLID, modularity, dependency direction, and design-pattern tradeoffs to real systems. |
 | `backend-development` | identity | Builds backend behavior by following a request through transport, application logic, and owned side effects without coupling rules to a framework. |
 | `concept-testing` | identity | Runs a bounded read-only experiment when an approved task needs to test an uncertain concept without treating the result as production approval. |
-| `context-review` | identity | Reviews maintained project context against verified final implementation state. |
+| `context-review` | identity | Audits maintained project context against verified repository state and proposes precise updates before maintenance. |
 | `database-review` | identity | Reviews database tasks for data integrity, migration safety, concurrency, and evidence quality. |
 | `design-review` | identity | Evaluates interface hierarchy, interaction clarity, responsive behavior, accessibility, and evidence. |
 | `design-specialist` | identity | Develops coherent visual direction and interaction systems grounded in content, user decisions, and accessibility. |
@@ -61,7 +61,7 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `backend-api-contracts` | definition | Maps an external API contract to backend request, application, and response types while preserving protocol semantics and internal ownership. |
 | `backend-architecture` | definition | Reasons about backend ownership boundaries, request flow, consistency, and integration choices across transport, application, domain, and persistence. |
 | `backend-validation-and-errors` | definition | Separates backend decoding, input validation, domain invariants, and operational failures, then maps them safely at the owning boundary. |
-| `cli-cross-platform` | definition | Builds a predictable Harpia CLI that behaves consistently on supported operating systems. |
+| `cli-cross-platform` | definition | Designs and verifies CLI behavior across explicitly supported operating systems without assuming a particular shell, filesystem, or platform configuration. |
 | `document-data-modeling` | definition | Document boundaries, embedding/reference tradeoffs, validation, index shape, and atomicity limits. |
 | `frontend-accessibility` | definition | Evaluates and improves whether people can perceive, understand, navigate, and operate web interfaces across input methods and assistive technologies. |
 | `frontend-api-integration` | definition | Integrates browser interfaces with existing APIs while preserving wire semantics, request lifecycles, and meaningful user recovery. |
@@ -72,21 +72,21 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `test-driven-development` | definition | Develops behavior in small test-first Red–Green–Refactor cycles, using tests that observe public outcomes rather than implementation details. |
 | `testing-strategy` | definition | Selects test evidence by behavioral risk and boundary, and designs assertions that can distinguish correct behavior from plausible defects. |
 | `relational-data-modeling` | definition | Relational ownership, normalization, keys, constraints, transactions, and query-driven indexes. |
-| `safe-scaffolding` | definition | Plans and applies approved project files with previews, path validation, overwrite protection, and rollback evidence. |
+| `safe-scaffolding` | definition | Plans and applies bounded generated-file changes with deterministic previews, path containment, conflict handling, overwrite protection, and recoverable writes. |
 | `api-contract-change` | contextual | Evolves existing HTTP API contracts without surprising consumers; use for request, response, error, compatibility, versioning, or deprecation changes. |
-| `api-service-development` | contextual | Guides task-scoped design and implementation of a new API service, distinct from changing an existing contract. |
-| `background-worker-development` | contextual | Guides task-scoped implementation of a background worker's lifecycle and processing behavior. |
-| `cli-application-development` | contextual | Guides task-scoped implementation of a project's command-line application interface. |
-| `context-maintenance` | definition | Applies evidence-backed context updates, removes obsolete facts, and creates focused domain documents when selective reading warrants them. |
+| `api-service-development` | contextual | Designs and implements a new API service, from its externally observable contract through application boundaries, operational behavior, and verification. |
+| `background-worker-development` | contextual | Designs and implements background worker processes, including job execution, concurrency, health, recovery, and graceful lifecycle management. |
+| `cli-application-development` | contextual | Designs command-line applications with coherent command structure, predictable input/output, explicit side effects, and testable application boundaries. |
+| `context-maintenance` | definition | Maintains verified project context by updating facts, removing stale content, and organizing focused domain documents. |
 | `fastmcp-development` | contextual | Builds FastMCP adapters that translate validated MCP inputs to shared typed application operations. |
 | `parallel-worktree-orchestration` | contextual | Plans isolated parallel worktrees when approved tasks have independent ownership, integration order, and verification boundaries. |
-| `performance-investigation` | contextual | Guides task-scoped investigation of performance behavior without inventing budgets or thresholds. |
+| `performance-investigation` | contextual | Investigates observed performance behavior through repeatable workload measurements, bottleneck evidence, and correctness-preserving experiments without inventing budgets. |
 | `playwright-browser-testing` | contextual | Exercises frontend behavior in a real browser with Playwright, using stable user-facing locators, state-based waits, and isolated browser contexts. |
-| `project-discovery` | contextual | Collect a concise structured brief before stack decisions. |
-| `queue-processing` | contextual | Designs approved asynchronous job behavior with explicit delivery, retry, idempotency, and failure boundaries. |
+| `project-discovery` | definition | Collect a concise structured brief before stack decisions. |
+| `queue-processing` | contextual | Designs asynchronous job delivery and processing semantics, including acknowledgement, idempotency, retry, ordering, and terminal failure handling. |
 | `schema-migration-change` | contextual | Teaches how to evolve application mappings and persisted data together without breaking readers, writers, or domain meaning. |
 | `schema-migrations` | contextual | Teaches schema-evolution strategies, migration failure modes, compatibility, backfills, DDL costs, and recovery. |
-| `security-sensitive-change` | contextual | Implements and verifies an approved change crossing a security-sensitive trust boundary. |
+| `security-sensitive-change` | contextual | Implements security-sensitive behavior by translating trust-boundary risks into concrete controls, failure behavior, and boundary-level verification. |
 | `task-authoring` | contextual | Turns approved work into a bounded, machine-searchable task record with explicit scope, lineage, verification, corrective cycles, and operator bypass events. |
 | `transactions-and-concurrency` | contextual | Teaches invariant-centered transaction design, isolation anomalies, locking, conflict handling, retries, and cross-system consistency. |
 | `verification` | contextual | Evaluates whether fresh, scoped evidence actually supports a software-quality claim, including what the evidence cannot establish. |

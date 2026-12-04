@@ -123,7 +123,11 @@ def _read_validated_source(skill: Skill) -> str:
 
 
 def plan_skill_materialization(
-    root: Path, harness: str, plan: ResolvedSkillPlan
+    root: Path,
+    harness: str,
+    plan: ResolvedSkillPlan,
+    *,
+    replace_targets: tuple[Path, ...] = (),
 ) -> SkillMaterialization:
     """Build a deterministic, root-contained, no-overwrite skill plan.
 
@@ -144,6 +148,9 @@ def plan_skill_materialization(
         content = _read_validated_source(skill)
         target = skill_root / skill.metadata.name / "SKILL.md"
         if target.exists() or target.is_symlink():
+            if target in replace_targets:
+                generated.append(ProjectFile(target, content, replace_existing=True))
+                continue
             preserved.append(target)
             continue
         generated.append(ProjectFile(target, content))
@@ -156,9 +163,12 @@ def materialize_skill_plan(
     plan: ResolvedSkillPlan,
     *,
     preview: bool = False,
+    replace_targets: tuple[Path, ...] = (),
 ) -> tuple[SkillMaterialization, ProjectWriteTransaction | None]:
     """Apply a resolved skill plan through the bounded project writer."""
-    planned = plan_skill_materialization(root, harness, plan)
+    planned = plan_skill_materialization(
+        root, harness, plan, replace_targets=replace_targets
+    )
     if preview or not planned.files:
         return planned, None
     transaction = write_project_files(ProjectWritePlan(root, planned.files))

@@ -16,7 +16,7 @@ from harpia.skills.loader import load_skill_registry
 ROOT = Path(__file__).resolve().parents[1]
 
 EXPECTED_ROLE_SKILLS = {
-    "adopter": [],
+    "adopter": ["project-discovery"],
     "architect": [
         "project-governance",
         "software-architecture",
