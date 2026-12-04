@@ -75,7 +75,7 @@ def test_missing_unknown_and_mismatched_selections_fail_closed() -> None:
             resource_root=ROOT,
         )
 
-    with pytest.raises(ApprovedStackPlanError, match="rendering mode"):
+    with pytest.raises(ApprovedStackPlanError, match="backend framework"):
         resolve_approved_stack_plan(
             ApprovedStackPlan(
                 backend_language="javascript",
@@ -87,9 +87,7 @@ def test_missing_unknown_and_mismatched_selections_fail_closed() -> None:
 
     with pytest.raises(ApprovedStackPlanError, match="data model"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(
-                backend_language="python", primary_database="mongodb"
-            ),
+            ApprovedStackPlan(backend_language="python", primary_database="mongodb"),
             resource_root=ROOT,
         )
 
@@ -184,3 +182,107 @@ def test_runtime_selection_is_valid_metadata_but_never_selects_a_skill() -> None
         )
         assert resolved.plan.runtime == runtime_id
         assert resolved.skill_ids == (language_skill,)
+
+
+def test_frontend_only_plan_is_valid_and_empty_plan_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="backend language or frontend"):
+        ApprovedStackPlan()
+
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(
+            frontend_rendering_mode="client-rendered", frontend_technology="react"
+        ),
+        resource_root=ROOT,
+    )
+    assert resolved.skill_ids == ("client-rendered", "react")
+
+
+def test_runtime_and_framework_without_backend_have_specific_errors() -> None:
+    with pytest.raises(ApprovedStackPlanError, match="requires a backend language"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                frontend_rendering_mode="client-rendered", runtime="nodejs"
+            ),
+            resource_root=ROOT,
+        )
+    with pytest.raises(ApprovedStackPlanError, match="requires a backend language"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                frontend_rendering_mode="client-rendered", framework="django"
+            ),
+            resource_root=ROOT,
+        )
+
+
+def test_server_rendered_requires_supported_backend_framework() -> None:
+    with pytest.raises(ApprovedStackPlanError, match="requires a backend framework"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(frontend_rendering_mode="server-rendered"),
+            resource_root=ROOT,
+        )
+
+
+def test_storage_only_selection_diagnostic_names_required_components() -> None:
+    with pytest.raises(ValidationError, match="backend language or frontend"):
+        ApprovedStackPlan(primary_database_model="relational_sql")
+
+
+def test_frontend_technology_without_rendering_mode_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="requires a rendering mode"):
+        ApprovedStackPlan(backend_language="python", frontend_technology="react")
+
+
+def test_hybrid_frontend_only_plan_is_valid() -> None:
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(
+            frontend_rendering_mode="hybrid", frontend_technology="react"
+        ),
+        resource_root=ROOT,
+    )
+    assert resolved.skill_ids == ("hybrid", "react")
+    assert resolved.plan.backend_language is None
+
+
+def test_server_rendered_rejects_no_framework_sentinel() -> None:
+    with pytest.raises(
+        ApprovedStackPlanError, match="does not support server rendering"
+    ):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                backend_language="python",
+                framework="no-framework",
+                frontend_rendering_mode="server-rendered",
+            ),
+            resource_root=ROOT,
+        )
+
+
+def test_server_rendered_requires_explicit_true_catalog_support() -> None:
+    from harpia.catalog.models import ServerRendering
+
+    plan = ApprovedStackPlan(
+        backend_language="java",
+        framework="spring-boot",
+        frontend_rendering_mode="server-rendered",
+    )
+    catalog = load_catalog(ROOT)
+    language = next(
+        item for item in catalog.technologies.backend_languages if item.id == "java"
+    )
+    framework = next(item for item in language.frameworks if item.id == "spring-boot")
+    framework.server_rendering = None
+    with pytest.raises(
+        ApprovedStackPlanError, match="does not support server rendering"
+    ):
+        resolve_approved_stack_plan(plan, catalog=catalog, resource_root=ROOT)
+
+    catalog = load_catalog(ROOT)
+    language = next(
+        item for item in catalog.technologies.backend_languages if item.id == "java"
+    )
+    framework = next(item for item in language.frameworks if item.id == "spring-boot")
+    framework.server_rendering = ServerRendering(supported=False)
+    with pytest.raises(
+        ApprovedStackPlanError, match="does not support server rendering"
+    ):
+        resolve_approved_stack_plan(plan, catalog=catalog, resource_root=ROOT)

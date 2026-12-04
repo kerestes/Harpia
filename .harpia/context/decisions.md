@@ -62,9 +62,13 @@
   fallback, and Codex uses `developer_instructions`. Existing exact native
   Harpia targets may be replaced only after explicit confirmation; unrelated
   native files are preserved. Agent permissions remain semantic; native
-  harness enforcement is not guaranteed. The post-`implement_stack`
-  context-review workflow is specified in agent contracts, but the
-  `implement_stack` MCP tool remains unimplemented.
+  harness enforcement is not guaranteed. Expose `implement_stack` as a typed engine use case and thin MCP adapter for
+  explicit approved stack plans. It selects and materializes registered agents
+  and required skills for OpenCode, Codex, and Claude Code, and merges the project
+  inventory through the bounded writer; it does not generate application source.
+  Require explicit catalog support for server-rendered frontend selections. The
+  post-implementation context-review workflow remains specified in agent
+  contracts and is not automatically orchestrated.
 - Keep governance roles explicit in the portable registry: `qa-engineer`,
   `security-reviewer`, `mcp-specialist`, `database-reviewer`, and
   `design-reviewer` are read-only gates using `read_only_review`;
@@ -452,3 +456,9 @@
 - If stronger concurrent filesystem guarantees become required, replace the
   accepted path-based TOCTOU behavior with descriptor-relative no-follow
   operations before broadening the install/remove threat model.
+
+- The operator approved promotion of `HARPIA-STACK-AGENT-SKILLS-001-CORR-002`
+  with non-blocking residual observations accepted, not corrected. For plans
+  selecting a data model without a concrete database/store, database agents remain
+  unselected. The task record contains exact review evidence and residual
+  dispositions; these observations are not claims of fixed behavior.

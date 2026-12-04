@@ -17,6 +17,7 @@ from .materialization import (
     plan_adopter_materialization,
     plan_agent_skill_materialization,
     plan_reviewer_materialization,
+    plan_stack_agent_materialization,
 )
 from .models import AgentMetadata, Exposure, PermissionProfileName
 from .planning import ResolvedAgentPlan, resolve_agent_plan
@@ -33,6 +34,7 @@ __all__ = [
     "materialize_agent_skills",
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
+    "plan_stack_agent_materialization",
     "plan_adopter_materialization",
     "Exposure",
     "PermissionProfileName",

@@ -8,6 +8,7 @@ from typing import Literal, NoReturn
 
 import yaml
 
+from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
     plan_adopter_materialization,
     plan_context_reviewer_materialization,
@@ -21,6 +22,7 @@ from harpia.config.global_config import (
 from harpia.config.paths import managed_installation_path
 from harpia.config.project_config import (
     AgentModelDeclaration,
+    AgentSkillInventory,
     DockerPolicy,
     GitPolicy,
     LibraryVersions,
@@ -364,6 +366,23 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
 
     selected_agents = _agents(global_config, request, interaction)
     address = str(root)
+    initial_agent_ids = [
+        "reviewer",
+        "reviewer-2",
+        "adopter" if adoption_mode else "planner",
+    ]
+    agent_loader = AgentLoader(resource_root())
+    initial_inventory = [
+        AgentSkillInventory(
+            agent_id=agent_id,
+            required_skill_ids=(
+                ["project-discovery"]
+                if agent_id == "planner"
+                else list(agent_loader.load(agent_id).metadata.skills)
+            ),
+        )
+        for agent_id in initial_agent_ids
+    ]
     config = ProjectConfig(
         schema_version=1,
         project=ProjectInfo(name=name, invocation_address=address),
@@ -372,6 +391,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         libraries=LibraryVersions(agents_version=None, skills_version=None),
         policy=preset,
         agents=selected_agents,
+        agent_inventory=initial_inventory,
     )
     managed_root = managed_installation_path().expanduser().resolve()
     if not managed_root.is_dir():

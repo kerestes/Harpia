@@ -6,10 +6,12 @@ minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
 Canonical planner, discovery-skill, and independent-reviewer materialization
 during `harpia init` is implemented for OpenCode, Codex, and Claude Code. Typed
 catalog-backed decision discovery, read-only `decide_stack` and
-`check_stack_compatibility` use cases, and their MCP adapters are implemented;
-complete stack compatibility/implementation, init-time stack-selected skill
-materialization, and broader harness workflow remain unimplemented. A strict
-73-resource skill library, typed composition boundary, and direct native skill
+`check_stack_compatibility` use cases, and their MCP adapters are implemented.
+The `implement_stack` engine/MCP workflow validates approved stack plans, selects
+canonical agents and skills, materializes them for OpenCode, Codex, and Claude
+Code, and merges the project agent inventory through bounded writes; complete
+stack compatibility approval and application-source generation remain
+unimplemented. A strict 73-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented
@@ -302,21 +304,19 @@ materialization path are implemented separately from initialization.
 ## Scaffolded or not implemented
 
 - General project planning, stack recommendation or confirmation, complete stack
-  combinations, complete compatibility approval/evaluation, stack implementation,
-  and init-time stack-selected agent/skill generation are not implemented. The
-  catalog provides typed discovery resources and the individual support lookup,
-  while explicit approved plans can resolve definition skills through the
-  separate composition boundary.
+  combinations, complete compatibility approval/evaluation, and application
+  source generation are not implemented. The catalog provides typed discovery
+  resources and the individual support lookup; `implement_stack` applies an
+  explicit approved plan to native agent/skill resources.
 - CLI still exposes no project-management decision command beyond the initial
   `init` command. MCP exposes read-only `decide_stack` and the individual
   `check_stack_compatibility` lookup in addition to status; there is no complete
-  compatibility or `implement_stack` tool.
+  compatibility tool; MCP exposes `implement_stack` for approved plans.
 - Init-time stack-selected agent/skill rendering or import, project library
   installation/upgrades, and broader generated native harness configuration are
-  not implemented. Direct resolved-skill materialization is implemented
-  separately from `harpia init`; canonical planner/discovery materialization is
-  implemented during initialization, and the installer only handles global MCP
-  registration.
+  not implemented. Stack-selected agent/skill materialization is exposed through
+  `implement_stack`, separately from `harpia init`; canonical planner/discovery
+  materialization is implemented during initialization.
 - The real installer is intentionally Linux-only and repository-source-only for
   this phase. It does not modify shell startup files, install GPU drivers, or
   remove Ollaya, models, projects, or harness-specific files. The official

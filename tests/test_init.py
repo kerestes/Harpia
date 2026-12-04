@@ -152,6 +152,11 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
     assert config.policy.git.destructive == "deny"
     assert config.policy.git.worktree == "deny"
     assert config.agents[0].agent == "OpenCode"
+    assert {item.agent_id for item in config.agent_inventory} == {
+        "reviewer",
+        "reviewer-2",
+        "planner",
+    }
     assert not (target / ".harpia" / "agents").exists()
     assert not (target / ".harpia" / "skills").exists()
     assert "agent:model" in (tmp_path / "managed/runtime/projects.yml").read_text()
@@ -694,3 +699,37 @@ def test_init_rejects_confirmed_harness_replacement_through_symlink_parent(
         "redirected-harness",
     }
     assert not (tmp_path / "managed/runtime/projects.yml").exists()
+
+
+@pytest.mark.parametrize(
+    ("adoption_mode", "initial_agent"),
+    [(False, "planner"), (True, "adopter")],
+)
+def test_init_inventory_survives_later_stack_implementation(
+    tmp_path: Path, adoption_mode: bool, initial_agent: str
+) -> None:
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    if adoption_mode:
+        (target / "user-file.txt").write_text("adopt", encoding="utf-8")
+    initialize_project(request(tmp_path, target, Interaction()))
+    before = load_project_config(target / ".harpia/project.yml")
+    assert initial_agent in {item.agent_id for item in before.agent_inventory}
+
+    implement_stack(
+        ImplementStackRequest(target, ApprovedStackPlan(backend_language="python"))
+    )
+
+    after = load_project_config(target / ".harpia/project.yml")
+    inventory = {item.agent_id: item for item in after.agent_inventory}
+    assert initial_agent in inventory
+    assert inventory[initial_agent] == next(
+        item for item in before.agent_inventory if item.agent_id == initial_agent
+    )
+    assert "backend-developer" in inventory
+    assert "python" in inventory["reviewer"].required_skill_ids

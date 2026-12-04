@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +17,7 @@ from pydantic import (
 )
 
 Permission = Literal["allow", "approve", "deny"]
+_IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 
 class GitPolicy(BaseModel):
@@ -122,6 +124,34 @@ class LibraryVersions(BaseModel):
     skills_version: int | None = None
 
 
+class AgentSkillInventory(BaseModel):
+    """Canonical agent identity and required skills materialized for a project."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    agent_id: str = Field(min_length=1, max_length=64)
+    required_skill_ids: list[str] = Field(default_factory=list)
+
+    @field_validator("agent_id")
+    @classmethod
+    def validate_agent_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value or any(
+            not (c.islower() or c.isdigit() or c == "-") for c in value
+        ):
+            raise ValueError("agent inventory IDs must be lowercase kebab-case")
+        return value
+
+    @field_validator("required_skill_ids")
+    @classmethod
+    def validate_skill_ids(cls, values: list[str]) -> list[str]:
+        if len(values) != len(set(values)):
+            raise ValueError("agent inventory skill IDs must be unique")
+        if any(not _IDENTIFIER.fullmatch(value) for value in values):
+            raise ValueError("agent inventory skill IDs must be lowercase kebab-case")
+        return values
+
+
 class ProjectConfig(BaseModel):
     """Machine-readable Harpia metadata; prose stays in context Markdown."""
 
@@ -134,6 +164,7 @@ class ProjectConfig(BaseModel):
     libraries: LibraryVersions
     policy: ProjectPolicy | None = None
     agents: list[AgentModelDeclaration] = Field(default_factory=list)
+    agent_inventory: list[AgentSkillInventory] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_project_contract(self) -> ProjectConfig:
@@ -141,6 +172,9 @@ class ProjectConfig(BaseModel):
             raise ValueError(
                 "Stack ID and catalog version must either both be set or both be null."
             )
+        inventory_ids = [entry.agent_id for entry in self.agent_inventory]
+        if len(inventory_ids) != len(set(inventory_ids)):
+            raise ValueError("Project agent inventory contains duplicate agents.")
         if len(self.agents) > 2:
             raise ValueError("A project may declare at most two agents.")
         if self.agents and len(self.harnesses) != 1:
@@ -170,8 +204,22 @@ def load_project_config(path: Path) -> ProjectConfig:
         raise ProjectConfigError(message) from exc
 
     try:
-        return ProjectConfig.model_validate(raw_data)
-    except ValidationError as exc:
+        config = ProjectConfig.model_validate(raw_data)
+        if config.agent_inventory:
+            from harpia.agents.loader import load_agent_registry
+            from harpia.config.resources import resource_root
+            from harpia.skills.loader import load_skill_registry
+
+            root = resource_root()
+            agent_ids = {entry.id for entry in load_agent_registry(root).agents}
+            skill_ids = {entry.id for entry in load_skill_registry(root).skills}
+            for item in config.agent_inventory:
+                if item.agent_id not in agent_ids and item.agent_id != "planner":
+                    raise ValueError("unknown canonical agent in inventory")
+                if not set(item.required_skill_ids) <= skill_ids:
+                    raise ValueError("unknown canonical skill in agent inventory")
+        return config
+    except (ValidationError, ValueError) as exc:
         raise ProjectConfigError(f"Invalid Harpia project config: {path}") from exc
 
 

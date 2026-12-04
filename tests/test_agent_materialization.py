@@ -274,3 +274,184 @@ def test_unsupported_harnesses_disclose_best_effort_scopes(
     assert any("best-effort" in item.lower() for item in agent.content.splitlines())
     assert any("path" in item.lower() for item in adopter_plan.degradations)
     assert "permissions:" not in agent.content
+
+
+def test_implement_stack_materializes_agents_skills_and_inventory_for_all_harnesses(
+    tmp_path: Path,
+) -> None:
+    import yaml
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    project = tmp_path / "project"
+    (project / ".harpia").mkdir(parents=True)
+    (project / ".harpia/project.yml").write_text(
+        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n",
+        encoding="utf-8",
+    )
+    plan = ApprovedStackPlan(
+        frontend_rendering_mode="hybrid", frontend_technology="react"
+    )
+    result = implement_stack(ImplementStackRequest(project, plan))
+
+    assert "frontend-developer" in result.agent_ids
+    assert "design-reviewer" in result.agent_ids
+    assert "backend-developer" not in result.agent_ids
+    for folder in (".opencode", ".codex", ".claude"):
+        assert (project / folder).is_dir()
+    stored = yaml.safe_load((project / ".harpia/project.yml").read_text())
+    from harpia.config.project_config import load_project_config
+
+    validated = load_project_config(project / ".harpia/project.yml")
+    assert {item.agent_id for item in validated.agent_inventory} == set(
+        result.agent_ids
+    )
+    assert {item["agent_id"] for item in stored["agent_inventory"]} == set(
+        result.agent_ids
+    )
+    for agent_id, inventory_item in (
+        (item["agent_id"], item) for item in stored["agent_inventory"]
+    ):
+        for harness, suffix, folder in (
+            ("OpenCode", ".md", ".opencode"),
+            ("Codex", ".toml", ".codex"),
+            ("Claude Code", ".md", ".claude"),
+        ):
+            artifact = project / folder / "agents" / f"{agent_id}{suffix}"
+            content = artifact.read_text(encoding="utf-8")
+            for required_skill in inventory_item["required_skill_ids"]:
+                assert required_skill in content, (harness, agent_id, required_skill)
+    assert (project / ".opencode/agents/frontend-developer.md").is_file()
+    assert (project / ".codex/agents/frontend-developer.toml").is_file()
+    claude_agent = project / ".claude/agents/frontend-developer.md"
+    assert claude_agent.is_file()
+    assert "skills: [" in claude_agent.read_text(encoding="utf-8")
+    assert "`react`" in claude_agent.read_text(encoding="utf-8")
+    assert (project / ".agents/skills/react/SKILL.md").is_file()
+    assert (project / ".opencode/skills/react/SKILL.md").is_file()
+    assert (project / ".claude/skills/react/SKILL.md").is_file()
+    assert "`react`" in (project / ".opencode/agents/frontend-developer.md").read_text(
+        encoding="utf-8"
+    )
+    assert "react" in (project / ".codex/agents/frontend-developer.toml").read_text(
+        encoding="utf-8"
+    )
+    assert not (project / "src").exists()
+    assert not (project / "package.json").exists()
+    assert not (project / "pyproject.toml").exists()
+
+
+def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
+    tmp_path: Path,
+) -> None:
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    project = tmp_path / "project"
+    (project / ".harpia").mkdir(parents=True)
+    (project / ".harpia/project.yml").write_text(
+        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n",
+        encoding="utf-8",
+    )
+    custom = project / ".opencode/agents/reviewer.md"
+    custom.parent.mkdir(parents=True)
+    custom.write_text("user content", encoding="utf-8")
+    request = ImplementStackRequest(
+        project, ApprovedStackPlan(frontend_rendering_mode="client-rendered")
+    )
+    first = implement_stack(request)
+    second = implement_stack(request)
+    assert custom.read_text(encoding="utf-8") == "user content"
+    assert custom in first.preserved_files
+    assert custom in second.preserved_files
+    assert second.created_files == ()
+
+
+def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.scaffolding.writer import ProjectWriteError
+    from harpia.skills import ApprovedStackPlan
+
+    project = tmp_path / "project"
+    (project / ".harpia").mkdir(parents=True)
+    config = project / ".harpia/project.yml"
+    config.write_text(
+        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n",
+        encoding="utf-8",
+    )
+    before = config.read_bytes()
+    writer = importlib.import_module("harpia.scaffolding.writer")
+    original = writer._write_file
+
+    def fail(transaction, path: Path, content: str) -> None:
+        if path.name == "frontend-developer.md":
+            raise OSError("injected write failure")
+        original(transaction, path, content)
+
+    monkeypatch.setattr(writer, "_write_file", fail)
+    request = ImplementStackRequest(
+        project, ApprovedStackPlan(frontend_rendering_mode="client-rendered")
+    )
+    with pytest.raises(ProjectWriteError):
+        implement_stack(request)
+    assert config.read_bytes() == before
+    assert not (project / ".claude").exists()
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (project / ".opencode").symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(writer, "_write_file", original)
+    with pytest.raises(ProjectWriteError, match="symlink"):
+        implement_stack(request)
+    assert list(outside.iterdir()) == []
+
+
+def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
+    from harpia.engine.use_cases.implement_stack import select_stack_agents
+    from harpia.skills import ApprovedStackPlan
+
+    base = {"reviewer", "reviewer-2", "security-reviewer", "context-reviewer"}
+    backend = set(select_stack_agents(ApprovedStackPlan(backend_language="python")))
+    assert "backend-developer" in backend
+    assert "frontend-developer" not in backend
+    assert "design-reviewer" not in backend
+    assert "database-specialist" not in backend
+    frontend = set(
+        select_stack_agents(
+            ApprovedStackPlan(frontend_rendering_mode="client-rendered")
+        )
+    )
+    assert base <= frontend
+    assert "frontend-developer" in frontend and "design-reviewer" in frontend
+    assert "backend-developer" not in frontend
+    combined = set(
+        select_stack_agents(
+            ApprovedStackPlan(
+                backend_language="python",
+                frontend_rendering_mode="client-rendered",
+                primary_database_model="relational_sql",
+                primary_database="postgresql",
+            )
+        )
+    )
+    assert {
+        "backend-developer",
+        "frontend-developer",
+        "design-reviewer",
+        "database-specialist",
+        "database-reviewer",
+    } <= combined

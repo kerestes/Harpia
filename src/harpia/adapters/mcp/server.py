@@ -21,6 +21,7 @@ from harpia.engine import dispatcher
 from .contracts import (
     CheckStackCompatibilityInput,
     DecideStackInput,
+    ImplementStackInput,
     LoadSkillInput,
     SearchSkillsInput,
     SelectGatesInput,
@@ -29,11 +30,13 @@ from .contracts import (
 from .translator import (
     compatibility_result_payload,
     gate_selection_payload,
+    implement_stack_payload,
     load_skill_payload,
     result_payload,
     search_skills_payload,
     task_signature_payload,
     to_check_stack_compatibility_request,
+    to_implement_stack_request,
     to_load_skill_request,
     to_request,
     to_search_skills_request,
@@ -50,6 +53,7 @@ class _ValidationErrorBoundary(Middleware):
         if name not in {
             "harpia_status",
             "decide_stack",
+            "implement_stack",
             "check_stack_compatibility",
             "sign_task",
             "select_gates",
@@ -170,6 +174,43 @@ def check_stack_compatibility(category: str, name: str) -> dict[str, Any]:
         raise
     except Exception:
         raise ToolError("Unable to present the technology support result") from None
+
+
+@mcp.tool()
+def implement_stack(
+    directory: str,
+    backend_language: str | None = None,
+    runtime: str | None = None,
+    framework: str | None = None,
+    frontend_rendering_mode: str | None = None,
+    frontend_technology: str | None = None,
+    primary_database_model: str | None = None,
+    primary_database: str | None = None,
+    auxiliary_store: str | None = None,
+) -> dict[str, Any]:
+    """Materialize registered agents and skills for explicit catalog selections."""
+    try:
+        request = to_implement_stack_request(
+            ImplementStackInput(
+                directory,
+                backend_language,
+                runtime,
+                framework,
+                frontend_rendering_mode,
+                frontend_technology,
+                primary_database_model,
+                primary_database,
+                auxiliary_store,
+            )
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid implement_stack arguments") from None
+    try:
+        return implement_stack_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to implement the supplied stack") from None
+    except Exception:
+        raise ToolError("Stack implementation is temporarily unavailable") from None
 
 
 def main() -> None:

@@ -300,3 +300,16 @@ def test_git_policy_uses_refined_repository_groups() -> None:
     assert policy.worktree == "allow"
     with pytest.raises(ValidationError):
         GitPolicy(mutations="allow")  # type: ignore[call-arg]
+
+
+def test_agent_inventory_rejects_unknown_canonical_agents(tmp_path: Path) -> None:
+    path = tmp_path / "project.yml"
+    path.write_text(
+        "schema_version: 1\nproject:\n  name: example\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n"
+        "agent_inventory:\n  - agent_id: invented-agent\n    required_skill_ids: []\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)

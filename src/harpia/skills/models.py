@@ -162,7 +162,7 @@ class ApprovedStackPlan(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    backend_language: str = Field(min_length=1, max_length=64)
+    backend_language: str | None = Field(default=None, min_length=1, max_length=64)
     runtime: str | None = Field(default=None, max_length=64)
     framework: str | None = Field(default=None, max_length=64)
     frontend_rendering_mode: str | None = Field(default=None, max_length=64)
@@ -189,3 +189,20 @@ class ApprovedStackPlan(BaseModel):
         if not _CATALOG_IDENTIFIER.fullmatch(value):
             raise ValueError("approved plan selections must be canonical catalog IDs")
         return value
+
+    @model_validator(mode="after")
+    def validate_components(self) -> ApprovedStackPlan:
+        if (
+            self.backend_language is None
+            and self.frontend_rendering_mode is None
+            and self.frontend_technology is None
+        ):
+            raise ValueError(
+                "a valid stack requires a backend language or frontend selection"
+            )
+        if (
+            self.frontend_technology is not None
+            and self.frontend_rendering_mode is None
+        ):
+            raise ValueError("frontend technology requires a rendering mode")
+        return self

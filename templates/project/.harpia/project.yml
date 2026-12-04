@@ -13,3 +13,5 @@ harnesses: []
 libraries:
   agents_version: null
   skills_version: null
+
+agent_inventory: []

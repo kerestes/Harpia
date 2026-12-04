@@ -13,6 +13,7 @@ from harpia.config.project_config import (
     Permission,
     ProjectPolicy,
 )
+from harpia.skills.models import ApprovedStackPlan
 
 
 class InitInteraction(Protocol):
@@ -57,6 +58,12 @@ class InitializeProjectRequest:
 
 # Short adapter-facing name retained for the initial command contract.
 InitRequest = InitializeProjectRequest
+
+
+@dataclass(frozen=True)
+class ImplementStackRequest:
+    project_root: Path
+    plan: ApprovedStackPlan
 
 
 @dataclass(frozen=True)

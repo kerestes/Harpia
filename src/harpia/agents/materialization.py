@@ -302,6 +302,70 @@ def _plan_support_agent_materialization(
     )
 
 
+def _agent_source_body(identifier: str) -> str:
+    path = resource_root() / "libraries" / "agents" / f"{identifier}.md"
+    source = path.read_text(encoding="utf-8")
+    return source.split("---", 2)[2].lstrip()
+
+
+def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFile:
+    agent = agent_plan.agent
+    required = agent_plan.skill_plan.skill_ids
+    skill_lines = "\n".join(f"- `{skill_id}`" for skill_id in required)
+    instructions = (
+        agent.body.rstrip() + "\n\n## Required skills\n\n" + skill_lines + "\n"
+    )
+    if harness == "OpenCode":
+        path = Path(".opencode/agents") / f"{agent.metadata.id}.md"
+        content = (
+            "---\n"
+            f"description: {agent.metadata.description}\n"
+            "mode: subagent\n---\n" + instructions
+        )
+    elif harness == "Codex":
+        path = Path(".codex/agents") / f"{agent.metadata.id}.toml"
+        escaped = (
+            instructions.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        )
+        description = agent.metadata.description.replace('"', '\\"')
+        content = (
+            f'name = "{agent.metadata.id}"\n'
+            f'description = "{description}"\n'
+            f'developer_instructions = "{escaped}"\n'
+        )
+    elif harness == "Claude Code":
+        path = Path(".claude/agents") / f"{agent.metadata.id}.md"
+        preload = ", ".join(required)
+        content = (
+            "---\n"
+            f"name: {agent.metadata.id}\n"
+            f"description: {agent.metadata.description}\n"
+            f"skills: [{preload}]\n"
+            "---\n" + instructions
+        )
+    else:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    return ProjectFile(path, content)
+
+
+def plan_stack_agent_materialization(
+    root: Path, harness: str, agent_plans: tuple[ResolvedAgentPlan, ...]
+) -> ReviewerMaterialization:
+    """Plan native definitions for selected agents, preserving existing files."""
+    if harness not in {"OpenCode", "Codex", "Claude Code"}:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    root = root.expanduser().resolve()
+    files: list[ProjectFile] = []
+    preserved: list[Path] = []
+    for plan in agent_plans:
+        planned = _stack_agent_file(plan, harness)
+        target = root / planned.path
+        if target.exists() or target.is_symlink():
+            preserved.append(target)
+        else:
+            files.append(planned)
+    return ReviewerMaterialization(tuple(files), tuple(preserved))
+
 def plan_agent_skill_materialization(
     root: Path,
     harness: str,
@@ -339,5 +403,6 @@ __all__ = [
     "plan_context_reviewer_materialization",
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
+    "plan_stack_agent_materialization",
     "plan_adopter_materialization",
 ]

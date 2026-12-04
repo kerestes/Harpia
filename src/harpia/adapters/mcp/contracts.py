@@ -22,6 +22,21 @@ class CheckStackCompatibilityInput:
 
 
 @dataclass(frozen=True)
+class ImplementStackInput:
+    """Explicit catalog IDs supplied for stack implementation."""
+
+    directory: str
+    backend_language: str | None = None
+    runtime: str | None = None
+    framework: str | None = None
+    frontend_rendering_mode: str | None = None
+    frontend_technology: str | None = None
+    primary_database_model: str | None = None
+    primary_database: str | None = None
+    auxiliary_store: str | None = None
+
+
+@dataclass(frozen=True)
 class SignTaskInput:
     """Validated arguments supplied by the MCP task-signing client."""
 

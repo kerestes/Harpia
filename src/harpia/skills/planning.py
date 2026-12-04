@@ -128,12 +128,19 @@ def resolve_approved_stack_plan(
     technologies = selected_catalog.technologies
     skill_ids: list[str] = []
 
-    language = _by_id(
-        technologies.backend_languages, plan.backend_language, "backend language"
+    language = (
+        _by_id(
+            technologies.backend_languages, plan.backend_language, "backend language"
+        )
+        if plan.backend_language is not None
+        else None
     )
-    _append_unique(skill_ids, language.skill_references)
+    if language is not None:
+        _append_unique(skill_ids, language.skill_references)
 
     if plan.runtime is not None:
+        if language is None:
+            raise ApprovedStackPlanError("A runtime requires a backend language")
         if language.runtime.id != plan.runtime:
             raise ApprovedStackPlanError(
                 f"Runtime {plan.runtime!r} does not belong to backend language "
@@ -142,17 +149,22 @@ def resolve_approved_stack_plan(
 
     framework: Framework | None = None
     if plan.framework is not None:
+        if language is None:
+            raise ApprovedStackPlanError("A framework requires a backend language")
         framework = _by_id(language.frameworks, plan.framework, "framework")
         _append_unique(skill_ids, framework.skill_references)
 
-    if framework is not None and plan.frontend_rendering_mode == "server-rendered":
+    if plan.frontend_rendering_mode == "server-rendered":
+        if framework is None:
+            raise ApprovedStackPlanError(
+                "Server-rendered frontend selection requires a backend framework"
+            )
         rendering = framework.server_rendering
-        if rendering is not None:
-            if not rendering.supported:
-                raise ApprovedStackPlanError(
-                    f"Framework {framework.id!r} does not support server rendering"
-                )
-            _append_unique(skill_ids, rendering.renderer_references)
+        if rendering is None or not rendering.supported:
+            raise ApprovedStackPlanError(
+                f"Framework {framework.id!r} does not support server rendering"
+            )
+        _append_unique(skill_ids, rendering.renderer_references)
 
     if plan.frontend_rendering_mode is not None:
         mode = _by_id(

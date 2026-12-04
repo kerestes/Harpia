@@ -16,10 +16,34 @@ CLI presenter <---------------- result ---------------- MCP presenter
 ```
 
 The initial `harpia init`, canonical planner materialization, catalog-backed
-decision discovery, MCP `decide_stack`, and project-independent
-`check_stack_compatibility` support lookup slices are implemented. Complete
-compatibility approval, complete stack combinations, and implementation tools are
-not.
+decision discovery, MCP `decide_stack`, project-independent
+`check_stack_compatibility` support lookup, and approved-plan `implement_stack`
+flow are implemented. Complete compatibility approval, complete stack
+combinations, and application source generation are not.
+
+## Implemented stack implementation flow
+
+```text
+MCP implement_stack(plan, directory)
+  -> typed ImplementStackRequest
+  -> engine dispatcher / implement_stack use case
+  -> canonical stack-agent selection and role-skill resolution
+  -> OpenCode, Codex, and Claude Code agent/skill write plans
+  -> bounded project writer and merged .harpia/project.yml inventory
+  -> structured MCP result
+```
+
+The operation uses explicit catalog-backed selections; server-rendered mode is
+accepted only when the selected framework explicitly declares support. It writes
+agent and skill artifacts plus project inventory metadata, not application
+source or starter files. Existing native agent/skill targets are preserved, and
+repeated inventory updates merge selected entries while retaining unrelated
+entries. Claude Code carries native skill preload metadata; OpenCode and Codex
+include required-skill instructions and the skill resources without claiming
+equivalent automatic preload. `implement_stack` result payloads report created
+and preserved paths; replaced project-config paths are not currently included.
+The follow-up context-review instructions are agent-contract behavior, not an
+automatically orchestrated step.
 
 ## Implemented skill planning and materialization flow
 
@@ -239,12 +263,13 @@ agent/model declarations. Production initialization obtains the managed root
 from the canonical installation path helper rather than from a caller-provided
 registry path. Conflicting or duplicate records stop initialization.
 
-After a future successful `implement_stack` operation, planner or adopter
-explicitly calls context-reviewer with a bootstrap/refresh prompt. The
+After a successful `implement_stack` operation, planner or adopter explicitly
+calls context-reviewer with a bootstrap/refresh prompt. The
 context-reviewer creates or updates factual core context; planner and adopter
 then independently review it read-only from user-intent and repository-evidence
-perspectives. The MCP `implement_stack` operation is not implemented yet, so
-this handoff is an agent contract rather than a working runtime flow.
+perspectives. The MCP `implement_stack` operation is implemented; the follow-up
+context review remains an agent contract rather than an automatically
+orchestrated runtime step.
 
 ## Repository policy and permission boundary
 

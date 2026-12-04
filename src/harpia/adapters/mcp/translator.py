@@ -10,6 +10,7 @@ from typing import Any, cast
 from harpia.engine.requests import (
     CheckStackCompatibilityRequest,
     DecideStackRequest,
+    ImplementStackRequest,
     LoadSkillRequest,
     SearchSkillsRequest,
     SelectGatesRequest,
@@ -20,10 +21,13 @@ from harpia.engine.use_cases.check_stack_compatibility import (
     CheckStackCompatibilityResult,
 )
 from harpia.engine.use_cases.decide_stack import DecideStackResult
+from harpia.engine.use_cases.implement_stack import ImplementStackResult
+from harpia.skills.models import ApprovedStackPlan
 
 from .contracts import (
     CheckStackCompatibilityInput,
     DecideStackInput,
+    ImplementStackInput,
     LoadSkillInput,
     SearchSkillsInput,
     SelectGatesInput,
@@ -112,6 +116,37 @@ def compatibility_result_payload(
         "supported": result.supported,
         "canonical_id": result.canonical_id,
         "reason": result.reason,
+    }
+
+
+def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStackRequest:
+    """Translate explicit MCP selections to the shared typed request."""
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    plan = ApprovedStackPlan(
+        backend_language=arguments.backend_language,
+        runtime=arguments.runtime,
+        framework=arguments.framework,
+        frontend_rendering_mode=arguments.frontend_rendering_mode,
+        frontend_technology=arguments.frontend_technology,
+        primary_database_model=arguments.primary_database_model,
+        primary_database=arguments.primary_database,
+        auxiliary_store=arguments.auxiliary_store,
+    )
+    return ImplementStackRequest(project_root=directory, plan=plan)
+
+
+def implement_stack_payload(result: ImplementStackResult) -> dict[str, Any]:
+    """Return a JSON-safe summary without exposing internal objects."""
+    return {
+        "agents": list(result.agent_ids),
+        "skills": list(result.skill_ids),
+        "created_files": [str(path) for path in result.created_files],
+        "preserved_files": [str(path) for path in result.preserved_files],
     }
 
 
