@@ -309,6 +309,14 @@
   the dispatcher integration test stubs the use cases, leaving their bodies
   outside that routing test (loader and adapter behavior are tested separately).
   This limitation is accepted, not corrected.
+- Require tests to be simulations over synthetic data, test-owned temporary
+  roots or copies, and isolated `HOME`/XDG paths. Tests must not read, write,
+  mutate, or depend on real developer/user/local-project state as fixtures,
+  targets, or expected state/test data; the source checkout may only be read as
+  code or resources under test. The five relevant testing skills now state this
+  mandatory boundary, but their use of “expected mutable state” leaves the
+  accepted C2 wording ambiguity about read-only expected state/test data; that
+  residual is not described as corrected.
 - Preserve the application logging contract: DEBUG rotating logs under the
   managed root, INFO stderr default with configurable stderr level, no
   diagnostics on MCP stdout, and no raw sensitive MCP payloads. Installer

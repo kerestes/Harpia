@@ -10,6 +10,16 @@ that command exercised under its observed environment. Treat test, type-check,
 lint, build, packaging, browser, and manual evidence as different kinds of
 observations; none automatically substitutes for another.
 
+## Mandatory simulation-only test boundary
+
+Tests are simulations. Tests MUST NOT use real developer/user home, configuration,
+installation, or arbitrary repository files or directories as fixtures, targets,
+or expected mutable state. Tests MUST use synthetic data, test-owned temporary
+roots, isolated `HOME`/XDG paths, or temporary copies. The source checkout MAY
+ONLY be read as source/resource under test; it MUST NOT be used as a mutable
+fixture or target. Apply this rule to test setup, subprocesses, helpers, and
+assertions, including cleanup and rollback paths.
+
 ## Assess evidence by scope
 
 - Map each claim to the code path, boundary, configuration, or artifact the

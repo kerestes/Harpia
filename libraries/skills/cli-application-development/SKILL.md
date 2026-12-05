@@ -80,6 +80,16 @@ guidance here.
   duplicate, or explicitly repeatable.
 - Do not silently overwrite files or state that the CLI does not own.
 
+## Mandatory simulation-only test boundary
+
+Tests are simulations. Tests MUST NOT use real developer/user home, configuration,
+installation, or arbitrary repository files or directories as fixtures, targets,
+or expected mutable state. Tests MUST use synthetic data, test-owned temporary
+roots, isolated `HOME`/XDG paths, or temporary copies. The source checkout MAY
+ONLY be read as source/resource under test; it MUST NOT be used as a mutable
+fixture or target. Apply this rule to test setup, subprocesses, helpers, and
+assertions, including cleanup and rollback paths.
+
 ## Test the observable CLI contract
 
 Test through the same invocation boundary users exercise, not only helper

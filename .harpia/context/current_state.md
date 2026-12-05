@@ -305,6 +305,18 @@ materialization path are implemented separately from initialization.
   This context handoff could not independently rerun them because shell
   execution was denied.
 
+- Installer lifecycle, MCP runtime, uninstall, and packaging tests use
+  fixture-owned `HOME`/XDG roots and temporary source copies where builds need a
+  mutable tree; the remaining audited subprocess and path uses are dry-run,
+  fake-collaborator, serialized-value, or read-only source-inspection paths. The
+  current isolated verification passed 40 focused tests and 468 full-suite tests,
+  Ruff, mypy for 81 source files, and `git diff --check`. The five relevant
+  testing skills state a mandatory simulation boundary prohibiting real
+  developer/user home, configuration, installation, or arbitrary repository
+  state as fixtures, targets, or expected mutable state. The accepted wording
+  ambiguity about expected state/test data remains unresolved; see
+  `decisions.md`.
+
 - Shared application logging is implemented in `src/harpia/logging.py`: DEBUG
   rotating managed-root logs, configurable stderr level, descriptor-relative
   no-follow path handling (tested symlink protection, not complete containment),

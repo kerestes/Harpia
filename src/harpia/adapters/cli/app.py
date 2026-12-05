@@ -130,13 +130,10 @@ class TerminalInitInteraction(InitInteraction):
         return DockerPolicy(builds_and_runs=cast(Literal["approve"], builds_and_runs))
 
     def choose_network_policy(self) -> Literal["allow", "approve", "deny"]:
-        return cast(
-            Literal["allow", "approve", "deny"],
-            self._choose_permission(
-                "Network access covers outbound network operations",
-                default="allow",
-                choices=("allow", "approve", "deny"),
-            ),
+        return self._choose_permission(
+            "Network access covers outbound network operations",
+            default="allow",
+            choices=("allow", "approve", "deny"),
         )
 
     def choose_secrets_policy(self) -> Literal["deny"]:

@@ -11,6 +11,16 @@ express one observable behavior, see the test fail for the intended reason,
 implement only what makes it pass, then improve the design while the behavior
 remains protected.
 
+## Mandatory simulation-only test boundary
+
+Tests are simulations. Tests MUST NOT use real developer/user home, configuration,
+installation, or arbitrary repository files or directories as fixtures, targets,
+or expected mutable state. Tests MUST use synthetic data, test-owned temporary
+roots, isolated `HOME`/XDG paths, or temporary copies. The source checkout MAY
+ONLY be read as source/resource under test; it MUST NOT be used as a mutable
+fixture or target. Apply this rule to test setup, subprocesses, helpers, and
+assertions, including cleanup and rollback paths.
+
 ## Red: specify one behavior
 
 - Choose a behavior that a caller or another system can observe. Name the

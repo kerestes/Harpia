@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import zipfile
 from pathlib import Path
@@ -17,11 +18,29 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_wheel_contains_and_loads_every_registered_skill(
     tmp_path: Path, monkeypatch
 ) -> None:
+    build_root = tmp_path / "source-copy"
+    shutil.copytree(
+        ROOT,
+        build_root,
+        ignore=shutil.ignore_patterns(
+            ".git",
+            ".opencode",
+            ".venv",
+            "__pycache__",
+            ".pytest_cache",
+            ".mypy_cache",
+            ".ruff_cache",
+            "build",
+            "dist",
+            "*.egg-info",
+            ".coverage",
+        ),
+    )
     wheel_dir = tmp_path / "wheel"
     wheel_dir.mkdir()
     subprocess.run(
         ["uv", "build", "--wheel", "--out-dir", str(wheel_dir)],
-        cwd=ROOT,
+        cwd=build_root,
         check=True,
         capture_output=True,
         text=True,

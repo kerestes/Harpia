@@ -91,7 +91,9 @@ class Gateway:
         return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
 
 
-def test_host_bootstrap_import_isolated_from_managed_dependencies() -> None:
+def test_host_bootstrap_import_isolated_from_managed_dependencies(
+    tmp_path: Path,
+) -> None:
     code = """
 import builtins
 real = builtins.__import__
@@ -104,6 +106,12 @@ import harpia.install.installer
 import harpia.install.uninstaller
 """
     env = dict(os.environ)
+    env.update(
+        HOME=str(tmp_path / "home"),
+        XDG_CONFIG_HOME=str(tmp_path / "xdg-config"),
+        XDG_DATA_HOME=str(tmp_path / "xdg-data"),
+        XDG_CACHE_HOME=str(tmp_path / "xdg-cache"),
+    )
     env["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
     completed = subprocess.run(
         [sys.executable, "-c", code], env=env, capture_output=True, text=True
@@ -134,7 +142,14 @@ def test_continuation_state_is_typed_and_contains_no_secret_fields() -> None:
     assert ContinuationState.from_mapping(mapping) == state
 
 
-def test_install_invokes_real_managed_interpreter_continuation(tmp_path: Path) -> None:
+def test_install_invokes_real_managed_interpreter_continuation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "pyproject.toml").write_text("[project]\nname='test'\n", encoding="utf-8")
@@ -252,6 +267,10 @@ def test_installed_launcher_is_found_through_path_and_forwards_arguments(
     launcher.chmod(0o755)
     environment = dict(
         os.environ,
+        HOME=str(tmp_path / "home"),
+        XDG_CONFIG_HOME=str(tmp_path / "xdg-config"),
+        XDG_DATA_HOME=str(tmp_path / "xdg-data"),
+        XDG_CACHE_HOME=str(tmp_path / "xdg-cache"),
         PATH=str(path),
         PYTHONPATH=os.pathsep.join(
             (str(Path(__file__).parents[1] / "src"), sysconfig.get_paths()["purelib"])
@@ -300,8 +319,13 @@ def test_disposable_uninstall_removes_root_and_reserved_entry_only(
 
 
 def test_optional_preference_prompt_wording_and_blank_termination(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
     class RecordingPrompt(Prompt):
         def __init__(self) -> None:
             self.text_messages: list[str] = []
