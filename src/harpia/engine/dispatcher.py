@@ -7,6 +7,7 @@ from typing import Any
 from .requests import (
     CheckStackCompatibilityRequest,
     DecideStackRequest,
+    DevSetupRequest,
     FinalizeTaskRequest,
     ImplementStackRequest,
     InitializeProjectRequest,
@@ -18,6 +19,7 @@ from .requests import (
 from .use_cases.check_stack_compatibility import check_stack_compatibility
 from .use_cases.contextual_skills import load_skill, search_skills
 from .use_cases.decide_stack import decide_stack
+from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.implement_stack import implement_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
 from .use_cases.select_gates import select_gates
@@ -31,6 +33,8 @@ def dispatch(request: object) -> Any:
         return search_skills(request)
     if isinstance(request, LoadSkillRequest):
         return load_skill(request)
+    if isinstance(request, DevSetupRequest):
+        return dev_setup(request)
     if isinstance(request, ImplementStackRequest):
         return implement_stack(request)
     if isinstance(request, InitializeProjectRequest):
@@ -48,4 +52,4 @@ def dispatch(request: object) -> Any:
     raise TypeError(f"Unsupported Harpia request: {type(request).__name__}")
 
 
-__all__ = ["dispatch", "InitializeProjectResult"]
+__all__ = ["dispatch", "DevSetupResult", "InitializeProjectResult"]

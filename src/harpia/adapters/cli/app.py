@@ -21,7 +21,12 @@ from harpia.config.project_config import (
     ProjectPolicy,
 )
 from harpia.engine.dispatcher import dispatch
-from harpia.engine.requests import InitializeProjectRequest, InitInteraction
+from harpia.engine.requests import (
+    DevSetupRequest,
+    InitializeProjectRequest,
+    InitInteraction,
+)
+from harpia.engine.use_cases.dev_setup import DeveloperSetupError
 from harpia.engine.use_cases.initialize_project import InitializationError
 from harpia.logging import log_process_start
 
@@ -30,6 +35,23 @@ app = typer.Typer(
     help="Initialize and manage project-aware agent workflows.",
     no_args_is_help=True,
 )
+
+
+dev_app = typer.Typer(help="Prepare a Harpia contributor checkout.")
+app.add_typer(dev_app, name="dev")
+
+
+class TerminalDevSetupInteraction:
+    """Typer presenter and input boundary for developer setup."""
+
+    def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
+        typer.echo(f"Existing {kind} targets will be replaced:")
+        for path in paths:
+            typer.echo(f"- {path}")
+        return typer.confirm(f"Replace these exact {kind} targets?", default=False)
+
+    def inform(self, message: str) -> None:
+        typer.echo(message)
 
 
 class TerminalInitInteraction(InitInteraction):
@@ -269,6 +291,29 @@ def command_group(
         raise typer.Exit()
     if context.invoked_subcommand is None:
         typer.echo(context.get_help())
+
+
+@dev_app.command("setup")
+def dev_setup() -> None:
+    """Prepare the invocation directory as a Harpia contributor checkout."""
+
+    try:
+        result = dispatch(
+            DevSetupRequest(
+                project_root=Path.cwd(),
+                interaction=TerminalDevSetupInteraction(),
+            )
+        )
+    except DeveloperSetupError as exc:
+        typer.echo(f"Developer setup failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Prepared Harpia contributor checkout at {result.address}")
+    typer.echo(
+        f"Registered project with Harpia core ({len(result.agent_ids)} curated agents, "
+        f"{len(result.skill_ids)} skills)."
+    )
+    for path in result.preserved_files:
+        typer.echo(f"Preserved existing Harpia target: {path}")
 
 
 @app.command("init")

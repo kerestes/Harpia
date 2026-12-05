@@ -60,6 +60,26 @@ class InitializeProjectRequest:
 InitRequest = InitializeProjectRequest
 
 
+class DevSetupInteraction(Protocol):
+    """Interaction boundary for explicit replacement confirmation."""
+
+    def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool: ...
+
+    def inform(self, message: str) -> None: ...
+
+
+@dataclass(frozen=True)
+class DevSetupRequest:
+    """Typed request for preparing a Harpia contributor checkout."""
+
+    project_root: Path
+    global_config_path: Path | None = None
+    interaction: DevSetupInteraction | None = None
+
+
+DeveloperSetupRequest = DevSetupRequest
+
+
 @dataclass(frozen=True)
 class ImplementStackRequest:
     project_root: Path

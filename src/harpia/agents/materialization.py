@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from harpia.config.resources import resource_root
+from harpia.permissions import PermissionBoundary
 from harpia.scaffolding.writer import ProjectFile, ProjectWriteTransaction
 from harpia.skills.materialization import (
     SkillMaterialization,
@@ -23,6 +24,16 @@ from .planning import ResolvedAgentPlan, resolve_agent_plan
 class ReviewerMaterialization:
     files: tuple[ProjectFile, ...]
     preserved: tuple[Path, ...]
+    degradations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DeveloperProfileMaterialization:
+    """Native files and typed plans for the approved contributor profile."""
+
+    files: tuple[ProjectFile, ...]
+    preserved: tuple[Path, ...]
+    plans: tuple[ResolvedAgentPlan, ...]
     degradations: tuple[str, ...] = ()
 
 
@@ -168,6 +179,79 @@ def plan_context_reviewer_materialization(
     )
 
 
+_OPENCODE_GIT_COMMANDS: dict[str, tuple[str, ...]] = {
+    "git.inspection": (
+        "git status*",
+        "git diff*",
+        "git log*",
+        "git show*",
+        "git branch --show-current*",
+        "git branch --list*",
+        "git tag --list*",
+        "git rev-parse*",
+        "git ls-files*",
+        "git remote -v*",
+        "git remote get-url*",
+        "git describe*",
+        "git blame*",
+        "git shortlog*",
+    ),
+    "git.local_mutations": (
+        "git add*",
+        "git commit*",
+        "git checkout*",
+        "git switch*",
+        "git merge*",
+        "git rebase*",
+        "git cherry-pick*",
+        "git revert*",
+        "git stash*",
+        "git reset*",
+        "git restore*",
+        "git branch --create*",
+        "git branch --move*",
+        "git branch --delete*",
+        "git tag --create*",
+        "git tag --delete*",
+    ),
+    "git.remote_writes": (
+        "git push*",
+        "git send-pack*",
+        "git receive-pack*",
+        "git remote add*",
+        "git remote set-url*",
+        "git remote rename*",
+        "git remote remove*",
+    ),
+    "git.destructive": (
+        "git clean*",
+        "git reset --hard*",
+        "git checkout --*",
+        "git restore*",
+        "git branch -D*",
+        "git branch --delete*",
+        "git reflog delete*",
+        "git gc*",
+        "git prune*",
+    ),
+    "git.worktree": ("git worktree*",),
+}
+
+
+def _opencode_permission_effect(permission: str) -> str:
+    return {
+        "allow": "allow",
+        "requires_confirmation": "ask",
+        "deny": "deny",
+    }[permission]
+
+
+def _opencode_edit_resource(path: str) -> str:
+    # OpenCode edit resources are project-relative. Its wildcard already spans
+    # the repository tree, while path descendants use the documented `/**` form.
+    return "*" if path == "." else f"{path.rstrip('/')}/**"
+
+
 def _opencode_permission_rules(
     agent_plan: ResolvedAgentPlan,
 ) -> list[dict[str, str]]:
@@ -189,11 +273,18 @@ def _opencode_permission_rules(
         rules.append({"action": "read", "resource": "*", "effect": "deny"})
 
     # Grep's permission resource is the search expression, not a file path.
-    # Deny it so it cannot bypass path-specific read rules.
+    # Deny it so it cannot bypass path-specific read rules. Render shell from
+    # the effective plan so native metadata cannot contradict typed authority.
     rules.extend(
         (
             {"action": "grep", "resource": "*", "effect": "deny"},
-            {"action": "shell", "resource": "*", "effect": "deny"},
+            {
+                "action": "shell",
+                "resource": "*",
+                "effect": _opencode_permission_effect(
+                    plan.permission_for("shell")
+                ),
+            },
             {"action": "external_directory", "resource": "*", "effect": "deny"},
             {"action": "edit", "resource": "*", "effect": "deny"},
         )
@@ -203,10 +294,22 @@ def _opencode_permission_rules(
             rules.append(
                 {
                     "action": "edit",
-                    "resource": f"{path.rstrip('/')}/**",
+                    "resource": _opencode_edit_resource(path),
                     "effect": "allow",
                 }
             )
+
+    # OpenCode applies the last matching permission rule. Start Git commands
+    # from a deny-by-default rule, then project only the typed operation states;
+    # denied categories are emitted after allowed categories so overlaps such as
+    # `git reset --hard` cannot be reopened by a broader mutation rule.
+    rules.append({"action": "shell", "resource": "git *", "effect": "deny"})
+    for operation, commands in _OPENCODE_GIT_COMMANDS.items():
+        effect = _opencode_permission_effect(plan.permission_for(operation))
+        rules.extend(
+            {"action": "shell", "resource": command, "effect": effect}
+            for command in commands
+        )
     return rules
 
 
@@ -348,6 +451,179 @@ def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFil
     return ProjectFile(path, content)
 
 
+DEVELOPER_PROFILE_AGENTS = (
+    "architect",
+    "backend-developer",
+    "reviewer",
+    "reviewer-2",
+    "context-reviewer",
+    "qa-engineer",
+    "security-reviewer",
+    "mcp-specialist",
+)
+
+
+def _permission_instructions(plan: ResolvedAgentPlan) -> str:
+    lines = [
+        "",
+        "## Effective Harpia operation permissions",
+        "",
+        "These typed permissions are resolved by Harpia for this agent invocation; "
+        "native harness metadata is only an additional boundary where supported.",
+    ]
+    lines.extend(
+        f"- `{operation}`: {state}"
+        for operation, state in sorted(plan.permissions.operation_permissions.items())
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _developer_agent_file(
+    root: Path, harness: str, plan: ResolvedAgentPlan
+) -> ProjectFile:
+    agent = plan.agent
+    required = plan.skill_plan.skill_ids
+    skill_lines = "\n".join(f"- `{skill_id}`" for skill_id in required)
+    body = (
+        agent.body.rstrip()
+        + "\n\n## Required skills\n\n"
+        + skill_lines
+        + "\n"
+        + _permission_instructions(plan)
+    )
+    if harness == "OpenCode":
+        path = root / ".opencode" / "agents" / f"{agent.metadata.id}.md"
+        metadata = {
+            "description": agent.metadata.description,
+            "mode": "subagent",
+            "permissions": _opencode_permission_rules(plan),
+        }
+        native_frontmatter = yaml.safe_dump(
+            metadata, sort_keys=False, allow_unicode=True
+        ).rstrip()
+        content = f"---\n{native_frontmatter}\n---\n{body}"
+    elif harness == "Codex":
+        path = root / ".codex" / "agents" / f"{agent.metadata.id}.toml"
+        if not plan.permissions.harness_enforced_path_scopes:
+            body += (
+                "\n## Best-effort filesystem boundary\n\n"
+                "This Codex agent definition cannot enforce per-agent file path "
+                "permissions. Follow the path boundaries above as instructions, "
+                "but do not claim that Codex enforces them natively.\n"
+            )
+        content = (
+            f'name = "{agent.metadata.id}"\n'
+            f'description = "{_toml_string(agent.metadata.description)}"\n'
+            f'developer_instructions = "{_toml_string(body)}"\n'
+        )
+    elif harness == "Claude Code":
+        path = root / ".claude" / "agents" / f"{agent.metadata.id}.md"
+        metadata = {
+            "name": agent.metadata.id,
+            "description": agent.metadata.description,
+            "skills": list(required),
+        }
+        native_frontmatter = yaml.safe_dump(
+            metadata, sort_keys=False, allow_unicode=True
+        ).rstrip()
+        if not plan.permissions.harness_enforced_path_scopes:
+            body += (
+                "\n## Best-effort filesystem boundary\n\n"
+                "This Claude Code agent definition cannot enforce per-agent file "
+                "path permissions. Follow the path boundaries above as instructions, "
+                "but do not claim that Claude Code enforces them natively.\n"
+            )
+        content = f"---\n{native_frontmatter}\n---\n{body}"
+    else:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    return ProjectFile(path, content)
+
+
+def plan_developer_profile_materialization(
+    root: Path,
+    harness: str,
+    project_policy: object,
+    *,
+    replace_targets: tuple[Path, ...] = (),
+) -> DeveloperProfileMaterialization:
+    """Plan only the approved contributor agents and their role skills."""
+    if harness not in {"OpenCode", "Codex", "Claude Code"}:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    root = root.expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Project root is not a directory: {root}")
+
+    resource = resource_root()
+    plans = tuple(
+        resolve_agent_plan(
+            agent_id,
+            resource_root=resource,
+            project_policy=project_policy,
+            task_scope=(
+                PermissionBoundary(
+                    write_paths=(".",), name="developer_setup_task"
+                )
+                if agent_id == "backend-developer"
+                else None
+            ),
+            component_scope=(
+                PermissionBoundary(
+                    write_paths=(".",), name="developer_setup_component"
+                )
+                if agent_id == "backend-developer"
+                else None
+            ),
+            harness=harness,
+        )
+        for agent_id in DEVELOPER_PROFILE_AGENTS
+    )
+    files: list[ProjectFile] = []
+    preserved: list[Path] = []
+    seen_files: set[Path] = set()
+    seen_preserved: set[Path] = set()
+    for plan in plans:
+        agent_file = _developer_agent_file(root, harness, plan)
+        if agent_file.path in seen_files:
+            continue
+        if agent_file.path.exists() or agent_file.path.is_symlink():
+            if agent_file.path in replace_targets:
+                files.append(
+                    ProjectFile(
+                        agent_file.path, agent_file.content, replace_existing=True
+                    )
+                )
+            elif agent_file.path not in seen_preserved:
+                preserved.append(agent_file.path)
+                seen_preserved.add(agent_file.path)
+        else:
+            files.append(agent_file)
+        seen_files.add(agent_file.path)
+
+        skills = plan_agent_skill_materialization(
+            root, harness, plan, replace_targets=replace_targets
+        )
+        for item in skills.files:
+            if item.path in seen_files:
+                continue
+            files.append(item)
+            seen_files.add(item.path)
+        for path in skills.preserved:
+            if path not in seen_preserved:
+                preserved.append(path)
+                seen_preserved.add(path)
+
+    degradations = tuple(
+        dict.fromkeys(
+            degradation
+            for plan in plans
+            for degradation in plan.permissions.degradations
+        )
+    )
+    return DeveloperProfileMaterialization(
+        tuple(files), tuple(preserved), plans, degradations
+    )
+
+
 def plan_stack_agent_materialization(
     root: Path, harness: str, agent_plans: tuple[ResolvedAgentPlan, ...]
 ) -> ReviewerMaterialization:
@@ -398,9 +674,12 @@ def materialize_agent_skills(
 
 
 __all__ = [
+    "DEVELOPER_PROFILE_AGENTS",
+    "DeveloperProfileMaterialization",
     "ReviewerMaterialization",
     "materialize_agent_skills",
     "plan_context_reviewer_materialization",
+    "plan_developer_profile_materialization",
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",

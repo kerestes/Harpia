@@ -22,3 +22,9 @@ htmlcov/
 .harpia/tasks/current.md
 .harpia/tasks/future/*
 !.harpia/tasks/future/README.md
+/.harpia/project.yml
+
+# Local contributor harness materialization
+/.codex/
+/.claude/
+/.agents/

@@ -511,3 +511,130 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
         "database-specialist",
         "database-reviewer",
     } <= combined
+
+
+def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
+    tmp_path: Path,
+) -> None:
+    from harpia.agents.materialization import plan_developer_profile_materialization
+    from harpia.config.project_config import ProjectPolicy
+
+    materialization = plan_developer_profile_materialization(
+        tmp_path, "OpenCode", ProjectPolicy.free_with_git_restrictions()
+    )
+    plans = {plan.agent.metadata.id: plan for plan in materialization.plans}
+
+    backend_file = next(
+        item
+        for item in materialization.files
+        if item.path == tmp_path / ".opencode/agents/backend-developer.md"
+    )
+    backend_frontmatter = _frontmatter(backend_file.content)
+    backend_shell_rules = [
+        rule
+        for rule in backend_frontmatter["permissions"]
+        if rule["action"] == "shell"
+    ]
+    backend_edit_rules = [
+        rule
+        for rule in backend_frontmatter["permissions"]
+        if rule["action"] == "edit"
+    ]
+    backend_plan = plans["backend-developer"].permissions
+    assert backend_plan.permission_for("shell") == "allow"
+    assert backend_plan.permission_for("filesystem.write") == "allow"
+    assert backend_plan.write_paths == (".",)
+    assert backend_plan.can_write("src/harpia/example.py")
+    assert backend_shell_rules[0] == {
+        "action": "shell", "resource": "*", "effect": "allow"
+    }
+    assert {"action": "edit", "resource": "*", "effect": "allow"} in backend_edit_rules
+    assert backend_edit_rules[-1] == {
+        "action": "edit", "resource": "*", "effect": "allow"
+    }
+    assert "- `shell`: allow" in backend_file.content
+    assert "- `filesystem.write`: allow" in backend_file.content
+
+    architect_file = next(
+        item
+        for item in materialization.files
+        if item.path == tmp_path / ".opencode/agents/architect.md"
+    )
+    architect_frontmatter = _frontmatter(architect_file.content)
+    architect_shell_rules = [
+        rule
+        for rule in architect_frontmatter["permissions"]
+        if rule["action"] == "shell"
+    ]
+    assert architect_shell_rules[0] == {
+        "action": "shell", "resource": "*", "effect": "deny"
+    }
+    assert {
+        "action": "shell", "resource": "git status*", "effect": "allow"
+    } in architect_shell_rules
+    assert {
+        "action": "shell", "resource": "git diff*", "effect": "allow"
+    } in architect_shell_rules
+    architect_plan = plans["architect"].permissions
+    assert architect_plan.permission_for("git.inspection") == "allow"
+    assert architect_plan.permission_for("coordinate") == "allow"
+    for operation in (
+        "git.local_mutations",
+        "git.remote_writes",
+        "git.destructive",
+        "git.worktree",
+    ):
+        assert architect_plan.permission_for(operation) == "deny"
+        assert f"- `{operation}`: deny" in architect_file.content
+
+    for resource in ("git add*", "git push*", "git reset --hard*", "git worktree*"):
+        assert {
+            "action": "shell", "resource": resource, "effect": "deny"
+        } in architect_shell_rules
+        assert {
+            "action": "shell", "resource": resource, "effect": "allow"
+        } not in architect_shell_rules
+
+
+def test_dev_profile_shell_capable_agents_do_not_allow_denied_git_operations(
+    tmp_path: Path,
+) -> None:
+    from harpia.agents.materialization import plan_developer_profile_materialization
+    from harpia.config.project_config import ProjectPolicy
+
+    materialization = plan_developer_profile_materialization(
+        tmp_path, "OpenCode", ProjectPolicy.free_with_git_restrictions()
+    )
+    backend_file = next(
+        item
+        for item in materialization.files
+        if item.path == tmp_path / ".opencode/agents/backend-developer.md"
+    )
+    rules = _frontmatter(backend_file.content)["permissions"]
+    shell_rules = [rule for rule in rules if rule["action"] == "shell"]
+
+    for resource in ("git push*", "git reset --hard*", "git worktree*"):
+        assert {
+            "action": "shell", "resource": resource, "effect": "deny"
+        } in shell_rules
+        assert {
+            "action": "shell", "resource": resource, "effect": "allow"
+        } not in shell_rules
+
+
+def test_dev_profile_claude_preloads_exact_resolved_skill_ids(tmp_path: Path) -> None:
+    from harpia.agents.materialization import plan_developer_profile_materialization
+    from harpia.config.project_config import ProjectPolicy
+
+    materialization = plan_developer_profile_materialization(
+        tmp_path, "Claude Code", ProjectPolicy.free_with_git_restrictions()
+    )
+
+    for plan in materialization.plans:
+        agent_file = next(
+            item
+            for item in materialization.files
+            if item.path == tmp_path / ".claude/agents" / f"{plan.agent.metadata.id}.md"
+        )
+        frontmatter = _frontmatter(agent_file.content)
+        assert frontmatter["skills"] == list(plan.skill_plan.skill_ids)

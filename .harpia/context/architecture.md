@@ -280,6 +280,34 @@ perspectives. The MCP `implement_stack` operation is implemented; the follow-up
 context review remains an agent contract rather than an automatically
 orchestrated runtime step.
 
+## Implemented contributor setup flow
+
+```text
+harpia dev setup
+  -> Harpia checkout and managed-core validation
+  -> typed DevSetupRequest / engine dispatcher
+  -> global harness load and curated developer-profile planning
+  -> bounded local metadata/native agent and skill writes
+  -> installation-local project registration
+```
+
+`dev setup` is separate from `harpia init`. It validates repository and
+canonical-library markers before writes, creates or normalizes
+`.harpia/project.yml`, materializes the eight-agent contributor profile and its
+registered skills for the configured OpenCode, Codex, or Claude Code harness,
+and registers the checkout in `<managed-root>/runtime/projects.yml`. Existing
+exact generated targets are preserved unless explicitly confirmed for
+replacement; registration failure rolls back generated project files. It does
+not create context/task scaffolding or expose an MCP adapter.
+
+The developer profile gives `backend-developer` a repository-bounded edit scope
+and preserves the architect's typed Git inspection/coordination authority while
+denying Git mutations, remote writes, destructive operations, and worktrees.
+OpenCode artifacts render effective edit/shell and command-specific Git rules.
+These are native artifact boundaries, not a claim of real OpenCode runtime
+enforcement; command-pattern bypass and incomplete inspection coverage remain
+accepted limitations recorded in `decisions.md`.
+
 ## Repository policy and permission boundary
 
 The permission resolver builds an effective plan by intersecting the selected
@@ -296,9 +324,10 @@ The architect's `coordinate` capability is a role capability, not a repository
 policy group, and is preserved while repository
 operations are narrowed.
 
-These plans expose semantic states only. Harpia has no global or personal policy,
-no `implement_stack` use case/tool, and no complete native permission
-enforcement across the supported harnesses. Generic `mcp` capability remains
+These plans expose semantic states only. Harpia has no global or personal policy;
+its approved-plan `implement_stack` use case/tool is implemented, but there is no
+complete native permission enforcement across the supported harnesses. Generic
+`mcp` capability remains
 part of the adopter profile and was intentionally not narrowed. OpenCode renders
 native per-agent rules but retains the accepted root-pattern mismatch and
 unconstrained subagent delegation residuals; Codex/Claude path rules are
@@ -567,9 +596,9 @@ not invoked in this environment.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
   `decide_stack`, the individual support lookup, and pure task-signature
-  signing/finalization, optional `select_gates`, and contextual-skill
-  search/loading are implemented; complete
-  compatibility approval/evaluation and implementation use cases are not.
+  signing/finalization, optional `select_gates`, contextual-skill
+  search/loading, and approved-plan `implement_stack` are implemented; complete
+  compatibility approval/evaluation and application source generation are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
   completion metadata, bounded header serialization, and local current-task
   header parsing and validation for gate selection. It does not write task files.

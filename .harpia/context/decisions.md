@@ -39,6 +39,14 @@
   existing `AGENTS.md` or exact Harpia agent/skill targets, while preserving
   unrelated native files. Write local project metadata/context without
   creating `.harpia/agents/` or `.harpia/skills/`.
+- Keep `harpia dev setup` separate from normal `harpia init`: validate the Harpia
+  checkout and installed core before writes, create normalized local
+  `.harpia/project.yml`, materialize only the curated eight-agent contributor
+  profile and registry-backed skills for the configured harness, and register the
+  checkout in the installation-local registry. Use bounded writes, preserve
+  unrelated native files, require explicit replacement confirmation, and roll back
+  generated project files when registration fails. Do not create context/task
+  scaffolding or an MCP adapter for this CLI workflow.
 - Keep project policy local to project metadata and the installation-local core registry; `harpia init` must not modify installation-wide configuration. Represent the approved `free-with-git-restrictions` policy by semantic filesystem, shell, refined Git (`inspection`, `local_mutations`, `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and `destructive`), network, and secrets groups, with strict validation and deny-by-default unknown operations. Present the complete policy with concise field descriptions and require explicit confirmation before project or registry writes. Permission prompts list allowed full values and matching letter shortcuts, accept case-insensitive values/shortcuts, preserve defaults on empty input, and retry invalid answers; fixed-value prompts show only their permitted value. The accepted `R2-001` residual remains unresolved: focused tests do not assert all permission descriptions or prompt/summary spacing.
 - Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
@@ -257,9 +265,9 @@
 - Keep direct Typer CLI coverage for the complete repository-policy summary and
   rejection before project or registry writes. This confirms presentation and
   ordering without adding policy flags or changing policy semantics.
-- Continue to omit global/personal policy and `implement_stack`; repository
-  policy remains local and no native harness receives a complete permission
-  manifest from this MVP.
+- Continue to omit global/personal policy; the approved-plan `implement_stack`
+  use case and MCP adapter remain available, while repository policy stays local
+  and no native harness receives a complete permission manifest from this MVP.
 - Keep canonical agent resources portable and harness-neutral, with registry
   metadata defining stable roles and exposure while typed permission plans remain
   the authority for effective access. The concept-tester role may delegate only
@@ -467,6 +475,28 @@
   and `CORR-003-MEDIUM-001` (canonical context-index structural coverage was
   removed). These remain risks, not corrected findings; see
   `.harpia/tasks/current.md` for the evidence and disposition.
+
+- The developer setup permission correction gives `backend-developer` a
+  repository-bounded edit scope and gives `architect` typed Git inspection and
+  coordination while denying Git local mutations, remote writes, destructive
+  operations, and worktrees. OpenCode artifacts render effective edit/shell and
+  literal command-resource rules; Codex/Claude path behavior remains
+  best-effort where their harnesses lack native per-agent path enforcement.
+- The operator authorized promotion of
+  `HARPIA-DEV-SETUP-001-CORR-002` after rejecting
+  `HARPIA-DEV-SETUP-001-CORR-003-HIGH-001` (native Git command-pattern bypass)
+  and `HARPIA-DEV-SETUP-001-CORR-003-HIGH-002` (side effects through broad
+  read-only Git patterns) as promotion-blocking findings under the approved
+  contract. Native command enforcement belongs to the harness; this override is
+  not evidence that real OpenCode runtime enforcement was verified. The static
+  bypass limitations remain unresolved. The operator accepted
+  `HARPIA-DEV-SETUP-001-CORR-003-LOW-001` (incomplete inspection allowlist),
+  `HARPIA-DEV-SETUP-001-CORR-003-LOW-002` (rule-precedence coverage), and
+  `HARPIA-DEV-SETUP-001-CORR-003-INFO-001` (unruled native actions) and
+  `HARPIA-DEV-SETUP-001-CORR-003-INFO-002` (backend self-edit boundary) as
+  residual limitations, not corrected findings. The separate
+  `HARPIA-DEV-SETUP-001-CORR-003-INFO-003` baseline/live-runtime evidence limit
+  remains informational. Exact evidence is in `.harpia/tasks/current.md`.
 
 ## Open
 

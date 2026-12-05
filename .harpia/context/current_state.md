@@ -128,6 +128,15 @@ materialization path are implemented separately from initialization.
   handoff replaces it. Existing `AGENTS.md` and exact Harpia agent/skill targets
   require explicit confirmation before replacement; unrelated native files
   are preserved. Init does not create `.harpia/agents/` or `.harpia/skills/`.
+- `harpia dev setup` is a separate typed CLI workflow for the Harpia checkout.
+  It validates repository and canonical-library markers, requires the installed
+  managed core and configured global harness, writes normalized local
+  `.harpia/project.yml`, materializes the curated eight-agent contributor
+  profile and its registry-backed skills for the selected harness, and registers
+  the checkout in the installation-local project registry. Exact generated
+  targets are preserved or replaced only after explicit confirmation; bounded
+  project writes roll back when registry registration fails. It does not create
+  context/task scaffolding or change normal `harpia init`.
 - Canonical planner/adopter/context-reviewer materialization validates agent
   resources and resolves role skills through the strict registries. It renders
   native agent formats and portable skill sources for OpenCode, Codex, and
@@ -200,6 +209,12 @@ materialization path are implemented separately from initialization.
   Claude Code retain semantic typed path plans but do not have per-agent native
   path rules; generated instructions and init output disclose best-effort
   behavior. Runtime permission denials were not exercised.
+- Developer setup gives `backend-developer` a repository-bounded filesystem
+  edit scope and gives `architect` typed Git inspection plus coordination while
+  denying Git local mutations, remote writes, destructive operations, and
+  worktrees. OpenCode developer artifacts render effective edit/shell rules and
+  command-specific Git rules; the artifact contract is deterministic, but no
+  real OpenCode runtime enforcement was exercised.
 - The installed core registry is a schema-version-1 YAML file at
   `<managed-root>/runtime/projects.yml`. Initialization registers the normalized
   project address, name, selected harness, policy, and agent/model snapshot,
@@ -239,7 +254,7 @@ materialization path are implemented separately from initialization.
   With no model sources, initialization creates no project agent declarations.
 - The adopter and planner call `context-reviewer` after a successful future
   `implement_stack` operation, then request independent read-only reviews from
-  each other. The MCP `implement_stack` tool is not implemented; these
+  each other. The MCP `implement_stack` tool is implemented, but these
   post-materialization instructions are not yet executable as an end-to-end
   Harpia flow. Native harness artifacts do not guarantee runtime enforcement of
   the semantic adopter permission profile.
@@ -309,8 +324,8 @@ materialization path are implemented separately from initialization.
   fixture-owned `HOME`/XDG roots and temporary source copies where builds need a
   mutable tree; the remaining audited subprocess and path uses are dry-run,
   fake-collaborator, serialized-value, or read-only source-inspection paths. The
-  current isolated verification passed 40 focused tests and 468 full-suite tests,
-  Ruff, mypy for 81 source files, and `git diff --check`. The five relevant
+  current isolated verification passed 57 focused tests and 475 full-suite tests,
+  Ruff, mypy for 82 source files, and `git diff --check`. The five relevant
   testing skills state a mandatory simulation boundary prohibiting real
   developer/user home, configuration, installation, or arbitrary repository
   state as fixtures, targets, or expected mutable state. The accepted wording
@@ -449,6 +464,25 @@ materialization path are implemented separately from initialization.
   removed and not restored. The operator approved these residuals for promotion;
   neither is described as corrected. See `.harpia/tasks/current.md` for review
   evidence and disposition.
+- `HARPIA-DEV-SETUP-001-CORR-002` implements the approved developer-profile
+  typed/native consistency changes: `backend-developer` has bounded repository
+  edit authority,
+  `architect` has typed Git inspection/coordination with Git mutation, remote,
+  destructive, and worktree denials, and OpenCode artifacts render effective
+  edit/shell and literal Git command rules. The operator rejected
+  `HARPIA-DEV-SETUP-001-CORR-003-HIGH-001` (native Git command-pattern bypass)
+  and `HARPIA-DEV-SETUP-001-CORR-003-HIGH-002` (side effects through broad
+  read-only Git patterns) as promotion-blocking findings under the approved
+  contract: native command enforcement belongs to the harness. These static
+  limitations remain unresolved; no real OpenCode runtime enforcement was
+  claimed. The operator accepted the incomplete inspection allowlist and
+  unpinned rule-precedence tests, plus
+  `HARPIA-DEV-SETUP-001-CORR-003-INFO-001` (unruled native actions) and
+  `HARPIA-DEV-SETUP-001-CORR-003-INFO-002` (backend self-edit boundary), as
+  residual limitations. `HARPIA-DEV-SETUP-001-CORR-003-INFO-003` remains an
+  informational baseline/live-runtime evidence limitation. See
+  `.harpia/tasks/current.md` for exact evidence and disposition.
+
 - The first wheel verification ran before the operator-authorized removal of
   obsolete package-data entries and exited 2 because the deleted template files
   `templates/project/.harpia/agents/README.md` and

@@ -62,6 +62,7 @@ class PermissionProfile(BaseModel):
     write_paths: tuple[str, ...]
     read_denied_paths: tuple[str, ...] = ()
     required_scopes: frozenset[str] = frozenset()
+    denied_operations: frozenset[str] = frozenset()
 
 
 class PermissionPlan(BaseModel):
@@ -80,6 +81,7 @@ class PermissionPlan(BaseModel):
     permissions: dict[str, OperationPermission] = Field(default_factory=dict)
     degradations: tuple[str, ...] = ()
     harness_enforced_path_scopes: bool = True
+    denied_operations: frozenset[str] = frozenset()
 
     @property
     def operation_permissions(self) -> dict[str, OperationPermission]:
@@ -159,6 +161,7 @@ class PermissionPlan(BaseModel):
             permissions=permissions,
             degradations=self.degradations,
             harness_enforced_path_scopes=self.harness_enforced_path_scopes,
+            denied_operations=self.denied_operations,
         )
 
 
@@ -309,9 +312,17 @@ def _profile(name: str) -> PermissionProfile:
     if name == "architect":
         return PermissionProfile(
             name=name,
-            capabilities=frozenset({"filesystem.read", "coordinate"}),
+            capabilities=frozenset({"filesystem.read", "git", "coordinate"}),
             read_paths=common_read,
             write_paths=(),
+            denied_operations=frozenset(
+                {
+                    "git.local_mutations",
+                    "git.remote_writes",
+                    "git.destructive",
+                    "git.worktree",
+                }
+            ),
         )
     if name == "concept_tester":
         return PermissionProfile(
@@ -469,7 +480,9 @@ def _apply_project_policy(
 
 
 def _operation_permissions(
-    project_policy: object | None, capabilities: frozenset[Capability]
+    project_policy: object | None,
+    capabilities: frozenset[Capability],
+    denied_operations: frozenset[str] = frozenset(),
 ) -> dict[str, OperationPermission]:
     """Translate semantic policy values after all capability intersections."""
 
@@ -506,7 +519,9 @@ def _operation_permissions(
 
     result: dict[str, OperationPermission] = {}
     for operation, capability in _OPERATION_CAPABILITIES.items():
-        if capability not in capabilities:
+        if operation in denied_operations:
+            result[operation] = "deny"
+        elif capability not in capabilities:
             result[operation] = "deny"
         elif project_policy is None or isinstance(project_policy, PermissionBoundary):
             result[operation] = "allow"
@@ -625,7 +640,10 @@ def build_effective_permission_plan(
         temporary_workspace_paths=temporary_workspace_paths,
         experiment_artifact_paths=experiment_artifact_paths,
         future_task_paths=future_task_paths,
-        permissions=_operation_permissions(project_policy, capabilities),
+        permissions=_operation_permissions(
+            project_policy, capabilities, role.denied_operations
+        ),
+        denied_operations=role.denied_operations,
         degradations=tuple(degradations),
         harness_enforced_path_scopes=enforced_paths,
     )
