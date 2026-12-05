@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 import typer
 
@@ -98,22 +98,18 @@ class TerminalInitInteraction(InitInteraction):
     def ask_repository_name(self) -> str:
         return str(typer.prompt("Repository name"))
 
-    def choose_filesystem_policy(self) -> Literal["allow"]:
-        typer.echo("\nFilesystem covers project-file operations.")
-        return cast(
-            Literal["allow"],
-            self._choose_permission(
-                "Filesystem capability group", default="allow", choices=("allow",)
-            ),
+    def choose_filesystem_outside_read_policy(self) -> Permission:
+        return self._choose_permission(
+            "Outside-repository filesystem read access",
+            default="approve",
+            choices=("allow", "approve", "deny"),
         )
 
-    def choose_shell_policy(self) -> Literal["allow"]:
-        typer.echo("\nShell covers command execution.")
-        return cast(
-            Literal["allow"],
-            self._choose_permission(
-                "Shell capability group", default="allow", choices=("allow",)
-            ),
+    def choose_filesystem_outside_write_policy(self) -> Permission:
+        return self._choose_permission(
+            "Outside-repository filesystem write access",
+            default="approve",
+            choices=("allow", "approve", "deny"),
         )
 
     def choose_git_policy(self) -> GitPolicy:
@@ -143,13 +139,10 @@ class TerminalInitInteraction(InitInteraction):
 
     def choose_docker_policy(self) -> DockerPolicy:
         typer.echo(
-            "\nDocker inspection is allowed; privileged, host-mounted, and "
-            "destructive operations are denied."
+            "\nBasic Docker inspection is allowed. All non-privileged Docker "
+            "operations require confirmation; privileged operations are denied."
         )
-        builds_and_runs = self._choose_permission(
-            "Docker build/run", default="approve", choices=("approve",)
-        )
-        return DockerPolicy(builds_and_runs=cast(Literal["approve"], builds_and_runs))
+        return DockerPolicy()
 
     def choose_network_policy(self) -> Literal["allow", "approve", "deny"]:
         return self._choose_permission(
@@ -159,13 +152,8 @@ class TerminalInitInteraction(InitInteraction):
         )
 
     def choose_secrets_policy(self) -> Literal["deny"]:
-        typer.echo("\nSecrets covers access to credentials and sensitive values.")
-        return cast(
-            Literal["deny"],
-            self._choose_permission(
-                "Secrets capability group", default="deny", choices=("deny",)
-            ),
-        )
+        # Secrets access is a fixed safety value, not an init-time choice.
+        return "deny"
 
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
         typer.echo("\nSelected repository policy:")
@@ -174,8 +162,17 @@ class TerminalInitInteraction(InitInteraction):
             typer.echo(f"- {field}: {value} — {description}")
 
         present("preset", policy.preset, "repository permission preset")
-        present("filesystem", policy.filesystem, "project-file operations")
-        present("shell", policy.shell, "command execution")
+        present(
+            "filesystem_outside_read",
+            policy.filesystem_outside_read,
+            "outside-repository reads; repository-relative reads are allow",
+        )
+        present(
+            "filesystem_outside_write",
+            policy.filesystem_outside_write,
+            "outside-repository writes; repository-relative writes are allow",
+        )
+        present("shell", policy.shell, "normal project commands and tests are allow")
         present(
             "git.inspection", policy.git.inspection, "Git status and history inspection"
         )
@@ -198,11 +195,15 @@ class TerminalInitInteraction(InitInteraction):
             policy.docker.privileged,
             "privileged Docker operations",
         )
-        present("docker.host_mounts", policy.docker.host_mounts, "Docker host mounts")
+        present(
+            "docker.host_mounts",
+            policy.docker.host_mounts,
+            "Docker host mounts requiring confirmation",
+        )
         present(
             "docker.destructive",
             policy.docker.destructive,
-            "destructive Docker operations",
+            "destructive Docker operations requiring confirmation",
         )
         present("network", policy.network, "outbound network operations")
         present("secrets", policy.secrets, "credentials and sensitive values")

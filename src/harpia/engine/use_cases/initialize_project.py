@@ -27,6 +27,7 @@ from harpia.config.project_config import (
     DockerPolicy,
     GitPolicy,
     LibraryVersions,
+    Permission,
     ProjectConfig,
     ProjectInfo,
     ProjectPolicy,
@@ -80,11 +81,11 @@ class _MissingInteraction:
         self._fail()
         return ""
 
-    def choose_filesystem_policy(self) -> Literal["allow"]:
+    def choose_filesystem_outside_read_policy(self) -> Permission:
         self._fail()
         return ""
 
-    def choose_shell_policy(self) -> Literal["allow"]:
+    def choose_filesystem_outside_write_policy(self) -> Permission:
         self._fail()
         return ""
 
@@ -325,12 +326,13 @@ def _interaction_policy(interaction: InitInteraction) -> ProjectPolicy:
     try:
         return ProjectPolicy(
             preset="free-with-git-restrictions",
-            filesystem=interaction.choose_filesystem_policy(),
-            shell=interaction.choose_shell_policy(),
+            # Repository filesystem, shell, Git inspection, Docker safety values,
+            # secrets, and direct installation access are fixed policy values.
+            filesystem_outside_read=interaction.choose_filesystem_outside_read_policy(),
+            filesystem_outside_write=interaction.choose_filesystem_outside_write_policy(),
             git=interaction.choose_git_policy(),
             docker=interaction.choose_docker_policy(),
             network=interaction.choose_network_policy(),
-            secrets=interaction.choose_secrets_policy(),
         )
     except ValueError as exc:
         raise InitializationError(f"Invalid project policy choice: {exc}") from exc

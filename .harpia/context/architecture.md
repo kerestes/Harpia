@@ -340,7 +340,12 @@ its native secret-pattern coverage retains an accepted root-level residual and
 subagent delegation remains unconstrained. Codex/Claude path rules are
 instruction-level best-effort only, with degradation disclosures. OpenCode
 runtime denial behavior was not executed, and the context-reviewer
-harness-evidence wording remains an accepted ambiguity. Harness-specific planner
+harness-evidence wording remains an accepted ambiguity. The init outside
+filesystem read/write choices feed this same semantic plan; native artifacts
+cannot perfectly express separate outside restrictions across every harness,
+and unsupported native capabilities remain disclosed as best-effort. The
+focused persistence equality gap for distinct outside values is also accepted.
+These are residual limitations, not corrected findings. Harness-specific planner
 degradation checks are a separate initialization boundary and do not constitute
 full runtime permission enforcement. Concept-tester invocations may carry
 separately typed, bounded experiment-artifact, future-task, and temporary-workspace

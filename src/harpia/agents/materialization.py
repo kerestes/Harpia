@@ -334,7 +334,8 @@ def _opencode_git_rules(plan: PermissionPlan) -> list[dict[str, str]]:
             for operation in (*operations, *overlapping_operations)
         ]
         effect = max(effects, key=_OPENCODE_EFFECT_RESTRICTIVENESS.__getitem__)
-        rules.append({"action": "shell", "resource": pattern, "effect": effect})
+        if effect != "allow":
+            rules.append({"action": "shell", "resource": pattern, "effect": effect})
     return rules
 
 
@@ -358,7 +359,10 @@ def _opencode_permission_rules(
     read_effect = _opencode_permission_effect(
         plan.permission_for("filesystem.read")
     )
-    rules.append({"action": "read", "resource": "*", "effect": read_effect})
+    # OpenCode defaults are positive. Emit only a restrictive operation rule;
+    # an allow state needs no native entry.
+    if read_effect != "allow":
+        rules.append({"action": "read", "resource": "*", "effect": read_effect})
     rules.extend(
         {
             "action": "read",
@@ -371,32 +375,34 @@ def _opencode_permission_rules(
     # Grep is omitted so OpenCode retains the permissive native default. Render
     # shell from the effective plan so native metadata cannot contradict typed
     # authority.
-    rules.extend(
-        (
-            {
-                "action": "shell",
-                "resource": "*",
-                "effect": _opencode_permission_effect(
-                    plan.permission_for("shell")
-                ),
-            },
-            {
-                "action": "external_directory",
-                "resource": "*",
-                "effect": (
-                    "deny"
-                    if plan.permission_for("filesystem.write") == "deny"
-                    else "ask"
-                ),
-            },
-            {"action": "edit", "resource": "*", "effect": "deny"},
-        )
+    shell_effect = _opencode_permission_effect(plan.permission_for("shell"))
+    if shell_effect != "allow":
+        rules.append({"action": "shell", "resource": "*", "effect": shell_effect})
+    outside_effect = (
+        "deny"
+        if not plan.outside_write_capability
+        else _opencode_permission_effect(plan.outside_write_permission)
     )
+    if outside_effect != "allow":
+        rules.append(
+            {"action": "external_directory", "resource": "*", "effect": outside_effect}
+        )
     write_effect = _opencode_permission_effect(
         plan.permission_for("filesystem.write")
     )
+    bounded_write = write_effect != "allow" or "." not in plan.write_paths
+    if bounded_write:
+        rules.append(
+            {
+                "action": "edit",
+                "resource": "*",
+                "effect": write_effect if write_effect != "allow" else "deny",
+            }
+        )
     if write_effect != "deny":
         for path in plan.write_paths:
+            if path == "." and write_effect == "allow":
+                continue
             rules.append(
                 {
                     "action": "edit",
@@ -431,7 +437,6 @@ def _opencode_permission_rules(
     # states;
     # denied categories are emitted after allowed categories so overlaps such as
     # `git reset --hard` cannot be reopened by a broader mutation rule.
-    rules.append({"action": "shell", "resource": "git *", "effect": "allow"})
     rules.extend(_opencode_git_rules(plan))
     return rules
 

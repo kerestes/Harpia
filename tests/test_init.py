@@ -55,13 +55,17 @@ class Interaction(InitInteraction):
         self.events.append("name")
         return self.name
 
-    def choose_filesystem_policy(self) -> Literal["allow"]:
-        self.events.append("filesystem")
-        return "allow"
+    def choose_filesystem_outside_read_policy(
+        self,
+    ) -> Literal["allow", "approve", "deny"]:
+        self.events.append("filesystem-outside-read")
+        return "approve"
 
-    def choose_shell_policy(self) -> Literal["allow"]:
-        self.events.append("shell")
-        return "allow"
+    def choose_filesystem_outside_write_policy(
+        self,
+    ) -> Literal["allow", "approve", "deny"]:
+        self.events.append("filesystem-outside-write")
+        return "approve"
 
     def choose_git_policy(self) -> GitPolicy:
         self.events.append("git")
@@ -131,21 +135,20 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
 
     result = initialize_project(request(tmp_path, target, interaction))
 
-    assert interaction.events[:7] == [
+    assert interaction.events[:6] == [
         "name",
-        "filesystem",
-        "shell",
+        "filesystem-outside-read",
+        "filesystem-outside-write",
         "git",
         "docker",
         "network",
-        "secrets",
     ]
     assert result.address == str(target.resolve())
     config = load_project_config(target / ".harpia" / "project.yml")
     assert config.project.invocation_address == result.address
     assert config.harnesses == ["OpenCode"]
     assert config.policy is not None
-    assert config.policy.unknown_operations == "deny"
+    assert config.policy.unknown_operations == "approve"
     assert config.policy.git.inspection == "allow"
     assert config.policy.git.local_mutations == "allow"
     assert config.policy.git.remote_writes == "deny"

@@ -130,6 +130,10 @@ class PermissionPlan(BaseModel):
     project_root: Path | None = None
     installed_harpia_root: Path | None = None
     system_roots: tuple[Path, ...] = ()
+    outside_read_permission: OperationPermission = "allow"
+    outside_write_permission: OperationPermission = "requires_confirmation"
+    outside_policy_applied: bool = False
+    outside_write_capability: bool = True
 
     @property
     def operation_permissions(self) -> dict[str, OperationPermission]:
@@ -150,24 +154,25 @@ class PermissionPlan(BaseModel):
         return state == "allow" or (state == "requires_confirmation" and confirmed)
 
     def can_read(self, path: str | Path, *, confirmed: bool = False) -> bool:
+        # Outside policy is an additional narrowing layer. It can never grant
+        # filesystem authority that the effective role/scope plan removed.
         if not self.can_execute("filesystem.read", confirmed=confirmed):
             return False
         evaluated = self.evaluate_path(path)
         if evaluated.kind in {"system", "installed_harpia"}:
             return False
-        # Always match read denials against the resolved destination. A
-        # project-relative symlink must not bypass a secret or credential guard.
         scoped_path = str(evaluated.path)
         if evaluated.kind == "project" and self.project_root:
             scoped_path = str(evaluated.path.relative_to(self.project_root))
         readable = _contains(self.read_paths, scoped_path)
         if evaluated.kind == "external" and "." in self.read_paths:
-            # The permissive baseline allows ordinary external reads. Explicit
-            # absolute scopes remain supported by _contains above.
             readable = True
-        return readable and not _matches_any_read_deny(
-            self.read_denied_paths, scoped_path
-        )
+        if not readable or _matches_any_read_deny(self.read_denied_paths, scoped_path):
+            return False
+        if evaluated.kind == "external":
+            state = self.outside_read_permission
+            return state == "allow" or (state == "requires_confirmation" and confirmed)
+        return True
 
     def evaluate_path(self, path: str | Path) -> EvaluatedPath:
         """Classify a path before applying filesystem permission semantics."""
@@ -196,13 +201,19 @@ class PermissionPlan(BaseModel):
         evaluated = self.evaluate_path(path)
         if evaluated.kind in {"system", "installed_harpia"}:
             return False
-        if evaluated.kind == "external" and not confirmed:
-            return False
         if evaluated.kind == "external":
-            return _contains(self.write_paths, ".") or _contains(
-                self.temporary_workspace_paths, str(path)
-            )
-        scoped_path = str(path)
+            # Relative scopes never authorize an absolute outside target.
+            scoped = str(evaluated.path)
+            scoped_allowed = _contains(self.write_paths, ".") or _contains(
+                self.write_paths, scoped
+            ) or _contains(self.temporary_workspace_paths, scoped)
+            if not scoped_allowed:
+                return False
+            if not self.outside_write_capability:
+                return False
+            state = self.outside_write_permission
+            return state == "allow" or (state == "requires_confirmation" and confirmed)
+        scoped_path = str(evaluated.path)
         if evaluated.kind == "project" and self.project_root:
             scoped_path = str(evaluated.path.relative_to(self.project_root))
         return _contains(self.write_paths, scoped_path) or _contains(
@@ -261,6 +272,10 @@ class PermissionPlan(BaseModel):
             project_root=self.project_root,
             installed_harpia_root=self.installed_harpia_root,
             system_roots=self.system_roots,
+            outside_read_permission=self.outside_read_permission,
+            outside_write_permission=self.outside_write_permission,
+            outside_policy_applied=self.outside_policy_applied,
+            outside_write_capability=self.outside_write_capability
         )
 
 
@@ -574,9 +589,9 @@ def _project_boundary(project_policy: object | None) -> PermissionBoundary | Non
     # ProjectPolicy is intentionally translated here; it remains a semantic
     # project policy and does not become a shell-command permission manifest.
     capabilities: set[str] = set()
-    filesystem = getattr(project_policy, "filesystem", "deny")
-    if filesystem in {"allow", "approve"}:
-        capabilities.update({"filesystem.read", "filesystem.write"})
+    # Repository-relative filesystem access is fixed allow; outside values
+    # narrow only absolute-path checks and must not remove this capability.
+    capabilities.update({"filesystem.read", "filesystem.write"})
     for field in ("shell", "network", "secrets", "mcp"):
         value = getattr(project_policy, field, "deny")
         if value in {"allow", "approve"}:
@@ -658,9 +673,15 @@ def _operation_permissions(
         git = getattr(project_policy, "git", None)
         docker = getattr(project_policy, "docker", None)
         values = {
-            "filesystem.read": getattr(project_policy, "filesystem", "deny"),
-            "filesystem.write": getattr(project_policy, "filesystem", "deny"),
-            "shell": getattr(project_policy, "shell", "deny"),
+            "filesystem.read": "allow",
+            "filesystem.write": "allow",
+            "filesystem_outside_read": getattr(
+                project_policy, "filesystem_outside_read", "deny"
+            ),
+            "filesystem_outside_write": getattr(
+                project_policy, "filesystem_outside_write", "deny"
+            ),
+            "shell": "allow",
             "network": getattr(project_policy, "network", "deny"),
             "secrets": getattr(project_policy, "secrets", "deny"),
             "git.inspection": getattr(git, "inspection", "deny"),
@@ -870,6 +891,27 @@ def build_effective_permission_plan(
         ),
         denied_operations=_SYSTEMICALLY_DENIED_OPERATIONS,
         minimum_conflicts=minimum_conflicts,
+        outside_read_permission=(
+            _operation_permission(
+                getattr(project_policy, "filesystem_outside_read", "allow")
+            )
+            if project_policy is not None
+            and not isinstance(project_policy, PermissionBoundary)
+            else "allow"
+        ),
+        outside_write_permission=(
+            _operation_permission(
+                getattr(project_policy, "filesystem_outside_write", "approve")
+            )
+            if project_policy is not None
+            and not isinstance(project_policy, PermissionBoundary)
+            else "requires_confirmation"
+        ),
+        outside_policy_applied=(
+            project_policy is not None
+            and not isinstance(project_policy, PermissionBoundary)
+        ),
+        outside_write_capability="filesystem.write" in role.capabilities,
         degradations=tuple(degradations),
         harness_enforced_path_scopes=enforced_paths,
         project_root=resolved_project,

@@ -313,3 +313,13 @@ def test_agent_inventory_rejects_unknown_canonical_agents(tmp_path: Path) -> Non
     )
     with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
         load_project_config(path)
+
+
+def test_project_policy_has_distinct_outside_filesystem_defaults() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions()
+    assert policy.filesystem_outside_read == "approve"
+    assert policy.filesystem_outside_write == "approve"
+    assert policy.filesystem == "allow"
+    assert policy.shell == "allow"

@@ -36,8 +36,8 @@ class DockerPolicy(BaseModel):
     inspection: Literal["allow"] = "allow"
     builds_and_runs: Literal["approve"] = "approve"
     privileged: Literal["deny"] = "deny"
-    host_mounts: Literal["deny"] = "deny"
-    destructive: Literal["deny"] = "deny"
+    host_mounts: Literal["approve"] = "approve"
+    destructive: Literal["approve"] = "approve"
 
 
 class ProjectPolicy(BaseModel):
@@ -46,7 +46,9 @@ class ProjectPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     preset: Literal["free-with-git-restrictions"]
-    filesystem: Literal["allow"] = "allow"
+    # Repository-relative filesystem access is fixed to allow.
+    filesystem_outside_read: Permission = "approve"
+    filesystem_outside_write: Permission = "approve"
     shell: Literal["allow"] = "allow"
     git: GitPolicy = Field(default_factory=GitPolicy)
     docker: DockerPolicy = Field(default_factory=DockerPolicy)
@@ -54,9 +56,14 @@ class ProjectPolicy(BaseModel):
     secrets: Literal["deny"] = "deny"
     direct_agent_installation_access: Literal["deny"] = "deny"
     harness_mcp_startup: Literal["allow"] = "allow"
-    subagent_spawning: Literal["allow"] = "allow"
+    subagent_spawning: Literal["deny"] = "deny"
     mcp_access: Literal["allow"] = "allow"
-    unknown_operations: Literal["deny"] = "deny"
+    unknown_operations: Literal["approve"] = "approve"
+
+    @property
+    def filesystem(self) -> Literal["allow"]:
+        """Compatibility view for repository-relative filesystem access."""
+        return "allow"
 
     @classmethod
     def free_with_git_restrictions(cls) -> ProjectPolicy:

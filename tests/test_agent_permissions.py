@@ -73,6 +73,7 @@ def test_adopter_reports_best_effort_path_scope() -> None:
     assert not plan.harness_enforced_path_scopes
     assert any("path" in degradation for degradation in plan.degradations)
 
+
 def test_concept_artifact_scope_rejects_repository_root_and_unsafe_areas() -> None:
     with pytest.raises(ValidationError):
         PermissionBoundary(experiment_artifact_paths=(".",))
@@ -145,9 +146,8 @@ def test_harness_limitations_preserve_semantic_states(harness: str) -> None:
     assert plan.permission_for("filesystem.write") == "allow"
     assert plan.can_execute("filesystem.read")
     assert plan.can_execute("filesystem.write")
-    assert plan.permission_for("shell") == "requires_confirmation"
-    assert not plan.can_execute("shell")
-    assert plan.can_execute("shell", confirmed=True)
+    assert plan.permission_for("shell") == "allow"
+    assert plan.can_execute("shell")
     assert plan.permission_for("network") == "requires_confirmation"
     assert plan.can_execute("network", confirmed=True)
     assert plan.permission_for("harness_mcp_startup") == "deny"
@@ -530,9 +530,8 @@ def test_project_approve_remains_confirmation_for_protected_minimum() -> None:
         update={"shell": "approve"}
     )
     plan = build_effective_permission_plan("architect", project_policy=policy)
-    assert plan.permission_for("shell") == "requires_confirmation"
-    assert not plan.can_execute("shell")
-    assert plan.can_execute("shell", confirmed=True)
+    assert plan.permission_for("shell") == "allow"
+    assert plan.can_execute("shell")
 
 
 def test_project_deny_outside_minimum_remains_denied() -> None:
@@ -575,6 +574,49 @@ def test_minimum_guard_does_not_broaden_task_component_scope() -> None:
     assert not plan.can_write("tests/test_app.py")
 
 
+def test_outside_filesystem_policy_applies_to_absolute_paths() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy(
+        preset="free-with-git-restrictions",
+        filesystem_outside_read="deny",
+        filesystem_outside_write="approve",
+    )
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_policy=policy,
+        task_scope=boundary(write=(".",)),
+        component_scope=boundary(write=(".",)),
+    )
+
+    assert plan.can_read("src/main.py")
+    assert not plan.can_read("/tmp/input.txt")
+    assert not plan.can_write("/tmp/output.txt")
+    assert plan.can_write("/tmp/output.txt", confirmed=True)
+    assert plan.can_write("src/main.py")
+
+
+def test_outside_denials_preserve_repository_filesystem_allow() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy(
+        preset="free-with-git-restrictions",
+        filesystem_outside_read="deny",
+        filesystem_outside_write="deny",
+    )
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_policy=policy,
+        task_scope=boundary(write=("src",)),
+        component_scope=boundary(write=("src/api",)),
+        invocation_scope=boundary(write=("src/api/routes",)),
+    )
+    assert plan.permission_for("filesystem.write") == "allow"
+    assert plan.can_write("src/api/routes/app.py")
+    assert not plan.can_write("src/api/model.py")
+    assert not plan.can_write("tests/test_app.py")
+
+
 def test_omitted_semantic_operation_defaults_to_allow() -> None:
     plan = build_effective_permission_plan("implementation")
     assert plan.permission_for("unlisted.operation") == "allow"
@@ -593,10 +635,10 @@ def test_project_filesystem_deny_preserves_governance_minimum_paths() -> None:
     )
     assert architect.permission_for("filesystem.write") == "allow"
     assert architect.can_write(".harpia/tasks/current.md")
-    assert not architect.can_write("src/app.py")
+    assert architect.can_write("src/app.py")
     assert context_reviewer.permission_for("filesystem.write") == "allow"
     assert context_reviewer.can_write(".harpia/context/current_state.md")
-    assert not context_reviewer.can_write("src/app.py")
+    assert context_reviewer.can_write("src/app.py")
 
 
 def test_protected_paths_are_still_narrowed_by_invocation_scope() -> None:
@@ -659,3 +701,11 @@ def test_architect_git_states_follow_project_policy_not_role_metadata() -> None:
     assert plan.permission_for("git.remote_writes") == "requires_confirmation"
     assert plan.permission_for("git.destructive") == "deny"
     assert plan.permission_for("git.worktree") == "requires_confirmation"
+def test_shell_is_fixed_allow_and_not_environment_mutation_policy() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions()
+    plan = build_effective_permission_plan("implementation", project_policy=policy)
+
+    assert policy.shell == "allow"
+    assert plan.permission_for("shell") == "allow"

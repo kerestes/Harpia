@@ -209,7 +209,12 @@ materialization path are implemented separately from initialization.
   does not narrow the baseline, project `deny` applies except where it conflicts
   with a protected minimum mission, and hard execution scopes still narrow
   writes. `harness_mcp_startup` and `direct_agent_installation_access` remain
-  systemic denials. Read protections are systemic secret/credential path guards
+  systemic denials. Init's outside filesystem read/write choices are consumed
+  by this same effective plan for absolute external paths; repository-relative
+   access remains fixed allow. Native materialization uses positive-default
+   semantics: redundant allow rules are omitted, while approve/deny restrictions
+   are emitted where the harness can represent them. Read protections are
+   systemic secret/credential path guards
   matched after symlink resolution; installed Harpia and configured/default
   system resources remain denied, while ordinary project and external reads
   remain permissive. External writes require confirmation. This is a semantic
@@ -339,7 +344,9 @@ materialization path are implemented separately from initialization.
   and gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
   `test_mcp_gate_selection.py`). The 2026-12-05 permissive-agent correction
   records 126 focused tests, 573 full-suite tests, Ruff, mypy for 76 source
-  files, `git diff --check`, and `opencode debug agents` passing. Its three axes
+  files, `git diff --check`, and `opencode debug agents` passing. The subsequent
+  init-policy integration records 151 focused tests and 577 full-suite tests,
+  with Ruff, mypy, and diff checks passing. Its three axes
   restore systemic secret, credential, installed-core, and system-resource
   guards (including resolved symlink targets), preserve semantic permissions
   with best-effort harness disclosures, and correct overlapping OpenCode Git
@@ -481,6 +488,14 @@ materialization path are implemented separately from initialization.
   behavior. `HARPIA-CORRECTION-LOW-001` (incomplete TOML control-character
   escaping) and `HARPIA-CORRECTION-INFO-001` (raw-text zero-model assertion)
   remain deferred; neither is described as resolved.
+- The init-policy integration preserves a permissive semantic baseline and
+  effective role/scope/systemic intersections, but accepted residuals remain:
+  native artifacts cannot perfectly express separate outside read/write
+  restrictions across all harnesses, unsupported native harness capabilities
+  are disclosed as best-effort rather than enforced semantically, and focused
+  persistence tests do not compare distinct outside read/write values in both
+  metadata and registry snapshots. These are not corrected findings; native
+  runtime enforcement was not exercised.
 - The permissive-agent correction does not bind an untrusted policy object to a
   project origin (`POLICY-LOW-002`), add global or personal policy, implement
   worktree lifecycle execution, or provide full native permission enforcement.

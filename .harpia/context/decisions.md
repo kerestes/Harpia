@@ -386,6 +386,20 @@
   with a stub rather than the real loader failure. The implementation and tests
   were freshly verified in the task record; see `.harpia/tasks/past/2026-12-04-HARPIA-STACK-HARNESS-MATERIALIZATION-001.md`
   for exact findings, disposition, and verification results.
+- The init outside-filesystem policy is integrated into the shared effective
+  agent plan. Repository-relative filesystem access remains fixed allow; absolute
+  external read/write choices are narrowed by role, task/component/invocation
+  scopes and systemic guards, while harness capability limitations are disclosed.
+  Native materialization uses positive defaults by omitting redundant allow rules and emitting restrictive
+  approve/deny rules where representable.
+- The operator approved promotion of
+  `HARPIA-PERMISSION-AUTHORITY-REVIEW-001-CORR-002` with residuals accepted,
+  not corrected: native artifacts cannot perfectly express separate outside
+  read/write restrictions across all harnesses; unsupported native harness
+  capabilities are disclosed as best-effort rather than used as semantic denies;
+  and persistence tests do not compare distinct outside read/write values in
+  both project metadata and registry snapshots. Native runtime enforcement was
+  not exercised.
 - The operator approved promotion of
   `HARPIA-PERMISSIVE-AGENT-POLICY-001-CORR-001` after the three-axis correction:
   systemic secret/credential and resolved-symlink read guards, best-effort

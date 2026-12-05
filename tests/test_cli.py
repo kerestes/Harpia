@@ -79,13 +79,14 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
     result = CliRunner().invoke(
         app,
         ["init"],
-        input="demo\nallow\nallow\napprove\ndeny\napprove\nallow\napprove\napprove\ndeny\nn\n",
+        input="demo\napprove\napprove\napprove\ndeny\napprove\nallow\napprove\nn\n",
     )
 
     assert result.exit_code == 1
     for field, value in (
         ("preset", "free-with-git-restrictions"),
-        ("filesystem", "allow"),
+        ("filesystem_outside_read", "approve"),
+        ("filesystem_outside_write", "approve"),
         ("shell", "allow"),
         ("git.inspection", "allow"),
         ("git.local_mutations", "approve"),
@@ -95,15 +96,15 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
         ("docker.inspection", "allow"),
         ("docker.builds_and_runs", "approve"),
         ("docker.privileged", "deny"),
-        ("docker.host_mounts", "deny"),
-        ("docker.destructive", "deny"),
+        ("docker.host_mounts", "approve"),
+        ("docker.destructive", "approve"),
         ("network", "approve"),
         ("secrets", "deny"),
         ("direct_agent_installation_access", "deny"),
         ("harness_mcp_startup", "allow"),
-        ("subagent_spawning", "allow"),
+        ("subagent_spawning", "deny"),
         ("mcp_access", "allow"),
-        ("unknown_operations", "deny"),
+        ("unknown_operations", "approve"),
     ):
         assert f"- {field}: {value}" in result.stdout
     assert (
@@ -182,13 +183,10 @@ def test_fixed_permission_choices_show_only_available_value(
     monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
 
     interaction = TerminalInitInteraction()
-    interaction.choose_filesystem_policy()
-    interaction.choose_shell_policy()
-
+    interaction.choose_filesystem_outside_read_policy()
+    interaction.choose_filesystem_outside_write_policy()
     rendered = "\n".join(messages)
-    assert "allow (a)" in rendered
-    assert "approve (b)" not in rendered
-    assert "deny (c)" not in rendered
+    assert rendered.count("allow (a), approve (b), deny (c)") == 2
 
 
 def test_permission_empty_answers_preserve_defaults(
@@ -200,6 +198,8 @@ def test_permission_empty_answers_preserve_defaults(
     monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", lambda *a, **k: None)
 
     interaction = TerminalInitInteraction()
+    assert interaction.choose_filesystem_outside_read_policy() == "approve"
+    assert interaction.choose_filesystem_outside_write_policy() == "approve"
     assert interaction.choose_git_policy().local_mutations == "allow"
     assert interaction.choose_git_policy().remote_writes == "deny"
     assert interaction.choose_docker_policy().builds_and_runs == "approve"
