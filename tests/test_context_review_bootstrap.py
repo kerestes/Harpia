@@ -36,8 +36,10 @@ def test_onboarding_agents_handoff_and_request_independent_context_reviews() -> 
         assert "explicit context-bootstrap prompt" in source
         assert "independent" in source.lower()
         assert "read-only" in source.lower()
-    assert "adopter" in planner
-    assert "planner" in adopter
+    assert "architect" in planner
+    assert "architect" in adopter
+    assert "adopter" not in planner
+    assert "planner" not in adopter
 
 
 def test_adopter_metadata_matches_registry_and_shares_discovery_skill() -> None:

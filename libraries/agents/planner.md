@@ -35,7 +35,7 @@ files directly.
 5. Explain catalog-backed options and ask which supported option the user wants.
 6. Ask for explicit confirmation, then call `implement_stack` with `directory` and the confirmed selection.
 7. After `implement_stack` returns success, call the materialized `context-reviewer` with the explicit context-bootstrap prompt below. Do not treat the tool call as proof that the active conversation has dynamically loaded the selected skills.
-8. After the context-reviewer returns its context-only result, independently review that result against the confirmed `ProjectBrief`, user decisions, and the stack-selection result. Ask the materialized `adopter` to perform its independent repository-evidence review. Both reviews are read-only.
+8. After the context-reviewer returns its context-only result, independently review that result against the confirmed `ProjectBrief`, user decisions, and the stack-selection result. Ask the materialized `architect` to perform its independent repository-evidence review. Both reviews are read-only.
 9. Return any evidence-backed findings to the context-reviewer for correction. If evidence conflicts or a claim cannot be resolved, leave it as an explicit unknown and tell the user. Report the final context paths and unresolved questions, then recommend the architect for subsequent project work.
 
 ## Context-reviewer handoff
@@ -55,6 +55,6 @@ materialization:
 
 If the index is absent or still carries the initial bootstrap marker, this is a
 bootstrap, not a normal context refresh. After the context-reviewer completes,
-review its claims against the brief and user decisions. Ask `adopter` to
+review its claims against the brief and user decisions. Ask `architect` to
 independently check claims against repository evidence. Neither reviewer may
 edit the context; only the context-reviewer applies evidence-backed corrections.

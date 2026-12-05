@@ -28,7 +28,8 @@ MCP implement_stack(plan, directory)
   -> typed ImplementStackRequest
   -> engine dispatcher / implement_stack use case
   -> installation-wide global harness selection
-  -> canonical stack-agent selection and role-skill resolution
+  -> canonical stack-agent selection (including architect) and role-skill
+     resolution
   -> selected-harness agent/skill write plans
   -> bounded project writer and merged .harpia/project.yml inventory
   -> structured MCP result
@@ -223,18 +224,19 @@ root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
 inference. Both modes write local `.harpia/project.yml`, context/task files,
-planner, adopter, context-reviewer, and reviewer-pair artifacts for the selected
-harness. OpenCode selects planner as primary for starter projects and adopter as
-primary for adoption; the other onboarding agent remains available as a
-subagent for independent review. Adopter's role skill is `project-discovery`; the
-context-reviewer receives its registered context/governance skills. The
+and context-reviewer and reviewer-pair artifacts for the selected harness.
+Starter-only projects materialize only planner as the primary onboarding agent;
+adoption-mode projects materialize only adopter as primary. The selected
+onboarding agent uses the `project-discovery` role skill; the context-reviewer receives its registered
+context/governance skills. The
 template context index carries a bootstrap marker so the context-reviewer knows
 that template text is not verified project knowledge. The adopter has a
-semantic project-discovery role with Harpia MCP access; its resolved plan starts
+semantic project-discovery role with Harpia MCP access; the resolved plan starts
 permissive rather than read-only. The context-reviewer can
 write project files under the same semantic baseline, with project policy and
-hard invocation scopes narrowing it when supplied. Both retain systemic
-secret/credential, installed-core, and system-resource guards. OpenCode
+hard invocation scopes narrowing it when supplied. The selected onboarding agent
+and context-reviewer retain systemic secret/credential, installed-core, and
+system-resource guards. OpenCode
 materialization renders typed per-agent read/edit rules and systemic denials;
 Codex and Claude Code keep
 the semantic plan but do not receive unsupported native per-agent path fields;
@@ -274,13 +276,13 @@ agent/model declarations. Production initialization obtains the managed root
 from the canonical installation path helper rather than from a caller-provided
 registry path. Conflicting or duplicate records stop initialization.
 
-After a successful `implement_stack` operation, planner or adopter explicitly
-calls context-reviewer with a bootstrap/refresh prompt. The
-context-reviewer creates or updates factual core context; planner and adopter
-then independently review it read-only from user-intent and repository-evidence
-perspectives. The MCP `implement_stack` operation is implemented; the follow-up
-context review remains an agent contract rather than an automatically
-orchestrated runtime step.
+After a successful `implement_stack` operation, the selected onboarding agent
+explicitly calls context-reviewer with a bootstrap/refresh prompt. The
+context-reviewer creates or updates factual core context; the onboarding agent
+and materialized architect then independently review it read-only from their
+respective perspectives. `implement_stack` always materializes architect. The
+MCP operation is implemented; the follow-up context review remains an agent
+contract rather than an automatically orchestrated runtime step.
 
 ## Implemented contributor setup flow
 

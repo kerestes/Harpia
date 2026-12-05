@@ -10,6 +10,8 @@ import yaml
 
 from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
+    PlannerMaterialization,
+    ReviewerMaterialization,
     plan_adopter_materialization,
     plan_context_reviewer_materialization,
     plan_planner_materialization,
@@ -265,15 +267,26 @@ def _write_new_project_files(
     # Onboarding-agent materialization is part of the same bounded transaction.
     # Exact confirmed native targets may be replaced; all other existing
     # targets are preserved.
-    planner_plan = plan_planner_materialization(
-        root,
-        harness,
-        config.policy or ProjectPolicy.free_with_git_restrictions(),
-        replace_targets=replacement_targets,
-        primary=not adoption_mode,
-        include_discovery_skill=False,
-    )
-    files.extend(planner_plan.files)
+    if adoption_mode:
+        onboarding_plan: PlannerMaterialization | ReviewerMaterialization = (
+            plan_adopter_materialization(
+                root,
+            harness,
+            replace_targets=replacement_targets,
+            primary=True,
+                project_policy=config.policy,
+            )
+        )
+    else:
+        onboarding_plan = plan_planner_materialization(
+            root,
+            harness,
+            config.policy or ProjectPolicy.free_with_git_restrictions(),
+            replace_targets=replacement_targets,
+            primary=True,
+            include_discovery_skill=True,
+        )
+    files.extend(onboarding_plan.files)
     reviewer_plan = plan_reviewer_materialization(
         root,
         harness,
@@ -283,14 +296,6 @@ def _write_new_project_files(
         project_policy=config.policy,
     )
     files.extend(reviewer_plan.files)
-    adopter_plan = plan_adopter_materialization(
-        root,
-        harness,
-        replace_targets=replacement_targets,
-        primary=adoption_mode,
-        project_policy=config.policy,
-    )
-    files.extend(adopter_plan.files)
     context_reviewer_plan = plan_context_reviewer_materialization(
         root,
         harness,
@@ -313,9 +318,8 @@ def _write_new_project_files(
         )
     return (
         write_project_files(ProjectWritePlan(root, tuple(files))),
-        planner_plan.preserved
+        onboarding_plan.preserved
         + reviewer_plan.preserved
-        + adopter_plan.preserved
         + context_reviewer_plan.preserved,
     )
 
@@ -429,18 +433,25 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         raise InitializationError(str(exc)) from exc
 
     try:
-        planned_planner = plan_planner_materialization(
-            root,
-            global_config.harness.name,
-            preset,
-            primary=not adoption_mode,
-            include_discovery_skill=False,
-        )
-        if planned_planner.degradations:
+        if adoption_mode:
+            onboarding_plan: PlannerMaterialization | ReviewerMaterialization = (
+                plan_adopter_materialization(
+                    root, global_config.harness.name, primary=True
+                )
+            )
+        else:
+            onboarding_plan = plan_planner_materialization(
+                root,
+                global_config.harness.name,
+                preset,
+                primary=True,
+                include_discovery_skill=True,
+            )
+        if onboarding_plan.degradations:
             confirm = getattr(interaction, "confirm_degradations", None)
-            if not callable(confirm) or not confirm(planned_planner.degradations):
+            if not callable(confirm) or not confirm(onboarding_plan.degradations):
                 raise InitializationError(
-                    "Planner policy degradation was not explicitly confirmed."
+                    "Onboarding agent policy degradation was not explicitly confirmed."
                 )
         replacement_targets: tuple[Path, ...] = ()
         if (root / "AGENTS.md").exists() or (root / "AGENTS.md").is_symlink():
@@ -450,15 +461,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         else:
             replace_agents_file = False
         collisions_list: list[Path] = []
-        collisions_list.extend(
-            plan_planner_materialization(
-                root,
-                global_config.harness.name,
-                preset,
-                primary=not adoption_mode,
-                include_discovery_skill=False,
-            ).preserved
-        )
+        collisions_list.extend(onboarding_plan.preserved)
         collisions_list.extend(
             plan_reviewer_materialization(
                 root,
@@ -467,18 +470,13 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
                 tuple(global_config.harness.model_preferences),
             ).preserved
         )
-        adopter_plan = plan_adopter_materialization(
-            root,
-            global_config.harness.name,
-            primary=adoption_mode,
-        )
         context_reviewer_plan = plan_context_reviewer_materialization(
             root, global_config.harness.name
         )
         agent_permission_degradations = tuple(
             dict.fromkeys(
                 (
-                    *adopter_plan.degradations,
+                    *onboarding_plan.degradations,
                     *context_reviewer_plan.degradations,
                 )
             )
@@ -489,7 +487,6 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
                 f"{degradation}. The selected harness does not enforce this "
                 "per-agent path restriction natively."
             )
-        collisions_list.extend(adopter_plan.preserved)
         collisions_list.extend(context_reviewer_plan.preserved)
         collisions = tuple(dict.fromkeys(collisions_list))
         if collisions:

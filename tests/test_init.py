@@ -176,7 +176,7 @@ def test_init_materializes_context_and_task_bootstrap_without_active_task(
 
     agents = target / ".opencode" / "agents"
     assert "mode: primary" in (agents / "planner.md").read_text(encoding="utf-8")
-    assert "mode: subagent" in (agents / "adopter.md").read_text(encoding="utf-8")
+    assert not (agents / "adopter.md").exists()
     assert (agents / "context-reviewer.md").is_file()
     assert (target / ".opencode/skills/project-discovery/SKILL.md").is_file()
 
@@ -243,12 +243,11 @@ def test_init_installs_adopter_as_entry_agent_for_existing_code(tmp_path: Path) 
     initialize_project(request(tmp_path, target, Interaction()))
     agents = target / ".opencode/agents"
     assert (agents / "adopter.md").is_file()
-    assert (agents / "planner.md").is_file()
+    assert not (agents / "planner.md").exists()
     assert (agents / "context-reviewer.md").is_file()
     assert (target / ".opencode/skills/project-discovery/SKILL.md").is_file()
     assert (target / ".opencode/skills/context-review/SKILL.md").is_file()
     assert "mode: primary" in (agents / "adopter.md").read_text(encoding="utf-8")
-    assert "mode: subagent" in (agents / "planner.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("confirm_degradations", (True, False))
@@ -596,7 +595,7 @@ def test_existing_project_content_installs_adoption_and_context_agents(
 
     agents = target / ".opencode/agents"
     assert (agents / "adopter.md").is_file()
-    assert (agents / "planner.md").is_file()
+    assert not (agents / "planner.md").exists()
     assert (agents / "context-reviewer.md").is_file()
     assert (agents / "reviewer.md").is_file()
     assert (agents / "reviewer-2.md").is_file()

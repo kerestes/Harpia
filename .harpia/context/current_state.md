@@ -3,14 +3,16 @@
 Harpia is an initial Python framework scaffold with working
 metadata/configuration utilities, project initialization and registration,
 minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
-Canonical planner, discovery-skill, and independent-reviewer materialization
-during `harpia init` is implemented for OpenCode, Codex, and Claude Code. Typed
+Canonical mode-selected onboarding-agent, discovery-skill, and
+independent-reviewer materialization during `harpia init` is implemented for
+OpenCode, Codex, and Claude Code. Typed
 catalog-backed decision discovery, read-only `decide_stack` and
 `check_stack_compatibility` use cases, and their MCP adapters are implemented.
 The `implement_stack` engine/MCP workflow validates explicit approved stack
-plans, selects canonical agents and skills, and materializes them only for the
-harness named by the installation-wide global configuration. It merges the
-project agent inventory through bounded writes. Complete stack compatibility
+plans, always includes `architect` with the canonical agents and skills, and
+materializes them only for the harness named by the installation-wide global
+configuration. It merges the project agent inventory through bounded writes.
+  Complete stack compatibility
 approval and application-source generation remain unimplemented. A strict
 73-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
@@ -125,15 +127,15 @@ materialization path are implemented separately from initialization.
   name first. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
   supported harness directories are starter entries; any other root content
   selects adoption mode without inferring a stack. Both modes write validated
-  `.harpia/project.yml`, the context/task skeleton, planner, adopter,
-  context-reviewer, and independent reviewer pair. OpenCode marks the planner
-  primary for starter projects and the adopter primary for projects with
-  existing code; both are materialized in every supported harness so they can
-  review the context handoff. The adopter is no longer an inert placeholder:
-  it shares `project-discovery` and inventories repository evidence. The
-  context-reviewer is materialized with its governance and context skills.
-  Both resolve through the permissive semantic baseline; project policy and
-  hard invocation scopes can narrow them, while systemic secret/core/resource
+  `.harpia/project.yml` and the context/task skeleton, plus the
+  context-reviewer and independent reviewer pair. Starter-only projects
+  materialize only the primary planner; projects with existing code
+  materialize only the primary adopter. The selected onboarding agent uses
+  `project-discovery` and inventories repository evidence. The context-reviewer is materialized
+  with its governance and context skills. The selected onboarding agent and
+  context-reviewer resolve through the permissive semantic baseline; project
+  policy and hard invocation scopes can narrow them, while systemic
+  secret/core/resource
   guards remain effective.
   The starter context index carries a bootstrap marker until a factual context
   handoff replaces it. Existing `AGENTS.md` and exact Harpia agent/skill targets
@@ -281,9 +283,11 @@ materialization path are implemented separately from initialization.
   `review-contract`; `context-reviewer` binds `project-governance`,
   `context-review`, and `context-maintenance`.
   With no model sources, initialization creates no project agent declarations.
-- The adopter and planner call `context-reviewer` after a successful future
-  `implement_stack` operation, then request independent read-only reviews from
-  each other. The MCP `implement_stack` tool is implemented, but these
+- The selected onboarding agent calls `context-reviewer` after a successful
+  future `implement_stack` operation, then requests an independent read-only
+  review from the materialized `architect`. `implement_stack` always selects
+  and materializes `architect` alongside its other fixed agents. The MCP
+  `implement_stack` tool is implemented, but these
   post-materialization instructions are not yet executable as an end-to-end
   Harpia flow. Native harness artifacts do not guarantee runtime enforcement of
   the semantic adopter permission profile.
@@ -495,6 +499,11 @@ materialization path are implemented separately from initialization.
   behavior. `HARPIA-CORRECTION-LOW-001` (incomplete TOML control-character
   escaping) and `HARPIA-CORRECTION-INFO-001` (raw-text zero-model assertion)
   remain deferred; neither is described as resolved.
+- `implement_stack` has an accepted informational coverage limitation:
+  focused tests do not directly exercise a zero-component plan to assert
+  architect selection, native output, required skills, and merged inventory.
+  The fixed selection and broader component cases are verified; this is a
+  coverage limitation, not a confirmed behavior failure.
 - The init-policy integration preserves a permissive semantic baseline and
   effective role/scope/systemic intersections, but accepted residuals remain:
   native artifacts cannot perfectly express separate outside read/write

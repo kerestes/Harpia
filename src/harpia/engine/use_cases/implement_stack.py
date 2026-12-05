@@ -23,6 +23,7 @@ from harpia.scaffolding.writer import (
 from harpia.skills import ApprovedStackPlan, plan_skill_materialization
 
 ALWAYS_SELECTED_AGENTS = (
+    "architect",
     "reviewer",
     "reviewer-2",
     "security-reviewer",

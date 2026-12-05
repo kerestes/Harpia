@@ -467,7 +467,13 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
     from harpia.engine.use_cases.implement_stack import select_stack_agents
     from harpia.skills import ApprovedStackPlan
 
-    base = {"reviewer", "reviewer-2", "security-reviewer", "context-reviewer"}
+    base = {
+        "reviewer",
+        "reviewer-2",
+        "security-reviewer",
+        "context-reviewer",
+        "architect",
+    }
     backend = set(select_stack_agents(ApprovedStackPlan(backend_language="python")))
     assert "backend-developer" in backend
     assert "frontend-developer" not in backend

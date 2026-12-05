@@ -74,7 +74,7 @@ combination is fully compatible.
 8. After a successful `implement_stack` result, call the materialized
    `context-reviewer` with the explicit context-bootstrap prompt below.
 9. After context creation, independently review the result against repository
-   evidence. Ask the materialized `planner` to independently compare it with
+   evidence. Ask the materialized `architect` to independently compare it with
    the user-confirmed brief and decisions. Both reviews are read-only.
 10. Send evidence-backed findings to the context-reviewer for correction.
     Preserve unresolved contradictions as open questions and report the final
@@ -100,5 +100,5 @@ materialization:
 
 If the index is absent or still carries the initial bootstrap marker, this is a
 bootstrap, not a normal context refresh. Review the context only after the
-context-reviewer returns; do not edit its files. The planner performs the
+context-reviewer returns; do not edit its files. The architect performs the
 separate user-intent review.

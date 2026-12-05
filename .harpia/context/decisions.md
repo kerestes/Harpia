@@ -22,12 +22,13 @@
   targets the invocation directory and stops before interaction or writes if
   `.harpia` or root `CLAUDE.md` exists. Starter content is `.git`, README/license
   files, `.gitignore`, `AGENTS.md`, and supported harness directories; any other
-  root content selects adoption mode without stack inference. Both modes
-  materialize planner, adopter, context-reviewer, the independent reviewer
-  pair, and their role skills. OpenCode makes planner primary in starter mode
-  and adopter primary in adoption mode, while retaining both for peer review.
-  The adopter reads repository evidence through the permissive semantic
-  baseline with generic Harpia MCP access; the context-reviewer can write under
+  root content selects adoption mode without stack inference. Starter-only mode
+  materializes only planner; adoption mode materializes only adopter. Both modes
+  materialize context-reviewer and the independent reviewer pair, with the
+  selected onboarding agent's role skills. `implement_stack` always materializes
+  architect, including its resolved skills and project inventory entry.
+  The selected onboarding agent reads repository evidence through the permissive
+  semantic baseline with generic Harpia MCP access; the context-reviewer can write under
   the same baseline. Project policy and hard invocation scopes narrow these
   plans, while systemic secret/credential, installed-core, and system-resource
   guards remain effective. OpenCode materialization emits typed read/edit rules
@@ -35,8 +36,9 @@
   retain semantic permission plans but their per-agent path instructions are
   best-effort, not native enforcement; initialization reports this limit.
   The context-reviewer bootstraps or refreshes
-  facts after stack materialization; planner and adopter independently review
-  that context read-only. Require explicit confirmation before replacing an
+  facts after stack materialization; the selected onboarding agent and architect
+  independently review that context read-only. Require explicit confirmation
+  before replacing an
   existing `AGENTS.md` or exact Harpia agent/skill targets, while preserving
   unrelated native files. Write local project metadata/context without
   creating `.harpia/agents/` or `.harpia/skills/`.
@@ -386,6 +388,10 @@
   with a stub rather than the real loader failure. The implementation and tests
   were freshly verified in the task record; see `.harpia/tasks/past/2026-12-04-HARPIA-STACK-HARNESS-MATERIALIZATION-001.md`
   for exact findings, disposition, and verification results.
+- An informational coverage limitation remains accepted for project-agent
+  routing: focused tests do not directly exercise a zero-component
+  `implement_stack` plan to assert architect selection, native output, required
+  skills, and merged inventory. This is not a confirmed behavior failure.
 - The init outside-filesystem policy is integrated into the shared effective
   agent plan. Repository-relative filesystem access remains fixed allow; absolute
   external read/write choices are narrowed by role, task/component/invocation
