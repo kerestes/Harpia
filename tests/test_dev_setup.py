@@ -75,6 +75,10 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
     assert not (target / ".harpia/context/current_state.md").exists()
     registry = load_registry(managed / "runtime/projects.yml")
     assert len(registry.projects) == 1
+    assert registry.projects[0].policy == config.policy
+    assert config.policy.git.worktree == "approve"
+    assert "adopter" not in config.agent_inventory
+    assert "planner" not in config.agent_inventory
 
 
 def test_dev_setup_architect_permission_restrictions_survive_broad_scopes() -> None:
@@ -95,12 +99,15 @@ def test_dev_setup_architect_permission_restrictions_survive_broad_scopes() -> N
         "git.local_mutations": "allow",
         "git.remote_writes": "deny",
         "git.destructive": "deny",
-        "git.worktree": "deny",
+        "git.worktree": "requires_confirmation",
     }
     for operation, state in expected.items():
         assert plan.permission_for(operation) == state
         if state == "deny":
             assert not plan.can_execute(operation, confirmed=True)
+        elif state == "requires_confirmation":
+            assert not plan.can_execute(operation)
+            assert plan.can_execute(operation, confirmed=True)
         else:
             assert plan.can_execute(operation)
 

@@ -323,3 +323,37 @@ def test_project_policy_has_distinct_outside_filesystem_defaults() -> None:
     assert policy.filesystem_outside_write == "approve"
     assert policy.filesystem == "allow"
     assert policy.shell == "allow"
+
+
+def test_development_policy_factory_is_explicitly_permissive() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions()
+
+    assert policy.model_dump(mode="json") == {
+        "preset": "free-with-git-restrictions",
+        "filesystem_outside_read": "approve",
+        "filesystem_outside_write": "approve",
+        "shell": "allow",
+        "git": {
+            "inspection": "allow",
+            "local_mutations": "allow",
+            "remote_writes": "deny",
+            "destructive": "deny",
+            "worktree": "approve",
+        },
+        "docker": {
+            "inspection": "allow",
+            "builds_and_runs": "approve",
+            "privileged": "deny",
+            "host_mounts": "approve",
+            "destructive": "approve",
+        },
+        "network": "allow",
+        "secrets": "deny",
+        "direct_agent_installation_access": "deny",
+        "harness_mcp_startup": "allow",
+        "subagent_spawning": "deny",
+        "mcp_access": "allow",
+        "unknown_operations": "approve",
+    }

@@ -295,12 +295,16 @@ harpia dev setup
 
 `dev setup` is separate from `harpia init`. It validates repository and
 canonical-library markers before writes, creates or normalizes
-`.harpia/project.yml`, materializes the eight-agent contributor profile and its
-registered skills for the configured OpenCode, Codex, or Claude Code harness,
-and registers the checkout in `<managed-root>/runtime/projects.yml`. Existing
-exact generated targets are preserved unless explicitly confirmed for
-replacement; registration failure rolls back generated project files. It does
-not create context/task scaffolding or expose an MCP adapter.
+`.harpia/project.yml`, materializes the eight-agent contributor profile—
+including `architect` and excluding `adopter` and `planner`—and its registered
+skills for the configured OpenCode, Codex, or Claude Code harness, and registers
+the checkout in `<managed-root>/runtime/projects.yml`. The profile uses one
+explicit fixed Harpia development `ProjectPolicy`, including
+`git.worktree: approve`, through the shared effective resolver; it does not ask
+for policy choices. Existing exact generated targets are preserved unless
+explicitly confirmed for replacement; registration failure rolls back generated
+project files. It does not create context/task scaffolding or expose an MCP
+adapter.
 
 The developer profile gives `backend-developer` a repository-bounded edit scope
 and preserves the architect's typed Git inspection/coordination authority. Under

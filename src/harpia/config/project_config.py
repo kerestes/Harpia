@@ -67,7 +67,34 @@ class ProjectPolicy(BaseModel):
 
     @classmethod
     def free_with_git_restrictions(cls) -> ProjectPolicy:
-        return cls(preset="free-with-git-restrictions")
+        """Return the fixed permissive policy used by Harpia development setup."""
+        return cls(
+            preset="free-with-git-restrictions",
+            filesystem_outside_read="approve",
+            filesystem_outside_write="approve",
+            shell="allow",
+            git=GitPolicy(
+                inspection="allow",
+                local_mutations="allow",
+                remote_writes="deny",
+                destructive="deny",
+                worktree="approve",
+            ),
+            docker=DockerPolicy(
+                inspection="allow",
+                builds_and_runs="approve",
+                privileged="deny",
+                host_mounts="approve",
+                destructive="approve",
+            ),
+            network="allow",
+            secrets="deny",
+            direct_agent_installation_access="deny",
+            harness_mcp_startup="allow",
+            subagent_spawning="deny",
+            mcp_access="allow",
+            unknown_operations="approve",
+        )
 
 
 class AgentModelDeclaration(BaseModel):

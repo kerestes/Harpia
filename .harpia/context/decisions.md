@@ -540,16 +540,24 @@
   removed). These remain risks, not corrected findings; see
   `.harpia/tasks/current.md` for the evidence and disposition.
 
-- The developer setup permission correction gives `backend-developer` a
-  repository-bounded edit scope and gives `architect` typed Git inspection and
-  coordination. Under the promoted permissive effective plan, architect Git
-  local mutations, remote writes, destructive operations, and worktrees follow
-  project policy `allow`/`approve`/`deny` states rather than unconditional role
-  denials. Systemic startup/direct-installation denials, protected-path guards,
-  and backend task/component scopes remain hard boundaries. OpenCode artifacts
+- The developer setup permission preset uses one explicit fixed Harpia
+  development `ProjectPolicy` for every curated dev agent, with
+  `git.worktree: approve`; `architect` is materialized with typed Git
+  inspection/coordination and policy-governed mutation, while `adopter` and
+  `planner` are excluded from the contributor profile. Under the promoted
+  permissive effective plan, architect Git local mutations, remote writes,
+  destructive operations, and worktrees follow project policy
+  `allow`/`approve`/`deny` states rather than unconditional role denials.
+  Systemic startup/direct-installation denials, protected-path guards, and
+  backend task/component scopes remain hard boundaries. OpenCode artifacts
   render effective edit/shell and literal command-resource rules; Codex/Claude
   path behavior remains best-effort where their harnesses lack native per-agent
   path enforcement.
+- The current dev-setup cycle used a manually authored task header and
+  manually selected optional gates because the Harpia MCP signing and
+  gate-selection tools were unavailable. This is an operator-authorized
+  governance override, not evidence that either skipped MCP call passed.
+
 - The operator authorized promotion of
   `HARPIA-DEV-SETUP-001-CORR-002` after rejecting
   `HARPIA-DEV-SETUP-001-CORR-003-HIGH-001` (native Git command-pattern bypass)
@@ -565,6 +573,9 @@
   residual limitations, not corrected findings. The separate
   `HARPIA-DEV-SETUP-001-CORR-003-INFO-003` baseline/live-runtime evidence limit
   remains informational. Exact evidence is in `.harpia/tasks/current.md`.
+  The operator also accepted the informational idempotency coverage gap:
+  focused dev-setup tests do not repeat the operation to assert stable metadata,
+  registry cardinality, and generated artifacts.
 
 - The operator approved promotion of `HARPIA-ARCHITECTURE-REORGANIZATION-001`
   with three Low residual deviations accepted, not corrected:

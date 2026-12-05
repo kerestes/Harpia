@@ -569,15 +569,16 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
         "git.local_mutations": "allow",
         "git.remote_writes": "deny",
         "git.destructive": "deny",
-        "git.worktree": "deny",
+        "git.worktree": "requires_confirmation",
     }
     for operation, state in expected.items():
         assert architect_plan.permission_for(operation) == state
         assert f"- `{operation}`: {state}" in architect_file.content
 
     for resource in ("git push*", "git reset --hard*", "git worktree*"):
+        expected_effect = "ask" if resource == "git worktree*" else "deny"
         assert {
-            "action": "shell", "resource": resource, "effect": "deny"
+            "action": "shell", "resource": resource, "effect": expected_effect
         } in architect_shell_rules
         assert {
             "action": "shell", "resource": resource, "effect": "allow"
@@ -605,8 +606,9 @@ def test_dev_profile_shell_capable_agents_do_not_allow_denied_git_operations(
     shell_rules = [rule for rule in rules if rule["action"] == "shell"]
 
     for resource in ("git push*", "git reset --hard*", "git worktree*"):
+        expected_effect = "ask" if resource == "git worktree*" else "deny"
         assert {
-            "action": "shell", "resource": resource, "effect": "deny"
+            "action": "shell", "resource": resource, "effect": expected_effect
         } in shell_rules
         assert {
             "action": "shell", "resource": resource, "effect": "allow"

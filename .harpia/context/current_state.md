@@ -143,11 +143,18 @@ materialization path are implemented separately from initialization.
   It validates repository and canonical-library markers, requires the installed
   managed core and configured global harness, writes normalized local
   `.harpia/project.yml`, materializes the curated eight-agent contributor
-  profile and its registry-backed skills for the selected harness, and registers
-  the checkout in the installation-local project registry. Exact generated
-  targets are preserved or replaced only after explicit confirmation; bounded
-  project writes roll back when registry registration fails. It does not create
-  context/task scaffolding or change normal `harpia init`.
+  profile—including `architect` and excluding `adopter`/`planner`—and its
+  registry-backed skills for the selected harness, and registers the checkout in
+  the installation-local project registry. It applies the explicit Harpia
+  development policy through the shared `ProjectPolicy` and effective resolver;
+  this policy sets `git.worktree` to `approve` while retaining the other fixed
+  policy values. Exact generated targets are preserved or replaced only after
+  explicit confirmation; bounded project writes roll back when registry
+  registration fails. It does not create context/task scaffolding or change
+  normal `harpia init`. Focused dev-setup tests do not repeat the operation to
+  assert stable metadata, registry cardinality, and generated artifacts; this
+  is an operator-accepted informational coverage gap, not a confirmed behavior
+  failure.
 - Canonical planner/adopter/context-reviewer materialization validates agent
   resources and resolves role skills through the strict registries. It renders
   native agent formats and portable skill sources for OpenCode, Codex, and
