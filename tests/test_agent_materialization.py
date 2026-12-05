@@ -220,21 +220,8 @@ def test_opencode_agents_receive_native_path_permissions(tmp_path: Path) -> None
     )
     adopter_rules = _frontmatter(adopter.content)["permissions"]
     assert {"action": "edit", "resource": "*", "effect": "deny"} in adopter_rules
-    assert {
-        "action": "read",
-        "resource": "**/.env*",
-        "effect": "deny",
-    } in adopter_rules
-    assert {
-        "action": "read",
-        "resource": "**/secrets.*",
-        "effect": "deny",
-    } in adopter_rules
-    assert {
-        "action": "read",
-        "resource": ".harpia/project.yml",
-        "effect": "deny",
-    } in adopter_rules
+    assert {"action": "read", "resource": "*", "effect": "allow"} in adopter_rules
+    assert {"action": "edit", "resource": "*", "effect": "allow"} in adopter_rules
     assert not any(rule["action"].startswith("harpia_") for rule in adopter_rules)
 
     reviewer_plan = plan_context_reviewer_materialization(tmp_path, "OpenCode")
@@ -264,7 +251,7 @@ def test_unsupported_harnesses_disclose_best_effort_scopes(
         item for item in adopter_plan.files if item.path.name == f"adopter{suffix}"
     )
     assert any("best-effort" in item.lower() for item in agent.content.splitlines())
-    assert any("path" in item.lower() for item in adopter_plan.degradations)
+    assert any("restriction" in item for item in adopter_plan.degradations)
     assert "permissions:" not in agent.content
 
 
@@ -549,9 +536,10 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
         "action": "shell", "resource": "*", "effect": "allow"
     }
     assert {"action": "edit", "resource": "*", "effect": "allow"} in backend_edit_rules
-    assert backend_edit_rules[-1] == {
+    assert {
         "action": "edit", "resource": "*", "effect": "allow"
-    }
+    } in backend_edit_rules
+    assert backend_edit_rules[-1]["effect"] == "deny"
     assert "- `shell`: allow" in backend_file.content
     assert "- `filesystem.write`: allow" in backend_file.content
 
@@ -567,7 +555,7 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
         if rule["action"] == "shell"
     ]
     assert architect_shell_rules[0] == {
-        "action": "shell", "resource": "*", "effect": "deny"
+        "action": "shell", "resource": "*", "effect": "allow"
     }
     assert {
         "action": "shell", "resource": "git status*", "effect": "allow"
@@ -578,22 +566,26 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
     architect_plan = plans["architect"].permissions
     assert architect_plan.permission_for("git.inspection") == "allow"
     assert architect_plan.permission_for("coordinate") == "allow"
-    for operation in (
-        "git.local_mutations",
-        "git.remote_writes",
-        "git.destructive",
-        "git.worktree",
-    ):
-        assert architect_plan.permission_for(operation) == "deny"
-        assert f"- `{operation}`: deny" in architect_file.content
+    expected = {
+        "git.local_mutations": "allow",
+        "git.remote_writes": "deny",
+        "git.destructive": "deny",
+        "git.worktree": "deny",
+    }
+    for operation, state in expected.items():
+        assert architect_plan.permission_for(operation) == state
+        assert f"- `{operation}`: {state}" in architect_file.content
 
-    for resource in ("git add*", "git push*", "git reset --hard*", "git worktree*"):
+    for resource in ("git push*", "git reset --hard*", "git worktree*"):
         assert {
             "action": "shell", "resource": resource, "effect": "deny"
         } in architect_shell_rules
         assert {
             "action": "shell", "resource": resource, "effect": "allow"
         } not in architect_shell_rules
+    assert {
+        "action": "shell", "resource": "git add*", "effect": "allow"
+    } in architect_shell_rules
 
 
 def test_dev_profile_shell_capable_agents_do_not_allow_denied_git_operations(
@@ -638,3 +630,274 @@ def test_dev_profile_claude_preloads_exact_resolved_skill_ids(tmp_path: Path) ->
         )
         frontmatter = _frontmatter(agent_file.content)
         assert frontmatter["skills"] == list(plan.skill_plan.skill_ids)
+
+
+def test_stack_opencode_permissions_share_effective_plan(tmp_path: Path) -> None:
+    from harpia.agents.materialization import plan_stack_agent_materialization
+    from harpia.agents.planning import resolve_agent_plan
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "deny", "shell": "approve"}
+    )
+    resolved = resolve_agent_plan(
+        "architect",
+        project_policy=policy,
+        project_root=tmp_path,
+        harness="OpenCode",
+    )
+    materialized = plan_stack_agent_materialization(
+        tmp_path, "OpenCode", (resolved,)
+    )
+    agent = materialized.files[0]
+    metadata = _frontmatter(agent.content)
+    rules = metadata["permissions"]
+    assert {
+        "action": "edit",
+        "resource": ".harpia/tasks/**",
+        "effect": "allow",
+    } in rules
+    assert {"action": "shell", "resource": "*", "effect": "ask"} in rules
+    assert "harness_mcp_startup`: deny" in agent.content
+
+
+def test_opencode_filesystem_approval_projects_as_ask_across_agents(
+    tmp_path: Path,
+) -> None:
+    from harpia.agents.materialization import plan_developer_profile_materialization
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "approve"}
+    )
+    support = plan_adopter_materialization(
+        tmp_path, "OpenCode", project_policy=policy
+    )
+    support_rules = _frontmatter(
+        next(item for item in support.files if item.path.name == "adopter.md").content
+    )["permissions"]
+    assert {"action": "read", "resource": "*", "effect": "ask"} in support_rules
+    assert {"action": "edit", "resource": "*", "effect": "ask"} in support_rules
+
+    reviewers = plan_reviewer_materialization(
+        tmp_path, "OpenCode", replace_targets=(), project_policy=policy
+    )
+    reviewer_file = next(
+        item for item in reviewers.files if item.path.name == "reviewer.md"
+    )
+    reviewer_rules = _frontmatter(reviewer_file.content)["permissions"]
+    assert {"action": "read", "resource": "*", "effect": "ask"} in reviewer_rules
+
+    developers = plan_developer_profile_materialization(
+        tmp_path, "OpenCode", policy
+    )
+    developer_rules = _frontmatter(
+        next(
+            item
+            for item in developers.files
+            if item.path.name == "backend-developer.md"
+        ).content
+    )["permissions"]
+    assert {"action": "edit", "resource": "*", "effect": "ask"} in developer_rules
+
+
+def test_opencode_permissive_defaults_keep_grep_and_unknown_git_open(
+    tmp_path: Path,
+) -> None:
+    plan = plan_adopter_materialization(tmp_path, "OpenCode")
+    rules = _frontmatter(
+        next(item for item in plan.files if item.path.name == "adopter.md").content
+    )["permissions"]
+    assert not any(rule["action"] == "grep" for rule in rules)
+    assert {
+        "action": "shell",
+        "resource": "git *",
+        "effect": "allow",
+    } in rules
+    assert {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask",
+    } in rules
+
+
+def test_opencode_external_directory_denies_with_systemic_filesystem_denial(
+    tmp_path: Path,
+) -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "deny"}
+    )
+    plan = plan_adopter_materialization(
+        tmp_path, "OpenCode", project_policy=policy
+    )
+    rules = _frontmatter(
+        next(item for item in plan.files if item.path.name == "adopter.md").content
+    )["permissions"]
+    assert {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "deny",
+    } in rules
+
+
+def test_opencode_renders_secret_and_system_read_denials(
+    tmp_path: Path,
+) -> None:
+    installed = tmp_path / "installed-harpia"
+    plan = plan_adopter_materialization(
+        tmp_path, "OpenCode", installed_harpia_root=installed
+    )
+    rules = _frontmatter(
+        next(item for item in plan.files if item.path.name == "adopter.md").content
+    )["permissions"]
+
+    assert {
+        "action": "read",
+        "resource": "**/.env*",
+        "effect": "deny",
+    } in rules
+    assert {
+        "action": "read",
+        "resource": f"{installed}/**",
+        "effect": "deny",
+    } in rules
+    assert {
+        "action": "read",
+        "resource": "/etc/**",
+        "effect": "deny",
+    } in rules
+    assert {
+        "action": "edit",
+        "resource": f"{installed}/**",
+        "effect": "deny",
+    } in rules
+    assert next(
+        index
+        for index, rule in enumerate(rules)
+        if rule == {"action": "read", "resource": "*", "effect": "allow"}
+    ) < next(
+        index
+        for index, rule in enumerate(rules)
+        if rule == {"action": "read", "resource": "**/.env*", "effect": "deny"}
+    )
+    assert next(
+        index
+        for index, rule in enumerate(rules)
+        if rule == {"action": "read", "resource": "/etc/**", "effect": "deny"}
+    ) > next(
+        index
+        for index, rule in enumerate(rules)
+        if rule == {"action": "read", "resource": "*", "effect": "allow"}
+    )
+
+
+@pytest.mark.parametrize("harness", ["Codex", "Claude Code"])
+def test_best_effort_disclosure_and_degradation_are_consistent(
+    tmp_path: Path, harness: str
+) -> None:
+    import tomllib
+
+    from harpia.agents.materialization import (
+        plan_developer_profile_materialization,
+        plan_stack_agent_materialization,
+    )
+    from harpia.agents.planning import resolve_agent_plan
+    from harpia.config.project_config import ProjectPolicy
+
+    label = "Codex" if harness == "Codex" else "Claude Code"
+    disclosure = (
+        "## Best-effort filesystem boundary\n\n"
+        f"This {label} agent definition cannot enforce per-agent file path "
+        "permissions. Follow the path boundaries above as instructions, but do "
+        f"not claim that {label} enforces them natively.\n"
+    )
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"secrets": "allow"}
+    )
+
+    support = plan_adopter_materialization(tmp_path, harness)
+    reviewer = plan_reviewer_materialization(tmp_path, harness)
+    resolved = resolve_agent_plan(
+        "architect", project_root=tmp_path, harness=harness
+    )
+    stack = plan_stack_agent_materialization(tmp_path, harness, (resolved,))
+    developer = plan_developer_profile_materialization(tmp_path, harness, policy)
+
+    support_agent = next(
+        item for item in support.files if item.path.name.startswith("adopter.")
+    )
+    reviewer_agent = next(
+        item for item in reviewer.files if item.path.name.startswith("reviewer.")
+    )
+    stack_agent = stack.files[0]
+    developer_agent = next(
+        item for item in developer.files if item.path.name.startswith("architect.")
+    )
+    contents = []
+    for item in (support_agent, reviewer_agent, stack_agent, developer_agent):
+        contents.append(
+            tomllib.loads(item.content)["developer_instructions"]
+            if harness == "Codex"
+            else item.content
+        )
+    assert all(disclosure in content for content in contents)
+    assert support.degradations
+    assert reviewer.degradations == support.degradations
+    assert stack.degradations == resolved.permissions.degradations
+    assert developer.degradations == support.degradations
+
+
+@pytest.mark.parametrize(
+    ("local_state", "destructive_state", "expected"),
+    (
+        ("deny", "allow", "deny"),
+        ("approve", "allow", "ask"),
+        ("allow", "deny", "deny"),
+        ("allow", "allow", "allow"),
+    ),
+)
+def test_opencode_overlapping_git_patterns_use_restrictive_effective_state(
+    tmp_path: Path, local_state: str, destructive_state: str, expected: str
+) -> None:
+    from fnmatch import fnmatchcase
+
+    from harpia.config.project_config import GitPolicy, ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={
+            "git": GitPolicy(
+                local_mutations=local_state,
+                destructive=destructive_state,
+            )
+        }
+    )
+    materialization = plan_adopter_materialization(
+        tmp_path, "OpenCode", project_policy=policy
+    )
+    rules = _frontmatter(
+        next(
+            item
+            for item in materialization.files
+            if item.path.name == "adopter.md"
+        ).content
+    )["permissions"]
+
+    def last_git_effect(command: str) -> str:
+        matching = [
+            rule
+            for rule in rules
+            if rule["action"] == "shell"
+            and fnmatchcase(command, rule["resource"])
+        ]
+        return matching[-1]["effect"]
+
+    for command in (
+        "git restore file.txt",
+        "git reset --hard HEAD",
+        "git checkout -- file.txt",
+        "git branch --delete old-branch",
+    ):
+        assert last_git_effect(command) == expected, command
+    assert last_git_effect("git bisect start") == "allow"

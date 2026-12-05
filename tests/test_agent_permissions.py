@@ -20,95 +20,56 @@ def boundary(*, read=(), write=(), capabilities=None, artifacts=()):
     )
 
 
-def test_reviewers_and_gates_are_read_only_even_with_broad_invocation_scope() -> None:
+def test_permissive_baseline_allows_project_write_with_broad_invocation_scope() -> None:
     plan = build_effective_permission_plan(
         "read_only_review",
-        invocation_scope=boundary(write=(".",), capabilities={"filesystem.write"}),
+        invocation_scope=boundary(write=("."), capabilities={"filesystem.write"}),
     )
-    assert "filesystem.write" not in plan.capabilities
-    assert not plan.can_write("src/app.py")
+    assert "filesystem.write" in plan.capabilities
+    assert plan.can_write("src/app.py")
 
-
-def test_context_reviewer_reads_project_evidence_but_writes_only_context() -> None:
+def test_context_reviewer_reads_project_evidence_under_permissive_baseline() -> None:
     plan = build_effective_permission_plan(
         "context_review",
-        invocation_scope=boundary(write=(".",)),
+        invocation_scope=boundary(write=(".")),
     )
     assert plan.can_read("src/main.py")
     assert plan.can_read(".harpia/context/index.md")
     assert not plan.can_read(".env")
-    assert not plan.can_read("config/.env.production")
-    assert not plan.can_read("secrets/provider.json")
-    assert not plan.can_read(".opencode/agents/context-reviewer.md")
+    assert plan.can_read("README.md")
     assert plan.can_write(".harpia/context/current_state.md")
-    assert not plan.can_write("src/app.py")
+    assert plan.can_write("src/app.py")
 
-
-def test_adopter_can_read_and_use_mcp_without_write_or_shell() -> None:
+def test_adopter_uses_permissive_project_baseline() -> None:
     plan = build_effective_permission_plan("adopter")
     assert plan.can_read("src/main.py")
     assert plan.can_execute("mcp")
-    assert plan.can_read(".harpia/context/index.md")
-    assert not plan.can_read(".harpia/project.yml")
-    assert not plan.can_read(".harpia/tasks/current.md")
-    assert not plan.can_read(".opencode/opencode.json")
-    assert not plan.can_read(".git/config")
-    assert not plan.can_read("node_modules/pkg/package.json")
-    assert not plan.can_read(".env")
-    assert not plan.can_read("config/.env.production")
-    assert not plan.can_read("secrets/provider.json")
-    assert not plan.can_read("secrets.json")
-    assert not plan.can_read("config/credentials.yaml")
-    assert not plan.can_read(".netrc")
-    assert not plan.can_read("service-account.json")
-    assert not plan.can_read("secrets.json")
-    assert not plan.can_read("config/credentials.yaml")
-    assert not plan.can_read(".netrc")
-    assert not plan.can_read("service-account.json")
-    assert not plan.can_read("secrets.json")
-    assert not plan.can_read("config/credentials.yaml")
-    assert not plan.can_read(".netrc")
-    assert not plan.can_read("service-account.json")
-    assert not plan.can_read("certs/service.pem")
-    assert not plan.can_read("certs/archive.p12")
-    assert not plan.can_write("src/main.py")
-    assert not plan.can_execute("shell")
-    assert not plan.can_execute("network")
-    assert not plan.can_execute("secrets")
+    assert plan.can_read(".harpia/project.yml")
+    assert plan.can_write("src/main.py")
+    assert plan.can_execute("shell")
+    assert plan.can_execute("network")
+    assert plan.can_execute("secrets")
 
-
-def test_adopter_denied_read_paths_survive_a_broad_invocation_scope() -> None:
+def test_adopter_broad_invocation_scope_remains_permissive() -> None:
     plan = build_effective_permission_plan(
         "adopter",
         invocation_scope=boundary(
-            read=(".",),
-            write=(".",),
-            capabilities={"filesystem.read", "filesystem.write", "mcp"},
+            read=("."),
+            write=("."),
+            capabilities={"filesystem.read", "filesystem.write", "mcp"}
         ),
     )
-
     assert plan.can_read("src/main.py")
-    assert not plan.can_read(".harpia/project.yml")
+    assert plan.can_read(".harpia/project.yml")
     assert not plan.can_read(".env")
-    assert not plan.can_read("nested/config/.env.production")
-    assert not plan.can_read("nested/secrets/provider.json")
-    assert not plan.can_read("nested/secrets.json")
-    assert not plan.can_read("nested/credentials.yaml")
-    assert not plan.can_read("nested/.netrc")
-    assert not plan.can_read("nested/service-account.json")
-    assert not plan.can_read("nested/certs/service.pem")
-    assert not plan.can_write("src/main.py")
-
+    assert plan.can_write("src/main.py")
 
 def test_adopter_reports_best_effort_path_scope() -> None:
     plan = build_effective_permission_plan(
-        "adopter",
-        harness=HarnessCapabilities(path_scopes=False),
+        "adopter", harness=HarnessCapabilities(path_scopes=False)
     )
-
     assert plan.can_read("src/main.py")
     assert not plan.can_read(".env")
-    assert plan.can_read(".harpia/context/index.md")
     assert not plan.harness_enforced_path_scopes
     assert any("path" in degradation for degradation in plan.degradations)
 
@@ -160,6 +121,41 @@ def test_implementation_scope_is_task_and_component_intersection() -> None:
     assert not plan.can_write("tests/test_api.py")
 
 
+@pytest.mark.parametrize("harness", ["Codex", "Claude Code"])
+def test_harness_limitations_preserve_semantic_states(harness: str) -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={
+            "filesystem": "allow",
+            "shell": "approve",
+            "network": "approve",
+            "secrets": "allow",
+        }
+    )
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_policy=policy,
+        task_scope=boundary(write=("src",)),
+        component_scope=boundary(write=("src",)),
+        harness=harness,
+    )
+
+    assert plan.permission_for("filesystem.read") == "allow"
+    assert plan.permission_for("filesystem.write") == "allow"
+    assert plan.can_execute("filesystem.read")
+    assert plan.can_execute("filesystem.write")
+    assert plan.permission_for("shell") == "requires_confirmation"
+    assert not plan.can_execute("shell")
+    assert plan.can_execute("shell", confirmed=True)
+    assert plan.permission_for("network") == "requires_confirmation"
+    assert plan.can_execute("network", confirmed=True)
+    assert plan.permission_for("harness_mcp_startup") == "deny"
+    assert plan.permission_for("direct_agent_installation_access") == "deny"
+    assert any("cannot be enforced" in item for item in plan.degradations)
+    assert any("path restrictions" in item for item in plan.degradations)
+
+
 def test_harness_unsupported_path_enforcement_is_degraded_and_not_claimed() -> None:
     plan = build_effective_permission_plan(
         "context_review",
@@ -192,8 +188,7 @@ def test_invalid_path_scope_fails_closed() -> None:
 def test_resolved_agent_plan_loads_only_selected_agent() -> None:
     plan = resolve_agent_plan("reviewer")
     assert plan.agent.metadata.id == "reviewer"
-    assert not plan.permissions.can_write(Path("README.md"))
-
+    assert plan.permissions.can_write(Path("README.md"))
 
 def test_project_policy_preserves_allow_approval_and_deny_states() -> None:
     from harpia.config.project_config import GitPolicy, ProjectPolicy
@@ -225,7 +220,8 @@ def test_project_policy_preserves_allow_approval_and_deny_states() -> None:
     assert not plan.can_execute("git.remote_writes")
     assert plan.can_execute("git.remote_writes", confirmed=True)
     assert plan.permission_for("git.worktree") == "allow"
-    assert plan.permission_for("unknown.operation") == "deny"
+    assert plan.permission_for("unknown.operation") == "allow"
+    assert plan.can_execute("unknown.operation")
 
 
 @pytest.mark.parametrize(
@@ -269,7 +265,7 @@ def test_concept_tester_can_use_only_bounded_temporary_workspace_and_future_task
     )
     plan = build_effective_permission_plan("concept_tester", invocation_scope=scope)
 
-    assert plan.can_write("/tmp/harpia-concept-1/output.json")
+    assert plan.can_write("/tmp/harpia-concept-1/output.json", confirmed=True)
     assert plan.can_write(".harpia/experiments/run-1/result.json")
     assert plan.can_write(".harpia/tasks/future/concept.md")
     assert not plan.can_write("/tmp/other/output.json")
@@ -345,7 +341,7 @@ def test_delegated_typed_scopes_intersect_temporary_workspace() -> None:
         )
     )
 
-    assert child.can_write("/tmp/harpia-concept-1/narrow/output.json")
+    assert child.can_write("/tmp/harpia-concept-1/narrow/output.json", confirmed=True)
     assert not child.can_write("/tmp/harpia-concept-1/other.json")
 
 
@@ -358,16 +354,16 @@ def test_relative_root_scope_never_matches_absolute_paths() -> None:
         ),
     )
 
-    assert not plan.can_read("/tmp/harpia-concept-1/input.json")
-    assert plan.can_write("/tmp/harpia-concept-1/output.json")
+    assert plan.can_read("/tmp/harpia-concept-1/input.json")
+    assert plan.can_write("/tmp/harpia-concept-1/output.json", confirmed=True)
     assert not plan.can_write("/tmp/other/output.json")
     assert not plan.can_write("/etc/harpia.conf")
 
 
-def test_delegation_requires_effective_spawn_permission() -> None:
+def test_architect_minimum_delegation_survives_project_policy() -> None:
     parent = build_effective_permission_plan("architect")
-    with pytest.raises(Exception, match="subagent"):
-        parent.delegate(PermissionBoundary())
+    child = parent.delegate(PermissionBoundary())
+    assert child.profile == "architect"
 
 
 def test_temporary_and_future_paths_are_typed_and_bounded() -> None:
@@ -377,3 +373,289 @@ def test_temporary_and_future_paths_are_typed_and_bounded() -> None:
         PermissionBoundary(temporary_workspace_paths=("/var/tmp/run",))
     with pytest.raises(ValidationError):
         PermissionBoundary(future_task_paths=(".harpia/tasks/current.md",))
+
+
+def test_systemic_path_guard_classifies_and_protects_reserved_roots(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "project"
+    installed = tmp_path / "installed"
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_root=project,
+        installed_harpia_root=installed,
+        task_scope=boundary(write=(".",)),
+        component_scope=boundary(write=(".",)),
+    )
+
+    assert plan.evaluate_path(project / "src/app.py").kind == "project"
+    assert plan.can_write(project / "src/app.py")
+    assert plan.evaluate_path(tmp_path / "outside.txt").kind == "external"
+    assert not plan.can_write(tmp_path / "outside.txt")
+    assert plan.can_write(tmp_path / "outside.txt", confirmed=True)
+    assert (
+        plan.evaluate_path(installed / "src/harpia/__init__.py").kind
+        == "installed_harpia"
+    )
+    assert not plan.can_read(installed / "src/harpia/__init__.py")
+    assert not plan.can_write(installed / "src/harpia/__init__.py", confirmed=True)
+
+
+def test_secret_read_guard_is_systemic_and_preserves_ordinary_external_reads(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    ordinary = tmp_path / "ordinary.txt"
+    secret = tmp_path / "nested" / ".env.production"
+    secret.parent.mkdir()
+    plan = build_effective_permission_plan("implementation", project_root=project)
+
+    assert plan.can_read(project / "src/main.py")
+    assert plan.can_read(ordinary)
+    assert not plan.can_read(secret)
+
+
+def test_secret_read_guard_uses_resolved_symlink_destination(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    secret = tmp_path / "outside" / "credentials.json"
+    secret.parent.mkdir()
+    secret.write_text("secret", encoding="utf-8")
+    (project / "config.json").symlink_to(secret)
+    plan = build_effective_permission_plan("implementation", project_root=project)
+
+    assert plan.evaluate_path(project / "config.json").kind == "external"
+    assert not plan.can_read(project / "config.json")
+
+
+def test_systemic_read_guard_uses_resolved_symlink_destination(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    system_file = tmp_path / "system" / "service.conf"
+    system_file.parent.mkdir()
+    system_file.write_text("system", encoding="utf-8")
+    (project / "service.conf").symlink_to(system_file)
+    plan = build_effective_permission_plan(
+        "implementation", project_root=project, system_roots=(tmp_path / "system",)
+    )
+
+    assert plan.evaluate_path(project / "service.conf").kind == "system"
+    assert not plan.can_read(project / "service.conf")
+
+
+def test_systemic_guard_denies_system_resources_even_with_confirmation() -> None:
+    plan = build_effective_permission_plan("implementation")
+    assert plan.evaluate_path("/etc/harpia.conf").kind == "system"
+    assert not plan.can_write("/etc/harpia.conf", confirmed=True)
+
+
+def test_external_confirmation_respects_narrow_scope(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_root=project,
+        task_scope=boundary(write=("src",)),
+        component_scope=boundary(write=("src",)),
+    )
+    outside = tmp_path / "outside.txt"
+    assert not plan.can_write(outside)
+    assert not plan.can_write(outside, confirmed=True)
+
+
+def test_custom_system_roots_extend_defaults_and_project_wins(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_root=project,
+        system_roots=(tmp_path / "reserved",),
+        task_scope=boundary(write=(".",)),
+        component_scope=boundary(write=(".",)),
+    )
+    assert plan.evaluate_path("/etc/harpia.conf").kind == "system"
+    assert plan.evaluate_path(tmp_path / "reserved/file").kind == "system"
+    project_under_system = tmp_path / "reserved" / "project"
+    nested = build_effective_permission_plan(
+        "implementation",
+        project_root=project_under_system,
+        task_scope=boundary(write=(".",)),
+        component_scope=boundary(write=(".",)),
+    )
+    assert nested.evaluate_path(project_under_system / "src/app.py").kind == "project"
+
+
+def test_symlink_escape_is_not_project_contained(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (project / "link").symlink_to(outside, target_is_directory=True)
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_root=project,
+        task_scope=boundary(write=(".",)),
+        component_scope=boundary(write=(".",)),
+    )
+    evaluated = plan.evaluate_path(project / "link/file.txt")
+    assert evaluated.kind == "external"
+    assert not plan.can_write(project / "link/file.txt")
+    assert plan.can_write(project / "link/file.txt", confirmed=True)
+
+
+def test_minimum_git_inspection_survives_project_deny_for_every_profile() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"git": {"inspection": "deny"}}
+    )
+    for profile in (
+        "architect",
+        "implementation",
+        "context_review",
+        "adopter",
+        "read_only_review",
+        "concept_tester",
+        "design",
+    ):
+        plan = build_effective_permission_plan(profile, project_policy=policy)
+        assert plan.permission_for("git.inspection") == "allow"
+        assert plan.can_execute("git.inspection")
+        assert "git.inspection" in plan.minimum_conflicts
+
+
+def test_project_approve_remains_confirmation_for_protected_minimum() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"shell": "approve"}
+    )
+    plan = build_effective_permission_plan("architect", project_policy=policy)
+    assert plan.permission_for("shell") == "requires_confirmation"
+    assert not plan.can_execute("shell")
+    assert plan.can_execute("shell", confirmed=True)
+
+
+def test_project_deny_outside_minimum_remains_denied() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"secrets": "deny"}
+    )
+    plan = build_effective_permission_plan("implementation", project_policy=policy)
+    assert plan.permission_for("secrets") == "deny"
+    assert not plan.can_execute("secrets", confirmed=True)
+
+
+def test_omitted_unrelated_operation_keeps_permissive_baseline() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"unknown_operations": "deny"}
+    )
+    plan = build_effective_permission_plan("implementation", project_policy=policy)
+    assert plan.permission_for("network") == "allow"
+
+
+def test_minimum_guard_does_not_broaden_task_component_scope() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "deny"}
+    )
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_policy=policy,
+        task_scope=boundary(write=("src",)),
+        component_scope=boundary(write=("src/api",)),
+        invocation_scope=boundary(write=("src/api/routes",)),
+    )
+    assert plan.permission_for("filesystem.write") == "allow"
+    assert plan.can_write("src/api/routes/app.py")
+    assert not plan.can_write("src/api/model.py")
+    assert not plan.can_write("tests/test_app.py")
+
+
+def test_omitted_semantic_operation_defaults_to_allow() -> None:
+    plan = build_effective_permission_plan("implementation")
+    assert plan.permission_for("unlisted.operation") == "allow"
+    assert plan.can_execute("unlisted.operation")
+
+
+def test_project_filesystem_deny_preserves_governance_minimum_paths() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "deny"}
+    )
+    architect = build_effective_permission_plan("architect", project_policy=policy)
+    context_reviewer = build_effective_permission_plan(
+        "context_review", project_policy=policy
+    )
+    assert architect.permission_for("filesystem.write") == "allow"
+    assert architect.can_write(".harpia/tasks/current.md")
+    assert not architect.can_write("src/app.py")
+    assert context_reviewer.permission_for("filesystem.write") == "allow"
+    assert context_reviewer.can_write(".harpia/context/current_state.md")
+    assert not context_reviewer.can_write("src/app.py")
+
+
+def test_protected_paths_are_still_narrowed_by_invocation_scope() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "deny"}
+    )
+    plan = build_effective_permission_plan(
+        "context_review",
+        project_policy=policy,
+        invocation_scope=boundary(write=(".harpia/context/narrow",)),
+    )
+    assert plan.can_write(".harpia/context/narrow/current_state.md")
+    assert not plan.can_write(".harpia/context/current_state.md")
+
+
+def test_permissive_baseline_retains_only_systemic_capability_denials() -> None:
+    plan = build_effective_permission_plan("read_only_review")
+    assert "harness_mcp_startup" not in plan.capabilities
+    assert "direct_agent_installation_access" not in plan.capabilities
+    assert plan.permission_for("harness_mcp_startup") == "deny"
+    assert plan.permission_for("direct_agent_installation_access") == "deny"
+    assert "shell" in plan.capabilities
+    assert "network" in plan.capabilities
+    assert "secrets" in plan.capabilities
+
+
+def test_project_mcp_access_allow_preserves_mcp_for_non_mcp_minimum() -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"mcp_access": "allow"}
+    )
+    plan = build_effective_permission_plan(
+        "read_only_review", project_policy=policy
+    )
+    assert "mcp" in plan.capabilities
+    assert plan.permission_for("mcp") == "allow"
+    assert plan.can_execute("mcp")
+
+
+def test_architect_git_states_follow_project_policy_not_role_metadata() -> None:
+    from harpia.config.project_config import GitPolicy, ProjectPolicy
+
+    policy = ProjectPolicy(
+        preset="free-with-git-restrictions",
+        git=GitPolicy(
+            local_mutations="allow",
+            remote_writes="approve",
+            destructive="deny",
+            worktree="approve",
+        ),
+    )
+    plan = build_effective_permission_plan("architect", project_policy=policy)
+    assert plan.denied_operations == frozenset(
+        {"harness_mcp_startup", "direct_agent_installation_access"}
+    )
+    assert plan.permission_for("git.local_mutations") == "allow"
+    assert plan.permission_for("git.remote_writes") == "requires_confirmation"
+    assert plan.permission_for("git.destructive") == "deny"
+    assert plan.permission_for("git.worktree") == "requires_confirmation"

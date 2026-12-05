@@ -279,6 +279,7 @@ def _write_new_project_files(
         project_models,
         installation_models,
         replace_targets=replacement_targets,
+        project_policy=config.policy,
     )
     files.extend(reviewer_plan.files)
     adopter_plan = plan_adopter_materialization(
@@ -286,10 +287,14 @@ def _write_new_project_files(
         harness,
         replace_targets=replacement_targets,
         primary=adoption_mode,
+        project_policy=config.policy,
     )
     files.extend(adopter_plan.files)
     context_reviewer_plan = plan_context_reviewer_materialization(
-        root, harness, replace_targets=replacement_targets
+        root,
+        harness,
+        replace_targets=replacement_targets,
+        project_policy=config.policy,
     )
     files.extend(context_reviewer_plan.files)
     agents_path = root / "AGENTS.md"

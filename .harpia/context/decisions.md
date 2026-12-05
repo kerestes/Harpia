@@ -26,13 +26,14 @@
   materialize planner, adopter, context-reviewer, the independent reviewer
   pair, and their role skills. OpenCode makes planner primary in starter mode
   and adopter primary in adoption mode, while retaining both for peer review.
-  The adopter reads repository evidence and has a semantic read-only filesystem
-  profile with generic Harpia MCP access; it may read `.harpia/context/**` but
-  not other protected Harpia metadata. The context-reviewer reads project
-  evidence and writes only `.harpia/context/**`. OpenCode materialization emits
-  per-agent read/edit path rules and denies shell/grep bypasses. Codex and Claude
-  Code retain semantic permission plans but their per-agent path instructions
-  are best-effort, not native enforcement; initialization reports this limit.
+  The adopter reads repository evidence through the permissive semantic
+  baseline with generic Harpia MCP access; the context-reviewer can write under
+  the same baseline. Project policy and hard invocation scopes narrow these
+  plans, while systemic secret/credential, installed-core, and system-resource
+  guards remain effective. OpenCode materialization emits typed read/edit rules
+  and systemic denials without a blanket grep restriction. Codex and Claude Code
+  retain semantic permission plans but their per-agent path instructions are
+  best-effort, not native enforcement; initialization reports this limit.
   The context-reviewer bootstraps or refreshes
   facts after stack materialization; planner and adopter independently review
   that context read-only. Require explicit confirmation before replacing an
@@ -47,7 +48,24 @@
   unrelated native files, require explicit replacement confirmation, and roll back
   generated project files when registration fails. Do not create context/task
   scaffolding or an MCP adapter for this CLI workflow.
-- Keep project policy local to project metadata and the installation-local core registry; `harpia init` must not modify installation-wide configuration. Represent the approved `free-with-git-restrictions` policy by semantic filesystem, shell, refined Git (`inspection`, `local_mutations`, `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and `destructive`), network, and secrets groups, with strict validation and deny-by-default unknown operations. Present the complete policy with concise field descriptions and require explicit confirmation before project or registry writes. Permission prompts list allowed full values and matching letter shortcuts, accept case-insensitive values/shortcuts, preserve defaults on empty input, and retry invalid answers; fixed-value prompts show only their permitted value. The accepted `R2-001` residual remains unresolved: focused tests do not assert all permission descriptions or prompt/summary spacing.
+- Keep project policy local to project metadata and the installation-local core
+  registry; `harpia init` must not modify installation-wide configuration.
+  Represent the approved `free-with-git-restrictions` policy by semantic
+  filesystem, shell, refined Git (`inspection`, `local_mutations`,
+  `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`,
+  `builds_and_runs`, `privileged`, `host_mounts`, and `destructive`), network,
+  and secrets groups, with strict schema validation. The effective resolver uses
+  a permissive baseline: omitted/unrepresented operations remain allowed,
+  project `allow` does not narrow it, `approve` requires confirmation, and
+  `deny` narrows it except where a protected minimum mission applies; systemic
+  operation/path guards and hard execution scopes remain outside that override.
+  Present the complete policy with concise field descriptions and require
+  explicit confirmation before project or registry writes. Permission prompts
+  list allowed full values and matching letter shortcuts, accept case-insensitive
+  values/shortcuts, preserve defaults on empty input, and retry invalid answers;
+  fixed-value prompts show only their permitted value. The accepted `R2-001`
+  residual remains unresolved: focused tests do not assert all permission
+  descriptions or prompt/summary spacing.
 - Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
   write boundary. It validates root-contained paths, rejects symlinked lexical
@@ -270,15 +288,18 @@
   targets and require explicit replacement confirmation. Claude Code
   planner files must include `name: planner` and `description`.
 
-- Keep the effective agent permission model as an intersection of role baseline,
-  repository policy, task/component/invocation scopes, and harness capabilities.
-  `allow` is executable, `approve` maps to semantic
-  `requires_confirmation`, and `deny` is not executable. Repository policy may
-  narrow a role but cannot grant `harness_mcp_startup` or
-  `direct_agent_installation_access` when the role baseline lacks those
-  capabilities. Preserve the architect's `coordinate` capability because it is
-  role authority, not a repository policy group. The resolver is semantic and
-  fail-closed; it does not provide complete native permission enforcement.
+- Keep the effective agent permission model as a permissive capability baseline
+  plus systemic denials, project policy, task/component/invocation scopes, and
+  harness-capability disclosures. `allow` is executable, `approve` maps to
+  semantic `requires_confirmation`, `deny` is not executable, and omitted
+  operations remain allowed. Project `deny` cannot disable a protected minimum
+  mission, but hard execution scopes still narrow writes. Keep
+  `harness_mcp_startup` and `direct_agent_installation_access` as systemic
+  denials; protect secret/credential reads after symlink resolution and deny
+  installed Harpia/system resources. Preserve the architect's `coordinate`
+  capability as role authority, not a repository-policy group. Harness gaps must
+  be reported as best-effort degradation without manufacturing semantic denies;
+  the resolver and materializers do not claim complete native enforcement.
 - Keep direct Typer CLI coverage for the complete repository-policy summary and
   rejection before project or registry writes. This confirms presentation and
   ordering without adding policy flags or changing policy semantics.
@@ -365,6 +386,18 @@
   with a stub rather than the real loader failure. The implementation and tests
   were freshly verified in the task record; see `.harpia/tasks/past/2026-12-04-HARPIA-STACK-HARNESS-MATERIALIZATION-001.md`
   for exact findings, disposition, and verification results.
+- The operator approved promotion of
+  `HARPIA-PERMISSIVE-AGENT-POLICY-001-CORR-001` after the three-axis correction:
+  systemic secret/credential and resolved-symlink read guards, best-effort
+  harness semantics that preserve selected semantic states, and restrictive
+  OpenCode Git overlap precedence. The operator accepted
+  `CORR-PERM-REV2-HIGH-001` (native OpenCode secret-pattern root-level
+  coverage), the remaining reviewer/gate Low and Informational observations,
+  and the cumulative whitelist attribution as residuals, not corrected findings.
+  Native runtime enforcement was not exercised. Fresh verification recorded 126
+  focused tests, 573 full-suite tests, Ruff, mypy for 76 source files, diff
+  check, and `opencode debug agents` passing; exact evidence is in the active
+  corrective task.
 - The operator approved `HARPIA-CONTEXT-ADOPTION-BOOTSTRAP-001-CORR-002`
   with accepted unresolved residuals: OpenCode path patterns can miss
   root-level protected paths; subagent delegation is not constrained by the
@@ -495,10 +528,14 @@
 
 - The developer setup permission correction gives `backend-developer` a
   repository-bounded edit scope and gives `architect` typed Git inspection and
-  coordination while denying Git local mutations, remote writes, destructive
-  operations, and worktrees. OpenCode artifacts render effective edit/shell and
-  literal command-resource rules; Codex/Claude path behavior remains
-  best-effort where their harnesses lack native per-agent path enforcement.
+  coordination. Under the promoted permissive effective plan, architect Git
+  local mutations, remote writes, destructive operations, and worktrees follow
+  project policy `allow`/`approve`/`deny` states rather than unconditional role
+  denials. Systemic startup/direct-installation denials, protected-path guards,
+  and backend task/component scopes remain hard boundaries. OpenCode artifacts
+  render effective edit/shell and literal command-resource rules; Codex/Claude
+  path behavior remains best-effort where their harnesses lack native per-agent
+  path enforcement.
 - The operator authorized promotion of
   `HARPIA-DEV-SETUP-001-CORR-002` after rejecting
   `HARPIA-DEV-SETUP-001-CORR-003-HIGH-001` (native Git command-pattern bypass)

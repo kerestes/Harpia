@@ -1,6 +1,13 @@
 """Typed permission boundaries and effective-plan resolution."""
 
-from .models import Capability, HarnessCapabilities, PermissionBoundary, PermissionError
+from .models import (
+    Capability,
+    EvaluatedPath,
+    HarnessCapabilities,
+    PathKind,
+    PermissionBoundary,
+    PermissionError,
+)
 from .resolver import (
     PermissionPlan,
     PermissionProfile,
@@ -12,7 +19,9 @@ from .resolver import (
 
 __all__ = [
     "Capability",
+    "EvaluatedPath",
     "HarnessCapabilities",
+    "PathKind",
     "PermissionBoundary",
     "PermissionError",
     "PermissionPlan",

@@ -47,6 +47,8 @@ def resolve_agent_plan(
     component_scope: PermissionBoundary | None = None,
     invocation_scope: PermissionBoundary | None = None,
     harness: HarnessCapabilities | str | None = None,
+    project_root: Path | None = None,
+    installed_harpia_root: Path | None = None,
     approved_stack_plan: ApprovedStackPlan | None = None,
     contextual_selection: ContextualSkillSelection | None = None,
     invocation_selection: InvocationSkillSelection | None = None,
@@ -61,6 +63,8 @@ def resolve_agent_plan(
         component_scope=component_scope,
         invocation_scope=invocation_scope,
         harness=harness,
+        project_root=project_root,
+        installed_harpia_root=installed_harpia_root,
     )
     skill_plan = resolve_skill_plan(
         agent.metadata.role,

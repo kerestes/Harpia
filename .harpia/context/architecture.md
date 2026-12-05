@@ -230,11 +230,13 @@ subagent for independent review. Adopter's role skill is `project-discovery`; th
 context-reviewer receives its registered context/governance skills. The
 template context index carries a bootstrap marker so the context-reviewer knows
 that template text is not verified project knowledge. The adopter has a
-semantic read-only filesystem profile with Harpia MCP access; it may read
-`.harpia/context/**` for independent context review but not other protected
-Harpia metadata. The context-reviewer reads project evidence and may edit only
-`.harpia/context/**`. OpenCode materialization renders per-agent read/edit rules,
-denies shell, and denies grep as a path-read bypass. Codex and Claude Code keep
+semantic project-discovery role with Harpia MCP access; its resolved plan starts
+permissive rather than read-only. The context-reviewer can
+write project files under the same semantic baseline, with project policy and
+hard invocation scopes narrowing it when supplied. Both retain systemic
+secret/credential, installed-core, and system-resource guards. OpenCode
+materialization renders typed per-agent read/edit rules and systemic denials;
+Codex and Claude Code keep
 the semantic plan but do not receive unsupported native per-agent path fields;
 materialized instructions and initialization warnings identify their boundaries
 as best-effort. The typed plan continues to describe intended access and reports
@@ -301,41 +303,46 @@ replacement; registration failure rolls back generated project files. It does
 not create context/task scaffolding or expose an MCP adapter.
 
 The developer profile gives `backend-developer` a repository-bounded edit scope
-and preserves the architect's typed Git inspection/coordination authority while
-denying Git mutations, remote writes, destructive operations, and worktrees.
-OpenCode artifacts render effective edit/shell and command-specific Git rules.
-These are native artifact boundaries, not a claim of real OpenCode runtime
-enforcement; command-pattern bypass and incomplete inspection coverage remain
-accepted limitations recorded in `decisions.md`.
+and preserves the architect's typed Git inspection/coordination authority. Under
+the permissive effective plan, the architect's Git mutations, remote writes,
+destructive operations, and worktrees follow the project policy's typed
+`allow`/`approve`/`deny` states rather than unconditional role denials. The
+backend developer's task/component scopes and the systemic startup,
+direct-installation, and protected-path guards remain hard boundaries. OpenCode
+artifacts render effective edit/shell and command-specific Git rules. These are
+native artifact boundaries, not a claim of real OpenCode runtime enforcement;
+accepted Git command-table gaps and incomplete native enforcement are recorded
+in `decisions.md`.
 
 ## Repository policy and permission boundary
 
-The permission resolver builds an effective plan by intersecting the selected
-agent role baseline, repository policy, task scope, component scope, invocation
-scope, and selected harness capabilities. Later boundaries cannot broaden role
-authority. Role-level read-denial patterns remain immutable under broad invocation
-scopes; adopter read access includes `.harpia/context/**` but denies other
-protected `.harpia` paths, and context-review writes are limited to that context
-directory. Repository policy therefore cannot grant `harness_mcp_startup` or
-`direct_agent_installation_access` when the selected role baseline lacks either
-capability; the current read-only reviewer/gate (`read_only_review`),
-concept-tester, architect, and implementation profiles deny both operations.
-The architect's `coordinate` capability is a role capability, not a repository
-policy group, and is preserved while repository
-operations are narrowed.
+The permission resolver builds an effective plan from a permissive capability
+baseline, systemic denials, repository policy, task scope, component scope,
+invocation scope, and harness capability disclosures. Project `allow` does not
+narrow the baseline; project `deny` applies except where it conflicts with a
+protected minimum mission, and `approve` becomes `requires_confirmation`.
+Omitted operations remain allowed. Later task/component/invocation boundaries
+cannot broaden authority. Secret and credential read patterns are systemic and
+matched after path resolution, including resolved symlink destinations; installed
+Harpia and default/configured system resources are denied, ordinary project and
+external reads remain permissive, and external writes require confirmation.
+`harness_mcp_startup` and `direct_agent_installation_access` remain systemic
+operation denials. Protected minimum paths are restored before hard execution
+scope narrowing, including architect task paths and context-review paths.
 
 These plans expose semantic states only. Harpia has no global or personal policy;
 its approved-plan `implement_stack` use case/tool is implemented, but there is no
 complete native permission enforcement across the supported harnesses. Generic
-`mcp` capability remains
-part of the adopter profile and was intentionally not narrowed. OpenCode renders
-native per-agent rules but retains the accepted root-pattern mismatch and
-unconstrained subagent delegation residuals; Codex/Claude path rules are
-instruction-level best-effort only. OpenCode runtime denial behavior was not
-executed, and the context-reviewer harness-evidence wording remains an accepted
-ambiguity. Harness-specific
-planner degradation checks are a separate initialization boundary and do not
-constitute full runtime permission enforcement. Concept-tester invocations may carry
+`mcp` remains available under the permissive semantic baseline unless policy or a
+hard scope narrows it. OpenCode renders native per-agent rules, systemic absolute
+path denials, secret/path denials, and restrictive effective Git overlap rules;
+its native secret-pattern coverage retains an accepted root-level residual and
+subagent delegation remains unconstrained. Codex/Claude path rules are
+instruction-level best-effort only, with degradation disclosures. OpenCode
+runtime denial behavior was not executed, and the context-reviewer
+harness-evidence wording remains an accepted ambiguity. Harness-specific planner
+degradation checks are a separate initialization boundary and do not constitute
+full runtime permission enforcement. Concept-tester invocations may carry
 separately typed, bounded experiment-artifact, future-task, and temporary-workspace
 scopes; delegated plans intersect those scopes with the parent and cannot broaden
 write authority. Relative repository scopes do not match absolute paths, so
@@ -658,9 +665,11 @@ not invoked in this environment.
   re-exports. The shell `install.sh --dry-run` remains a separate network-free
   input-validation/presentation path. Config and engine do not import
   `install.flow`.
-- `permissions` owns typed capability boundaries and semantic effective-plan
-  resolution. It does not write native harness permission configuration or claim
-  complete runtime enforcement.
+- `permissions` owns the permissive capability baseline, systemic operation and
+  secret/path guards, bounded project/task/component/invocation scopes, and
+  semantic effective-plan resolution. It reports harness limitations without
+  changing semantic `allow`/`requires_confirmation` states. It does not write
+  native harness permission configuration or claim complete runtime enforcement.
 - `agents` loads explicitly registered canonical, harness-neutral agent resources
   and resolves a selected agent through its typed permission profile and skill
   plan; agent content remains a separate distributable concern. It owns planner
@@ -704,13 +713,17 @@ not a general transaction system.
 
 ## Policy residual boundaries
 
-The corrective repository-policy cycle closed the startup/direct-installation
-role-bypass findings, preserved architect coordination, and added direct CLI
-coverage for complete policy presentation and rejection before writes. The
-unbound project-policy object limitation (`POLICY-LOW-002`), inherited
-agent-foundation path/symlink and execution-boundary observations, mixed
-working-tree scope history, and registry/concurrency residuals remain outside
-this correction and are not resolved by the semantic resolver.
+The permissive-agent correction preserves the permissive semantic baseline,
+restores systemic secret/credential and resolved-symlink read guards, keeps
+installed-core/system-resource denials and hard execution scopes, reports
+best-effort harness limitations without manufacturing semantic denies, and fixes
+OpenCode overlapping Git precedence. The operator accepted the native OpenCode
+secret-pattern root-level coverage residual (`CORR-PERM-REV2-HIGH-001`), along
+with the task's other reviewer/gate residuals; native runtime enforcement was
+not exercised. The unbound project-policy object limitation (`POLICY-LOW-002`),
+inherited agent-foundation path/symlink and execution-boundary observations,
+mixed working-tree scope history, and registry/concurrency residuals remain
+outside this correction and are not resolved by the semantic resolver.
 
 ## Decision and MCP residual boundaries
 

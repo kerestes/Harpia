@@ -4,19 +4,63 @@ from __future__ import annotations
 
 from fnmatch import fnmatchcase
 from functools import cache
-from typing import Literal
+from pathlib import Path
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .models import (
     Capability,
+    EvaluatedPath,
     HarnessCapabilities,
+    PathKind,
     PermissionBoundary,
     PermissionError,
     normalize_path,
 )
 
 OperationPermission = Literal["allow", "requires_confirmation", "deny"]
+_SYSTEMICALLY_DENIED_OPERATIONS = frozenset(
+    {"harness_mcp_startup", "direct_agent_installation_access"}
+)
+
+# Secret and credential names are systemic read guards. They apply to every
+# effective plan; role-specific generated/native-directory restrictions do not.
+_SECRET_READ_DENIALS = (
+    "**/.env*",
+    ".env*",
+    "**/secrets",
+    "**/secrets/**",
+    "**/secrets.*",
+    "secrets.*",
+    "**/.secrets",
+    "**/.secrets/**",
+    "**/credentials",
+    "**/credentials/**",
+    "**/credentials.*",
+    "credentials.*",
+    "**/.netrc",
+    ".netrc",
+    "**/service-account*.json",
+    "service-account*.json",
+    "**/.ssh",
+    "**/.ssh/**",
+    "**/.aws",
+    "**/.aws/**",
+    "**/.azure",
+    "**/.azure/**",
+    "**/certs",
+    "**/certs/**",
+    "**/certificates",
+    "**/certificates/**",
+    "**/*.pem",
+    "**/*.key",
+    "**/*.p12",
+    "**/*.pfx",
+    "**/*.jks",
+    "**/id_rsa*",
+    "**/id_ed25519*",
+)
 
 
 _OPERATION_CAPABILITIES: dict[str, Capability] = {
@@ -82,6 +126,10 @@ class PermissionPlan(BaseModel):
     degradations: tuple[str, ...] = ()
     harness_enforced_path_scopes: bool = True
     denied_operations: frozenset[str] = frozenset()
+    minimum_conflicts: tuple[str, ...] = ()
+    project_root: Path | None = None
+    installed_harpia_root: Path | None = None
+    system_roots: tuple[Path, ...] = ()
 
     @property
     def operation_permissions(self) -> dict[str, OperationPermission]:
@@ -90,9 +138,9 @@ class PermissionPlan(BaseModel):
         return self.permissions
 
     def permission_for(self, operation: str) -> OperationPermission:
-        """Return a fail-closed state for one semantic operation."""
+        """Return allow for an omitted operation declaration."""
 
-        return self.permissions.get(operation, "deny")
+        return self.permissions.get(operation, "allow")
 
     def requires_confirmation(self, operation: str) -> bool:
         return self.permission_for(operation) == "requires_confirmation"
@@ -101,17 +149,64 @@ class PermissionPlan(BaseModel):
         state = self.permission_for(operation)
         return state == "allow" or (state == "requires_confirmation" and confirmed)
 
-    def can_read(self, path: str, *, confirmed: bool = False) -> bool:
-        return (
-            self.can_execute("filesystem.read", confirmed=confirmed)
-            and _contains(self.read_paths, path)
-            and not _matches_any_read_deny(self.read_denied_paths, path)
+    def can_read(self, path: str | Path, *, confirmed: bool = False) -> bool:
+        if not self.can_execute("filesystem.read", confirmed=confirmed):
+            return False
+        evaluated = self.evaluate_path(path)
+        if evaluated.kind in {"system", "installed_harpia"}:
+            return False
+        # Always match read denials against the resolved destination. A
+        # project-relative symlink must not bypass a secret or credential guard.
+        scoped_path = str(evaluated.path)
+        if evaluated.kind == "project" and self.project_root:
+            scoped_path = str(evaluated.path.relative_to(self.project_root))
+        readable = _contains(self.read_paths, scoped_path)
+        if evaluated.kind == "external" and "." in self.read_paths:
+            # The permissive baseline allows ordinary external reads. Explicit
+            # absolute scopes remain supported by _contains above.
+            readable = True
+        return readable and not _matches_any_read_deny(
+            self.read_denied_paths, scoped_path
         )
 
-    def can_write(self, path: str, *, confirmed: bool = False) -> bool:
-        return self.can_execute("filesystem.write", confirmed=confirmed) and (
-            _contains(self.write_paths, path)
-            or _contains(self.temporary_workspace_paths, path)
+    def evaluate_path(self, path: str | Path) -> EvaluatedPath:
+        """Classify a path before applying filesystem permission semantics."""
+        candidate = Path(path).expanduser()
+        if not candidate.is_absolute():
+            candidate = (self.project_root or Path.cwd()) / candidate
+        try:
+            candidate = candidate.resolve(strict=False)
+        except (OSError, RuntimeError) as exc:
+            raise PermissionError("unable to resolve permission path safely") from exc
+        if self.installed_harpia_root and _within(
+            candidate, self.installed_harpia_root
+        ):
+            kind = "installed_harpia"
+        elif _within(candidate, self.project_root or Path.cwd()):
+            kind = "project"
+        elif any(_within(candidate, root) for root in self.system_roots):
+            kind = "system"
+        else:
+            kind = "external"
+        return EvaluatedPath(path=candidate, kind=cast("PathKind", kind))
+
+    def can_write(self, path: str | Path, *, confirmed: bool = False) -> bool:
+        if not self.can_execute("filesystem.write", confirmed=confirmed):
+            return False
+        evaluated = self.evaluate_path(path)
+        if evaluated.kind in {"system", "installed_harpia"}:
+            return False
+        if evaluated.kind == "external" and not confirmed:
+            return False
+        if evaluated.kind == "external":
+            return _contains(self.write_paths, ".") or _contains(
+                self.temporary_workspace_paths, str(path)
+            )
+        scoped_path = str(path)
+        if evaluated.kind == "project" and self.project_root:
+            scoped_path = str(evaluated.path.relative_to(self.project_root))
+        return _contains(self.write_paths, scoped_path) or _contains(
+            self.temporary_workspace_paths, str(path)
         )
 
     def delegate(self, boundary: PermissionBoundary) -> PermissionPlan:
@@ -162,7 +257,19 @@ class PermissionPlan(BaseModel):
             degradations=self.degradations,
             harness_enforced_path_scopes=self.harness_enforced_path_scopes,
             denied_operations=self.denied_operations,
+            minimum_conflicts=self.minimum_conflicts,
+            project_root=self.project_root,
+            installed_harpia_root=self.installed_harpia_root,
+            system_roots=self.system_roots,
         )
+
+
+def _within(candidate: Path, root: Path) -> bool:
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
 
 
 def _contains(scopes: tuple[str, ...], path: str) -> bool:
@@ -189,12 +296,16 @@ def _matches_any_read_deny(patterns: tuple[str, ...], path: str) -> bool:
     """Match immutable, case-insensitive path globs; ``**`` spans path segments."""
     candidate = path.strip().replace("\\", "/").casefold()
     if candidate.startswith("/"):
-        return False
-    try:
-        candidate = normalize_path(candidate)
-    except PermissionError:
-        return False
-    path_parts = tuple(candidate.split("/"))
+        # Absolute paths are used for resolved external destinations. Keep
+        # their components so a recursive secret pattern cannot be bypassed by
+        # a symlink or by spelling the path absolutely.
+        path_parts = tuple(part for part in candidate.split("/") if part)
+    else:
+        try:
+            candidate = normalize_path(candidate)
+        except PermissionError:
+            return False
+        path_parts = tuple(candidate.split("/"))
 
     def matches(pattern: str) -> bool:
         pattern_parts = tuple(pattern.casefold().split("/"))
@@ -252,41 +363,7 @@ def _apply_boundary(
 
 def _profile(name: str) -> PermissionProfile:
     common_read: tuple[str, ...] = (".",)
-    secret_read_denials = (
-        "**/.env*",
-        ".env*",
-        "**/secrets",
-        "**/secrets/**",
-        "**/secrets.*",
-        "secrets.*",
-        "**/.secrets",
-        "**/.secrets/**",
-        "**/credentials",
-        "**/credentials/**",
-        "**/credentials.*",
-        "credentials.*",
-        "**/.netrc",
-        ".netrc",
-        "**/service-account*.json",
-        "service-account*.json",
-        "**/.ssh",
-        "**/.ssh/**",
-        "**/.aws",
-        "**/.aws/**",
-        "**/.azure",
-        "**/.azure/**",
-        "**/certs",
-        "**/certs/**",
-        "**/certificates",
-        "**/certificates/**",
-        "**/*.pem",
-        "**/*.key",
-        "**/*.p12",
-        "**/*.pfx",
-        "**/*.jks",
-        "**/id_rsa*",
-        "**/id_ed25519*",
-    )
+    secret_read_denials = _SECRET_READ_DENIALS
     generated_read_denials = (
         "**/.git",
         "**/.git/**",
@@ -412,6 +489,83 @@ def _profile(name: str) -> PermissionProfile:
     raise PermissionError(f"unknown permission profile: {name}")
 
 
+_MINIMUM_OPERATIONS: dict[str, frozenset[str]] = {
+    "architect": frozenset(
+        {
+            "filesystem.read",
+            "filesystem.write",
+            "shell",
+            "mcp",
+            "coordinate",
+            "subagent.spawn",
+            "git.inspection",
+        }
+    ),
+    "implementation": frozenset(
+        {"filesystem.read", "filesystem.write", "shell", "git.inspection"}
+    ),
+    "context_review": frozenset(
+        {"filesystem.read", "filesystem.write", "git.inspection"}
+    ),
+    "adopter": frozenset({"filesystem.read", "mcp", "git.inspection"}),
+    "read_only_review": frozenset({"filesystem.read", "git.inspection"}),
+    "concept_tester": frozenset(
+        {"filesystem.read", "filesystem.write", "shell", "git.inspection"}
+    ),
+    "design": frozenset(
+        {"filesystem.read", "filesystem.write", "shell", "git.inspection"}
+    ),
+}
+
+
+_MINIMUM_WRITE_PATHS: dict[str, tuple[str, ...]] = {
+    "architect": (".harpia/tasks",),
+    "context_review": (".harpia/context",),
+}
+
+
+def _minimum_write_paths(profile: str) -> tuple[str, ...]:
+    return _MINIMUM_WRITE_PATHS.get(profile, ())
+
+
+def _minimum_capabilities(profile: str) -> frozenset[Capability]:
+    return frozenset(
+        _OPERATION_CAPABILITIES[operation]
+        for operation in _MINIMUM_OPERATIONS.get(profile, frozenset())
+    )
+
+
+def _project_operation_value(project_policy: object, operation: str) -> object:
+    git = getattr(project_policy, "git", None)
+    docker = getattr(project_policy, "docker", None)
+    fields: dict[str, object] = {
+        "filesystem.read": getattr(project_policy, "filesystem", "deny"),
+        "filesystem.write": getattr(project_policy, "filesystem", "deny"),
+        "shell": getattr(project_policy, "shell", "deny"),
+        "network": getattr(project_policy, "network", "deny"),
+        "secrets": getattr(project_policy, "secrets", "deny"),
+        "git.inspection": getattr(git, "inspection", "deny"),
+        "git.local_mutations": getattr(git, "local_mutations", "deny"),
+        "git.remote_writes": getattr(git, "remote_writes", "deny"),
+        "git.destructive": getattr(git, "destructive", "deny"),
+        "git.worktree": getattr(git, "worktree", "deny"),
+        "docker.inspection": getattr(docker, "inspection", "deny"),
+        "docker.builds_and_runs": getattr(docker, "builds_and_runs", "deny"),
+        "docker.privileged": getattr(docker, "privileged", "deny"),
+        "docker.host_mounts": getattr(docker, "host_mounts", "deny"),
+        "docker.destructive": getattr(docker, "destructive", "deny"),
+        "mcp": getattr(project_policy, "mcp_access", "deny"),
+        "subagent.spawn": getattr(project_policy, "subagent_spawning", "deny"),
+        "harness_mcp_startup": getattr(
+            project_policy, "harness_mcp_startup", "deny"
+        ),
+        "direct_agent_installation_access": getattr(
+            project_policy, "direct_agent_installation_access", "deny"
+        ),
+    }
+    return fields.get(operation, "allow")
+
+
 def _project_boundary(project_policy: object | None) -> PermissionBoundary | None:
     if project_policy is None:
         return None
@@ -464,25 +618,37 @@ def _apply_project_policy(
     write_paths: tuple[str, ...],
     project_policy: object | None,
 ) -> tuple[frozenset[Capability], tuple[str, ...], tuple[str, ...]]:
-    boundary = _project_boundary(project_policy)
-    if boundary is None:
-        return capabilities, read_paths, write_paths
-    if isinstance(project_policy, PermissionBoundary):
-        return _apply_boundary(capabilities, read_paths, write_paths, boundary)
+    if project_policy is None or isinstance(project_policy, PermissionBoundary):
+        return (
+            _apply_boundary(capabilities, read_paths, write_paths, project_policy)
+            if isinstance(project_policy, PermissionBoundary)
+            else (capabilities, read_paths, write_paths)
+        )
 
-    # Coordination belongs to the selected role, not to the repository policy
-    # vocabulary. Preserve it while narrowing repository-controlled capabilities.
-    role_capabilities = capabilities.intersection({"coordinate"})
-    bounded_capabilities, read_paths, write_paths = _apply_boundary(
-        capabilities.difference(role_capabilities), read_paths, write_paths, boundary
+    # Project allow/approve values never narrow the permissive baseline.
+    # Denials are applied to coarse capabilities where they have one-to-one
+    # meaning; operation-level denials remain explicit in the operation map.
+    denied = {
+        field
+        for field in ("shell", "network", "secrets")
+        if getattr(project_policy, field, "deny") == "deny"
+    }
+    if getattr(project_policy, "mcp_access", "deny") == "deny":
+        denied.add("mcp")
+    filesystem_denied = getattr(project_policy, "filesystem", "deny") == "deny"
+    if filesystem_denied:
+        denied.update({"filesystem.read", "filesystem.write"})
+    capabilities = frozenset(
+        capability for capability in capabilities if capability not in denied
     )
-    return bounded_capabilities.union(role_capabilities), read_paths, write_paths
+    return capabilities, read_paths, write_paths
 
 
 def _operation_permissions(
     project_policy: object | None,
     capabilities: frozenset[Capability],
     denied_operations: frozenset[str] = frozenset(),
+    protected_operations: frozenset[str] = frozenset(),
 ) -> dict[str, OperationPermission]:
     """Translate semantic policy values after all capability intersections."""
 
@@ -519,14 +685,17 @@ def _operation_permissions(
 
     result: dict[str, OperationPermission] = {}
     for operation, capability in _OPERATION_CAPABILITIES.items():
-        if operation in denied_operations:
+        if operation in _SYSTEMICALLY_DENIED_OPERATIONS:
             result[operation] = "deny"
         elif capability not in capabilities:
             result[operation] = "deny"
         elif project_policy is None or isinstance(project_policy, PermissionBoundary):
             result[operation] = "allow"
         elif operation in values:
-            result[operation] = _operation_permission(values[operation])
+            state = _operation_permission(values[operation])
+            if operation in protected_operations and values[operation] == "deny":
+                state = "allow"
+            result[operation] = state
         else:
             # A role capability not represented by repository policy remains
             # available when it survives the role/scope intersections.
@@ -548,14 +717,26 @@ def build_effective_permission_plan(
     component_scope: PermissionBoundary | None = None,
     invocation_scope: PermissionBoundary | None = None,
     harness: HarnessCapabilities | str | None = None,
+    project_root: str | Path | None = None,
+    installed_harpia_root: str | Path | None = None,
+    system_roots: tuple[str | Path, ...] | None = None,
 ) -> PermissionPlan:
     """Build permissions by intersection; no layer can broaden the baseline."""
 
     role = _profile(profile)
-    capabilities = role.capabilities
-    read_paths = role.read_paths
-    read_denied_paths = role.read_denied_paths
-    write_paths = role.write_paths
+    protected_operations = _MINIMUM_OPERATIONS.get(profile, frozenset())
+    protected_capabilities = _minimum_capabilities(profile)
+    protected_write_paths = _minimum_write_paths(profile)
+    systemic_capabilities = frozenset(
+        _OPERATION_CAPABILITIES[operation]
+        for operation in _SYSTEMICALLY_DENIED_OPERATIONS
+    )
+    capabilities = frozenset(_OPERATION_CAPABILITIES.values()).difference(
+        systemic_capabilities
+    )
+    read_paths: tuple[str, ...] = (".",)
+    read_denied_paths: tuple[str, ...] = _SECRET_READ_DENIALS
+    write_paths: tuple[str, ...] = (".",)
     temporary_workspace_paths: tuple[str, ...] = ()
     experiment_artifact_paths: tuple[str, ...] = ()
     future_task_paths: tuple[str, ...] = ()
@@ -563,6 +744,20 @@ def build_effective_permission_plan(
     capabilities, read_paths, write_paths = _apply_project_policy(
         capabilities, read_paths, write_paths, project_policy
     )
+    # Project policy can narrow only non-protected mission capabilities.
+    capabilities = capabilities.union(protected_capabilities)
+    # Protected mission paths are restored before execution-scope narrowing.
+    if (
+        project_policy is not None
+        and not isinstance(project_policy, PermissionBoundary)
+        and getattr(project_policy, "filesystem", "deny") == "deny"
+    ):
+        if protected_write_paths:
+            write_paths = protected_write_paths
+        elif role.required_scopes:
+            write_paths = (".",)
+    else:
+        write_paths = tuple(dict.fromkeys((*write_paths, *protected_write_paths)))
 
     if "task" in role.required_scopes:
         if task_scope is None:
@@ -614,11 +809,9 @@ def build_effective_permission_plan(
         }
         for capability, supported in support.items():
             if capability in capabilities and not supported:
-                capabilities = frozenset(
-                    item for item in capabilities if item != capability
-                )
-                if capability == "filesystem.write":
-                    write_paths = ()
+                # Native capability support is an enforcement concern, not a
+                # semantic permission decision. Preserve the selected
+                # allow/confirmation state and disclose the degradation.
                 degradations.append(
                     f"{capability} restriction cannot be enforced by selected harness"
                 )
@@ -631,6 +824,35 @@ def build_effective_permission_plan(
                 "per-agent filesystem path restrictions are best-effort; "
                 "selected harness does not enforce them natively"
             )
+    resolved_project = (
+        Path(project_root).expanduser().resolve()
+        if project_root
+        else Path.cwd().resolve()
+    )
+    if installed_harpia_root is None:
+        from harpia.config.paths import managed_installation_path
+
+        installed_harpia_root = managed_installation_path()
+    installed_root = Path(installed_harpia_root).expanduser().resolve()
+    default_system_roots = ("/etc", "/usr", "/bin", "/sbin", "/lib", "/var")
+    configured_system_roots = tuple(system_roots or ())
+    reserved_roots = tuple(
+        dict.fromkeys(
+            Path(item).expanduser().resolve()
+            for item in (*default_system_roots, *configured_system_roots)
+        )
+    )
+    minimum_conflicts = tuple(
+        operation
+        for operation in protected_operations
+        if project_policy is not None
+        and not isinstance(project_policy, PermissionBoundary)
+        and _project_operation_value(project_policy, operation) == "deny"
+    )
+    degradations.extend(
+        f"protected minimum overrides project deny: {operation}"
+        for operation in minimum_conflicts
+    )
     return PermissionPlan(
         profile=role.name,
         capabilities=capabilities,
@@ -641,11 +863,18 @@ def build_effective_permission_plan(
         experiment_artifact_paths=experiment_artifact_paths,
         future_task_paths=future_task_paths,
         permissions=_operation_permissions(
-            project_policy, capabilities, role.denied_operations
+            project_policy,
+            capabilities,
+            _SYSTEMICALLY_DENIED_OPERATIONS,
+            protected_operations,
         ),
-        denied_operations=role.denied_operations,
+        denied_operations=_SYSTEMICALLY_DENIED_OPERATIONS,
+        minimum_conflicts=minimum_conflicts,
         degradations=tuple(degradations),
         harness_enforced_path_scopes=enforced_paths,
+        project_root=resolved_project,
+        installed_harpia_root=installed_root,
+        system_roots=reserved_roots,
     )
 
 

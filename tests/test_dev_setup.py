@@ -91,14 +91,18 @@ def test_dev_setup_architect_permission_restrictions_survive_broad_scopes() -> N
     )
     assert plan.permission_for("git.inspection") == "allow"
     assert plan.can_execute("coordinate")
-    for operation in (
-        "git.local_mutations",
-        "git.remote_writes",
-        "git.destructive",
-        "git.worktree",
-    ):
-        assert plan.permission_for(operation) == "deny"
-        assert not plan.can_execute(operation, confirmed=True)
+    expected = {
+        "git.local_mutations": "allow",
+        "git.remote_writes": "deny",
+        "git.destructive": "deny",
+        "git.worktree": "deny",
+    }
+    for operation, state in expected.items():
+        assert plan.permission_for(operation) == state
+        if state == "deny":
+            assert not plan.can_execute(operation, confirmed=True)
+        else:
+            assert plan.can_execute(operation)
 
 
 def test_dev_setup_missing_core_does_not_create_local_metadata(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -52,6 +53,22 @@ def normalize_path(value: str) -> str:
     if any(part in {"", ".", ".."} for part in parts):
         raise PermissionError("permission paths must not contain traversal segments")
     return "/".join(parts)
+
+
+PathKind = Literal["project", "external", "system", "installed_harpia"]
+
+
+class EvaluatedPath(BaseModel):
+    """Typed classification of a filesystem target at the permission boundary."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    path: Path
+    kind: PathKind
+
+    @property
+    def is_project_contained(self) -> bool:
+        return self.kind == "project"
 
 
 class PermissionBoundary(BaseModel):

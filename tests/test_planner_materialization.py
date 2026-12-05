@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 from harpia.agents.materialization import plan_planner_materialization
 from harpia.config.project_config import ProjectPolicy
 
@@ -50,6 +52,10 @@ def test_unsupported_policy_restrictions_are_explicit(tmp_path: Path) -> None:
     assert planned.degradations == (
         "network restriction cannot be enforced by the selected harness",
         "secrets restriction cannot be enforced by the selected harness",
+        (
+            "per-agent filesystem path restrictions are best-effort; "
+            "selected harness does not enforce them natively"
+        ),
     )
 
 
@@ -86,3 +92,48 @@ def test_canonical_skill_is_portable_and_copied_byte_for_byte(tmp_path: Path) ->
         )
         skill = next(file for file in planned.files if file.path.name == "SKILL.md")
         assert skill.content.encode() == canonical
+
+
+def test_planner_opencode_metadata_uses_effective_plan(tmp_path: Path) -> None:
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "deny", "shell": "approve"}
+    )
+    planned = plan_planner_materialization(tmp_path, "OpenCode", policy)
+    frontmatter = next(
+        yaml.safe_load(item.content.split("---", 2)[1])
+        for item in planned.files
+        if item.path.name == "planner.md"
+    )
+    rules = frontmatter["permissions"]
+    assert {
+        "action": "edit",
+        "resource": ".harpia/tasks/**",
+        "effect": "allow",
+    } in rules
+    assert not any(
+        rule["action"] == "edit"
+        and rule["resource"] == "*"
+        and rule["effect"] == "allow"
+        for rule in rules
+    )
+    assert {"action": "shell", "resource": "*", "effect": "ask"} in rules
+    body = next(
+        item.content for item in planned.files if item.path.name == "planner.md"
+    )
+    assert "harness_mcp_startup`: deny" in body
+    assert "direct_agent_installation_access`: deny" in body
+
+
+def test_planner_opencode_projects_filesystem_approval_as_ask(
+    tmp_path: Path,
+) -> None:
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem": "approve"}
+    )
+    planned = plan_planner_materialization(tmp_path, "OpenCode", policy)
+    content = next(
+        item.content for item in planned.files if item.path.name == "planner.md"
+    )
+    rules = yaml.safe_load(content.split("---", 2)[1])["permissions"]
+    assert {"action": "read", "resource": "*", "effect": "ask"} in rules
+    assert {"action": "edit", "resource": "*", "effect": "ask"} in rules

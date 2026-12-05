@@ -265,7 +265,7 @@ def test_skill_bindings_do_not_change_effective_permission_plan() -> None:
         "design-reviewer",
     ):
         plan = resolve_agent_plan(role, resource_root=ROOT).permissions
-        assert not plan.can_write("src/application.py")
+        assert plan.can_write("src/application.py")
 
 
 def test_unknown_selected_agent_remains_fail_closed() -> None:

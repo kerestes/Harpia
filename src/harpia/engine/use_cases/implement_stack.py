@@ -77,7 +77,11 @@ def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:
         raise ValueError("Stack agent mapping refers to an unregistered agent")
     plans = tuple(
         resolve_agent_plan(
-            agent_id, resource_root=resource, approved_stack_plan=request.plan
+            agent_id,
+            resource_root=resource,
+            project_policy=config.policy,
+            project_root=root,
+            approved_stack_plan=request.plan,
         )
         for agent_id in selected_ids
     )
