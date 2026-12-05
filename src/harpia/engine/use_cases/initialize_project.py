@@ -12,6 +12,7 @@ from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
     plan_adopter_materialization,
     plan_context_reviewer_materialization,
+    plan_planner_materialization,
     plan_reviewer_materialization,
 )
 from harpia.config.global_config import (
@@ -41,7 +42,6 @@ from harpia.config.project_registry import (
 )
 from harpia.config.resources import resource_root
 from harpia.engine.requests import InitializeProjectRequest, InitInteraction
-from harpia.planner.materialization import plan_planner_materialization
 from harpia.scaffolding.writer import (
     ProjectFile,
     ProjectWriteError,

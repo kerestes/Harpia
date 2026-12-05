@@ -267,6 +267,13 @@ materialization path are implemented separately from initialization.
   post-materialization instructions are not yet executable as an end-to-end
   Harpia flow. Native harness artifacts do not guarantee runtime enforcement of
   the semantic adopter permission profile.
+
+- Canonical planner materialization is implemented under
+  `src/harpia/agents/materialization.py`; the obsolete planner package and
+  confirmed-unreferenced placeholder modules are absent, while `scaffolding`
+  remains the bounded file-application boundary. Accepted documentation and
+  consolidation residuals for this boundary are recorded in `decisions.md` and
+  the active task; they are not runtime behavior changes.
 - The declarative catalog at `catalog/stacks/` is versioned YAML validated by strict typed models and cross-resource reference checks. It includes backend/frontend choices, explicit `no-primary-database` and `no-auxiliary-store` sentinels, and contextual question sources.
 - `check_stack_compatibility` is a read-only, project-independent lookup for one
   non-blank name in exactly `language`, `framework`, `database`, or

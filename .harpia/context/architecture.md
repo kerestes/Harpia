@@ -663,9 +663,10 @@ not invoked in this environment.
   complete runtime enforcement.
 - `agents` loads explicitly registered canonical, harness-neutral agent resources
   and resolves a selected agent through its typed permission profile and skill
-  plan; agent content remains a separate distributable concern. It also
-  materializes the independent reviewer pair and resolved skills into native
-  OpenCode, Codex, and Claude Code files through bounded no-overwrite plans. The
+  plan; agent content remains a separate distributable concern. It owns planner
+  policy projection and materialization as well as materializing the independent
+  reviewer pair and resolved skills into native OpenCode, Codex, and Claude Code
+  files through bounded no-overwrite plans. The
   registry includes read-only
   `qa-engineer`, `security-reviewer`, `mcp-specialist`, `database-reviewer`,
   and `design-reviewer` gates, while `database-specialist` remains delegated
@@ -673,6 +674,17 @@ not invoked in this environment.
   delegation and its typed artifact, future-task, and temporary-workspace
   scopes are resolved by the shared permission layer.
 - `.harpia/` and `libraries/` remain tracked, harness-neutral sources.
+
+## Architecture reorganization residuals
+
+Canonical planner materialization is implemented in `agents.materialization`,
+and the obsolete planner package is absent from the source tree. The final
+architecture change nevertheless retains three operator-accepted Low residuals:
+`architecture.md` contains stale neighboring planner ownership wording,
+`README.md` has a resource-ownership heading placed within the Quick Start
+subsections, and `agents.materialization` contains duplicate `__all__`
+declarations. These are documentation/consolidation deviations, not corrected
+findings; they do not change the runtime boundary or behavior.
 
 ## Decisions and side effects
 

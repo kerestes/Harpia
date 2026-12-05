@@ -1,7 +1,7 @@
 from pathlib import Path
 
+from harpia.agents.materialization import plan_planner_materialization
 from harpia.config.project_config import ProjectPolicy
-from harpia.planner.materialization import plan_planner_materialization
 
 
 def test_renderers_are_deterministic_and_omit_model(tmp_path: Path) -> None:

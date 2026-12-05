@@ -74,6 +74,16 @@ Harpia initializes project metadata and structured context, registers the projec
 
 Full stack scaffolding is not implemented yet.
 
+## Repository resource ownership
+
+- `catalog/` contains declarative technology-discovery data, not executable workflows.
+- `libraries/` contains distributable harness-neutral agent and skill resources.
+- `templates/` contains starter project and global-configuration files.
+- `.harpia/` contains Harpia project context and task governance.
+- `build/`, `dist/`, and `*.egg-info/` are ignored generated packaging artifacts, not canonical source.
+
+Canonical planner and agent materialization is implemented under the `agents` runtime boundary; `scaffolding` remains the bounded file-application boundary.
+
 ### Configure your models
 
 Harpia separates agent responsibilities from the models assigned to those responsibilities.

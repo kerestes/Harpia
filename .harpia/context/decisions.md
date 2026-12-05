@@ -515,6 +515,17 @@
   `HARPIA-DEV-SETUP-001-CORR-003-INFO-003` baseline/live-runtime evidence limit
   remains informational. Exact evidence is in `.harpia/tasks/current.md`.
 
+- The operator approved promotion of `HARPIA-ARCHITECTURE-REORGANIZATION-001`
+  with three Low residual deviations accepted, not corrected:
+  `HARPIA-ARCHITECTURE-REORGANIZATION-001-LOW-001` records stale planner
+  ownership wording in `architecture.md`,
+  `HARPIA-ARCHITECTURE-REORGANIZATION-001-LOW-002` records the README
+  resource-ownership heading's incorrect Quick Start hierarchy position, and
+  `HARPIA-ARCHITECTURE-REORGANIZATION-001-LOW-003` records duplicate `__all__`
+  declarations in the consolidated agent materializer. Other agents may address
+  them separately, but that work is outside this task and is not evidence of
+  correction.
+
 ## Open
 
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
