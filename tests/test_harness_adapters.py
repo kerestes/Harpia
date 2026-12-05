@@ -35,6 +35,7 @@ def test_adapters_translate_one_stdio_definition_and_preserve_other_servers(
         ),
         encoding="utf-8",
     )
+
     def run_opencode(args, *, env, capture_output, text, check):
         assert args == [
             "opencode",
@@ -66,13 +67,11 @@ def test_adapters_translate_one_stdio_definition_and_preserve_other_servers(
     assert data["mcp"]["servers"]["harpia"] == {
         "type": "local",
         "command": [str(tmp_path / "bin" / "harpia-mcp")],
-        "protocol": "2026-07-28",
     }
     assert result.owned
     assert result.definition == {
         "type": "local",
         "command": [str(tmp_path / "bin" / "harpia-mcp")],
-        "protocol": "2026-07-28",
     }
 
     (home / ".codex").mkdir(parents=True)
@@ -138,7 +137,6 @@ def test_opencode_cli_registration_accepts_jsonc_and_preserves_unrelated_setting
         "type": "local",
         "command": ["other"],
     }
-
 
 
 def test_reserved_entry_is_replaced_and_idempotent(tmp_path: Path, monkeypatch) -> None:
@@ -209,7 +207,7 @@ def test_uninstall_removes_modified_reserved_registration_only(
     assert data["mcpServers"] == {"other": {"keep": True}}
 
 
-def test_opencode_definition_pins_protocol() -> None:
+def test_opencode_definition_uses_default_negotiation() -> None:
     from harpia.adapters.harness.opencode import OpenCodeAdapter
 
     assert OpenCodeAdapter(home=Path("/tmp/isolated")).definition(
@@ -217,11 +215,10 @@ def test_opencode_definition_pins_protocol() -> None:
     ) == {
         "type": "local",
         "command": ["harpia-mcp"],
-        "protocol": "2026-07-28",
     }
 
 
-def test_opencode_registration_persists_protocol_without_replacing_entry_fields(
+def test_opencode_registration_preserves_fields_without_unneeded_protocol_pin(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
@@ -266,7 +263,6 @@ def test_opencode_registration_persists_protocol_without_replacing_entry_fields(
     actual = json.loads(target.read_text(encoding="utf-8"))
     assert actual["mcp"]["servers"]["harpia"] == {
         **existing_entry,
-        "protocol": "2026-07-28",
     }
     assert actual["mcp"]["servers"]["other"] == {
         "type": "local",
@@ -296,7 +292,7 @@ def test_opencode_cli_success_is_not_enough_without_matching_protocol_postcondit
     assert marker not in result.message
 
 
-def test_opencode_command_failure_is_useful_and_sanitized(
+def test_opencode_command_failure_retains_bounded_sanitized_diagnostic(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
@@ -315,7 +311,7 @@ def test_opencode_command_failure_is_useful_and_sanitized(
 
     assert result.status == "failed"
     assert "command failure" in result.message.lower()
-    assert marker not in result.message
+    assert marker in result.message
 
 
 def test_opencode_configuration_read_failure_has_distinct_category(
@@ -342,9 +338,15 @@ def test_opencode_cli_wrong_command_is_not_reported_as_registered(
     target = home / ".config" / "opencode" / "opencode.json"
     target.parent.mkdir(parents=True)
     target.write_text(
-        json.dumps({"mcp": {"servers": {"harpia": {
-            "type": "local", "command": ["wrong-command"]
-        }}}}),
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "harpia": {"type": "local", "command": ["wrong-command"]}
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -360,7 +362,7 @@ def test_opencode_cli_wrong_command_is_not_reported_as_registered(
     assert document["mcp"]["servers"]["harpia"]["command"] == ["wrong-command"]
 
 
-def test_opencode_jsonc_protocol_write_preserves_string_values_and_unrelated_entries(
+def test_opencode_jsonc_cleanup_preserves_string_values_and_unrelated_entries(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
@@ -405,13 +407,14 @@ def test_opencode_jsonc_protocol_write_preserves_string_values_and_unrelated_ent
     assert document["text"] == semantic_text
     assert document["nested"] == ["comma,}", "comma,]"]
     assert document["mcp"]["servers"]["harpia"]["cwd"] == "/keep"
-    assert document["mcp"]["servers"]["harpia"]["protocol"] == "2026-07-28"
+    assert "protocol" not in document["mcp"]["servers"]["harpia"]
     assert document["mcp"]["servers"]["other"] == {
-        "type": "local", "command": ["other"]
+        "type": "local",
+        "command": ["other"],
     }
 
 
-def test_opencode_registration_detects_configuration_change_before_protocol_write(
+def test_opencode_registration_keeps_matching_entry_without_write_boundary_probe(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
@@ -457,13 +460,13 @@ def test_opencode_registration_detects_configuration_change_before_protocol_writ
     adapter._read_layers = concurrent_read  # type: ignore[method-assign]
     result = adapter.register(McpServerDefinition("harpia", ("harpia-mcp",)))
 
-    assert result.status != "completed"
+    assert result.status == "completed"
     assert json.loads(target.read_text(encoding="utf-8"))["theme"] == "concurrent edit"
     document = json.loads(target.read_text(encoding="utf-8"))
     assert "protocol" not in document["mcp"]["servers"]["harpia"]
 
 
-def test_opencode_registration_is_idempotent_for_already_pinned_entry(
+def test_opencode_registration_is_idempotent_for_matching_entry_without_protocol_pin(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/opencode")
@@ -478,7 +481,6 @@ def test_opencode_registration_is_idempotent_for_already_pinned_entry(
                         "harpia": {
                             "type": "local",
                             "command": ["harpia-mcp"],
-                            "protocol": "2026-07-28",
                             "environment": {"KEEP": "value"},
                         }
                     }
@@ -497,7 +499,6 @@ def test_opencode_registration_is_idempotent_for_already_pinned_entry(
 
     assert result.status == "completed"
     assert target.read_bytes() == original
-
 
 
 def test_opencode_registration_result_is_canonical_when_preserving_entry_options(
@@ -530,11 +531,10 @@ def test_opencode_registration_result_is_canonical_when_preserving_entry_options
 
     assert result.status == "completed"
     assert result.owned
-    assert stored == {**existing, "protocol": "2026-07-28"}
+    assert stored == existing
     assert result.definition == {
         "type": "local",
         "command": ["harpia-mcp"],
-        "protocol": "2026-07-28",
     }
     assert "KEEP" not in json.dumps(result.definition)
 
@@ -546,13 +546,14 @@ def test_opencode_unterminated_jsonc_block_comment_fails_before_cli_rewrite(
     home = tmp_path / "home"
     target = home / ".config" / "opencode" / "opencode.jsonc"
     target.parent.mkdir(parents=True)
-    contents = '{"mcp":{"servers":{}}} /* unterminated ,} ] \"quoted\\\\'
+    contents = '{"mcp":{"servers":{}}} /* unterminated ,} ] "quoted\\\\'
     target.write_text(contents, encoding="utf-8")
     calls: list[bool] = []
     adapter = OpenCodeAdapter(
         home=home,
-        command_runner=lambda *args, **kwargs: calls.append(True)
-        or SimpleNamespace(returncode=0, stdout="", stderr=""),
+        command_runner=lambda *args, **kwargs: (
+            calls.append(True) or SimpleNamespace(returncode=0, stdout="", stderr="")
+        ),
     )
 
     result = adapter.register(McpServerDefinition("harpia", ("harpia-mcp",)))
@@ -604,14 +605,10 @@ def test_opencode_block_comment_escaped_text_and_json_strings_are_preserved(
     preserved = 'escaped quote: " and slash: \\ plus ,} and ,]'
     document = {
         "text": preserved,
-        "mcp": {
-            "servers": {
-                "harpia": {"type": "local", "command": ["harpia-mcp"]}
-            }
-        },
+        "mcp": {"servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}},
     }
     target.write_text(
-        "/* block comment has ,} ,] and escaped quote \" plus slash \\\\ */\n"
+        '/* block comment has ,} ,] and escaped quote " plus slash \\\\ */\n'
         + json.dumps(document),
         encoding="utf-8",
     )
@@ -631,7 +628,7 @@ def test_opencode_block_comment_escaped_text_and_json_strings_are_preserved(
     assert error is None
     assert parsed is not None
     assert parsed["text"] == preserved
-    assert parsed["mcp"]["servers"]["harpia"]["protocol"] == "2026-07-28"
+    assert "protocol" not in parsed["mcp"]["servers"]["harpia"]
 
 
 def test_opencode_conflicting_entries_across_global_layers_fail_closed(
@@ -651,7 +648,6 @@ def test_opencode_conflicting_entries_across_global_layers_fail_closed(
                         "harpia": {
                             "type": "local",
                             "command": ["harpia-mcp"],
-                            "protocol": "2026-07-28",
                         }
                     }
                 }
@@ -661,13 +657,7 @@ def test_opencode_conflicting_entries_across_global_layers_fail_closed(
     )
     jsonc_path.write_text(
         json.dumps(
-            {
-                "mcp": {
-                    "servers": {
-                        "harpia": {"type": "local", "command": ["other"]}
-                    }
-                }
-            }
+            {"mcp": {"servers": {"harpia": {"type": "local", "command": ["other"]}}}}
         ),
         encoding="utf-8",
     )
@@ -736,8 +726,9 @@ def test_opencode_jsonc_comment_removal_cannot_fuse_tokens(
 
     result = OpenCodeAdapter(
         home=home,
-        command_runner=lambda *args, **kwargs: calls.append(True)
-        or SimpleNamespace(returncode=0, stdout="", stderr=""),
+        command_runner=lambda *args, **kwargs: (
+            calls.append(True) or SimpleNamespace(returncode=0, stdout="", stderr="")
+        ),
     ).register(McpServerDefinition("harpia", ("harpia-mcp",)))
 
     assert result.status != "completed"
@@ -745,7 +736,7 @@ def test_opencode_jsonc_comment_removal_cannot_fuse_tokens(
     assert target.read_bytes() == original
 
 
-def test_opencode_protocol_write_detects_edit_at_replace_boundary(
+def test_opencode_registration_preserves_configuration_without_unneeded_protocol_pin(
     tmp_path: Path, monkeypatch
 ) -> None:
 
@@ -757,9 +748,7 @@ def test_opencode_protocol_write_detects_edit_at_replace_boundary(
         json.dumps(
             {
                 "mcp": {
-                    "servers": {
-                        "harpia": {"type": "local", "command": ["harpia-mcp"]}
-                    }
+                    "servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}
                 },
                 "theme": "before",
             }
@@ -790,9 +779,9 @@ def test_opencode_protocol_write_detects_edit_at_replace_boundary(
     ).register(McpServerDefinition("harpia", ("harpia-mcp",)))
 
     latest = json.loads(target.read_text(encoding="utf-8"))
-    assert boundary_reads >= 3
-    assert result.status != "completed"
-    assert latest["theme"] == "concurrent edit"
+    assert boundary_reads == 0
+    assert result.status == "completed"
+    assert latest["theme"] == "before"
     assert "protocol" not in latest["mcp"]["servers"]["harpia"]
 
 
@@ -806,15 +795,27 @@ def test_opencode_previously_owned_conflicting_layers_fail_without_changes(
     json_path = config_dir / "opencode.json"
     jsonc_path = config_dir / "opencode.jsonc"
     json_path.write_text(
-        json.dumps({"mcp": {"servers": {"harpia": {
-            "type": "local", "command": ["/old/harpia-mcp"]
-        }}}}),
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "harpia": {"type": "local", "command": ["/old/harpia-mcp"]}
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     jsonc_path.write_text(
-        json.dumps({"mcp": {"servers": {"harpia": {
-            "type": "local", "command": ["/other/harpia-mcp"]
-        }}}}),
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "harpia": {"type": "local", "command": ["/other/harpia-mcp"]}
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     before = (json_path.read_bytes(), jsonc_path.read_bytes())
@@ -822,8 +823,9 @@ def test_opencode_previously_owned_conflicting_layers_fail_without_changes(
 
     result = OpenCodeAdapter(
         home=home,
-        command_runner=lambda *args, **kwargs: calls.append(True)
-        or SimpleNamespace(returncode=0, stdout="", stderr=""),
+        command_runner=lambda *args, **kwargs: (
+            calls.append(True) or SimpleNamespace(returncode=0, stdout="", stderr="")
+        ),
     ).register(
         McpServerDefinition("harpia", ("/new/harpia-mcp",)), previously_owned=True
     )
@@ -845,9 +847,15 @@ def test_opencode_unreadable_post_cli_configuration_is_non_success(
         nonlocal cli_ran
         cli_ran = True
         target.write_text(
-            json.dumps({"mcp": {"servers": {"harpia": {
-                "type": "local", "command": ["harpia-mcp"]
-            }}}}),
+            json.dumps(
+                {
+                    "mcp": {
+                        "servers": {
+                            "harpia": {"type": "local", "command": ["harpia-mcp"]}
+                        }
+                    }
+                }
+            ),
             encoding="utf-8",
         )
         return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -938,7 +946,7 @@ def test_active_and_archived_opencode_task_signatures_are_valid_yaml(
     assert "### Medium" in archived_task and "### Low" in archived_task
 
 
-def test_opencode_stale_migration_preserves_edit_at_write_boundary(
+def test_opencode_stale_migration_preserves_edit_at_guarded_write(
     tmp_path: Path, monkeypatch
 ) -> None:
     import harpia.adapters.harness.opencode as opencode_module
@@ -953,9 +961,7 @@ def test_opencode_stale_migration_preserves_edit_at_write_boundary(
             {
                 "theme": "before",
                 "mcp": {
-                    "servers": {
-                        "harpia": {"type": "local", "command": [old_command]}
-                    }
+                    "servers": {"harpia": {"type": "local", "command": [old_command]}}
                 },
             }
         ),
@@ -984,6 +990,7 @@ def test_opencode_stale_migration_preserves_edit_at_write_boundary(
     assert result.status != "completed"
     assert latest["theme"] == "concurrent edit"
     assert latest["mcp"]["servers"]["harpia"]["command"] == [old_command]
+
 
 def test_opencode_write_events_include_pid_target_and_no_config_contents(
     tmp_path: Path, monkeypatch

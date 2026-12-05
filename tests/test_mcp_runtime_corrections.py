@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +29,17 @@ from harpia.install.paths import (
     launcher_content,
 )
 from harpia.install.uninstaller import apply_uninstall, build_uninstall_plan
+
+
+@pytest.fixture(autouse=True)
+def fake_selected_harness_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bin_dir = tmp_path / "harness-bin"
+    bin_dir.mkdir()
+    for name in ("opencode", "codex", "claude"):
+        executable = bin_dir / name
+        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
 
 
 class Gateway:
@@ -72,6 +84,11 @@ class Runner:
     def run(self, args, *, cwd=None, env=None):
         del cwd, env
         self.calls.append(tuple(args))
+        if "pip" in args and "wheel" in args:
+            wheel_dir = Path(args[args.index("--wheel-dir") + 1])
+            wheel_dir.mkdir(parents=True, exist_ok=True)
+            (wheel_dir / "fixture-py3-none-any.whl").write_bytes(b"wheel")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         if "harpia.install.continuation" in args:
             return SimpleNamespace(
                 returncode=self.continuation_code,
@@ -192,6 +209,7 @@ def test_uninstall_removes_modified_reserved_entry_and_preserves_other_settings(
         "settings": {"keep": True},
         "mcpServers": {"other": {"command": "other"}},
     }
+
 
 @pytest.mark.parametrize(
     "stdout, expected",
@@ -322,7 +340,7 @@ def test_reinstall_registration_targets_new_canonical_launcher(
     from harpia.adapters.harness import RegistrationResult
 
     class Adapter:
-        harness = "Test Harness"
+        harness = "OpenCode"
         target = tmp_path / "harness.json"
         definition_seen: dict[str, object] | None = None
 
@@ -421,7 +439,7 @@ def test_partial_registration_failure_restores_previous_harness_files(
     assert second.target.read_text(encoding="utf-8") == "old-second"
 
 
-def test_opencode_stale_migration_preserves_existing_options_and_sets_protocol(
+def test_opencode_stale_migration_preserves_existing_options_without_protocol_pin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("shutil.which", lambda _: None)
@@ -464,7 +482,6 @@ def test_opencode_stale_migration_preserves_existing_options_and_sets_protocol(
         "environment": {"KEEP": "yes"},
         "cwd": "/keep",
         "timeout": 3000,
-        "protocol": "2026-07-28",
     }
     assert document["mcp"]["servers"]["other"] == {"command": ["other"]}
     assert document["theme"] == "dark"
@@ -490,7 +507,7 @@ def test_opencode_malformed_post_cli_configuration_fails_closed(
     assert target.read_text(encoding="utf-8") == '{ "mcp": ['
 
 
-def test_registration_suppresses_only_unselected_unavailable_harnesses(
+def test_registration_rejects_selected_unavailable_harness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import harpia.install.registration as module
@@ -519,14 +536,10 @@ def test_registration_suppresses_only_unselected_unavailable_harnesses(
     monkeypatch.setattr(module, "supported_adapters", lambda home: adapters)
     content = b"#!/bin/sh\n"
 
-    warnings, results = module.register_installation(
-        tmp_path / "harpia-mcp", content, content, selected_harness="OpenCode"
-    )
-
-    assert warnings == ()
-    assert [(result.harness, result.status) for result in results] == [
-        ("OpenCode", "skipped")
-    ]
+    with pytest.raises(RuntimeError, match="completed.*owned"):
+        module.register_installation(
+            tmp_path / "harpia-mcp", content, content, selected_harness="OpenCode"
+        )
 
 
 def test_opencode_rejects_malformed_preexisting_configuration_without_cli(
@@ -541,8 +554,9 @@ def test_opencode_rejects_malformed_preexisting_configuration_without_cli(
 
     result = OpenCodeAdapter(
         home=home,
-        command_runner=lambda *args, **kwargs: calls.append(True)
-        or SimpleNamespace(returncode=0, stdout="", stderr=""),
+        command_runner=lambda *args, **kwargs: (
+            calls.append(True) or SimpleNamespace(returncode=0, stdout="", stderr="")
+        ),
     ).register(McpServerDefinition("harpia", ("harpia-mcp",)))
 
     assert result.status != "completed"
@@ -562,15 +576,30 @@ def test_reinstall_aborts_on_previously_owned_opencode_layer_conflict(
     json_path = config_dir / "opencode.json"
     jsonc_path = config_dir / "opencode.jsonc"
     json_path.write_text(
-        json.dumps({"mcp": {"servers": {"harpia": {
-            "type": "local", "command": ["/old/harpia-mcp"]
-        }}}}),
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "harpia": {"type": "local", "command": ["/old/harpia-mcp"]}
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     jsonc_path.write_text(
-        json.dumps({"mcp": {"servers": {"harpia": {
-            "type": "local", "command": ["/different/harpia-mcp"]
-        }}}}),
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "harpia": {
+                            "type": "local",
+                            "command": ["/different/harpia-mcp"],
+                        }
+                    }
+                }
+            }
+        ),
         encoding="utf-8",
     )
     before = (json_path.read_bytes(), jsonc_path.read_bytes())

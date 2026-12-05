@@ -8,7 +8,13 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from .base import AdapterObservation, FileHarnessAdapter, result, write_text_atomic
+from .base import (
+    AdapterObservation,
+    FileHarnessAdapter,
+    parse_named_health_output,
+    result,
+    write_text_atomic,
+)
 from .registration import McpServerDefinition, RegistrationOwnership, RegistrationResult
 
 _TABLE = re.compile(r"^\s*(\[\[.*\]\]|\[.*\])\s*(?:#.*)?\s*$")
@@ -17,6 +23,37 @@ _TABLE = re.compile(r"^\s*(\[\[.*\]\]|\[.*\])\s*(?:#.*)?\s*$")
 class CodexAdapter(FileHarnessAdapter):
     harness = "Codex"
     executable = "codex"
+
+    def parse_health_output(self, stdout: str, stderr: str) -> tuple[bool, str]:
+        document, error, _ = self._read()
+        if error:
+            return False, f"{self.harness} configuration is unreadable: {error}"
+        if not document:
+            return False, f"{self.harness} configuration has no Harpia entry"
+        servers = document.get("mcp_servers")
+        entry = servers.get("harpia") if isinstance(servers, dict) else None
+        if not isinstance(entry, dict):
+            return False, f"{self.harness} configuration has no Harpia entry"
+        command = entry.get("command")
+        args = entry.get("args", [])
+        if (
+            not isinstance(command, str)
+            or not command
+            or Path(command).name != "harpia-mcp"
+            or not isinstance(args, list)
+            or not all(isinstance(item, str) for item in args)
+        ):
+            return False, f"{self.harness} Harpia configuration command is invalid"
+        return parse_named_health_output(
+            stdout,
+            stderr,
+            harness=self.harness,
+            expected_command=[command, *args],
+        )
+
+    @property
+    def health_command(self) -> tuple[str, ...]:
+        return (self.executable, "mcp", "list")
 
     @property
     def target(self) -> Path:
@@ -89,7 +126,10 @@ class CodexAdapter(FileHarnessAdapter):
         if current is None:
             if not self._available():
                 return result(
-                    self, server, status="skipped", definition=definition,
+                    self,
+                    server,
+                    status="skipped",
+                    definition=definition,
                     message="Codex executable is unavailable",
                 )
             updated = (
@@ -101,7 +141,10 @@ class CodexAdapter(FileHarnessAdapter):
             updated = _replace_table(text, f"mcp_servers.{server.name}", definition)
             if not migrating and not self._available():
                 return result(
-                    self, server, status="skipped", definition=definition,
+                    self,
+                    server,
+                    status="skipped",
+                    definition=definition,
                     message="Codex executable is unavailable",
                 )
         latest_document, latest_error, latest_text = self._read()

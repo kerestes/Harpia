@@ -5,14 +5,15 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-import unicodedata
+import tempfile
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
-from harpia.adapters.harness import RegistrationResult
+from harpia.adapters.harness import RegistrationResult, supported_adapters
+from harpia.adapters.harness.base import _safe_diagnostic
 from harpia.adapters.harness.registration import (
     RegistrationStatus,
     json_compatible_definition,
@@ -37,11 +38,20 @@ def _continuation_artifacts(root: Path, *, staging: bool) -> tuple[Path, ...]:
 
 
 def _read_continuation(
-    result: CommandResult, root: Path, *, staging: bool
+    result: CommandResult,
+    root: Path,
+    *,
+    staging: bool,
+    selected_harness: str | None = None,
 ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
-        raise RealInstallError(f"Managed installation continuation failed: {detail}")
+        safe_detail = _safe_diagnostic(detail)
+        raise RealInstallError(
+            f"Managed installation continuation failed: {safe_detail}"
+            if safe_detail
+            else "Managed installation continuation failed"
+        )
     try:
         payload = json.loads(result.stdout.strip())
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
@@ -72,7 +82,6 @@ def _read_continuation(
         "OpenCode": {
             "type": "local",
             "command": [expected_command],
-            "protocol": "2026-07-28",
         },
         "Codex": {"command": expected_command, "args": []},
         "Claude Code": {"type": "stdio", "command": expected_command, "args": []},
@@ -131,7 +140,22 @@ def _read_continuation(
             raise RealInstallError(
                 "Managed installation continuation returned invalid registrations"
             ) from exc
-        if definition != expected_definitions[harness]:
+        expected_definition = expected_definitions[harness]
+        if harness == "OpenCode":
+            valid_opencode = (
+                isinstance(definition, dict)
+                and definition.get("type") == "local"
+                and definition.get("command") == [expected_command]
+                and set(definition).issubset({"type", "command", "protocol"})
+                and definition.get("protocol", "auto")
+                in {"legacy", "auto", "2026-07-28"}
+            )
+            if not valid_opencode:
+                raise RealInstallError(
+                    "Managed installation continuation returned "
+                    "incoherent registrations"
+                )
+        elif definition != expected_definition:
             raise RealInstallError(
                 "Managed installation continuation returned incoherent registrations"
             )
@@ -148,6 +172,21 @@ def _read_continuation(
                 owned=item["owned"],
             )
         )
+    if not staging and selected_harness is not None:
+        selected = [
+            item
+            for item in registrations
+            if item.harness == selected_harness and item.name == "harpia"
+        ]
+        if (
+            len(selected) != 1
+            or selected[0].status != "completed"
+            or not selected[0].owned
+        ):
+            raise RealInstallError(
+                "Managed installation continuation did not provide a completed, "
+                "owned registration for the selected harness"
+            )
     missing = tuple(
         str(path)
         for path in _continuation_artifacts(root, staging=staging)
@@ -162,11 +201,45 @@ def _read_continuation(
 
 
 def _terminal_safe_text(value: str) -> str:
-    """Prevent protocol text from injecting terminal control characters."""
+    """Return bounded protocol text without terminal controls or credentials."""
 
-    return "".join(
-        " " if unicodedata.category(char).startswith("C") else char for char in value
-    )
+    return _safe_diagnostic(value)
+
+
+def _clean_source_copy(repository: Path, destination: Path) -> None:
+    """Copy source while excluding generated artifacts from the checkout."""
+
+    ignored = shutil.ignore_patterns("build", "dist", "*.egg-info", ".venv")
+    shutil.copytree(repository, destination, ignore=ignored)
+
+
+def _run_package_command(
+    runner: CommandRunner, args: tuple[str, ...], *, cwd: Path, failure: str
+) -> None:
+    result = runner.run(args, cwd=cwd)
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        safe_detail = _safe_diagnostic(detail)
+        raise RealInstallError(f"{failure}: {safe_detail}" if safe_detail else failure)
+
+
+def _verify_selected_harness(harness: str) -> None:
+    """Require native health evidence for the selected harness."""
+
+    adapter = supported_adapters(home=Path.home()).get(harness)
+    if adapter is None:
+        raise RealInstallError(
+            f"No adapter is available for selected harness: {harness}"
+        )
+    verifier = getattr(adapter, "verify_health", None)
+    if not callable(verifier):
+        raise RealInstallError(f"{harness} health verification is unavailable")
+    result = verifier(timeout_seconds=30.0)
+    if not isinstance(result, tuple) or len(result) != 2 or result[0] is not True:
+        message = (
+            result[1] if isinstance(result, tuple) and len(result) == 2 else "failed"
+        )
+        raise RealInstallError(f"{harness} MCP health verification failed: {message}")
 
 
 class StagingLifecycle:
@@ -219,7 +292,10 @@ class StagingLifecycle:
                 args.extend(("--previous-root", str(previous_root)))
             result = self._runner.run(tuple(args), cwd=repository)
             continuation_warnings, continuation_registrations = _read_continuation(
-                result, continuation_root, staging=staging
+                result,
+                continuation_root,
+                staging=staging,
+                selected_harness=None if staging else continuation.harness,
             )
             warnings.extend(continuation_warnings)
             registrations.extend(continuation_registrations)
@@ -237,13 +313,59 @@ class StagingLifecycle:
                 raise RealInstallError(
                     f"Managed venv has no interpreter: {interpreter}"
                 )
-            self._progress("Installing Harpia package")
-            install_result = self._runner.run(
-                (str(interpreter), "-m", "pip", "install", "."), cwd=repository
-            )
-            if install_result.returncode != 0:
-                detail = install_result.stderr.strip() or install_result.stdout.strip()
-                raise RealInstallError(f"Harpia package installation failed: {detail}")
+            self._progress("Building Harpia wheel from a clean source copy")
+            with tempfile.TemporaryDirectory(prefix="harpia-build-") as temporary:
+                temporary_root = Path(temporary)
+                source_copy = temporary_root / "source"
+                wheel_directory = temporary_root / "wheel"
+                wheel_directory.mkdir()
+                _clean_source_copy(repository, source_copy)
+                _run_package_command(
+                    self._runner,
+                    (
+                        str(interpreter),
+                        "-m",
+                        "pip",
+                        "wheel",
+                        "--no-deps",
+                        "--no-cache-dir",
+                        "--wheel-dir",
+                        str(wheel_directory),
+                        str(source_copy),
+                    ),
+                    cwd=source_copy,
+                    failure="Harpia wheel build failed",
+                )
+                wheels = tuple(wheel_directory.glob("*.whl"))
+                if len(wheels) != 1:
+                    raise RealInstallError(
+                        "Harpia wheel build did not produce exactly one wheel"
+                    )
+                self._progress("Installing Harpia wheel")
+                _run_package_command(
+                    self._runner,
+                    (
+                        str(interpreter),
+                        "-m",
+                        "pip",
+                        "install",
+                        "--no-cache-dir",
+                        str(wheels[0]),
+                    ),
+                    cwd=source_copy,
+                    failure="Harpia wheel installation failed",
+                )
+                self._progress("Checking the managed MCP import")
+                _run_package_command(
+                    self._runner,
+                    (
+                        str(interpreter),
+                        "-c",
+                        "import harpia.adapters.mcp.server",
+                    ),
+                    cwd=source_copy,
+                    failure="Managed MCP import smoke test failed",
+                )
             self._progress("Preparing under the managed interpreter")
             run_continuation(stage, staging=True)
 
@@ -260,13 +382,18 @@ class StagingLifecycle:
             run_continuation(
                 root, staging=False, previous_root=root if old_present else None
             )
+            self._progress("Verifying the selected harness")
+            _verify_selected_harness(continuation.harness)
         except (InstallError, OSError) as exc:
-            rollback_error: Exception | None = None
-            try:
-                # Restore references while both roots still exist; only then
-                # displace/remove the replacement and recover the old root.
-                if swapped:
+            rollback_errors: list[Exception] = []
+            # Every restoration class is attempted independently.  A harness
+            # verification error must not strand launchers or the old root.
+            if swapped:
+                try:
                     restore_references()
+                except Exception as restore_exc:
+                    rollback_errors.append(restore_exc)
+            try:
                 if old_root_moved:
                     if not backup.exists() or backup.is_symlink():
                         raise OSError(
@@ -285,13 +412,17 @@ class StagingLifecycle:
                         shutil.rmtree(displaced)
                 elif swapped and root.exists() and not root.is_symlink():
                     shutil.rmtree(root)
+            except Exception as restore_exc:
+                rollback_errors.append(restore_exc)
+            try:
                 if stage.exists() and not stage.is_symlink():
                     shutil.rmtree(stage)
-            except (OSError, RealInstallError) as restore_exc:
-                rollback_error = restore_exc
-            if rollback_error is not None:
+            except Exception as cleanup_exc:
+                rollback_errors.append(cleanup_exc)
+            if rollback_errors:
+                detail = "; ".join(str(item) for item in rollback_errors)
                 raise RealInstallError(
-                    f"{exc}; safe lifecycle rollback failed: {rollback_error}; "
+                    f"{exc}; safe lifecycle rollback failed: {detail}; "
                     f"retaining managed root {root}"
                 ) from exc
             raise

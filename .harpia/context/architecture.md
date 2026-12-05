@@ -381,11 +381,14 @@ uninstall.sh or harpia uninstall
   -> explicit disposable managed-root removal
 ```
 
-The installer builds a replacement in a staging root, promotes it only after
-staging finalization, then performs canonical finalization and registration. A
-clean reinstall is verified. Recognized old Harpia launchers and reserved MCP
-references are migrated; unrelated or conflicting external targets are
-preserved and reported.
+The installer builds a replacement in a staging root. It copies the repository
+to a disposable source tree excluding generated build artifacts, builds exactly
+one wheel with the managed interpreter, installs that wheel, and runs the
+managed MCP import smoke test before continuation or promotion. It promotes
+only after staging finalization, then performs canonical finalization,
+registration, and selected-harness health verification. A clean reinstall is
+verified. Recognized old Harpia launchers and reserved MCP references are
+migrated; unrelated or conflicting external targets are preserved and reported.
 
 Runtime onboarding is coordinated by `install.onboarding` through a typed
 collaborator protocol; `installer.py` supplies the adapter to prompts, gateway,
@@ -420,6 +423,22 @@ though that fallback does not execute setup again; and tests do not observe the
 official installer's `run_shell()` call, leaving that authorization boundary
 without deterministic coverage. These limitations are not described as fixed.
 
+After onboarding, compute placement is derived from the selected endpoint:
+loopback `localhost`/`127.0.0.1` invokes inspection-only NVIDIA, AMD, and Intel
+probes; a confirmed local GPU persists `gpu`, a clean no-GPU result persists
+`cpu`, and a local detector failure persists `unknown`. A non-loopback endpoint
+skips local hardware probing and persists `remote`. These values cross the
+managed continuation boundary and are validated by the global configuration
+schema.
+
+Selected-harness health is an adapter boundary. OpenCode uses `opencode mcp
+list`, Codex uses `codex mcp list`, and Claude Code uses `claude mcp get harpia`,
+with a bounded 30-second timeout and one supported retry. Each adapter validates
+readable configuration, exactly one named `harpia` record, positive
+non-ambiguous status, and exposed command/type/protocol fields. Health parses
+stdout and stderr together and uses the shared bounded diagnostic sanitizer;
+missing, unreadable, contradictory, or mismatched state fails closed.
+
 ## Lifecycle invariant and failure boundary
 
 **Never remove the managed runtime while a `harpia` registration may still
@@ -428,16 +447,16 @@ point to it.**
 The implementation orders registration removal before external-launcher and
 managed-root removal, validates the canonical path, and uses staging/backup
 restoration for normal install failure paths. A known preserved reserved
-registration blocks disposable-root removal. Unreadable or ambiguous harness
-classification remains an accepted limitation outside this correction scope;
-it must not be presented as resolved. A failed continuation must return
+registration blocks disposable-root removal. Unreadable or ambiguous uninstall
+classification remains an accepted limitation outside this correction scope; it
+must not be presented as resolved. A failed continuation must return
 non-success and must not claim completion.
 
 This is the governing invariant and is covered in the tested normal paths, but
-not an absolute transaction guarantee: the accepted OpenCode multi-layer
-snapshot limitation can leave a layer pointing at a replacement runtime during
-rollback. The residual is recorded in `current_state.md` and `decisions.md`; it
-is not described as resolved here.
+not an absolute transaction guarantee. Post-promotion recovery independently
+attempts harness-layer restoration, external-launcher restoration, old-root
+recovery, and staging cleanup, then verifies final state and aggregates errors.
+Concurrent edits and symlink-state ambiguity remain outside the MVP guarantee.
 
 ## Stage 1 — Host bootstrap
 
@@ -449,7 +468,9 @@ The host Python performs only dependency-light work:
   typed selected-model response;
 - user authorization and selection of the Ollaya model;
 - creation of a staging or managed virtual environment;
-- `python -m pip install .` using the managed interpreter.
+- clean-source wheel build and installation using the managed interpreter,
+  followed by `import harpia.adapters.mcp.server` through that interpreter
+  before promotion.
 
 The host phase must not import dependency-heavy configuration modules merely to
 continue installation. The declared package dependencies belong in the managed
@@ -480,8 +501,11 @@ The continuation owns dependency-dependent work:
 `continuation.py` remains the managed-interpreter entrypoint and protocol
 coordinator: it delegates local finalization and external registration, checks
 required artifacts, and emits completion only after those steps succeed.
-Registration rollback retains its existing adapter-target snapshot scope; the
-accepted OpenCode multi-layer rollback limitation remains unresolved.
+Registration rollback snapshots every adapter target exposed by the adapter,
+including both OpenCode JSON layers, and both external launchers. It attempts
+all harness and launcher restorations before verifying them and aggregates
+failures. This is bounded compensation, not a general transaction or atomic
+concurrency guarantee.
 
 The continuation state is typed, restricted to non-secret values, and must
 return an explicit machine-readable completion status. Missing, malformed, or
@@ -490,17 +514,11 @@ Staging validates returned registration records against supported harnesses,
 user scope, the reserved `harpia` name, expected definitions, allowed statuses,
 and per-harness uniqueness. It sanitizes registration and warning text before
 presentation. Target paths are checked as absolute with expected basenames, not
-bound to harness-specific configuration paths; the parser does not require an
-outcome for the selected harness. Nonzero continuation and pip failures may
-still display raw child-process output; these are accepted limitations.
-Staging validates each returned registration against supported harnesses,
-user scope, the reserved `harpia` name, its expected definition, allowed status,
-and per-harness uniqueness. It sanitizes warning and registration messages
-before terminal presentation. Target paths are checked as absolute paths with
-an expected basename, but are not bound to a harness-specific configuration
-path; the parser does not require that a result exists for the selected
-harness. Nonzero continuation and pip failures still present raw child-process
-output in the installer error display; these are accepted limitations.
+bound to harness-specific configuration paths. The staging-only continuation
+has no selected-harness requirement; post-promotion continuation requires
+exactly one completed, owned result for the selected harness. Nonzero
+continuation and pip failures may still display bounded sanitized child
+excerpts.
 
 ## Disposable managed root
 
@@ -555,11 +573,13 @@ that the entry is absent while deleting the runtime.
 OpenCode registration is user-scope and uses the reserved server name `harpia`.
 The adapter reads both supported configuration layers and narrowly strips
 comments/trailing commas before decoding JSONC. Recognized stale entries can be
-updated in file-backed layers without the CLI. Fresh registration invokes the
-official command through structured argv, with the local `harpia-mcp` command
-after `--`, pins protocol `2026-07-28`, and verifies the stored command and
-protocol after CLI registration or stale migration before reporting success,
-while preserving unrelated settings.
+updated in file-backed layers without the CLI. Fresh registration omits
+`protocol` and invokes the official command through structured argv, with the
+local `harpia-mcp` command after `--`. Only a recognized negotiation failure
+triggers a retry: the adapter guarded-writes `protocol: 2026-07-28` to every
+affected layer, including entryless existing layers, then retries without an
+unsupported CLI flag and verifies every affected command/protocol before
+reporting success, while preserving unrelated settings.
 Structured registration writes pass the previously read bytes as expected
 content to the writer, which detects an edit at its pre-replacement check. This
 is not an atomic compare-and-swap against uncoordinated writers. JSONC comments
@@ -567,11 +587,8 @@ are replaced with whitespace so removing them cannot fuse adjacent tokens;
 trailing commas are removed outside quoted strings, with focused tests covering
 string values containing `,}` and `,]`.
 
-The final review accepted, but did not resolve, the following OpenCode
-limitations:
+The current OpenCode limitations are:
 
-- snapshots do not consistently cover every mutated JSON/JSONC layer during
-  rollback;
 - `HARPIA-CORR2-MED-001`: in stale migration, a pre-write concurrent-change
   abort can return `preserved` even for a previously owned registration, so
   installation may continue while the old managed command remains. The later

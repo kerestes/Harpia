@@ -19,7 +19,7 @@ class DeciderSettings(BaseModel):
     connect_timeout_seconds: float = Field(gt=0)
     request_timeout_seconds: float = Field(gt=0)
     keep_alive: int | str | None = None
-    compute_target: Literal["cpu", "gpu"]
+    compute_target: Literal["cpu", "gpu", "remote", "unknown"]
 
 
 class HarnessSettings(BaseModel):

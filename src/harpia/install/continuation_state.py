@@ -35,8 +35,8 @@ class ContinuationState:
         validate_model_identifier(self.model)
         validate_harness(self.harness)
         validate_model_preferences(self.model_preferences)
-        if self.compute_target not in {"cpu", "gpu"}:
-            raise ValueError("compute_target must be cpu or gpu")
+        if self.compute_target not in {"cpu", "gpu", "remote", "unknown"}:
+            raise ValueError("compute_target must be cpu, gpu, remote, or unknown")
 
     def as_mapping(self) -> dict[str, object]:
         return {

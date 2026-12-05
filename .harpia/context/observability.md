@@ -27,6 +27,13 @@ so it does not create logs inside the root being removed. Continuation failure
 records include the exception type, while its client-facing failure message is
 printed to stderr.
 
+Installer package, continuation, and selected-harness health diagnostics use
+the shared bounded sanitizer. It removes URL credentials, authorization and
+Bearer/Basic values, token-like/API-key/password/secret/prompt assignments, and
+control characters before bounded excerpts are presented. Health parsers
+combine native stdout and stderr but do not log raw harness configuration or
+MCP payloads.
+
 CLI startup logs the invoked command identity, PID, PPID, and the direct
 parent's sanitized Linux `/proc/<ppid>/comm` value when available (`unknown`
 otherwise). MCP startup logs the same process fields; MCP tool lifecycle records

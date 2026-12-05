@@ -22,6 +22,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
+from urllib.parse import urlsplit
 
 from harpia.adapters.harness import RegistrationResult, supported_adapters
 
@@ -234,6 +235,7 @@ class GpuInfo:
     available: bool
     description: str
     memory_gb: float | None = None
+    detection_failed: bool = False
 
 
 class GpuDetector(Protocol):
@@ -337,6 +339,8 @@ class CliOllayaDetector:
 
 
 class NvidiaGpuDetector:
+    """Inspect NVIDIA hardware through the existing ``nvidia-smi`` command."""
+
     def __init__(self, runner: CommandRunner) -> None:
         self._runner = runner
 
@@ -348,16 +352,86 @@ class NvidiaGpuDetector:
                 "--format=csv,noheader,nounits",
             )
         )
+        if result.returncode == 127:
+            return GpuInfo(False, "NVIDIA inspection tool unavailable")
         if result.returncode != 0:
-            return GpuInfo(False, "No NVIDIA GPU was detected")
+            return GpuInfo(False, "NVIDIA GPU detection failed", detection_failed=True)
         line = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
-        name, _, raw_memory = line.partition(",")
+        if not line:
+            return GpuInfo(False, "No NVIDIA GPU was detected")
+        name, separator, raw_memory = line.partition(",")
+        if not separator or not name.strip():
+            return GpuInfo(False, "NVIDIA GPU detection failed", detection_failed=True)
         try:
             memory_gb = float(raw_memory.strip()) / 1024 if raw_memory.strip() else None
         except ValueError:
             memory_gb = None
-        description = name.strip() or "NVIDIA GPU detected"
-        return GpuInfo(True, description, memory_gb)
+        return GpuInfo(True, name.strip(), memory_gb)
+
+
+class AmdGpuDetector:
+    """Inspect AMD hardware through the existing ``rocminfo`` command."""
+
+    def __init__(self, runner: CommandRunner) -> None:
+        self._runner = runner
+
+    def detect(self) -> GpuInfo:
+        result = self._runner.run(("rocm-smi",))
+        if result.returncode == 127:
+            result = self._runner.run(("rocminfo",))
+        if result.returncode == 127:
+            return GpuInfo(False, "AMD inspection tool unavailable")
+        if result.returncode != 0:
+            return GpuInfo(False, "AMD GPU detection failed", detection_failed=True)
+        output = result.stdout.strip()
+        if not output:
+            return GpuInfo(False, "AMD GPU detection failed", detection_failed=True)
+        return GpuInfo(True, "AMD GPU detected")
+
+
+class IntelGpuDetector:
+    """Inspect Intel hardware through the existing ``xpu-smi`` command."""
+
+    def __init__(self, runner: CommandRunner) -> None:
+        self._runner = runner
+
+    def detect(self) -> GpuInfo:
+        result = self._runner.run(("xpu-smi", "discovery"))
+        if result.returncode == 127:
+            return GpuInfo(False, "Intel inspection tool unavailable")
+        if result.returncode != 0:
+            return GpuInfo(False, "Intel GPU detection failed", detection_failed=True)
+        output = result.stdout.strip()
+        if not output:
+            return GpuInfo(False, "Intel GPU detection failed", detection_failed=True)
+        return GpuInfo(True, "Intel GPU detected")
+
+
+class LocalGpuDetector:
+    """Combine local vendor probes without installing or changing drivers."""
+
+    def __init__(self, runner: CommandRunner) -> None:
+        self._detectors = (
+            NvidiaGpuDetector(runner),
+            AmdGpuDetector(runner),
+            IntelGpuDetector(runner),
+        )
+
+    def detect(self) -> GpuInfo:
+        """Aggregate independent probes, preferring confirmed hardware."""
+
+        detected: list[GpuInfo] = []
+        for detector in self._detectors:
+            try:
+                item = detector.detect()
+            except Exception:
+                item = GpuInfo(False, "GPU vendor probe failed", detection_failed=True)
+            detected.append(item)
+            if item.available:
+                return item
+        if any(item.detection_failed for item in detected):
+            return GpuInfo(False, "Local GPU detection failed", detection_failed=True)
+        return GpuInfo(False, "No usable local GPU detected")
 
 
 class UrllibOllayaGateway:
@@ -524,6 +598,21 @@ class _OnboardingCollaborators:
         return self._installer._verify(endpoint, model)
 
 
+def _is_loopback_endpoint(endpoint: OllayaEndpoint) -> bool:
+    hostname = urlsplit(endpoint.base_url).hostname
+    return hostname in {"localhost", "127.0.0.1"}
+
+
+def compute_target(endpoint: OllayaEndpoint, gpu: GpuInfo | None) -> str:
+    """Classify compute placement without querying or controlling remote hardware."""
+
+    if not _is_loopback_endpoint(endpoint):
+        return "remote"
+    if gpu is None or gpu.detection_failed:
+        return "unknown"
+    return "gpu" if gpu.available else "cpu"
+
+
 class Installer:
     """Apply the approved Linux installation flow through injectable seams."""
 
@@ -580,9 +669,7 @@ class Installer:
                 "Ollaya negative-control response was malformed"
             ) from exc
         except Exception as exc:
-            raise RealInstallError(
-                "Ollaya negative-control transport failed"
-            ) from exc
+            raise RealInstallError("Ollaya negative-control transport failed") from exc
         else:
             raise RealInstallError(
                 "Ollaya negative control did not return MODEL_NOT_FOUND"
@@ -598,9 +685,7 @@ class Installer:
                 "Ollaya selected-model response was malformed"
             ) from exc
         except Exception as exc:
-            raise RealInstallError(
-                "Ollaya selected-model transport failed"
-            ) from exc
+            raise RealInstallError("Ollaya selected-model transport failed") from exc
         if not isinstance(verification, DecisionVerification):
             raise RealInstallError("Ollaya /api/decide verification was malformed")
         return verification
@@ -735,28 +820,54 @@ class Installer:
     def _snapshot_harness_files() -> dict[Path, bytes | None]:
         snapshots: dict[Path, bytes | None] = {}
         for adapter in supported_adapters(home=Path.home()).values():
-            target = adapter.target
-            try:
-                snapshots[target] = (
-                    target.read_bytes()
-                    if target.is_file() and not target.is_symlink()
-                    else None
-                )
-            except OSError:
-                snapshots[target] = None
+            snapshot_targets = getattr(adapter, "snapshot_targets", None)
+            targets = (
+                snapshot_targets() if callable(snapshot_targets) else (adapter.target,)
+            )
+            for target in targets:
+                try:
+                    snapshots[target] = (
+                        target.read_bytes()
+                        if target.is_file() and not target.is_symlink()
+                        else None
+                    )
+                except OSError:
+                    snapshots[target] = None
         return snapshots
 
     @staticmethod
     def _restore_harness_files(snapshots: dict[Path, bytes | None]) -> None:
+        errors: list[str] = []
         for target, content in snapshots.items():
-            if content is None:
-                try:
-                    target.unlink()
-                except FileNotFoundError:
-                    pass
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
+            try:
+                if content is None:
+                    if target.is_file() and not target.is_symlink():
+                        target.unlink()
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+            except Exception as exc:
+                errors.append(f"{target}: {exc}")
+        if errors:
+            raise OSError("; ".join(errors))
+
+    @staticmethod
+    def _verify_harness_files(snapshots: dict[Path, bytes | None]) -> None:
+        errors: list[str] = []
+        for target, content in snapshots.items():
+            try:
+                actual = (
+                    target.read_bytes()
+                    if target.is_file() and not target.is_symlink()
+                    else None
+                )
+            except OSError as exc:
+                errors.append(f"{target}: {exc}")
+                continue
+            if actual != content:
+                errors.append(f"harness rollback verification failed: {target}")
+        if errors:
+            raise OSError("; ".join(errors))
 
     @staticmethod
     def _restore_external_launchers(
@@ -766,9 +877,7 @@ class Installer:
 
         expected = {
             external_launcher_path(): launcher_content(
-                root / ".venv" / "bin" / "python",
-                "harpia.adapters.cli.app",
-                "harpia",
+                root / ".venv" / "bin" / "python", "harpia.adapters.cli.app", "harpia"
             ),
             external_mcp_launcher_path(): launcher_content(
                 root / ".venv" / "bin" / "python",
@@ -776,20 +885,41 @@ class Installer:
                 "harpia-mcp",
             ),
         }
+        errors: list[str] = []
         for path, content in previous.items():
-            if content is None:
-                try:
+            try:
+                if content is None:
                     if (
                         path.is_file()
                         and not path.is_symlink()
                         and path.read_bytes() == expected[path]
                     ):
                         path.unlink()
-                except OSError:
-                    raise
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(content)
+                else:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(content)
+            except Exception as exc:
+                errors.append(f"{path}: {exc}")
+        if errors:
+            raise OSError("; ".join(errors))
+
+    @staticmethod
+    def _verify_external_launchers(previous: dict[Path, bytes | None]) -> None:
+        errors: list[str] = []
+        for path, content in previous.items():
+            try:
+                actual = (
+                    path.read_bytes()
+                    if path.is_file() and not path.is_symlink()
+                    else None
+                )
+            except OSError as exc:
+                errors.append(f"{path}: {exc}")
+                continue
+            if actual != content:
+                errors.append(f"launcher rollback verification failed: {path}")
+        if errors:
+            raise OSError("; ".join(errors))
 
     def _restore_lifecycle_references(
         self,
@@ -797,8 +927,25 @@ class Installer:
         external_before: dict[Path, bytes | None],
         root: Path,
     ) -> None:
-        self._restore_harness_files(harness_before)
-        self._restore_external_launchers(external_before, root)
+        errors: list[str] = []
+        try:
+            self._restore_harness_files(harness_before)
+        except Exception as exc:
+            errors.append(str(exc))
+        try:
+            self._restore_external_launchers(external_before, root)
+        except Exception as exc:
+            errors.append(str(exc))
+        try:
+            self._verify_harness_files(harness_before)
+        except Exception as exc:
+            errors.append(str(exc))
+        try:
+            self._verify_external_launchers(external_before)
+        except Exception as exc:
+            errors.append(str(exc))
+        if errors:
+            raise OSError("; ".join(errors))
 
     def install(self, request: InstallRequest) -> InstallResult:
         """Build in a staging root and swap only after managed finalization."""
@@ -844,18 +991,20 @@ class Installer:
 
         self._progress("Detecting Ollaya")
         detector_present = self._ollaya_detector.detect()
-        gpu = self._gpu_detector.detect()
-        endpoint, model, _verification = self._onboard(request, gpu, detector_present)
-        target = request.compute_target
-        if target is None:
-            options = ("cpu", "gpu") if gpu.available else ("cpu",)
-            target = self._prompt.choose(
-                "Decider compute target "
-                f"({gpu.description}; no drivers will be installed)",
-                options,
-            )
-        if target not in {"cpu", "gpu"} or (target == "gpu" and not gpu.available):
-            raise RealInstallError("The selected decider compute target is unavailable")
+        # Model recommendations are deliberately independent of local hardware.
+        endpoint, model, _verification = self._onboard(
+            request, GpuInfo(False, "GPU detection deferred"), detector_present
+        )
+        if _is_loopback_endpoint(endpoint):
+            try:
+                gpu = self._gpu_detector.detect()
+            except Exception:
+                gpu = GpuInfo(
+                    False, "Local GPU detection failed", detection_failed=True
+                )
+            target = compute_target(endpoint, gpu if isinstance(gpu, GpuInfo) else None)
+        else:
+            target = compute_target(endpoint, None)
         harness = request.harness or self._prompt.choose(
             "Select the harness", ("OpenCode", "Claude Code", "Codex")
         )
@@ -969,7 +1118,7 @@ def build_production_installer() -> Installer:
         venv_builder=LocalVenvBuilder(),
         prompt=ConsolePrompt(),
         ollaya_detector=CliOllayaDetector(runner),
-        gpu_detector=NvidiaGpuDetector(runner),
+        gpu_detector=LocalGpuDetector(runner),
         gateway=UrllibOllayaGateway(),
     )
 

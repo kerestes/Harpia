@@ -55,24 +55,30 @@ materialization path are implemented separately from initialization.
   transport and malformed-response errors fail closed. The selected-model
   `MODEL_NOT_FOUND` diagnostic identifies the missing model rather than calling it
   a transport failure.
-- The host phase creates a staging virtual environment and installs the package;
+- The host phase creates a staging virtual environment and installs the package
+  from a disposable clean source copy that excludes `build/`, `dist/`,
+  `*.egg-info`, and `.venv`. The managed interpreter builds exactly one wheel,
+  installs that wheel, and runs `import harpia.adapters.mcp.server` before
+  continuation or promotion. Wheel build, installation, and import failures
+  therefore preserve the prior managed root.
   dependency-dependent finalization runs through
   `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
   non-secret state and machine-readable completion validation.
 - The continuation returns structured registration outcomes. Staging validates
   supported harness, user scope, reserved name, expected definition, allowed
   status, and uniqueness; warning and registration messages are sanitized
-  before presentation. Accepted limitations: target paths are checked as
-  absolute with expected basenames, not bound to a harness-specific config
-  path; the selected harness result is not required by the parser; and
-  nonzero continuation/pip failures may still display raw child output.
-- The continuation returns structured harness-registration outcomes. Staging
-  validates supported harness, user scope, reserved name, expected definition,
-  status, and uniqueness, and sanitizes registration/warning text before
-  presentation. Accepted limitations remain: targets are checked for absolute
-  form and basename rather than bound to a harness-specific path; the selected
-  harness result is not required by the parser; and nonzero continuation/pip
-  failures can still show raw subprocess output.
+  before presentation. Target paths are checked as absolute with expected
+  basenames, not bound to a harness-specific config path. The staging
+  continuation has no selected-harness requirement, but post-promotion
+  continuation requires exactly one completed, owned record for the selected
+  harness; nonzero continuation/pip failures may still display bounded
+  sanitized child output.
+- Selected-harness health runs the adapter-specific bounded native command
+  (`opencode mcp list`, `codex mcp list`, or `claude mcp get harpia`) with a
+  30-second timeout and one supported retry. It fails closed for missing or
+  unreadable configuration, an absent/negative/ambiguous named `harpia` record,
+  or a mismatched exposed command, type, or protocol. Native stdout and stderr
+  are parsed and sanitized through the shared bounded diagnostic helper.
 - Managed and user-local `harpia` and `harpia-mcp` launchers are direct POSIX
   wrappers. They invoke the managed interpreter with the correct module and
   forward only the caller's `"$@"` arguments; no synthetic `harpia` or
@@ -88,16 +94,19 @@ materialization path are implemented separately from initialization.
 - OpenCode registration reads both `opencode.json` and `opencode.jsonc`, has
   narrow support for comments and trailing commas, preserves unrelated settings,
   and updates recognized stale `harpia` entries in file-backed layers without
-  requiring the OpenCode executable. Fresh registration pins protocol
-  `2026-07-28`, uses structured argv for the documented V2 command shape
-  `opencode mcp add harpia --global -- <managed harpia-mcp command>`, and verifies
-  the resulting entry. Structured registration writes compare expected file
-  content at the write boundary, but are not an atomic compare-and-swap against
-  uncoordinated writers. JSONC comments are replaced with whitespace to prevent
-  token fusion, and trailing commas are removed only outside quoted strings;
-  focused tests preserve string values containing `,}` and `,]`. Codex and
-  Claude Code retain file-backed user-scope adapters. Real CLI evidence remains
-  limited as described below.
+  requiring the OpenCode executable. Fresh registration omits `protocol` and
+  uses structured argv for the documented V2 command shape
+  `opencode mcp add harpia --global -- <managed harpia-mcp command>`. Only a
+  recognized protocol-negotiation failure triggers a retry: the adapter first
+  guarded-writes `protocol: 2026-07-28` to every affected layer, including
+  entryless existing layers, then retries without an unsupported CLI flag and
+  verifies all affected entries. Structured registration writes compare
+  expected file content at the write boundary, but are not an atomic
+  compare-and-swap against uncoordinated writers. JSONC comments are replaced
+  with whitespace to prevent token fusion, and trailing commas are removed
+  only outside quoted strings; focused tests preserve string values containing
+  `,}` and `,]`. Codex and Claude Code retain file-backed user-scope adapters.
+  Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
   the Ollaya-only `decider.provider`, decider settings,
   `decider.compute_target`, and harness name/preferences. Invalid or different
@@ -317,15 +326,19 @@ materialization path are implemented separately from initialization.
   task records fresh results: 29 focused tests, 287 full-suite tests, Ruff,
   mypy (74 source files), and `git diff --check` all passed; `reviewer-2` and
   `qa-engineer` independently reran all five commands with matching results.
-  This context handoff could not independently rerun them because shell
-  execution was denied.
+  The current resilience task separately records 63 focused resilience tests,
+  78 related installer/harness tests, Ruff, mypy for 82 source files, and
+  `git diff --check` passing; its full-suite run recorded 537 passed and 2
+  excluded fixture failures.
 
 - Installer lifecycle, MCP runtime, uninstall, and packaging tests use
   fixture-owned `HOME`/XDG roots and temporary source copies where builds need a
   mutable tree; the remaining audited subprocess and path uses are dry-run,
   fake-collaborator, serialized-value, or read-only source-inspection paths. The
-  current isolated verification passed 57 focused tests and 475 full-suite tests,
-  Ruff, mypy for 82 source files, and `git diff --check`. The five relevant
+  current isolated verification passed 63 resilience tests and 78 related
+  installer/harness tests, plus Ruff, mypy for 82 source files, and
+  `git diff --check`; the full suite recorded 537 passed and 2 excluded
+  fixture failures. The five relevant
   testing skills state a mandatory simulation boundary prohibiting real
   developer/user home, configuration, installation, or arbitrary repository
   state as fixtures, targets, or expected mutable state. The accepted wording
@@ -379,11 +392,11 @@ materialization path are implemented separately from initialization.
   pre-existing temporary file can be overwritten and removed on failure, and a
   pre-existing symlink can redirect the write. This is an extreme edge-case
   risk, not a verified fix.
-- `HARPIA-CYCLE7-HIGH-001` remains unresolved and accepted: OpenCode migration
-  can touch both `opencode.json` and `opencode.jsonc`, while the continuation
-  snapshot/restore boundary does not cover every layer consistently. A later
-  registration failure can therefore leave one layer pointing at a replacement
-  runtime during rollback.
+- The current installer lifecycle snapshots and restores both OpenCode
+  configuration layers, external launchers, and the previous managed root on
+  post-promotion failure. This remains a bounded recovery sequence rather than
+  an atomic transaction; concurrent edits and symlink-state ambiguity remain
+  outside the MVP guarantee.
 - `HARPIA-CYCLE7-MEDIUM-002` remains unresolved and accepted: stale-reference
   matching is broader than an exact captured old definition.
 - The earlier `HARPIA-CYCLE7-MEDIUM-003` postcondition gap is corrected:
@@ -396,10 +409,11 @@ materialization path are implemented separately from initialization.
   bare `harpia-mcp` command. The experiment is not evidence that the production
   absolute-path variant is fully interoperable.
 - The installer registration continuation accepts typed result records and
-  sanitizes their protocol messages, but accepted limitations remain: path
-  targets are informational absolute/basename metadata, selected-harness
-  omission is a deferred Low completeness observation, and raw nonzero
-  continuation/pip output is a pre-existing accepted Low diagnostic residual.
+  sanitizes their protocol messages. Target paths remain informational
+  absolute/basename metadata rather than harness-specific path bindings; the
+  post-promotion parser requires the selected harness to be completed and
+  owned. Nonzero continuation/pip failures may still expose bounded sanitized
+  child excerpts.
 - `HARPIA-CORR2-MED-001` remains unresolved and accepted by the operator:
   during stale OpenCode migration, a concurrent change detected before the
   guarded write can return `preserved` even when the registration was previously
@@ -528,8 +542,8 @@ materialization path are implemented separately from initialization.
   remain accepted non-blocking Low residuals.
 - The former preserved-registration/runtime backlog card
   `BACKLOG-MCP-UNINSTALL-PRESERVED-RUNTIME` was cancelled when the disposable
-  lifecycle was approved. That cancellation does not resolve the current
-  OpenCode rollback findings above.
+  lifecycle was approved. Current rollback remains bounded and does not provide
+  general concurrent-write or symlink-state guarantees.
 - Three onboarding residuals were accepted by the operator on 2026-12-02 and
   remain unresolved: when the initial local probe succeeds, local availability
   is not re-probed if selected after a later retry; after bootstrap failure the
@@ -553,5 +567,10 @@ materialization path are implemented separately from initialization.
   See `observability.md` and
   `.harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001-CORR-001.md`; do not
   describe these findings as fixed.
+
+- The current resilience verification retains two excluded
+  `.harpia/project.yml` full-suite fixture failures. Real Codex and Claude Code
+  CLI interoperability was unavailable, and live OpenCode probing was not
+  claimed. Symlink rollback ambiguity remains deferred MVP hardening.
 
 This document is a factual snapshot, not a changelog.

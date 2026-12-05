@@ -12,7 +12,11 @@ from harpia.adapters.harness import (
 from harpia.logging import log_config_mutation
 
 from .finalization import write_launcher
-from .paths import launcher_content
+from .paths import (
+    external_launcher_path,
+    external_mcp_launcher_path,
+    launcher_content,
+)
 
 
 def register_installation(
@@ -44,6 +48,7 @@ def register_installation(
         else None
     )
     snapshots = _snapshot_targets()
+    launcher_snapshots = _snapshot_external_launchers()
     warnings: list[str] = []
     registrations: list[RegistrationResult] = []
     try:
@@ -77,7 +82,15 @@ def register_installation(
             registration = adapter.register(
                 server, previously_owned=previous_root is not None
             )
-            if registration.status == "skipped" and harness != selected_harness:
+            if harness == selected_harness and (
+                registration.status != "completed" or not registration.owned
+            ):
+                raise RuntimeError(
+                    f"{harness} MCP registration failed; it must be completed "
+                    "and owned: "
+                    f"{registration.message or registration.status}"
+                )
+            if registration.status == "skipped":
                 continue
             registrations.append(registration)
             if registration.status == "failed":
@@ -86,14 +99,54 @@ def register_installation(
                     f"{registration.message or registration.status}"
                 )
         return tuple(warnings), tuple(registrations)
-    except Exception:
+    except Exception as exc:
+        rollback_errors: list[Exception] = []
         try:
             _restore_targets(snapshots)
-        except OSError as restore_error:
-            raise RuntimeError(
-                f"MCP registration rollback failed: {restore_error}"
-            ) from restore_error
+        except Exception as restore_error:
+            rollback_errors.append(restore_error)
+        try:
+            _restore_external_launchers(launcher_snapshots)
+        except Exception as restore_error:
+            rollback_errors.append(restore_error)
+        if rollback_errors:
+            detail = "; ".join(str(error) for error in rollback_errors)
+            raise RuntimeError(f"MCP registration rollback failed: {detail}") from exc
         raise
+
+
+def _snapshot_external_launchers() -> dict[Path, bytes | None]:
+    snapshots: dict[Path, bytes | None] = {}
+    for path in (external_launcher_path(), external_mcp_launcher_path()):
+        try:
+            snapshots[path] = path.read_bytes() if path.is_file() else None
+        except OSError:
+            snapshots[path] = None
+    return snapshots
+
+
+def _restore_external_launchers(snapshots: dict[Path, bytes | None]) -> None:
+    errors: list[str] = []
+    for path, content in snapshots.items():
+        try:
+            if content is None:
+                if path.is_file():
+                    path.unlink()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+        except Exception as exc:
+            errors.append(f"{path}: {exc}")
+    for path, content in snapshots.items():
+        try:
+            actual = path.read_bytes() if path.is_file() else None
+        except Exception as exc:
+            errors.append(f"{path}: launcher rollback verification failed: {exc}")
+            continue
+        if actual != content:
+            errors.append(f"launcher rollback verification failed: {path}")
+    if errors:
+        raise OSError("; ".join(errors))
 
 
 def _snapshot_targets() -> dict[Path, bytes | None]:
@@ -101,17 +154,24 @@ def _snapshot_targets() -> dict[Path, bytes | None]:
 
     snapshots: dict[Path, bytes | None] = {}
     for adapter in supported_adapters(home=Path.home()).values():
-        target = adapter.target
-        try:
-            if target.is_symlink():
-                raise OSError("harness configuration path is symlinked")
-            snapshots[target] = target.read_bytes() if target.is_file() else None
-        except OSError:
-            snapshots[target] = None
+        for target in (
+            adapter.snapshot_targets()
+            if callable(getattr(adapter, "snapshot_targets", None))
+            else (adapter.target,)
+        ):
+            try:
+                if target.is_symlink():
+                    raise OSError("harness configuration path is symlinked")
+                snapshots[target] = target.read_bytes() if target.is_file() else None
+            except OSError:
+                snapshots[target] = None
     return snapshots
 
 
 def _restore_targets(snapshots: dict[Path, bytes | None]) -> None:
+    """Restore every target, then verify every target, collecting all failures."""
+
+    errors: list[str] = []
     for target, content in snapshots.items():
         is_opencode = target.parent.name == "opencode" and target.name in {
             "opencode.json",
@@ -129,9 +189,25 @@ def _restore_targets(snapshots: dict[Path, bytes | None]) -> None:
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
-        except Exception:
+        except Exception as exc:
+            errors.append(f"{target}: {exc}")
             if is_opencode:
                 log_config_mutation("rollback-restoration", target, "failed")
-            raise
-        if is_opencode:
-            log_config_mutation("rollback-restoration", target, "completed")
+        else:
+            if is_opencode:
+                log_config_mutation("rollback-restoration", target, "completed")
+
+    for target, content in snapshots.items():
+        try:
+            actual = (
+                target.read_bytes()
+                if target.is_file() and not target.is_symlink()
+                else None
+            )
+        except Exception as exc:
+            errors.append(f"{target}: rollback verification failed: {exc}")
+            continue
+        if actual != content:
+            errors.append(f"harness rollback verification failed: {target}")
+    if errors:
+        raise OSError("; ".join(errors))

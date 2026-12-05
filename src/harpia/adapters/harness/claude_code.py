@@ -10,6 +10,7 @@ from .base import (
     AdapterObservation,
     FileHarnessAdapter,
     json_file_data,
+    parse_named_health_output,
     result,
     write_json,
 )
@@ -19,6 +20,37 @@ from .registration import McpServerDefinition, RegistrationOwnership, Registrati
 class ClaudeCodeAdapter(FileHarnessAdapter):
     harness = "Claude Code"
     executable = "claude"
+
+    def parse_health_output(self, stdout: str, stderr: str) -> tuple[bool, str]:
+        document, entry, error = self._read_entry("harpia")
+        if error:
+            return False, f"{self.harness} configuration is unreadable: {error}"
+        if document is None or entry is None:
+            return False, f"{self.harness} configuration has no Harpia entry"
+        if not isinstance(entry, dict):
+            return False, f"{self.harness} Harpia configuration entry is invalid"
+        if entry.get("type") != "stdio":
+            return False, f"{self.harness} Harpia configuration type is invalid"
+        command = entry.get("command")
+        args = entry.get("args", [])
+        if (
+            not isinstance(command, str)
+            or Path(command).name != "harpia-mcp"
+            or not isinstance(args, list)
+            or not all(isinstance(item, str) for item in args)
+        ):
+            return False, f"{self.harness} Harpia configuration command is invalid"
+        return parse_named_health_output(
+            stdout,
+            stderr,
+            harness=self.harness,
+            expected_type="stdio",
+            expected_command=[command, *args],
+        )
+
+    @property
+    def health_command(self) -> tuple[str, ...]:
+        return (self.executable, "mcp", "get", "harpia")
 
     @property
     def target(self) -> Path:

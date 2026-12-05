@@ -113,7 +113,9 @@
   final task promotion.
 - Keep the Linux installer's explicit non-destructive dry-run and add an
   explicit apply path. Apply uses the repository root as its source, creates or
-  reuses the managed `.venv`, runs `python -m pip install .`, writes direct
+  reuses the managed `.venv`, copies to a clean temporary source tree excluding
+  generated build artifacts, builds and installs exactly one wheel, and runs a
+  managed-interpreter MCP import smoke test before promotion. It writes direct
   managed and bounded user-local commands, and does not modify shell startup
   files, install GPU drivers, or generate agents.
 - Keep shared installer/Ollaya data contracts, the config filename, runner/venv
@@ -143,6 +145,12 @@
 - Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
   `11435`, and retain an explicitly supplied port. Continue supporting absolute
   HTTP(S) URLs and reject IPv6 as unsupported.
+- Classify compute placement from endpoint and local inspection only:
+  loopback endpoints run the existing NVIDIA, AMD, and Intel probes; confirmed
+  local GPU, clean local no-GPU, and failed local detection persist `gpu`,
+  `cpu`, and `unknown`, respectively. Non-loopback endpoints skip local
+  hardware probing and persist `remote`. No remote hardware control or API is
+  introduced.
 - Stream `ollaya pull MODEL` output through the injected subprocess boundary,
   retain the exit code and diagnostics, and never use a bare interactive
   `ollaya run MODEL` invocation.
@@ -162,7 +170,12 @@
   status. Continuation state is typed and non-secret. Registration outcomes
   are returned as structured records and validated by staging for supported
   harness/scope/name, expected definition, allowed status, and uniqueness;
-  presentation sanitizes protocol warning/message control characters.
+  presentation uses bounded diagnostic sanitization. The staging continuation
+  may omit a selected harness while preparing the promoted root, but the
+  post-promotion continuation must return exactly one completed, owned record
+  for the selected harness; selected-harness native health verification also
+  fails closed on missing, unreadable, negative, ambiguous, or mismatched
+  state.
 - Global MCP registration is implemented only for OpenCode, Codex, and Claude
   Code at user scope. The canonical owned entry is the `harpia` server with a
   local stdio `harpia-mcp` definition.
@@ -170,26 +183,30 @@
   `opencode.jsonc`, preserves unrelated settings, migrates recognized stale
   entries without requiring the CLI, and uses structured argv for the
   documented command shape `opencode mcp add harpia --global -- <command>` for
-  fresh registration. Harpia's entry pins protocol `2026-07-28`; registration
-  verifies the stored command and protocol. Structured writes use expected file
-  content at the pre-replacement check, not atomic compare-and-swap. JSONC
-  comment removal preserves token separation, and trailing commas are removed
-  outside quoted strings; focused fixtures preserve values containing `,}` and
-  `,]`. The real experiment verified the bare `harpia-mcp` command; production's
+  fresh registration. Fresh entries omit `protocol`; only a recognized
+  negotiation failure triggers a retry after guarded persistence of
+  `protocol: 2026-07-28` to every affected layer, including entryless existing
+  layers. The retry uses no unsupported protocol flag and verifies every
+  affected stored command/protocol. Structured writes use expected file content
+  at the pre-replacement check, not atomic compare-and-swap. JSONC comment
+  removal preserves token separation, and trailing commas are removed outside
+  quoted strings; focused fixtures preserve values containing `,}` and `,]`.
+  The real experiment verified the bare `harpia-mcp` command; production's
   absolute managed command is not treated as equally verified.
 - Registration removal is attempted before bounded launcher/runtime removal.
   Unsafe, preserved, modified, conflicting, or unverifiable external targets
-  are retained and reported. Registration rollback uses narrow file snapshots;
-  it is not a general transaction framework.
-- The operator confirmed on 2026-11-28 that clean reinstall works and accepted
-  the remaining Cycle 7 findings as MVP residuals or deferred improvements.
-  This is not a claim that the accepted OpenCode multi-layer, JSONC,
-  migration, postcondition, command-contract, coverage, hard-link, or real-CLI
-  findings are resolved.
+  are retained and reported. Registration rollback snapshots all adapter
+  targets, including both OpenCode layers, and both external launchers; it
+  attempts all restorations before verification and aggregates failures. This
+  is bounded compensation, not a general transaction framework.
+- Current lifecycle rollback also restores the previous managed root after
+  post-promotion health failure. Concurrent edits and symlink-state ambiguity
+  remain outside the MVP guarantee, and real native CLI interoperability is
+  not claimed without the corresponding executable.
 - The former `HARPIA-CYCLE3-HIGH-001` preserved-registration/runtime backlog
   card was cancelled when the disposable lifecycle was approved. Its
   cancellation supersedes the old manifest-lifecycle description; it does not
-  supersede the current Cycle 7 rollback residual.
+  supersede the current Cycle 7 stale-reference and real-CLI residuals.
 
 - Materialize only the canonical planner and `project-discovery` skill during
   `harpia init` for the selected OpenCode, Codex, or Claude Code harness. The
@@ -379,9 +396,10 @@
 
 
 - `HARPIA-SECOND-MEDIUM-001` remains unresolved and accepted by explicit operator approval: project registry persistence uses the predictable `.projects.yml.tmp` path without exclusive creation or ownership tracking. A pre-existing temporary file can be overwritten and removed on failure, and a pre-existing symlink can redirect the write. This is an extreme edge-case risk, not a verified fix.
-- `HARPIA-CYCLE7-HIGH-001` remains unresolved: OpenCode migration can mutate
-  both configuration layers while continuation snapshots do not consistently
-  restore every mutated layer after a later registration failure.
+- The current installer lifecycle snapshots and restores both OpenCode layers,
+  external launchers, and the previous managed root after post-promotion
+  failure. This does not provide atomic concurrent-write or symlink-state
+  guarantees.
 - `HARPIA-CYCLE7-MEDIUM-002` remains unresolved: stale matching is broader than
   an exact captured old launcher or registration definition and can affect
   unrelated Harpia-shaped development residue.
@@ -445,13 +463,12 @@
   `ValueError` from `urlsplit`; the non-string endpoint diagnostic omits IPv4;
   and one onboarding rejection test still asserts broad `ValueError` rather
   than `InstallError`. These residuals are not described as corrected.
-- The operator approved the installer MCP integration with three additional
-  residual observations: registration target paths remain informational
-  absolute/basename metadata and are not bound to a harness-specific config
-  path; the selected-harness result is not required in the returned records
-  (deferred Low completeness); and nonzero continuation/pip failures may
-  display raw subprocess output (accepted pre-existing Low diagnostic
-  limitation). These are not described as corrected.
+- The installer MCP integration retains these bounded limitations: registration
+  target paths remain informational absolute/basename metadata and are not
+  bound to harness-specific configuration paths; post-promotion continuation
+  requires the selected harness to be completed and owned, while staging-only
+  preparation has no selected-harness requirement; and nonzero
+  continuation/pip failures may display bounded sanitized child excerpts.
 - Incomplete registration reporting, unreadable-registration classification,
   recursive YAML definitions, special-file manifest/config reads, and path-based
   TOCTOU behavior remain accepted outside the correction scope. REAL-010 and

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,6 +29,15 @@ from harpia.install.uninstaller import apply_uninstall
 @pytest.fixture(autouse=True)
 def isolate_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    bin_dir = tmp_path / "harness-bin"
+    bin_dir.mkdir()
+    for name in ("opencode", "codex", "claude"):
+        executable = bin_dir / name
+        executable.write_text(
+            '#!/bin/sh\nprintf "harpia connected\\n"\n', encoding="utf-8"
+        )
+        executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
 
 
 @dataclass
@@ -43,6 +56,11 @@ class FakeRunner:
     def run(self, args: Sequence[str], *, cwd: Path | None = None, env=None) -> Result:
         del env
         self.calls.append((tuple(args), cwd))
+        if "pip" in args and "wheel" in args:
+            wheel_dir = Path(args[args.index("--wheel-dir") + 1])
+            wheel_dir.mkdir(parents=True, exist_ok=True)
+            (wheel_dir / "fixture-py3-none-any.whl").write_bytes(b"wheel")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         if "harpia.install.continuation" in args:
             if self.continuation_result.returncode == 0:
                 state = json.loads(args[args.index("--state") + 1])
@@ -52,8 +70,73 @@ class FakeRunner:
                     for name in ("harpia", "harpia-mcp"):
                         (root / "bin" / name).write_text(name, encoding="utf-8")
                 (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
+                registrations = []
+                if "--staging" not in args:
+                    harness = state["harness"]
+                    target_name = {
+                        "OpenCode": "opencode.json",
+                        "Codex": "config.toml",
+                        "Claude Code": ".claude.json",
+                    }[harness]
+                    definition = (
+                        {"type": "local", "command": [str(root / "bin/harpia-mcp")]}
+                        if harness == "OpenCode"
+                        else {
+                            "type": "stdio",
+                            "command": str(root / "bin/harpia-mcp"),
+                            "args": [],
+                        }
+                        if harness == "Claude Code"
+                        else {"command": str(root / "bin/harpia-mcp"), "args": []}
+                    )
+                    config_home = Path.home()
+                    if harness == "OpenCode":
+                        target = config_home / ".config" / "opencode" / "opencode.json"
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(
+                            json.dumps({"mcp": {"servers": {"harpia": definition}}}),
+                            encoding="utf-8",
+                        )
+                    elif harness == "Codex":
+                        target = config_home / ".codex" / "config.toml"
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(
+                            (
+                                "[mcp_servers.harpia]\n"
+                                f"command = {json.dumps(definition['command'])}\n"
+                                "args = []\n"
+                            ),
+                            encoding="utf-8",
+                        )
+                    else:
+                        target = config_home / ".claude.json"
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(
+                            json.dumps({"mcpServers": {"harpia": definition}}),
+                            encoding="utf-8",
+                        )
+                    registrations.append(
+                        {
+                            "harness": harness,
+                            "scope": "user",
+                            "name": "harpia",
+                            "status": "completed",
+                            "definition": definition,
+                            "target": str(root / target_name),
+                            "message": "",
+                            "owned": True,
+                        }
+                    )
                 return Result(
-                    0, '{"status":"completed","warnings":[],"registrations":[]}\n'
+                    0,
+                    json.dumps(
+                        {
+                            "status": "completed",
+                            "warnings": [],
+                            "registrations": registrations,
+                        }
+                    )
+                    + "\n",
                 )
             return self.continuation_result
         return Result()
@@ -147,8 +230,14 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
 
     installer.install(request(repo, managed))
 
-    assert runner.calls[0][0][1:] == ("-m", "pip", "install", ".")
-    continuation = runner.calls[1][0]
+    assert runner.calls[0][0][1:3] == ("-m", "pip")
+    assert "wheel" in runner.calls[0][0]
+    assert runner.calls[1][0][1:3] == ("-m", "pip")
+    assert runner.calls[1][0][3] == "install"
+    assert runner.calls[1][0][-1].endswith(".whl")
+    assert runner.calls[2][0][1] == "-c"
+    assert runner.calls[2][0][2].startswith("import harpia.adapters.mcp.server")
+    continuation = runner.calls[3][0]
     assert continuation[:4] == (
         str(Path(continuation[0]).parent.parent.parent / ".venv" / "bin" / "python"),
         "-m",
@@ -244,7 +333,40 @@ def main():
         json.dumps({"executable": sys.executable, "state": state}), encoding="utf-8"
     )
     (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
-    print(json.dumps({"status": "completed", "warnings": [], "registrations": []}))
+    registrations = []
+    if "--staging" not in sys.argv:
+        harness = state["harness"]
+        target_name = {
+            "OpenCode": "opencode.json",
+            "Codex": "config.toml",
+            "Claude Code": ".claude.json",
+        }[harness]
+        if harness == "OpenCode":
+            definition = {"type": "local", "command": [str(root / "bin/harpia-mcp")]}
+            target = Path.home() / ".config" / "opencode" / "opencode.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                json.dumps({"mcp": {"servers": {"harpia": definition}}}),
+                encoding="utf-8",
+            )
+        elif harness == "Claude Code":
+            definition = {
+                "type": "stdio", "command": str(root / "bin/harpia-mcp"), "args": []
+            }
+        else:
+            definition = {"command": str(root / "bin/harpia-mcp"), "args": []}
+        registrations.append(
+            {
+                "harness": harness, "scope": "user", "name": "harpia",
+                "status": "completed", "definition": definition,
+                "target": str(root / target_name), "message": "", "owned": True,
+            }
+        )
+    print(
+        json.dumps(
+            {"status": "completed", "warnings": [], "registrations": registrations}
+        )
+    )
 
 if __name__ == "__main__":
     main()
@@ -277,6 +399,80 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
 """,
         encoding="utf-8",
     )
+
+
+def test_production_lifecycle_imports_current_mcp_from_managed_venv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repository = tmp_path / "repository"
+    shutil.copytree(
+        Path(__file__).parents[1],
+        repository,
+        ignore=shutil.ignore_patterns(
+            ".git",
+            ".venv",
+            "build",
+            "dist",
+            "*.egg-info",
+            ".mypy_cache",
+            ".pytest_cache",
+            ".ruff_cache",
+        ),
+    )
+    stale = repository / "build" / "lib" / "harpia" / "adapters" / "mcp"
+    stale.mkdir(parents=True)
+    (stale / "server.py").write_text("STALE_MCP = True\n", encoding="utf-8")
+
+    harness_bin = tmp_path / "production-harness-bin"
+    harness_bin.mkdir()
+    opencode = harness_bin / "opencode"
+    opencode.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "if sys.argv[1:3] == ['mcp', 'add']:\n"
+        "    path = os.path.join(os.environ['HOME'], '.config', 'opencode', "
+        "'opencode.json')\n"
+        "    os.makedirs(os.path.dirname(path), exist_ok=True)\n"
+        "    with open(path, 'w', encoding='utf-8') as stream:\n"
+        "        json.dump({'mcp': {'servers': {'harpia': "
+        "{'type': 'local', 'command': [sys.argv[-1]]}}}}, stream)\n"
+        "else:\n"
+        "    print('harpia connected')\n",
+        encoding="utf-8",
+    )
+    opencode.chmod(0o755)
+    monkeypatch.setenv(
+        "PATH", str(harness_bin) + os.pathsep + os.environ.get("PATH", "")
+    )
+
+    managed = tmp_path / "managed"
+    installer = Installer(
+        runner=SubprocessRunner(),
+        venv_builder=LocalVenvBuilder(),
+        prompt=Prompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+    )
+
+    installer.install(request(repository, managed))
+
+    imported = subprocess.run(
+        [
+            str(managed / ".venv" / "bin" / "python"),
+            "-c",
+            "import harpia.adapters.mcp.server as server; "
+            "print(server.__file__); print(hasattr(server, 'main'))",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert imported.returncode == 0, imported.stderr
+    assert str(managed / ".venv") in imported.stdout
+    assert "STALE_MCP" not in imported.stdout
 
 
 def test_real_fixture_executes_installed_continuation(tmp_path: Path) -> None:

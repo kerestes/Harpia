@@ -20,6 +20,21 @@ from harpia.install.paths import launcher_content
 from harpia.install.uninstaller import apply_uninstall, build_uninstall_plan
 
 
+@pytest.fixture(autouse=True)
+def fake_selected_harness_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bin_dir = tmp_path / "harness-bin"
+    bin_dir.mkdir()
+    for name in ("opencode", "codex", "claude"):
+        executable = bin_dir / name
+        executable.write_text(
+            '#!/bin/sh\nprintf "harpia connected\\n"\n', encoding="utf-8"
+        )
+        executable.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "home" / ".config"))
+
+
 class Runner:
     def __init__(self) -> None:
         self.calls: list[tuple[tuple[str, ...], Path | None]] = []
@@ -27,6 +42,11 @@ class Runner:
     def run(self, args, *, cwd=None, env=None):
         del env
         self.calls.append((tuple(args), cwd))
+        if "pip" in args and "wheel" in args:
+            wheel_dir = Path(args[args.index("--wheel-dir") + 1])
+            wheel_dir.mkdir(parents=True, exist_ok=True)
+            (wheel_dir / "fixture-py3-none-any.whl").write_bytes(b"wheel")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         if "harpia.install.continuation" in args:
             state = json.loads(args[args.index("--state") + 1])
             root = Path(state["managed_root"])
@@ -35,9 +55,75 @@ class Runner:
                 for name in ("harpia", "harpia-mcp"):
                     (root / "bin" / name).write_text(name, encoding="utf-8")
             (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
+            registrations = []
+            if "--staging" not in args:
+                harness = state["harness"]
+                target_name = {
+                    "OpenCode": "opencode.json",
+                    "Codex": "config.toml",
+                    "Claude Code": ".claude.json",
+                }[harness]
+                definition = (
+                    {"type": "local", "command": [str(root / "bin/harpia-mcp")]}
+                    if harness == "OpenCode"
+                    else {
+                        "type": "stdio",
+                        "command": str(root / "bin/harpia-mcp"),
+                        "args": [],
+                    }
+                    if harness == "Claude Code"
+                    else {"command": str(root / "bin/harpia-mcp"), "args": []}
+                )
+                config_home = Path.home()
+                if harness == "OpenCode":
+                    target = config_home / ".config" / "opencode" / "opencode.json"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(
+                        json.dumps({"mcp": {"servers": {"harpia": definition}}}),
+                        encoding="utf-8",
+                    )
+                elif harness == "Codex":
+                    target = config_home / ".codex" / "config.toml"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(
+                        (
+                            "[mcp_servers.harpia]\n"
+                            f"command = {json.dumps(definition['command'])}\n"
+                            "args = []\n"
+                        ),
+                        encoding="utf-8",
+                    )
+                else:
+                    target = config_home / ".claude.json"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(
+                        json.dumps({"mcpServers": {"harpia": definition}}),
+                        encoding="utf-8",
+                    )
+                registrations.append(
+                    {
+                        "harness": harness,
+                        "scope": "user",
+                        "name": "harpia",
+                        "status": "completed",
+                        "definition": definition,
+                        "target": str(root / target_name),
+                        "message": "",
+                        "owned": True,
+                    }
+                )
             return SimpleNamespace(
                 returncode=0,
-                stdout='{"status":"completed","warnings":[],"registrations":[]}\n',
+                stdout=(
+                    json.dumps(
+                        {
+                            "status": "completed",
+                            "warnings": [],
+                            "registrations": registrations,
+                        }
+                    )
+                    + "\n"
+                ),
                 stderr="",
             )
         return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -175,9 +261,13 @@ def test_install_invokes_real_managed_interpreter_continuation(
             authorize_config=True,
         )
     )
-    assert runner.calls[1][0][:4] == (
+    assert runner.calls[0][0][3] == "wheel"
+    assert runner.calls[1][0][3] == "install"
+    assert runner.calls[2][0][1] == "-c"
+    assert runner.calls[2][0][2].startswith("import harpia.adapters.mcp.server")
+    assert runner.calls[3][0][:4] == (
         str(
-            Path(runner.calls[1][0][0]).parent.parent.parent
+            Path(runner.calls[3][0][0]).parent.parent.parent
             / ".venv"
             / "bin"
             / "python"
@@ -186,9 +276,9 @@ def test_install_invokes_real_managed_interpreter_continuation(
         "harpia.install.continuation",
         "--state",
     )
-    state = ContinuationState.from_mapping(json.loads(runner.calls[1][0][4]))
+    state = ContinuationState.from_mapping(json.loads(runner.calls[3][0][4]))
     assert state.managed_root.name.startswith(".managed.staging-")
-    final_state = ContinuationState.from_mapping(json.loads(runner.calls[2][0][4]))
+    final_state = ContinuationState.from_mapping(json.loads(runner.calls[4][0][4]))
     assert final_state.managed_root == tmp_path / "managed"
 
 
@@ -326,6 +416,7 @@ def test_optional_preference_prompt_wording_and_blank_termination(
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(home / ".local" / "share"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(home / ".cache"))
+
     class RecordingPrompt(Prompt):
         def __init__(self) -> None:
             self.text_messages: list[str] = []
@@ -409,7 +500,7 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
         restore_references=lambda: None,
     )
 
-    for args, _ in runner.calls[1:3]:
+    for args, _ in (runner.calls[3], runner.calls[4]):
         state = ContinuationState.from_mapping(
             json.loads(args[args.index("--state") + 1])
         )
@@ -419,7 +510,7 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
             key: value for key, value in mapping.items() if key != "managed_root"
         } == {key: value for key, value in original.items() if key != "managed_root"}
     final_state = ContinuationState.from_mapping(
-        json.loads(runner.calls[2][0][runner.calls[2][0].index("--state") + 1])
+        json.loads(runner.calls[4][0][runner.calls[4][0].index("--state") + 1])
     )
     assert final_state.managed_root == root
 
