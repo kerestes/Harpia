@@ -18,6 +18,7 @@ from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 from harpia import __version__
 from harpia.engine import dispatcher
+from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.logging import log_process_start
 
 from .contracts import (
@@ -34,6 +35,7 @@ from .translator import (
     compatibility_result_payload,
     gate_selection_payload,
     implement_stack_payload,
+    list_stack_catalog_payload,
     load_skill_payload,
     result_payload,
     review_findings_payload,
@@ -69,6 +71,7 @@ class _ValidationErrorBoundary(Middleware):
             "decide_stack",
             "implement_stack",
             "check_stack_compatibility",
+            "list_stack_catalog",
             "sign_task",
             "select_gates",
             "harpia_review_findings",
@@ -81,6 +84,11 @@ class _ValidationErrorBoundary(Middleware):
             result = await call_next(context)
         except FastMCPValidationError:
             _log_tool_event(logging.WARNING, "failed", name)
+            if name == "check_stack_compatibility":
+                raise ToolError(
+                    "Invalid check_stack_compatibility arguments: category must be "
+                    "one of language, framework, database, auxiliary_store"
+                ) from None
             if name == "MCP tool":
                 raise ToolError("Invalid MCP tool arguments") from None
             raise ToolError(f"Invalid {name} arguments") from None
@@ -125,6 +133,69 @@ _LOAD_SKILL_OUTPUT_SCHEMA: dict[str, Any] = {
         "body": {"type": "string"},
     },
     "required": ["id", "name", "description", "classification", "activations", "body"],
+    "additionalProperties": False,
+}
+
+
+_LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "categories": {
+            "type": "object",
+            "properties": {
+                category: {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "label": {"type": "string"},
+                        },
+                        "required": ["id", "label"],
+                        "additionalProperties": False,
+                    },
+                }
+                for category in (
+                    "language",
+                    "framework",
+                    "database",
+                    "auxiliary_store",
+                )
+            },
+            "required": [
+                "language",
+                "framework",
+                "database",
+                "auxiliary_store",
+            ],
+            "additionalProperties": False,
+        }
+    },
+    "required": ["categories"],
+    "additionalProperties": False,
+}
+
+_CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "category": {
+            "type": "string",
+            "enum": ["language", "framework", "database", "auxiliary_store"],
+        },
+        "name": {"type": "string"},
+        "supported": {"type": "boolean"},
+        "canonical_id": {"type": ["string", "null"]},
+        "reason": {"type": ["string", "null"]},
+        "available_ids": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "category",
+        "name",
+        "supported",
+        "canonical_id",
+        "reason",
+        "available_ids",
+    ],
     "additionalProperties": False,
 }
 
@@ -283,8 +354,23 @@ def decide_stack(directory: str, description: str) -> dict[str, Any]:
         raise ToolError("Unable to present the stack decision") from None
 
 
-@mcp.tool()
-def check_stack_compatibility(category: str, name: str) -> dict[str, Any]:
+@mcp.tool(output_schema=_LIST_STACK_CATALOG_OUTPUT_SCHEMA)
+def list_stack_catalog() -> dict[str, Any]:
+    """List canonical IDs and labels in the compatibility catalog."""
+    try:
+        return list_stack_catalog_payload(
+            dispatcher.dispatch(ListStackCatalogRequest())
+        )
+    except ValueError:
+        raise ToolError("Unable to list the stack catalog") from None
+    except Exception:
+        raise ToolError("Stack catalog is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA)
+def check_stack_compatibility(
+    category: CompatibilityCategory, name: str
+) -> dict[str, Any]:
     """Check one catalog technology without project or stack-combination context."""
 
     try:
@@ -412,9 +498,7 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
 
 
 @mcp.tool(output_schema=_REVIEW_FINDINGS_OUTPUT_SCHEMA)
-def harpia_review_findings(
-    directory: str, findings: list[object]
-) -> dict[str, Any]:
+def harpia_review_findings(directory: str, findings: list[object]) -> dict[str, Any]:
     """Analyze supplied findings against the local current task, read-only."""
     try:
         request = to_review_findings_request(ReviewFindingsInput(directory, findings))

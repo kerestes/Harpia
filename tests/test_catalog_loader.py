@@ -125,3 +125,20 @@ def test_runtime_descriptor_rejects_skill_selection_field() -> None:
             aliases=["cpython"],
             skill_references=["cpython"],  # type: ignore[call-arg]
         )
+
+
+def test_compatibility_catalog_entries_are_deduplicated_and_ordered() -> None:
+    from harpia.catalog.loader import list_technology_entries
+
+    catalog = load_catalog(ROOT)
+    frameworks = list_technology_entries(catalog, "framework")
+    assert [entry_id for entry_id, _ in frameworks].count("no-framework") == 1
+    assert frameworks[0] == ("no-framework", "No framework")
+    assert all(
+        entry_id != "no-primary-database"
+        for entry_id, _ in list_technology_entries(catalog, "database")
+    )
+    assert any(
+        entry_id == "no-auxiliary-store"
+        for entry_id, _ in list_technology_entries(catalog, "auxiliary_store")
+    )

@@ -25,6 +25,7 @@ from harpia.engine.use_cases.check_stack_compatibility import (
 )
 from harpia.engine.use_cases.decide_stack import DecideStackResult
 from harpia.engine.use_cases.implement_stack import ImplementStackResult
+from harpia.engine.use_cases.list_stack_catalog import ListStackCatalogResult
 from harpia.skills.models import ApprovedStackPlan
 
 from .contracts import (
@@ -120,6 +121,7 @@ def compatibility_result_payload(
         "supported": result.supported,
         "canonical_id": result.canonical_id,
         "reason": result.reason,
+        "available_ids": list(getattr(result, "available_ids", ())),
     }
 
 
@@ -436,4 +438,14 @@ def review_findings_payload(result: object) -> dict[str, Any]:
         "original_findings_preserved": result.original_findings_preserved,
         "automatic_correction": False,
         "automatic_promotion": False,
+    }
+
+
+def list_stack_catalog_payload(result: ListStackCatalogResult) -> dict[str, Any]:
+    """Present only canonical catalog IDs and labels."""
+    return {
+        "categories": {
+            category: [{"id": entry.id, "label": entry.label} for entry in entries]
+            for category, entries in result.categories.items()
+        }
     }

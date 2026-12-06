@@ -166,24 +166,34 @@ valid probability entries before applying the `0.75` dominant-probability and
 Accepted alias-normalization and diagnostic-coverage residuals remain documented
 in the current task and current state.
 
-## Implemented project-independent support lookup flow
+## Implemented project-independent catalog and support lookup flow
 
 ```text
+MCP list_stack_catalog()
+  -> typed ListStackCatalogRequest
+  -> validated catalog projection
+  -> closed categories/id/label MCP result
+
 MCP check_stack_compatibility(category, name)
   -> typed CheckStackCompatibilityRequest
   -> validated catalog category/alias resolution
   -> typed CheckStackCompatibilityResult
-  -> structured MCP presentation
+  -> closed compatibility MCP result
 ```
 
-The lookup accepts exactly one non-blank name in `language`, `framework`,
-`database`, or `auxiliary_store`; it does not require or accept project identity,
-policy, version, or stack-combination context. Catalog IDs and curated aliases are
-case-insensitive and normalized by removing punctuation and spacing. Unknown and
-ambiguous names are returned as unsupported without selecting an entry. The
-language lookup maps the Node.js runtime aliases to the canonical JavaScript
-language, and the auxiliary-store catalog includes Redis. This is individual
-catalog support discovery, not complete compatibility approval.
+`list_stack_catalog` is argument-free and projects exactly the four compatibility
+categories with canonical string `id`/`label` entries. Both tools publish explicit
+closed output schemas: every output object rejects undeclared properties, and the
+compatibility result declares its nullable fields and string-array
+`available_ids`. The lookup accepts exactly one non-blank name in `language`,
+`framework`, `database`, or `auxiliary_store`; it does not require or accept
+project identity, policy, version, or stack-combination context. Catalog IDs and
+curated aliases are case-insensitive and normalized by removing punctuation and
+spacing. Unknown and ambiguous names are returned as unsupported without
+selecting an entry. The language lookup maps the Node.js runtime aliases to the
+canonical JavaScript language, and the auxiliary-store catalog includes Redis.
+These are individual catalog/support discovery tools, not complete compatibility
+approval.
 
 ## Implemented task-signature flow
 

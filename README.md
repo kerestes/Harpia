@@ -732,3 +732,27 @@ Harpia is distributed under the [MIT License](LICENSE).
 
 **The intelligence may be probabilistic. The engineering process should remain
 accountable.**
+
+### Stack catalog tools
+
+The stack MCP tools share canonical IDs from the validated catalog:
+
+- `list_stack_catalog` is a no-argument, read-only discovery operation. It lists
+  only `language`, `framework`, `database`, and `auxiliary_store` entries as
+  canonical `id`/`label` pairs. It includes the `no-framework` and
+  `no-auxiliary-store` sentinels, but not the `no-primary-database` data-model
+  sentinel.
+- `check_stack_compatibility` performs one project-independent lookup in one of
+  those four categories. It accepts canonical IDs and existing aliases and
+  reports unsupported names with deterministic `available_ids`; it does not
+  evaluate versions or complete combinations.
+- `decide_stack` uses the catalog to propose technologies and identify missing
+  information for a registered project. It does not approve a stack or write
+  files.
+- `implement_stack` consumes explicit approved canonical IDs to materialize
+  agents and skills through the bounded writer. It does not generate application
+  source or approve compatibility.
+
+These tools intentionally form separate discovery, decision, and application
+boundaries. A catalog ID may be passed between them, but one tool does not
+silently invoke or replace another.

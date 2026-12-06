@@ -28,18 +28,27 @@ def test_javascript_language_aliases_are_supported(name: str) -> None:
 def test_supported_framework_database_and_auxiliary_store_are_catalog_backed() -> None:
     catalog = load_catalog(ROOT)
 
-    assert check_stack_compatibility(
-        CheckStackCompatibilityRequest(category="framework", name="Spring-Boot"),
-        catalog=catalog,
-    ).canonical_id == "spring-boot"
-    assert check_stack_compatibility(
-        CheckStackCompatibilityRequest(category="database", name="postgres sql"),
-        catalog=catalog,
-    ).canonical_id == "postgresql"
-    assert check_stack_compatibility(
-        CheckStackCompatibilityRequest(category="auxiliary_store", name="Redis"),
-        catalog=catalog,
-    ).canonical_id == "redis"
+    assert (
+        check_stack_compatibility(
+            CheckStackCompatibilityRequest(category="framework", name="Spring-Boot"),
+            catalog=catalog,
+        ).canonical_id
+        == "spring-boot"
+    )
+    assert (
+        check_stack_compatibility(
+            CheckStackCompatibilityRequest(category="database", name="postgres sql"),
+            catalog=catalog,
+        ).canonical_id
+        == "postgresql"
+    )
+    assert (
+        check_stack_compatibility(
+            CheckStackCompatibilityRequest(category="auxiliary_store", name="Redis"),
+            catalog=catalog,
+        ).canonical_id
+        == "redis"
+    )
 
 
 def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
@@ -54,6 +63,15 @@ def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
         supported=False,
         canonical_id=None,
         reason="Technology is not supported in the requested category.",
+        available_ids=(
+            "no-framework",
+            "spring-boot",
+            "aspnet-core-mvc",
+            "django",
+            "express",
+            "symfony",
+            "laravel",
+        ),
     )
 
 
@@ -79,3 +97,20 @@ def test_request_rejects_invalid_categories_and_blank_names() -> None:
         CheckStackCompatibilityRequest(category="frontend", name="react")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="name"):
         CheckStackCompatibilityRequest(category="language", name="  ")
+
+
+def test_unknown_name_exposes_deterministic_available_ids() -> None:
+    result = check_stack_compatibility(
+        CheckStackCompatibilityRequest(category="framework", name="missing"),
+        catalog=load_catalog(ROOT),
+    )
+    assert result.supported is False
+    assert result.available_ids == (
+        "no-framework",
+        "spring-boot",
+        "aspnet-core-mvc",
+        "django",
+        "express",
+        "symfony",
+        "laravel",
+    )

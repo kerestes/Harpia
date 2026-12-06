@@ -29,6 +29,13 @@ class AmbiguousAliasError(LookupError):
 
 TechnologyCategory = Literal["language", "framework", "database", "auxiliary_store"]
 
+COMPATIBILITY_CATEGORIES: tuple[str, ...] = (
+    "language",
+    "framework",
+    "database",
+    "auxiliary_store",
+)
+
 
 def normalize_alias(value: str) -> str:
     """Normalize an alias case-insensitively, ignoring punctuation and spaces."""
@@ -356,3 +363,30 @@ def resolve_technology(
     if namespace is None:
         raise CatalogValidationError(f"Unknown technology category {category!r}")
     return resolve_alias(catalog, namespace, name)
+
+
+def list_technology_entries(
+    catalog: Catalog, category: TechnologyCategory
+) -> tuple[tuple[str, str], ...]:
+    """Return canonical compatibility entries in validated catalog order."""
+    technology = catalog.technologies
+    entries: Iterable[Any]
+    if category == "language":
+        entries = technology.backend_languages
+    elif category == "framework":
+        entries = [
+            f for language in technology.backend_languages for f in language.frameworks
+        ]
+    elif category == "database":
+        entries = technology.databases.primary
+    elif category == "auxiliary_store":
+        entries = technology.databases.auxiliary
+    else:
+        raise CatalogValidationError("Unknown technology category")
+    result: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if entry.id not in seen:
+            seen.add(entry.id)
+            result.append((entry.id, entry.label))
+    return tuple(result)

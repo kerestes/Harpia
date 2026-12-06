@@ -11,6 +11,7 @@ from .requests import (
     FinalizeTaskRequest,
     ImplementStackRequest,
     InitializeProjectRequest,
+    ListStackCatalogRequest,
     LoadSkillRequest,
     ReviewFindingsRequest,
     SearchSkillsRequest,
@@ -23,6 +24,7 @@ from .use_cases.decide_stack import decide_stack
 from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.implement_stack import implement_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
+from .use_cases.list_stack_catalog import list_stack_catalog
 from .use_cases.review_findings import review_findings
 from .use_cases.select_gates import select_gates
 from .use_cases.sign_task import finalize_task, sign_task
@@ -31,6 +33,8 @@ from .use_cases.sign_task import finalize_task, sign_task
 def dispatch(request: object) -> Any:
     """Dispatch one explicit shared request to its application use case."""
 
+    if isinstance(request, ListStackCatalogRequest):
+        return list_stack_catalog(request)
     if isinstance(request, SearchSkillsRequest):
         return search_skills(request)
     if isinstance(request, LoadSkillRequest):

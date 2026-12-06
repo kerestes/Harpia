@@ -281,14 +281,21 @@
   disposition are in `.harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md`.
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
   `directory` and `description`, while the project-independent
-  `check_stack_compatibility` lookup accepts exactly `category` and `name`.
-  Keep catalog, origin, and decider logic in the engine. The support lookup checks
-  one catalog technology in exactly `language`, `framework`, `database`, or
-  `auxiliary_store`; it normalizes case, punctuation, and spacing, rejects
-  ambiguous aliases without selection, and does not evaluate versions or complete
-  technology combinations. It maps Node.js aliases to canonical language ID
-  `javascript` and supports Redis as an auxiliary store. Do not add complete
-  compatibility approval or implementation tools under this decision.
+  `list_stack_catalog` and `check_stack_compatibility` tools expose catalog
+  discovery and individual support lookup. Keep catalog, origin, and decider
+  logic in the engine. The catalog listing is argument-free and limited to
+  `language`, `framework`, `database`, and `auxiliary_store`, with canonical
+  string `id`/`label` entries. Both catalog tools publish explicit closed output
+  schemas; compatibility declares nullable fields and `available_ids` rather
+  than exposing inferred open objects. The support lookup accepts exactly
+  `category` and `name`, checks one catalog technology in exactly `language`,
+  `framework`, `database`, or `auxiliary_store`, normalizes case, punctuation,
+  and spacing, rejects ambiguous aliases without selection, and does not
+  evaluate versions or complete technology combinations. It maps Node.js aliases
+  to canonical language ID `javascript` and supports Redis as an auxiliary store.
+  Do not add complete compatibility approval or implementation tools under this
+  decision.
+
 - Model harness-enforceable planner capabilities explicitly; compute policy
   degradations and require explicit operator confirmation before writing planner
   files when a restriction is unsupported. Identify colliding planner and skill

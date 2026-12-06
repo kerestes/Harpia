@@ -307,6 +307,12 @@ materialization path are implemented separately from initialization.
   consolidation residuals for this boundary are recorded in `decisions.md` and
   the active task; they are not runtime behavior changes.
 - The declarative catalog at `catalog/stacks/` is versioned YAML validated by strict typed models and cross-resource reference checks. It includes backend/frontend choices, explicit `no-primary-database` and `no-auxiliary-store` sentinels, and contextual question sources.
+- `list_stack_catalog` is a no-argument MCP catalog projection with exactly the
+  `language`, `framework`, `database`, and `auxiliary_store` categories; each
+  entry exposes only string `id` and `label` fields. Its explicit output schema
+  and the `check_stack_compatibility` output schema are closed at every object
+  level, including the compatibility result's nullable fields and string-array
+  `available_ids`.
 - `check_stack_compatibility` is a read-only, project-independent lookup for one
   non-blank name in exactly `language`, `framework`, `database`, or
   `auxiliary_store`. Catalog IDs and curated aliases are matched case-insensitively
@@ -345,11 +351,13 @@ materialization path are implemented separately from initialization.
   filesystem directory rather than project-registry authentication and does not
   discover reviewer reports.
 - MCP exposes `harpia_status`, a thin `decide_stack` tool accepting only
-  `directory` and `description`, and a thin `check_stack_compatibility` tool
-  accepting only `category` and `name`. The latter is project-independent,
-  translates to the shared engine request, sanitizes expected failures, and
-  returns the catalog support result without complete compatibility approval or
-  implementation behavior. A thin `sign_task` tool accepts task-signature
+  `directory` and `description`, a thin argument-free `list_stack_catalog` tool,
+  and a thin `check_stack_compatibility` tool accepting only `category` and
+  `name`. The catalog listing projects the four supported categories; the
+  compatibility lookup is project-independent, translates to the shared engine
+  request, sanitizes expected failures, and returns the catalog support result
+  without complete compatibility approval or implementation behavior. A thin
+  `sign_task` tool accepts task-signature
   metadata and returns only the task ID and serialized header; signing and
   finalization are pure operations and do not write task files. MCP also exposes
   `select_gates`, which reads and validates the current task's version-2 YAML

@@ -102,16 +102,26 @@ class DecideStackRequest:
     project_description: str
 
 
-TechnologySupportCategory = Literal[
-    "language", "framework", "database", "auxiliary_store"
-]
+CompatibilityCategory = Literal["language", "framework", "database", "auxiliary_store"]
+TechnologySupportCategory = CompatibilityCategory
+COMPATIBILITY_CATEGORIES: tuple[str, ...] = (
+    "language",
+    "framework",
+    "database",
+    "auxiliary_store",
+)
+
+
+@dataclass(frozen=True)
+class ListStackCatalogRequest:
+    """Request for the four compatibility catalog categories."""
 
 
 @dataclass(frozen=True)
 class CheckStackCompatibilityRequest:
     """Project-independent request for one catalog technology lookup."""
 
-    category: TechnologySupportCategory
+    category: CompatibilityCategory
     name: str
 
     def __post_init__(self) -> None:
@@ -121,7 +131,9 @@ class CheckStackCompatibilityRequest:
             "database",
             "auxiliary_store",
         }:
-            raise ValueError("category is invalid")
+            raise ValueError(
+                "category must be one of language, framework, database, auxiliary_store"
+            )
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("name must not be blank")
 

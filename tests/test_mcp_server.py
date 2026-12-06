@@ -89,7 +89,7 @@ async def test_mcp_success_log_excludes_input_and_keeps_stdout_clean(
         result = await client.call_tool(
             "check_stack_compatibility", {"category": "language", "name": marker}
         )
-    assert result.data["name"] == marker
+    assert vars(result.data)["name"] == marker
     for handler in logging.getLogger("harpia").handlers:
         handler.flush()
     log_text = (tmp_path / "runtime" / "logs" / "harpia.log").read_text()
