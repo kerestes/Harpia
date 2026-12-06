@@ -140,6 +140,32 @@ the managed destination cannot be initialized. The verified logging contract
 and accepted security/coverage limitations are maintained in
 `observability.md`.
 
+## Implemented finding-review flow
+
+```text
+MCP harpia_review_findings(directory, findings)
+  -> flexible finding translation with per-position sanitization
+  -> typed ReviewFindingsRequest
+  -> engine review_findings use case
+      -> fixed local .harpia/tasks/current.md context
+      -> sequential keyed Ollaya choice decisions per finding
+      -> deterministic confidence and alert mapping
+  -> closed structured MCP result
+```
+
+The adapter preserves supported ID/content/reference aliases and JSON-safe
+optional fields without imposing a rigid finding schema. Missing IDs remain
+nullable and the original array position is authoritative; malformed records
+produce sanitized `human_review_required` results and do not abort later
+records. The use case reads only the supplied project's current task, not
+reviewer reports or registry state, and performs no writes or automatic actions.
+It checks structured finding/context budgets before JSON serialization, retries
+ambiguous results with bounded expanded context, and requires at least two
+valid probability entries before applying the `0.75` dominant-probability and
+`0.20` top-two-margin policy. The tool is advisory and endpoint-dependent.
+Accepted alias-normalization and diagnostic-coverage residuals remain documented
+in the current task and current state.
+
 ## Implemented project-independent support lookup flow
 
 ```text
@@ -626,17 +652,21 @@ not invoked in this environment.
 - `adapters/mcp` handles MCP tool schemas and presents MCP results; it exposes
   status, the thin read-only `decide_stack` adapter, the project-independent
   `check_stack_compatibility` adapter, the compact `sign_task` adapter, optional
-  `select_gates`, and contextual-skill search/loading adapters.
+  `select_gates`, contextual-skill search/loading adapters, and the read-only
+  `harpia_review_findings` adapter.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
-  `decide_stack`, the individual support lookup, and pure task-signature
+  `decide_stack`, the individual support lookup, pure task-signature
   signing/finalization, optional `select_gates`, contextual-skill
-  search/loading, and approved-plan `implement_stack` are implemented; complete
-  compatibility approval/evaluation and application source generation are not.
+  search/loading, read-only `review_findings`, and approved-plan
+  `implement_stack` are implemented; complete compatibility
+  approval/evaluation and application source generation are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
-  completion metadata, bounded header serialization, and local current-task
-  header parsing and validation for gate selection. It does not write task files.
+  completion metadata, bounded header serialization, local current-task header
+  parsing and validation for gate selection, and the fixed-path task-context
+  reader used by finding review. It does not write task files or discover
+  reviewer reports.
 - `decider` owns the configured typed Ollaya client and service boundary for
   sequential catalog-question execution and batched keyed-choice decisions
   (`decide_many`/`answer_many`). It preserves typed evidence and does not write

@@ -319,6 +319,23 @@ materialization path are implemented separately from initialization.
   the full body. Both tools publish closed output schemas. The MCP routing test
   replaces the dispatched use cases with stubs, so the real use-case bodies are
   not covered end-to-end by that test; loader behavior is tested separately.
+- MCP exposes `harpia_review_findings` as a read-only finding-alert analyzer.
+  It accepts a project directory and flexible agent-authored finding records,
+  translates recognized ID/content/reference aliases while preserving optional
+  JSON-safe fields, and emits one result per input position. Missing IDs remain
+  `null`; malformed records become sanitized per-position human-review results
+  without preventing later records from running. The use case reads only the
+  target `.harpia/tasks/current.md`, checks the fixed path boundary, analyzes
+  valid findings sequentially through five keyed Ollaya choice dimensions, and
+  never writes project state or enables automatic correction/promotion. Compact
+  context is used first; structured finding/context budgets are checked before
+  serialization, and invalid or degenerate model distributions (fewer than two
+  valid probabilities, or below the `0.75` dominant/`0.20` margin policy) require
+  human review. The closed MCP result includes nullable IDs, original positions,
+  references, alerts, dimensions, diagnostics, model metadata, and explicit
+  false automatic-action flags. The tool intentionally uses the supplied
+  filesystem directory rather than project-registry authentication and does not
+  discover reviewer reports.
 - MCP exposes `harpia_status`, a thin `decide_stack` tool accepting only
   `directory` and `description`, and a thin `check_stack_compatibility` tool
   accepting only `category` and `name`. The latter is project-independent,
@@ -343,6 +360,12 @@ materialization path are implemented separately from initialization.
   preserve task identity. Task templates provide a structured lifecycle-event
   block for corrective cycles and operator bypasses; `sign_task` does not
   validate or index these body events, and no history-search MCP tool exists.
+- The finding-review implementation is covered by 19 focused tests across
+  `tests/test_review_findings.py` and `tests/test_mcp_review_findings.py`, 15
+  related MCP/decider tests, and the 597-test full suite. Fresh Ruff, mypy, and
+  `git diff --check` verification passed. No live Ollaya call or external MCP
+  interoperability run was performed.
+
 - Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
   presentation and pre-write rejection, MCP status and `decide_stack`, project
   policy, project registry and reusable writer rollback, configuration and resource
@@ -561,6 +584,15 @@ materialization path are implemented separately from initialization.
   `templates/project/.harpia/skills/README.md` were still referenced. The
   corrected tree builds successfully; this is historical packaging evidence,
   not a current build failure.
+
+- The finding-review correction retains accepted residuals: null ID aliases
+  alongside a real ID are treated as conflicting, blank IDs are not normalized
+  as missing, focused schema tests do not directly assert nullable IDs and
+  required positions, and malformed/degenerate retry responses can retain empty
+  diagnostics. The selected-choice/argmax distinction and internal position
+  defaults are inherited or helper-level observations. These limitations are
+  not described as corrected; exact dispositions remain in the corrective task
+  record.
 
 - `MCP-SERIALIZATION-MEDIUM-002R` is registered as open backlog card
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`: FastMCP can still expose framework

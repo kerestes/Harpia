@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -46,6 +47,8 @@ class Decision:
     legend: Mapping[object, str] | None = None
     total_duration: int | float | None = None
     eval_duration: int | float | None = None
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,11 @@ class MultiChoiceDecision:
 
     model: str
     answers: dict[str, ChoiceDecision]
+    total_duration: int | float | None = None
+    eval_duration: int | float | None = None
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
+    client_latency_ms: float | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +115,20 @@ def _probabilities(value: object) -> dict[str, float]:
             raise OllayaResponseError("probability labels are malformed")
         result[key] = _number(probability, probability=True)
     return result
+
+
+def _optional_number(value: object, *, duration: bool = False) -> int | float | None:
+    if value is None:
+        return None
+    return _number(value, duration=duration)
+
+
+def _optional_count(value: object) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise OllayaResponseError("token count is malformed")
+    return value
 
 
 class OllayaClient:
@@ -164,21 +186,32 @@ class OllayaClient:
         *,
         questions: Mapping[str, str],
         state: str,
-        options: Sequence[Mapping[str, str]],
+        options: Sequence[Mapping[str, str]]
+        | Mapping[str, Sequence[Mapping[str, str]]],
     ) -> MultiChoiceDecision:
         """Ask independently keyed choice questions and validate every answer."""
         if not questions or any(
             not key or not prompt for key, prompt in questions.items()
         ):
             raise ValueError("questions must contain non-empty keys and prompts")
+
+        def option_set(key: str) -> Sequence[Mapping[str, str]]:
+            if isinstance(options, Mapping):
+                selected = options.get(key)
+                if selected is None:
+                    raise ValueError(f"options are missing for question {key!r}")
+                return selected
+            return options
+
         wire_questions = {
             key: {
                 "type": "choice",
-                "instructions": self._instructions(prompt, options),
-                "criteria": [option["id"] for option in options],
+                "instructions": self._instructions(prompt, option_set(key)),
+                "criteria": [option["id"] for option in option_set(key)],
             }
             for key, prompt in questions.items()
         }
+        started = time.monotonic()
         response = self._transport.post(
             self.config.endpoint_url.rstrip("/") + "/api/decide",
             json={
@@ -188,6 +221,7 @@ class OllayaClient:
             },
             timeout=self.config.timeout_seconds,
         )
+        client_latency_ms = (time.monotonic() - started) * 1000
         status = getattr(response, "status_code", None)
         if not isinstance(status, int) or not 200 <= status < 300:
             raise OllayaHTTPError(f"Ollaya /api/decide returned HTTP {status}")
@@ -215,16 +249,34 @@ class OllayaClient:
             if not isinstance(answer, Mapping):
                 raise OllayaResponseError("Ollaya answer is missing")
             parsed_answer = self._parse(
-                {"model": self.config.model, "answer": answer}, "choice"
+                {
+                    "model": self.config.model,
+                    "answer": answer,
+                    "total_duration": raw.get("total_duration"),
+                    "eval_duration": raw.get("eval_duration"),
+                    "prompt_eval_count": raw.get("prompt_eval_count"),
+                    "eval_count": raw.get("eval_count"),
+                },
+                "choice",
             )
             if not isinstance(parsed_answer, ChoiceDecision):
                 raise OllayaResponseError("Ollaya choice answer is malformed")
-            if parsed_answer.choice not in {option.get("id") for option in options}:
+            if parsed_answer.choice not in {
+                option.get("id") for option in option_set(key)
+            }:
                 raise OllayaResponseError(
                     "choice answer is not one of the supplied options"
                 )
             parsed[key] = parsed_answer
-        return MultiChoiceDecision(self.config.model, parsed)
+        return MultiChoiceDecision(
+            self.config.model,
+            parsed,
+            total_duration=_optional_number(raw.get("total_duration"), duration=True),
+            eval_duration=_optional_number(raw.get("eval_duration"), duration=True),
+            prompt_tokens=_optional_count(raw.get("prompt_eval_count")),
+            output_tokens=_optional_count(raw.get("eval_count")),
+            client_latency_ms=client_latency_ms,
+        )
 
     @staticmethod
     def _instructions(question: str, options: Sequence[Mapping[str, str]]) -> str:
@@ -282,6 +334,8 @@ class OllayaClient:
             duration=total_duration,
             total_duration=total_duration,
             eval_duration=eval_duration,
+            prompt_tokens=_optional_count(raw.get("prompt_eval_count")),
+            output_tokens=_optional_count(raw.get("eval_count")),
             confidence=confidence,
             legend=legend,
         )

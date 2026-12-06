@@ -8,6 +8,8 @@ from typing import Protocol, cast
 
 from .ollaya_client import Decision, MultiChoiceDecision
 
+ChoiceOptions = Sequence[Mapping[str, str]] | Mapping[str, Sequence[Mapping[str, str]]]
+
 
 @dataclass(frozen=True)
 class DecisionQuestion:
@@ -21,7 +23,8 @@ class DecisionClient(Protocol):
         self,
         *,
         questions: Mapping[str, str],
-        options: Sequence[Mapping[str, str]],
+        options: Sequence[Mapping[str, str]]
+        | Mapping[str, Sequence[Mapping[str, str]]],
         state: str,
     ) -> MultiChoiceDecision: ...
 
@@ -52,7 +55,8 @@ class DecisionService:
     def answer_many(
         self,
         questions: Mapping[str, str],
-        options: Sequence[Mapping[str, str]],
+        options: Sequence[Mapping[str, str]]
+        | Mapping[str, Sequence[Mapping[str, str]]],
         state: str,
     ) -> MultiChoiceDecision:
         """Answer a set of independently keyed typed choice questions."""

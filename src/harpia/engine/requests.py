@@ -160,3 +160,34 @@ class LoadSkillRequest:
     """Load the full content of one contextual skill by canonical ID."""
 
     skill_id: str
+
+
+@dataclass(frozen=True)
+class ReviewFinding:
+    """One untrusted finding translated at the MCP boundary."""
+
+    finding_id: str | None
+    source: str
+    content: str
+    references: tuple[str, ...] = ()
+    fields: tuple[tuple[str, str], ...] = ()
+    position: int = 0
+    validation_diagnostics: tuple[str, ...] = ()
+
+    def as_mapping(self) -> dict[str, object]:
+        result: dict[str, object] = {
+            "id": self.finding_id,
+            "source": self.source,
+            "content": self.content,
+            "references": list(self.references),
+        }
+        result.update(dict(self.fields))
+        return result
+
+
+@dataclass(frozen=True)
+class ReviewFindingsRequest:
+    """Read-only finding-review request for the shared engine."""
+
+    project_directory: Path
+    findings: tuple[ReviewFinding, ...]

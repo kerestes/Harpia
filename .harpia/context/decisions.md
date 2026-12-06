@@ -379,6 +379,23 @@
   `.harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001-CORR-001.md` for exact
   dispositions and review evidence.
 
+- Keep `harpia_review_findings` as a read-only, advisory MCP adapter over a
+  shared typed engine use case. Finding records remain flexible because they are
+  agent-authored: recognized ID/content/reference aliases are normalized, extra
+  JSON-safe fields are preserved for model context, and missing IDs are returned
+  as `null` with the original input position rather than synthetic IDs. Each
+  malformed record receives an isolated human-review fallback. The use case
+  reads only the supplied project's fixed `.harpia/tasks/current.md`, performs
+  sequential per-finding Ollaya calls across five dimensions, and never writes
+  project/task/registry state or enables automatic correction/promotion.
+- Require at least two valid probabilities before calculating confidence for a
+  finding dimension. Apply the approved `0.75` dominant-probability and `0.20`
+  top-two-margin policy to valid distributions; insufficient or ambiguous model
+  evidence requires human review. Keep structured context/finding budgets and
+  stable closed MCP output fields, including nullable IDs and required positions.
+  Do not add a global findings-count limit or registry authentication to this
+  advisory tool.
+
 ## Accepted residual risks
 - The operator approved promotion of `HARPIA-STACK-HARNESS-MATERIALIZATION-001`
   with three unresolved test-evidence gaps accepted as residuals, not corrected
@@ -609,6 +626,15 @@
 - If stronger concurrent filesystem guarantees become required, replace the
   accepted path-based TOCTOU behavior with descriptor-relative no-follow
   operations before broadening the install/remove threat model.
+
+- The finding-review correction retains accepted residuals rather than
+  treating them as fixed: null aliases can conflict with a real ID, blank IDs
+  are rejected instead of normalized as missing, direct nullable-ID/position
+  schema assertions are limited, malformed or degenerate retry responses can
+  have empty diagnostics, and helper constructors default an omitted position
+  to zero. The selected-choice/argmax distinction remains an inherited
+  informational boundary. Exact evidence and dispositions are recorded in
+  `.harpia/tasks/current.md`.
 
 - The operator approved promotion of `HARPIA-STACK-AGENT-SKILLS-001-CORR-002`
   with non-blocking residual observations accepted, not corrected. For plans

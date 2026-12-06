@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
@@ -12,6 +13,8 @@ from harpia.engine.requests import (
     DecideStackRequest,
     ImplementStackRequest,
     LoadSkillRequest,
+    ReviewFinding,
+    ReviewFindingsRequest,
     SearchSkillsRequest,
     SelectGatesRequest,
     SignTaskRequest,
@@ -29,6 +32,7 @@ from .contracts import (
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
+    ReviewFindingsInput,
     SearchSkillsInput,
     SelectGatesInput,
     SignTaskInput,
@@ -259,4 +263,177 @@ def load_skill_payload(result: object) -> dict[str, Any]:
         "classification": result.classification,
         "activations": list(result.activations),
         "body": result.body,
+    }
+
+
+def _finding_alias(
+    raw: dict[str, object], names: tuple[str, ...], label: str
+) -> object:
+    present = [(name, raw[name]) for name in names if name in raw]
+    if not present:
+        return None
+    first = present[0][1]
+    if any(value != first for _, value in present[1:]):
+        raise ValueError(f"finding {label} aliases conflict")
+    return first
+
+
+def _reference_values(value: object, label: str) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value,)
+    if isinstance(value, (list, tuple)) and all(
+        isinstance(item, str) for item in value
+    ):
+        return tuple(value)
+    raise ValueError(f"finding {label} are invalid")
+
+
+def _field_value(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    try:
+        return json.dumps(
+            value, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+        )
+    except (TypeError, ValueError):
+        raise ValueError("finding fields are not JSON-compatible") from None
+
+
+def _safe_finding_id(raw: object, names: tuple[str, ...]) -> str | None:
+    if not isinstance(raw, dict):
+        return None
+    for name in names:
+        value = raw.get(name)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _malformed_finding(raw: object, position: int) -> ReviewFinding:
+    """Create a sanitized per-position finding that cannot reach the model."""
+    identifier_names = ("finding_id", "id", "identifier", "findingId")
+    return ReviewFinding(
+        finding_id=_safe_finding_id(raw, identifier_names),
+        source="",
+        content="",
+        position=position,
+        validation_diagnostics=("finding_malformed",),
+    )
+
+
+def to_review_findings_request(arguments: ReviewFindingsInput) -> ReviewFindingsRequest:
+    """Translate flexible finding records while isolating malformed items."""
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    if not isinstance(arguments.findings, list):
+        raise ValueError("findings must be an array")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+
+    identifier_names = ("finding_id", "id", "identifier", "findingId")
+    content_names = ("content", "finding", "claim", "description", "message")
+    reference_names = ("references", "content_references", "refs")
+    consumed = set(identifier_names + content_names + reference_names + ("source",))
+    translated: list[ReviewFinding] = []
+    for position, raw in enumerate(arguments.findings):
+        try:
+            if not isinstance(raw, dict):
+                raise ValueError("finding records must be objects")
+            if any(not isinstance(key, str) for key in raw):
+                raise ValueError("finding field names are invalid")
+            identifier = _finding_alias(raw, identifier_names, "ID")
+            content = _finding_alias(raw, content_names, "content")
+            if identifier is not None and (
+                not isinstance(identifier, str) or not identifier.strip()
+            ):
+                raise ValueError("finding ID is invalid")
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("finding content is invalid")
+            source = raw.get("source", "")
+            if source is not None and not isinstance(source, str):
+                source_value = ""
+            else:
+                source_value = source or ""
+
+            references: list[str] = []
+            for name in reference_names:
+                for reference in _reference_values(raw.get(name), name):
+                    if reference not in references:
+                        references.append(reference)
+            if not references and source_value.strip():
+                references.append(source_value)
+
+            fields: list[tuple[str, str]] = []
+            for key, value in raw.items():
+                if key in consumed:
+                    continue
+                fields.append((key, _field_value(value)))
+            if "source" in raw and not isinstance(raw["source"], (str, type(None))):
+                fields.append(("source", _field_value(raw["source"])))
+            translated.append(
+                ReviewFinding(
+                    finding_id=(
+                        identifier.strip() if isinstance(identifier, str) else None
+                    ),
+                    source=source_value,
+                    content=content,
+                    references=tuple(references),
+                    fields=tuple(fields),
+                    position=position,
+                )
+            )
+        except (TypeError, ValueError):
+            translated.append(_malformed_finding(raw, position))
+    return ReviewFindingsRequest(directory, tuple(translated))
+
+
+def review_findings_payload(result: object) -> dict[str, Any]:
+    """Present only the closed finding-review result contract."""
+    from harpia.engine.use_cases.review_findings import ReviewFindingsResult
+
+    if not isinstance(result, ReviewFindingsResult):
+        raise ValueError("unexpected finding-review result")
+    return {
+        "status": result.status,
+        "finding_results": [
+            {
+                "finding_id": item.finding_id,
+                "position": item.position,
+                "original_content": item.original_content,
+                "content_references": list(item.content_references),
+                "status": item.status,
+                "alerts": [
+                    {
+                        "type": alert.type,
+                        "dimension": alert.dimension,
+                        "requested_check": alert.requested_check,
+                    }
+                    for alert in item.alerts
+                ],
+                "dimensions": {
+                    name: {
+                        "choice": dimension.choice,
+                        "probabilities": dict(dimension.probabilities),
+                        "dominant_probability": dimension.dominant_probability,
+                        "margin": dimension.margin,
+                    }
+                    for name, dimension in item.dimensions.items()
+                },
+                "diagnostics": list(item.diagnostics),
+                "automatic_correction": False,
+                "automatic_promotion": False,
+                "model": item.model,
+                "latency_ms": item.latency_ms,
+                "token_usage": item.token_usage,
+                "timings": item.timings,
+            }
+            for item in result.findings
+        ],
+        "original_findings_preserved": result.original_findings_preserved,
+        "automatic_correction": False,
+        "automatic_promotion": False,
     }

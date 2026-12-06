@@ -71,3 +71,11 @@ class LoadSkillInput:
     """Canonical contextual skill ID supplied by the MCP client."""
 
     skill_id: str
+
+
+@dataclass(frozen=True)
+class ReviewFindingsInput:
+    """Project directory and untrusted finding records supplied to review."""
+
+    directory: str
+    findings: list[object]

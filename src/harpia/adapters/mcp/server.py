@@ -25,6 +25,7 @@ from .contracts import (
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
+    ReviewFindingsInput,
     SearchSkillsInput,
     SelectGatesInput,
     SignTaskInput,
@@ -35,12 +36,14 @@ from .translator import (
     implement_stack_payload,
     load_skill_payload,
     result_payload,
+    review_findings_payload,
     search_skills_payload,
     task_signature_payload,
     to_check_stack_compatibility_request,
     to_implement_stack_request,
     to_load_skill_request,
     to_request,
+    to_review_findings_request,
     to_search_skills_request,
     to_select_gates_request,
     to_sign_task_request,
@@ -68,6 +71,7 @@ class _ValidationErrorBoundary(Middleware):
             "check_stack_compatibility",
             "sign_task",
             "select_gates",
+            "harpia_review_findings",
             "search_skills",
             "load_skill",
         }:
@@ -121,6 +125,124 @@ _LOAD_SKILL_OUTPUT_SCHEMA: dict[str, Any] = {
         "body": {"type": "string"},
     },
     "required": ["id", "name", "description", "classification", "activations", "body"],
+    "additionalProperties": False,
+}
+
+
+_REVIEW_FINDINGS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string"},
+        "finding_results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "finding_id": {"type": ["string", "null"]},
+                    "position": {"type": "integer"},
+                    "original_content": {"type": "string"},
+                    "content_references": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "status": {"type": "string"},
+                    "alerts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {"type": "string"},
+                                "dimension": {"type": "string"},
+                                "requested_check": {"type": "string"},
+                            },
+                            "required": ["type", "dimension", "requested_check"],
+                            "additionalProperties": False,
+                        },
+                    },
+                    "dimensions": {
+                        "type": "object",
+                        "properties": {
+                            name: {
+                                "type": "object",
+                                "properties": {
+                                    "choice": {"type": "string"},
+                                    "probabilities": {
+                                        "type": "object",
+                                        "additionalProperties": {"type": "number"},
+                                    },
+                                    "dominant_probability": {"type": "number"},
+                                    "margin": {"type": "number"},
+                                },
+                                "required": [
+                                    "choice",
+                                    "probabilities",
+                                    "dominant_probability",
+                                    "margin",
+                                ],
+                                "additionalProperties": False,
+                            }
+                            for name in (
+                                "evidence_relation",
+                                "scope_relation",
+                                "reachability",
+                                "solution_proportionality",
+                                "criterion_relation",
+                            )
+                        },
+                        "additionalProperties": False,
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "string"}},
+                    "automatic_correction": {"type": "boolean"},
+                    "automatic_promotion": {"type": "boolean"},
+                    "model": {"type": ["string", "null"]},
+                    "latency_ms": {"type": ["number", "null"]},
+                    "timings": {
+                        "type": ["object", "null"],
+                        "properties": {
+                            "total_duration": {"type": "number"},
+                            "eval_duration": {"type": "number"},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "token_usage": {
+                        "type": ["object", "null"],
+                        "properties": {
+                            "input": {"type": "integer"},
+                            "output": {"type": "integer"},
+                        },
+                        "additionalProperties": False,
+                    },
+                },
+                "required": [
+                    "finding_id",
+                    "position",
+                    "original_content",
+                    "content_references",
+                    "status",
+                    "alerts",
+                    "dimensions",
+                    "diagnostics",
+                    "automatic_correction",
+                    "automatic_promotion",
+                    "model",
+                    "latency_ms",
+                    "token_usage",
+                    "timings",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "original_findings_preserved": {"type": "boolean"},
+        "automatic_correction": {"type": "boolean"},
+        "automatic_promotion": {"type": "boolean"},
+    },
+    "required": [
+        "status",
+        "finding_results",
+        "original_findings_preserved",
+        "automatic_correction",
+        "automatic_promotion",
+    ],
     "additionalProperties": False,
 }
 
@@ -287,6 +409,23 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
         raise ToolError("Unable to select gates for the supplied project") from None
     except Exception:
         raise ToolError("Gate selection is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_REVIEW_FINDINGS_OUTPUT_SCHEMA)
+def harpia_review_findings(
+    directory: str, findings: list[object]
+) -> dict[str, Any]:
+    """Analyze supplied findings against the local current task, read-only."""
+    try:
+        request = to_review_findings_request(ReviewFindingsInput(directory, findings))
+    except (TypeError, ValueError):
+        raise ToolError("Invalid harpia_review_findings arguments") from None
+    try:
+        return review_findings_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to review the supplied findings") from None
+    except Exception:
+        raise ToolError("Finding review is temporarily unavailable") from None
 
 
 @mcp.tool(output_schema=_SEARCH_SKILLS_OUTPUT_SCHEMA)

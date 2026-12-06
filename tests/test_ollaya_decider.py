@@ -235,3 +235,47 @@ def test_multi_choice_rejects_malformed_answers_and_truncated_state() -> None:
         c, _ = client(payload_value)
         with pytest.raises(OllayaResponseError):
             c.decide_many(questions=questions, options=options, state="header")
+
+
+def test_multi_choice_supports_distinct_option_sets() -> None:
+    transport = FakeTransport(
+        Response(
+            {
+                "model": "model-x",
+                "state_truncated": False,
+                "answers": {
+                    "evidence": {
+                        "type": "choice",
+                        "choice": "aligned",
+                        "probabilities": {"aligned": 0.9, "unclear": 0.1},
+                    },
+                    "scope": {
+                        "type": "choice",
+                        "choice": "within",
+                        "probabilities": {"within": 0.9, "outside": 0.1},
+                    },
+                },
+            }
+        )
+    )
+    c = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5), transport
+    )
+    result = c.decide_many(
+        questions={"evidence": "Evidence?", "scope": "Scope?"},
+        options={
+            "evidence": [
+                {"id": "aligned", "label": "aligned", "description": ""},
+                {"id": "unclear", "label": "unclear", "description": ""},
+            ],
+            "scope": [
+                {"id": "within", "label": "within", "description": ""},
+                {"id": "outside", "label": "outside", "description": ""},
+            ],
+        },
+        state="{}",
+    )
+    wire = transport.calls[0][1]["questions"]
+    assert wire["evidence"]["criteria"] == ["aligned", "unclear"]
+    assert wire["scope"]["criteria"] == ["within", "outside"]
+    assert result.answers["scope"].choice == "within"
