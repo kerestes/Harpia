@@ -24,12 +24,12 @@
   files, `.gitignore`, `AGENTS.md`, and supported harness directories; any other
   root content selects adoption mode without stack inference. Starter-only mode
   materializes planner as the onboarding primary; adoption mode materializes
-  adopter as the onboarding primary. Both modes also materialize the canonical
-  user-facing `architect` and `concept-tester`, all five registered optional
-  gates as subagents, the context-reviewer, and the independent reviewer pair,
-  with the selected onboarding agent's role skills. `implement_stack` and
-  `harpia dev setup` use the same canonical project-agent set and merge its
-  resolved skills and inventory entries.
+  adopter as the onboarding primary. Both modes also materialize the
+  context-reviewer and independent reviewer pair, with the selected onboarding
+  agent's role skills. `harpia init` does not materialize the canonical
+  user-facing `architect`/`concept-tester` agents or optional gates;
+  `implement_stack` and `harpia dev setup` retain that canonical project-agent
+  set and merge its resolved skills and inventory entries.
   The selected onboarding agent reads repository evidence through the permissive
   semantic baseline with generic Harpia MCP access; the context-reviewer can write under
   the same baseline. Project policy and hard invocation scopes narrow these
@@ -253,13 +253,14 @@
   cancellation supersedes the old manifest-lifecycle description; it does not
   supersede the current Cycle 7 stale-reference and real-CLI residuals.
 
-- Materialize the canonical planner/onboarding role and `project-discovery`
-  skill together with the canonical project-agent set during `harpia init` for
-  the selected OpenCode, Codex, or Claude Code harness. The portable skill
-  source uses required `name` and `description` metadata and is copied without
-  dynamic frontmatter rewriting. Registry exposure makes `architect` and
-  `concept-tester` primary in OpenCode and keeps the five optional gates as
-  subagents; Codex and Claude Code omit unsupported native mode fields.
+- Materialize only the mode-selected planner/adopter onboarding role,
+  `project-discovery` where applicable, the context-reviewer, and the independent
+  reviewer pair during `harpia init` for the selected OpenCode, Codex, or Claude
+  Code harness. The portable skill source uses required `name` and `description`
+  metadata and is copied without dynamic frontmatter rewriting. The canonical
+  `architect`, `concept-tester`, and five optional gates remain materialized by
+  `implement_stack` and `harpia dev setup`; Codex and Claude Code omit
+  unsupported native mode fields.
 - Keep the catalog boundary declarative and typed: versioned YAML questions and
   technologies are validated with strict models and explicit cross-resource
   references. `no-primary-database` and `no-auxiliary-store` are selection
@@ -432,6 +433,7 @@
   advisory tool.
 
 ## Accepted residual risks
+- `HARPIA-INIT-ONBOARDING-SCOPE-001` was approved with three non-blocking test-coverage limitations accepted as residuals: adoption inventory exclusion lacks a direct assertion, pre-existing excluded canonical artifacts lack a focused preservation regression, and Codex/Claude init absence is not asserted across every native destination. These are coverage gaps, not claims of incorrect current behavior; no corrective cycle was authorized.
 - The operator approved promotion of `HARPIA-STACK-HARNESS-MATERIALIZATION-001`
   with three unresolved test-evidence gaps accepted as residuals, not corrected
   findings or observed runtime defects: preservation of pre-existing unselected

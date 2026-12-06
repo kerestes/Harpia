@@ -15,8 +15,9 @@ MCP input -> MCP translator ----/                       |
 CLI presenter <---------------- result ---------------- MCP presenter
 ```
 
-The initial `harpia init`, canonical planner/project-agent materialization, and
-catalog-backed decision discovery, MCP `decide_stack`, project-independent
+The initial `harpia init` onboarding/reviewer materialization, canonical
+project-agent materialization for approved stack implementation and developer
+setup, and catalog-backed decision discovery, MCP `decide_stack`, project-independent
 `check_stack_compatibility` support lookup, and approved-plan `implement_stack`
 flow are implemented. Complete compatibility approval, complete stack
 combinations, and application source generation are not.
@@ -252,8 +253,7 @@ harpia init
   -> initialize_project use case
       -> global harness/model snapshot
       -> repository-local ProjectPolicy construction and confirmation
-      -> mode-specific planner/adopter, canonical project-agent,
-         context-reviewer, and reviewer plans
+      -> mode-specific planner/adopter, context-reviewer, and reviewer plans
       -> reusable bounded scaffolding writer
       -> canonical managed-root project registry
 ```
@@ -263,13 +263,14 @@ root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
 inference. Both modes write local `.harpia/project.yml`, context/task files,
-context-reviewer and reviewer-pair artifacts, and the canonical project-agent
-set for the selected harness. Starter-only projects materialize planner as the
-primary onboarding agent; adoption-mode projects materialize adopter as
-primary. The canonical set also contains user-facing `architect` and
-`concept-tester`, plus the five registered optional gates as subagents.
-OpenCode emits primary/subagent modes from registry exposure; Codex and Claude
-Code do not receive unsupported native mode fields. The selected
+context-reviewer and reviewer-pair artifacts, and only the mode-selected
+onboarding agent for the selected harness. Starter-only projects materialize
+planner as the primary onboarding agent; adoption-mode projects materialize
+adopter as primary. `harpia init` does not materialize `architect`,
+`concept-tester`, or the five registered optional gates. Those canonical agents
+remain materialized by `implement_stack` and `harpia dev setup`. OpenCode emits
+primary/subagent modes from registry exposure; Codex and Claude Code do not
+receive unsupported native mode fields. The selected
 onboarding agent uses the `project-discovery` role skill; the context-reviewer receives its registered
 context/governance skills. The
 template context index carries a bootstrap marker so the context-reviewer knows

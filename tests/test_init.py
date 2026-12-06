@@ -157,13 +157,6 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
     assert config.agents[0].agent == "OpenCode"
     assert {item.agent_id for item in config.agent_inventory} == {
         "planner",
-        "architect",
-        "concept-tester",
-        "qa-engineer",
-        "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
         "reviewer",
         "reviewer-2",
         "context-reviewer",
@@ -171,16 +164,16 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
     assert not (target / ".harpia" / "agents").exists()
     assert not (target / ".harpia" / "skills").exists()
     native_agents = target / ".opencode" / "agents"
-    assert "mode: primary" in (native_agents / "architect.md").read_text()
-    assert "mode: primary" in (native_agents / "concept-tester.md").read_text()
-    for gate_id in (
+    for agent_id in (
+        "architect",
+        "concept-tester",
         "qa-engineer",
         "security-reviewer",
         "mcp-specialist",
         "database-reviewer",
         "design-reviewer",
     ):
-        assert "mode: subagent" in (native_agents / f"{gate_id}.md").read_text()
+        assert not (native_agents / f"{agent_id}.md").exists()
     assert "agent:model" in (tmp_path / "managed/runtime/projects.yml").read_text()
 
 
@@ -267,6 +260,16 @@ def test_init_installs_adopter_as_entry_agent_for_existing_code(tmp_path: Path) 
     assert (target / ".opencode/skills/project-discovery/SKILL.md").is_file()
     assert (target / ".opencode/skills/context-review/SKILL.md").is_file()
     assert "mode: primary" in (agents / "adopter.md").read_text(encoding="utf-8")
+    for agent_id in (
+        "architect",
+        "concept-tester",
+        "qa-engineer",
+        "security-reviewer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+    ):
+        assert not (agents / f"{agent_id}.md").exists()
 
 
 @pytest.mark.parametrize("confirm_degradations", (True, False))

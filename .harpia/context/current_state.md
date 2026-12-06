@@ -3,14 +3,14 @@
 Harpia is an initial Python framework scaffold with working
 metadata/configuration utilities, project initialization and registration,
 minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
-Canonical mode-selected onboarding-agent, discovery-skill, independent-reviewer,
-and project-agent materialization during `harpia init` is implemented for
-OpenCode, Codex, and Claude Code. The canonical project set includes
-user-facing `architect` and `concept-tester` plus all five registered optional
-gates as subagents; the same set is used by approved stack materialization and
-Harpia developer setup. OpenCode renders primary/subagent modes from registry
-exposure, while Codex and Claude Code retain the role contract without
-unsupported native mode fields. Typed catalog-backed decision discovery,
+Mode-selected planner/adopter onboarding, discovery-skill, reviewer/reviewer-2,
+and context-reviewer materialization during `harpia init` is implemented for
+OpenCode, Codex, and Claude Code. Normal initialization does not materialize
+the canonical user-facing `architect`/`concept-tester` agents or optional
+governance gates. That canonical project set remains used by approved stack
+materialization and Harpia developer setup. OpenCode renders primary/subagent
+modes from registry exposure, while Codex and Claude Code retain the role
+contract without unsupported native mode fields. Typed catalog-backed decision discovery,
 read-only `decide_stack` and `check_stack_compatibility` use cases, and their
 MCP adapters are implemented. The `implement_stack` engine/MCP workflow
 validates explicit approved stack plans, always includes the canonical agents
@@ -151,12 +151,11 @@ materialization path are implemented separately from initialization.
   `.harpia/project.yml` and the context/task skeleton, plus the
   context-reviewer and independent reviewer pair. Starter-only projects
   materialize planner as the primary onboarding agent; projects with existing
-  code materialize adopter as primary. Both modes also materialize the canonical
-  user-facing `architect` and `concept-tester`, and the five registered optional
-  gates (`qa-engineer`, `security-reviewer`, `mcp-specialist`,
-  `database-reviewer`, and `design-reviewer`) as subagents. OpenCode emits the
-  corresponding native primary/subagent modes; Codex and Claude Code omit
-  unsupported mode fields. The selected onboarding agent uses
+  code materialize adopter as primary. `harpia init` does not materialize
+  `architect`, `concept-tester`, or the five registered optional gates;
+  `implement_stack` and `harpia dev setup` retain that canonical materialization.
+  OpenCode emits the corresponding native primary/subagent modes; Codex and
+  Claude Code omit unsupported mode fields. The selected onboarding agent uses
   `project-discovery` and inventories repository evidence. The context-reviewer is materialized
   with its governance and context skills. The selected onboarding agent and
   context-reviewer resolve through the permissive semantic baseline; project
@@ -184,12 +183,12 @@ materialization path are implemented separately from initialization.
   assert stable metadata, registry cardinality, and generated artifacts; this
   is an operator-accepted informational coverage gap, not a confirmed behavior
   failure.
-- Canonical planner/adopter/context-reviewer materialization validates agent
-  resources and resolves role skills through the strict registries. It renders
-  native agent formats and portable skill sources for OpenCode, Codex, and
-  Claude Code. `project-discovery` is a role definition skill bound to adopter
-  and separately materialized with planner. Initialization also materializes
-  the canonical `reviewer`/`reviewer-2` pair in each harness's native format,
+- Mode-selected planner/adopter, reviewer-pair, and context-reviewer
+  materialization validates agent resources and resolves role skills through the
+  strict registries. It renders native agent formats and portable skill sources
+  for OpenCode, Codex, and Claude Code. `project-discovery` is a role definition
+  skill bound to adopter and separately materialized with planner. Initialization
+  materializes the canonical `reviewer`/`reviewer-2` pair in each harness's native format,
   using project models before installation preferences, assigning
   one model to both reviewers when only one is available, and omitting model
   fields when neither source exists; OpenCode and Claude Code preserve model
@@ -426,6 +425,13 @@ materialization path are implemented separately from initialization.
   stale degradation wording, incomplete Codex/Claude mode-absence coverage,
   and archival/context wording observations; MCP workflow/template findings
   remain outside the narrowed materialization scope.
+  The init-onboarding-scope correction freshly verified 78 focused tests and
+  650 full-suite tests, with Ruff, mypy, and `git diff --check` passing. The
+  operator accepted three non-blocking coverage limitations: adoption inventory
+  exclusion is not asserted directly, preservation of pre-existing excluded
+  canonical artifacts lacks a focused regression, and Codex/Claude init absence
+  is not asserted across every native destination. No live Ollaya call, native
+  harness CLI run, or external interoperability check was performed.
   The 2026-12-05 permissive-agent correction
   records 126 focused tests, 573 full-suite tests, Ruff, mypy for 76 source
   files, `git diff --check`, and `opencode debug agents` passing. The subsequent
@@ -494,8 +500,9 @@ materialization path are implemented separately from initialization.
 - Init-time stack-selected agent/skill rendering or import, project library
   installation/upgrades, and broader generated native harness configuration are
   not implemented. Stack-selected agent/skill materialization is exposed through
-  `implement_stack`, separately from `harpia init`; canonical planner/discovery
-  materialization is implemented during initialization.
+  `implement_stack`, separately from `harpia init`; mode-selected
+  planner/adopter onboarding and discovery materialization is implemented during
+  initialization.
 - The real installer is intentionally Linux-only and repository-source-only for
   this phase. It does not modify shell startup files, install GPU drivers, or
   remove Ollaya, models, projects, or harness-specific files. The official
@@ -599,6 +606,13 @@ materialization path are implemented separately from initialization.
   architect selection, native output, required skills, and merged inventory.
   The fixed selection and broader component cases are verified; this is a
   coverage limitation, not a confirmed behavior failure.
+- The init-onboarding-scope correction has three accepted non-blocking coverage
+  limitations: the adoption inventory lacks a direct exclusion assertion,
+  pre-existing excluded canonical artifacts lack a focused preservation test,
+  and Codex/Claude initialization lacks direct absence assertions for every
+  harness-specific destination. Implementation inspection and an independent
+  temporary-root probe support current behavior, while the passing focused and
+  full suites do not close these gaps; they are not corrected findings.
 - The init-policy integration preserves a permissive semantic baseline and
   effective role/scope/systemic intersections, but accepted residuals remain:
   native artifacts cannot perfectly express separate outside read/write
