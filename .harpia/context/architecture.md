@@ -15,8 +15,8 @@ MCP input -> MCP translator ----/                       |
 CLI presenter <---------------- result ---------------- MCP presenter
 ```
 
-The initial `harpia init`, canonical planner materialization, catalog-backed
-decision discovery, MCP `decide_stack`, project-independent
+The initial `harpia init`, canonical planner/project-agent materialization, and
+catalog-backed decision discovery, MCP `decide_stack`, project-independent
 `check_stack_compatibility` support lookup, and approved-plan `implement_stack`
 flow are implemented. Complete compatibility approval, complete stack
 combinations, and application source generation are not.
@@ -28,8 +28,8 @@ MCP implement_stack(plan, directory)
   -> typed ImplementStackRequest
   -> engine dispatcher / implement_stack use case
   -> installation-wide global harness selection
-  -> canonical stack-agent selection (including architect) and role-skill
-     resolution
+  -> canonical stack-agent selection (including architect, concept-tester,
+     and all five optional gates) and role-skill resolution
   -> selected-harness agent/skill write plans
   -> bounded project writer and merged .harpia/project.yml inventory
   -> structured MCP result
@@ -47,8 +47,10 @@ selected entries while retaining unrelated entries. Claude Code carries native s
 include required-skill instructions and the skill resources without claiming
 equivalent automatic preload. `implement_stack` result payloads report created
 and preserved paths; replaced project-config paths are not currently included.
-The follow-up context-review instructions are agent-contract behavior, not an
-automatically orchestrated step.
+The follow-up context-review and advisory `harpia_review_findings`
+instructions are agent-contract behavior, not automatically orchestrated MCP
+steps. Finding analysis remains advisory and cannot correct, reprioritize, or
+promote a task.
 
 ## Implemented skill planning and materialization flow
 
@@ -250,7 +252,8 @@ harpia init
   -> initialize_project use case
       -> global harness/model snapshot
       -> repository-local ProjectPolicy construction and confirmation
-      -> mode-specific planner/adopter, context-reviewer, and reviewer plans
+      -> mode-specific planner/adopter, canonical project-agent,
+         context-reviewer, and reviewer plans
       -> reusable bounded scaffolding writer
       -> canonical managed-root project registry
 ```
@@ -260,9 +263,13 @@ root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
 inference. Both modes write local `.harpia/project.yml`, context/task files,
-and context-reviewer and reviewer-pair artifacts for the selected harness.
-Starter-only projects materialize only planner as the primary onboarding agent;
-adoption-mode projects materialize only adopter as primary. The selected
+context-reviewer and reviewer-pair artifacts, and the canonical project-agent
+set for the selected harness. Starter-only projects materialize planner as the
+primary onboarding agent; adoption-mode projects materialize adopter as
+primary. The canonical set also contains user-facing `architect` and
+`concept-tester`, plus the five registered optional gates as subagents.
+OpenCode emits primary/subagent modes from registry exposure; Codex and Claude
+Code do not receive unsupported native mode fields. The selected
 onboarding agent uses the `project-discovery` role skill; the context-reviewer receives its registered
 context/governance skills. The
 template context index carries a bootstrap marker so the context-reviewer knows
@@ -316,9 +323,13 @@ After a successful `implement_stack` operation, the selected onboarding agent
 explicitly calls context-reviewer with a bootstrap/refresh prompt. The
 context-reviewer creates or updates factual core context; the onboarding agent
 and materialized architect then independently review it read-only from their
-respective perspectives. `implement_stack` always materializes architect. The
-MCP operation is implemented; the follow-up context review remains an agent
-contract rather than an automatically orchestrated runtime step.
+respective perspectives. `implement_stack` always materializes the canonical
+project-agent set. The architect contract and canonical-cycle documentation
+also require advisory `harpia_review_findings` after consolidated findings and
+before operator disposition; this remains an agent/documentation contract,
+not MCP engine orchestration. The MCP operation is implemented; the follow-up
+context review remains an agent contract rather than an automatically
+orchestrated runtime step.
 
 ## Implemented contributor setup flow
 
@@ -333,8 +344,9 @@ harpia dev setup
 
 `dev setup` is separate from `harpia init`. It validates repository and
 canonical-library markers before writes, creates or normalizes
-`.harpia/project.yml`, materializes the eight-agent contributor profile—
-including `architect` and excluding `adopter` and `planner`—and its registered
+`.harpia/project.yml`, materializes the eleven-agent contributor profile—
+including user-facing `architect` and `concept-tester`, all five optional gates,
+and excluding `adopter` and `planner`—and its registered
 skills for the configured OpenCode, Codex, or Claude Code harness, and registers
 the checkout in `<managed-root>/runtime/projects.yml`. The profile uses one
 explicit fixed Harpia development `ProjectPolicy`, including
@@ -774,9 +786,9 @@ not invoked in this environment.
 - `agents` loads explicitly registered canonical, harness-neutral agent resources
   and resolves a selected agent through its typed permission profile and skill
   plan; agent content remains a separate distributable concern. It owns planner
-  policy projection and materialization as well as materializing the independent
-  reviewer pair and resolved skills into native OpenCode, Codex, and Claude Code
-  files through bounded no-overwrite plans. The
+  policy projection and materialization, canonical project-agent materialization,
+  and materializing the independent reviewer pair and resolved skills into native
+  OpenCode, Codex, and Claude Code files through bounded no-overwrite plans. The
   registry includes read-only
   `qa-engineer`, `security-reviewer`, `mcp-specialist`, `database-reviewer`,
   and `design-reviewer` gates, while `database-specialist` remains delegated

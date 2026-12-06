@@ -156,12 +156,31 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
     assert config.policy.git.worktree == "deny"
     assert config.agents[0].agent == "OpenCode"
     assert {item.agent_id for item in config.agent_inventory} == {
+        "planner",
+        "architect",
+        "concept-tester",
+        "qa-engineer",
+        "security-reviewer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
         "reviewer",
         "reviewer-2",
-        "planner",
+        "context-reviewer",
     }
     assert not (target / ".harpia" / "agents").exists()
     assert not (target / ".harpia" / "skills").exists()
+    native_agents = target / ".opencode" / "agents"
+    assert "mode: primary" in (native_agents / "architect.md").read_text()
+    assert "mode: primary" in (native_agents / "concept-tester.md").read_text()
+    for gate_id in (
+        "qa-engineer",
+        "security-reviewer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+    ):
+        assert "mode: subagent" in (native_agents / f"{gate_id}.md").read_text()
     assert "agent:model" in (tmp_path / "managed/runtime/projects.yml").read_text()
 
 

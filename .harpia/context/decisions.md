@@ -23,10 +23,13 @@
   `.harpia` or root `CLAUDE.md` exists. Starter content is `.git`, README/license
   files, `.gitignore`, `AGENTS.md`, and supported harness directories; any other
   root content selects adoption mode without stack inference. Starter-only mode
-  materializes only planner; adoption mode materializes only adopter. Both modes
-  materialize context-reviewer and the independent reviewer pair, with the
-  selected onboarding agent's role skills. `implement_stack` always materializes
-  architect, including its resolved skills and project inventory entry.
+  materializes planner as the onboarding primary; adoption mode materializes
+  adopter as the onboarding primary. Both modes also materialize the canonical
+  user-facing `architect` and `concept-tester`, all five registered optional
+  gates as subagents, the context-reviewer, and the independent reviewer pair,
+  with the selected onboarding agent's role skills. `implement_stack` and
+  `harpia dev setup` use the same canonical project-agent set and merge its
+  resolved skills and inventory entries.
   The selected onboarding agent reads repository evidence through the permissive
   semantic baseline with generic Harpia MCP access; the context-reviewer can write under
   the same baseline. Project policy and hard invocation scopes narrow these
@@ -44,9 +47,11 @@
   creating `.harpia/agents/` or `.harpia/skills/`.
 - Keep `harpia dev setup` separate from normal `harpia init`: validate the Harpia
   checkout and installed core before writes, create normalized local
-  `.harpia/project.yml`, materialize only the curated eight-agent contributor
-  profile and registry-backed skills for the configured harness, and register the
-  checkout in the installation-local registry. Use bounded writes, preserve
+  `.harpia/project.yml`, materialize the curated eleven-agent contributor
+  profile (including user-facing `architect` and `concept-tester`, delegated
+  roles, reviewers, context handoff, and all five optional gates) and
+  registry-backed skills for the configured harness, and register the checkout
+  in the installation-local registry. Use bounded writes, preserve
   unrelated native files, require explicit replacement confirmation, and roll back
   generated project files when registration fails. Do not create context/task
   scaffolding or an MCP adapter for this CLI workflow.
@@ -99,7 +104,12 @@
   application source/scaffolds.
   Require explicit catalog support for server-rendered frontend selections. The
   post-implementation context-review workflow remains specified in agent
-  contracts and is not automatically orchestrated.
+  contracts and is not automatically orchestrated. The architect contract and
+  canonical-cycle documentation require the advisory `harpia_review_findings`
+  call after consolidated findings and before operator disposition; it records
+  uncertain or unavailable evidence without correcting, reprioritizing, or
+  promoting a task. MCP engine behavior remains outside this materialization
+  decision.
 - Keep governance roles explicit in the portable registry: `qa-engineer`,
   `security-reviewer`, `mcp-specialist`, `database-reviewer`, and
   `design-reviewer` are read-only gates using `read_only_review`;
@@ -243,10 +253,13 @@
   cancellation supersedes the old manifest-lifecycle description; it does not
   supersede the current Cycle 7 stale-reference and real-CLI residuals.
 
-- Materialize only the canonical planner and `project-discovery` skill during
-  `harpia init` for the selected OpenCode, Codex, or Claude Code harness. The
-  portable skill source uses required `name` and `description` metadata and is
-  copied without dynamic frontmatter rewriting.
+- Materialize the canonical planner/onboarding role and `project-discovery`
+  skill together with the canonical project-agent set during `harpia init` for
+  the selected OpenCode, Codex, or Claude Code harness. The portable skill
+  source uses required `name` and `description` metadata and is copied without
+  dynamic frontmatter rewriting. Registry exposure makes `architect` and
+  `concept-tester` primary in OpenCode and keeps the five optional gates as
+  subagents; Codex and Claude Code omit unsupported native mode fields.
 - Keep the catalog boundary declarative and typed: versioned YAML questions and
   technologies are validated with strict models and explicit cross-resource
   references. `no-primary-database` and `no-auxiliary-store` are selection

@@ -426,10 +426,13 @@ Centralized verification
       \                  |                  /
        +-----------------+-----------------+
                          v
-              Consolidated deviation report
-                         |
-                         v
-                 Operator disposition
+               Consolidated deviation report
+                          |
+                          v
+             Harpia MCP finding analysis
+                          |
+                          v
+                  Operator disposition
                     /            \
                    v              v
              Correction      Context reviewer
@@ -440,8 +443,12 @@ Centralized verification
 
 The independent reviewers produce their initial assessments without reading
 one another's reports. Optional specialist gates are selected according to
-task scope and operator authorization. The mandatory reviewer pair and final
-context review are separate from optional gate selection.
+task scope and operator authorization. After the architect consolidates the
+reports, it calls the read-only `harpia_review_findings` operation before
+operator disposition. The operation is advisory: pending, uncertain, or
+unavailable results remain visible and do not correct findings, change
+severity, or promote a task. The mandatory reviewer pair and final context
+review are separate from optional gate selection.
 
 ## The canonical engineering cycle
 
@@ -459,7 +466,8 @@ flowchart TD
     R1 --> F[Consolidated findings]
     R2 --> F
     G --> F
-    F --> H{Operator disposition}
+    F --> A2[Harpia MCP: finding analysis]
+    A2 --> H{Operator disposition}
     H -->|Corrective work| D
     H -->|Proceed| C[Context reviewer]
     C --> P[Architect validation]
@@ -493,7 +501,8 @@ Proceed with the canonical cycle.
 Use this only after the plan and scope have been approved. The architect then
 creates or activates the task contract, delegates the named implementation
 role, runs the declared verification, launches independent review, consolidates
-findings, and waits for operator disposition.
+findings, runs the advisory finding analysis, and waits for operator
+disposition.
 
 ### Analyze unresolved questions
 

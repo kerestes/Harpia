@@ -84,6 +84,14 @@ proposed set. A pending result requires manual handling and never means “all
 gates” or “no gates.” The independent reviewer pair and final context-reviewer
 remain separate.
 
+## Finding analysis
+
+- Finding-analysis status: <analyzed | pending | human_review_required | unavailable | uncertain>
+- Finding-analysis results: <per-finding status, alerts, and diagnostics>
+- Finding-analysis limitations: <limitations or none>
+- Automatic correction: <false>
+- Automatic promotion: <false>
+
 ## Agents, reviewers, and context
 
 - Implementer: <agent>

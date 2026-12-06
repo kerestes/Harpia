@@ -157,11 +157,20 @@ After an unambiguous user request to implement a scoped change:
    diff, acceptance criteria, and fresh verification evidence. An implementer
    report is not proof of completion.
 9. Consolidate the reports into an ordered deviation report.
-10. Wait for the operator to approve, approve with accepted residual findings,
+10. After consolidating the ordered deviation report, call Harpia MCP
+    `harpia_review_findings` with the repository directory and the structured
+    findings. Record its per-finding statuses, alerts, diagnostics, and any
+    `pending`, `human_review_required`, or unavailable outcome in the task.
+    This operation is advisory only: it must not correct findings, change
+    severity, bypass a reviewer or gate, create a corrective task, or promote
+    the task. If the call fails or is uncertain, record that limitation and
+    continue only to operator disposition; never treat the call as a
+    successful review.
+11. Wait for the operator to approve, approve with accepted residual findings,
    or request a corrective cycle. Do not automatically correct or promote.
-11. For approval, run the final `context-reviewer` handoff, review its context
+12. For approval, run the final `context-reviewer` handoff, review its context
     diff, and promote only with recorded evidence and disposition.
-12. For correction, deprecate the current task, preserve its report, and open
+13. For correction, deprecate the current task, preserve its report, and open
     a new correction-only task before delegating again.
 
 ## Agent hierarchy and availability

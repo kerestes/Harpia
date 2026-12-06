@@ -129,3 +129,11 @@ gates and do not ask for another gate-selection confirmation. Include `unclear`
 answers as `yes` and ask the operator “May I launch the cycle with these gates?”
 before launching. Record the answers and selected set in the task. The independent
 reviewer pair and final context review remain outside optional gate selection.
+
+## Finding analysis evidence
+
+After consolidating review findings, the architect calls
+`harpia_review_findings` and records its status, per-finding results, alerts,
+diagnostics, and any `pending`, `human_review_required`, unavailable, or
+uncertain outcome. The operation is advisory and never authorizes correction,
+severity changes, or promotion.

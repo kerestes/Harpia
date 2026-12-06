@@ -5,7 +5,9 @@ import pytest
 import yaml
 
 from harpia.agents.materialization import (
+    OPTIONAL_GATE_AGENT_IDS,
     plan_adopter_materialization,
+    plan_canonical_agent_materialization,
     plan_context_reviewer_materialization,
     plan_reviewer_materialization,
 )
@@ -168,6 +170,23 @@ def test_adopter_can_be_primary_for_adoption_initialization(tmp_path: Path) -> N
     assert _frontmatter(agent.content)["mode"] == "primary"
 
 
+def test_canonical_user_agents_are_primary_and_all_gates_are_subagents(
+    tmp_path: Path,
+) -> None:
+    plans = plan_canonical_agent_materialization(tmp_path, "OpenCode")
+
+    by_id = {
+        item.path.stem: item
+        for plan in plans
+        for item in plan.files
+        if "/agents/" in item.path.as_posix()
+    }
+    assert _frontmatter(by_id["architect"].content)["mode"] == "primary"
+    assert _frontmatter(by_id["concept-tester"].content)["mode"] == "primary"
+    for gate_id in OPTIONAL_GATE_AGENT_IDS:
+        assert _frontmatter(by_id[gate_id].content)["mode"] == "subagent"
+
+
 def test_context_reviewer_materializes_all_role_skills(tmp_path: Path) -> None:
     for harness, suffix in (
         ("OpenCode", ".md"),
@@ -288,8 +307,16 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
     result = implement_stack(ImplementStackRequest(project, plan))
 
     assert "frontend-developer" in result.agent_ids
-    assert "design-reviewer" in result.agent_ids
     assert "backend-developer" not in result.agent_ids
+    assert {
+        "architect",
+        "concept-tester",
+        "qa-engineer",
+        "security-reviewer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+    } <= set(result.agent_ids)
     selected_folder = {
         "OpenCode": ".opencode",
         "Codex": ".codex",
@@ -319,6 +346,19 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
         }[harness]
         artifact = project / folder / "agents" / f"{agent_id}{suffix}"
         content = artifact.read_text(encoding="utf-8")
+        if harness == "OpenCode":
+            if agent_id in {"architect", "concept-tester"}:
+                assert "mode: primary" in content
+            elif agent_id in {
+                "qa-engineer",
+                "security-reviewer",
+                "mcp-specialist",
+                "database-reviewer",
+                "design-reviewer",
+            }:
+                assert "mode: subagent" in content
+        else:
+            assert "mode:" not in content
         for required_skill in inventory_item["required_skill_ids"]:
             assert required_skill in content, (harness, agent_id, required_skill)
     suffix = {"OpenCode": ".md", "Codex": ".toml", "Claude Code": ".md"}[harness]
@@ -468,16 +508,21 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
     from harpia.skills import ApprovedStackPlan
 
     base = {
+        "architect",
+        "concept-tester",
         "reviewer",
         "reviewer-2",
-        "security-reviewer",
         "context-reviewer",
-        "architect",
+        "qa-engineer",
+        "security-reviewer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
     }
     backend = set(select_stack_agents(ApprovedStackPlan(backend_language="python")))
     assert "backend-developer" in backend
     assert "frontend-developer" not in backend
-    assert "design-reviewer" not in backend
+    assert base <= backend
     assert "database-specialist" not in backend
     frontend = set(
         select_stack_agents(
@@ -485,7 +530,7 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
         )
     )
     assert base <= frontend
-    assert "frontend-developer" in frontend and "design-reviewer" in frontend
+    assert "frontend-developer" in frontend
     assert "backend-developer" not in frontend
     combined = set(
         select_stack_agents(

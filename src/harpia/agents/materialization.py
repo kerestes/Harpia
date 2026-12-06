@@ -50,6 +50,31 @@ class DeveloperProfileMaterialization:
     degradations: tuple[str, ...] = ()
 
 
+# These IDs define the canonical project-facing materialization set.  The
+# registry remains the source of exposure and permission metadata; these tuples
+# only define deterministic workflow ordering.
+CANONICAL_PRIMARY_AGENT_IDS = ("architect", "concept-tester")
+OPTIONAL_GATE_AGENT_IDS = (
+    "qa-engineer",
+    "security-reviewer",
+    "mcp-specialist",
+    "database-reviewer",
+    "design-reviewer",
+)
+CANONICAL_PROJECT_AGENT_IDS = (
+    *CANONICAL_PRIMARY_AGENT_IDS,
+    *OPTIONAL_GATE_AGENT_IDS,
+)
+
+
+def _native_mode(agent: object, requested_primary: bool) -> str:
+    """Resolve native mode from the canonical exposure contract."""
+    exposure = getattr(getattr(agent, "metadata", agent), "exposure", None)
+    if requested_primary or exposure == "user-facing":
+        return "primary"
+    return "subagent"
+
+
 def _reviewer_source(identifier: str) -> tuple[dict[str, str], str]:
     path = resource_root() / "libraries" / "agents" / f"{identifier}.md"
     try:
@@ -464,7 +489,7 @@ def _plan_support_agent_materialization(
     )
     body = agent.body
     description = agent.metadata.description
-    mode = "primary" if primary else "subagent"
+    mode = _native_mode(agent, primary)
     if harness == "OpenCode":
         path = root / f".opencode/agents/{agent_id}.md"
         metadata = {
@@ -528,6 +553,29 @@ def _plan_support_agent_materialization(
     )
 
 
+def plan_canonical_agent_materialization(
+    root: Path,
+    harness: str,
+    *,
+    replace_targets: tuple[Path, ...] = (),
+    project_policy: object | None = None,
+    installed_harpia_root: Path | None = None,
+) -> tuple[ReviewerMaterialization, ...]:
+    """Plan the canonical user-facing agents and all registered gate agents."""
+    return tuple(
+        _plan_support_agent_materialization(
+            root,
+            harness,
+            agent_id,
+            replace_targets=replace_targets,
+            primary=False,
+            project_policy=project_policy,
+            installed_harpia_root=installed_harpia_root,
+        )
+        for agent_id in CANONICAL_PROJECT_AGENT_IDS
+    )
+
+
 def _agent_source_body(identifier: str) -> str:
     path = resource_root() / "libraries" / "agents" / f"{identifier}.md"
     source = path.read_text(encoding="utf-8")
@@ -552,7 +600,7 @@ def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFil
         content = (
             "---\n"
             f"description: {agent.metadata.description}\n"
-            "mode: subagent\n"
+            f"mode: {_native_mode(agent_plan.agent, False)}\n"
             + yaml.safe_dump(
                 {"permissions": _opencode_permission_rules(agent_plan)},
                 sort_keys=False,
@@ -587,14 +635,12 @@ def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFil
 
 
 DEVELOPER_PROFILE_AGENTS = (
-    "architect",
+    *CANONICAL_PRIMARY_AGENT_IDS,
     "backend-developer",
     "reviewer",
     "reviewer-2",
     "context-reviewer",
-    "qa-engineer",
-    "security-reviewer",
-    "mcp-specialist",
+    *OPTIONAL_GATE_AGENT_IDS,
 )
 
 
@@ -645,7 +691,7 @@ def _developer_agent_file(
         path = root / ".opencode" / "agents" / f"{agent.metadata.id}.md"
         metadata = {
             "description": agent.metadata.description,
-            "mode": "subagent",
+            "mode": _native_mode(agent, False),
             "permissions": _opencode_permission_rules(plan),
         }
         native_frontmatter = yaml.safe_dump(
@@ -824,6 +870,9 @@ def materialize_agent_skills(
 
 __all__ = [
     "DEVELOPER_PROFILE_AGENTS",
+    "CANONICAL_PRIMARY_AGENT_IDS",
+    "CANONICAL_PROJECT_AGENT_IDS",
+    "OPTIONAL_GATE_AGENT_IDS",
     "DeveloperProfileMaterialization",
     "ReviewerMaterialization",
     "materialize_agent_skills",
@@ -833,6 +882,7 @@ __all__ = [
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",
     "plan_adopter_materialization",
+    "plan_canonical_agent_materialization",
 ]
 
 # Planner is a canonical role with an explicit permission contract. Its current
@@ -991,7 +1041,7 @@ def _render(
 ) -> tuple[ProjectFile, ...]:
     (agent, agent_body), (_skill, skill_text) = load_planner_resources()
     body = agent_body + _permission_instructions(effective_plan)
-    mode = "primary" if primary else "subagent"
+    mode = _native_mode(agent, primary)
     if harness == "OpenCode":
         agent_path = root / ".opencode/agents/planner.md"
         skill_path = root / ".opencode/skills/project-discovery/SKILL.md"
@@ -1103,6 +1153,9 @@ def materialize_planner(
 
 __all__ = [
     "DEVELOPER_PROFILE_AGENTS",
+    "CANONICAL_PRIMARY_AGENT_IDS",
+    "CANONICAL_PROJECT_AGENT_IDS",
+    "OPTIONAL_GATE_AGENT_IDS",
     "DeveloperProfileMaterialization",
     "ReviewerMaterialization",
     "materialize_agent_skills",
@@ -1112,6 +1165,7 @@ __all__ = [
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",
     "plan_adopter_materialization",
+    "plan_canonical_agent_materialization",
     "PlannerMaterialization",
     "PlannerMaterializationError",
     "PlannerPolicy",

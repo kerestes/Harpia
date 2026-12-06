@@ -8,7 +8,11 @@ from pathlib import Path
 import yaml
 
 from harpia.agents.loader import AgentLoader
-from harpia.agents.materialization import plan_stack_agent_materialization
+from harpia.agents.materialization import (
+    CANONICAL_PRIMARY_AGENT_IDS,
+    OPTIONAL_GATE_AGENT_IDS,
+    plan_stack_agent_materialization,
+)
 from harpia.agents.planning import resolve_agent_plan
 from harpia.config.global_config import load_global_config
 from harpia.config.project_config import AgentSkillInventory, load_project_config
@@ -23,10 +27,10 @@ from harpia.scaffolding.writer import (
 from harpia.skills import ApprovedStackPlan, plan_skill_materialization
 
 ALWAYS_SELECTED_AGENTS = (
-    "architect",
+    *CANONICAL_PRIMARY_AGENT_IDS,
     "reviewer",
     "reviewer-2",
-    "security-reviewer",
+    *OPTIONAL_GATE_AGENT_IDS,
     "context-reviewer",
 )
 COMPONENT_AGENT_MAP = {
@@ -58,7 +62,7 @@ def select_stack_agents(plan: ApprovedStackPlan) -> tuple[str, ...]:
     )
     if has_storage:
         agents.extend(COMPONENT_AGENT_MAP["storage"])
-    return tuple(agents)
+    return tuple(dict.fromkeys(agents))
 
 
 def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:

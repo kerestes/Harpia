@@ -10,9 +10,11 @@ import yaml
 
 from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
+    CANONICAL_PROJECT_AGENT_IDS,
     PlannerMaterialization,
     ReviewerMaterialization,
     plan_adopter_materialization,
+    plan_canonical_agent_materialization,
     plan_context_reviewer_materialization,
     plan_planner_materialization,
     plan_reviewer_materialization,
@@ -286,7 +288,24 @@ def _write_new_project_files(
             primary=True,
             include_discovery_skill=True,
         )
-    files.extend(onboarding_plan.files)
+    planned_agents: list[ProjectFile] = []
+    seen_paths: set[Path] = set()
+
+    def add_unique(items: tuple[ProjectFile, ...]) -> None:
+        for item in items:
+            if item.path not in seen_paths:
+                planned_agents.append(item)
+                seen_paths.add(item.path)
+
+    add_unique(onboarding_plan.files)
+    canonical_plans = plan_canonical_agent_materialization(
+        root,
+        harness,
+        replace_targets=replacement_targets,
+        project_policy=config.policy,
+    )
+    for plan in canonical_plans:
+        add_unique(plan.files)
     reviewer_plan = plan_reviewer_materialization(
         root,
         harness,
@@ -295,14 +314,15 @@ def _write_new_project_files(
         replace_targets=replacement_targets,
         project_policy=config.policy,
     )
-    files.extend(reviewer_plan.files)
+    add_unique(reviewer_plan.files)
     context_reviewer_plan = plan_context_reviewer_materialization(
         root,
         harness,
         replace_targets=replacement_targets,
         project_policy=config.policy,
     )
-    files.extend(context_reviewer_plan.files)
+    add_unique(context_reviewer_plan.files)
+    files.extend(planned_agents)
     agents_path = root / "AGENTS.md"
     if not agents_path.exists() or replace_agents_file:
         try:
@@ -319,6 +339,7 @@ def _write_new_project_files(
     return (
         write_project_files(ProjectWritePlan(root, tuple(files))),
         onboarding_plan.preserved
+        + tuple(path for plan in canonical_plans for path in plan.preserved)
         + reviewer_plan.preserved
         + context_reviewer_plan.preserved,
     )
@@ -378,9 +399,11 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     selected_agents = _agents(global_config, request, interaction)
     address = str(root)
     initial_agent_ids = [
+        "adopter" if adoption_mode else "planner",
+        *CANONICAL_PROJECT_AGENT_IDS,
         "reviewer",
         "reviewer-2",
-        "adopter" if adoption_mode else "planner",
+        "context-reviewer",
     ]
     agent_loader = AgentLoader(resource_root())
     initial_inventory = [
@@ -447,9 +470,26 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
                 primary=True,
                 include_discovery_skill=True,
             )
-        if onboarding_plan.degradations:
+        canonical_plans = plan_canonical_agent_materialization(
+            root,
+            global_config.harness.name,
+            project_policy=preset,
+        )
+        all_initial_degradations = tuple(
+            dict.fromkeys(
+                (
+                    *onboarding_plan.degradations,
+                    *(
+                        degradation
+                        for plan in canonical_plans
+                        for degradation in plan.degradations
+                    ),
+                )
+            )
+        )
+        if all_initial_degradations:
             confirm = getattr(interaction, "confirm_degradations", None)
-            if not callable(confirm) or not confirm(onboarding_plan.degradations):
+            if not callable(confirm) or not confirm(all_initial_degradations):
                 raise InitializationError(
                     "Onboarding agent policy degradation was not explicitly confirmed."
                 )
@@ -462,6 +502,9 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
             replace_agents_file = False
         collisions_list: list[Path] = []
         collisions_list.extend(onboarding_plan.preserved)
+        collisions_list.extend(
+            path for plan in canonical_plans for path in plan.preserved
+        )
         collisions_list.extend(
             plan_reviewer_materialization(
                 root,
@@ -477,6 +520,11 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
             dict.fromkeys(
                 (
                     *onboarding_plan.degradations,
+                    *(
+                        degradation
+                        for plan in canonical_plans
+                        for degradation in plan.degradations
+                    ),
                     *context_reviewer_plan.degradations,
                 )
             )

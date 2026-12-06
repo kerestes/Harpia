@@ -67,10 +67,26 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
     assert config.harnesses == ["OpenCode"]
     assert config.policy is not None
     assert {item.agent_id for item in config.agent_inventory} == {
-        "architect", "backend-developer", "reviewer", "reviewer-2",
-        "context-reviewer", "qa-engineer", "security-reviewer", "mcp-specialist",
+        "architect", "concept-tester", "backend-developer",
+        "reviewer", "reviewer-2", "context-reviewer",
+        "qa-engineer", "security-reviewer", "mcp-specialist",
+        "database-reviewer", "design-reviewer",
     }
     assert (target / ".opencode/agents/architect.md").is_file()
+    assert "mode: primary" in (target / ".opencode/agents/architect.md").read_text()
+    assert "mode: primary" in (
+        target / ".opencode/agents/concept-tester.md"
+    ).read_text()
+    for gate_id in (
+        "qa-engineer",
+        "security-reviewer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+    ):
+        assert "mode: subagent" in (
+            target / f".opencode/agents/{gate_id}.md"
+        ).read_text()
     assert not (target / ".opencode/agents/planner.md").exists()
     assert not (target / ".harpia/context/current_state.md").exists()
     registry = load_registry(managed / "runtime/projects.yml")
