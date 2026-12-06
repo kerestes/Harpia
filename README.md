@@ -160,6 +160,26 @@ The installer supports Python 3.11–3.15 and may perform the Ollaya onboarding
 that you authorize. It does not modify shell startup files, install GPU
 drivers, or remove Ollaya, models, or project files.
 
+### Update from a Harpia checkout
+
+From the Harpia repository itself, update only the managed Python runtime:
+
+```bash
+cd /path/to/Harpia
+harpia update
+```
+
+The command requires the current directory to be the canonical Harpia checkout
+with its project metadata and repository markers. It validates the active managed
+interpreter, builds and verifies a candidate virtual environment, and performs
+dependency/import checks from a neutral directory without inherited Python import
+path overrides. It promotes the candidate at the stable managed `.venv` path and
+attempts cleanup and restoration if promotion or final verification is
+interrupted or fails. Restoration failures and cleanup warnings are reported
+separately. Configuration, launchers, project data, harness files, and MCP
+schemas are not changed; concurrent update/launcher activity is outside this
+local Linux MVP guarantee.
+
 ### Initialize a project
 
 ```bash

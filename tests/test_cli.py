@@ -205,3 +205,38 @@ def test_permission_empty_answers_preserve_defaults(
     assert interaction.choose_docker_policy().builds_and_runs == "approve"
     assert interaction.choose_network_policy() == "allow"
     assert interaction.choose_secrets_policy() == "deny"
+
+
+def test_update_command_is_registered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("harpia.install.updater.main", lambda: 0)
+
+    result = CliRunner().invoke(app, ["update"])
+
+    assert result.exit_code == 0
+    help_result = CliRunner().invoke(app, ["--help"])
+    assert help_result.exit_code == 0
+    assert "update" in help_result.stdout
+
+
+
+def test_update_failure_is_presented_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from harpia.install.updater import UpdateError
+
+    class FailingUpdater:
+        def update(self, **kwargs: object) -> object:
+            raise UpdateError("synthetic update failure")
+
+    monkeypatch.setattr(
+        "harpia.install.updater.build_production_updater",
+        lambda: FailingUpdater(),
+    )
+
+    result = CliRunner().invoke(app, ["update"])
+
+    assert result.exit_code == 1
+    assert "Harpia update failed: synthetic update failure" in result.stderr
+    assert "Harpia update failed: synthetic update failure" not in result.stdout

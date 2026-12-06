@@ -153,6 +153,16 @@
   and the selected model must return a typed response regardless of its `choice`
   value. Transport and malformed responses fail closed; answer quality is not
   evaluated.
+- Keep `harpia update` CLI-only and limited to the managed `.venv`. Require
+  deterministic canonical checkout metadata and repository markers, reject source
+  and managed-root equality/containment plus symlinked managed path components,
+  and preflight the executable active interpreter before candidate creation. Run
+  candidate/final checks from a neutral directory with import-path overrides
+  removed and verify installed Harpia distribution provenance. Validate the
+  backup before destructive recovery moves; catch interruptions for cleanup and
+  restoration, while distinguishing restoration failures from cleanup warnings.
+  Do not add an update lock, general transaction framework, MCP tool, or changes
+  to unrelated install/uninstall behavior.
 - Keep v0.1 onboarding Ollaya-only. Treat an explicitly entered alternate URL
   as the selected endpoint and probe it first; if unavailable, report the
   failure and repeat the appropriate choice between available local Ollaya or
@@ -482,6 +492,14 @@
   external launchers, and the previous managed root after post-promotion
   failure. This does not provide atomic concurrent-write or symlink-state
   guarantees.
+- The operator approved promotion of the CLI-update correction while accepting
+  `L-1` (active-environment guard branches are not isolated by focused tests),
+  `I-1` (degenerate managed-path resolution may escape the bounded CLI error
+  handler), `I-2` (symlinked configuration ancestors intentionally disable the
+  update), and `I-3` (previously dispositioned test-double, diagnostic, naming,
+  precedence/readability, cosmetic, and inherited `PIP_*` observations). These
+  remain residual boundaries, not corrected findings; no broader update
+  concurrency or diagnostic-hardening scope was authorized.
 - `HARPIA-CYCLE7-MEDIUM-002` remains unresolved: stale matching is broader than
   an exact captured old launcher or registration definition and can affect
   unrelated Harpia-shaped development residue.

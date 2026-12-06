@@ -39,6 +39,14 @@ materialization path are implemented separately from initialization.
   gateway-backed discovery/readiness planning and compatibility re-exports;
   shell `install.sh --dry-run` is a separate network-free input-validation/
   presentation path. Config and engine source do not import `install.flow`.
+- `install.updater` owns the CLI-only `harpia update` boundary. It validates
+  canonical checkout metadata, managed-root containment/symlink boundaries, and
+  the active interpreter before building a candidate. Candidate and final
+  dependency/import checks run from a neutral directory with import-path
+  overrides removed and assert installed-package provenance. Promotion retains a
+  validated backup; interruption and final-check failures attempt restoration,
+  and recovery output distinguishes restoration failures from cleanup warnings.
+  This is bounded local Linux compensation, not a concurrency transaction.
 - `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
@@ -490,6 +498,15 @@ materialization path are implemented separately from initialization.
   post-promotion failure. This remains a bounded recovery sequence rather than
   an atomic transaction; concurrent edits and symlink-state ambiguity remain
   outside the MVP guarantee.
+- The promoted CLI-update boundary retains accepted residuals: focused tests
+  do not isolate the executable, `.venv`-symlink, and interpreter-symlink guard
+  branches (`L-1`); degenerate managed-path resolution can raise a raw
+  `RuntimeError` before the bounded CLI handler (`I-1`); symlinked lexical
+  configuration ancestors intentionally disable update (`I-2`); and the
+  previously dispositioned test-double, retained-artifact diagnostic, recovery
+  naming, precedence/readability, cosmetic, and inherited `PIP_*` observations
+  remain deferred (`I-3`). These are accepted boundaries, not corrected
+  failures.
 - `HARPIA-CYCLE7-MEDIUM-002` remains unresolved and accepted: stale-reference
   matching is broader than an exact captured old definition.
 - The earlier `HARPIA-CYCLE7-MEDIUM-003` postcondition gap is corrected:

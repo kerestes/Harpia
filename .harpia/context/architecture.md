@@ -415,6 +415,29 @@ to concurrent edits (`HARPIA-INIT-MED-002`, unresolved); the accepted
 `HARPIA-INIT-CORR-LOW-001` test gap means new-file-only symlink-parent rejection
 is not isolated by the focused regression tests.
 
+## CLI update flow
+
+```text
+harpia update
+  -> canonical current-checkout and managed-path validation
+  -> active interpreter preflight
+  -> candidate venv, clean-copy wheel build, and package installation
+  -> neutral-directory dependency/import verification
+  -> backup, promotion, final verification, and bounded recovery
+```
+
+`install.updater` is a CLI-only operation over injected command and
+virtual-environment collaborators. It does not add an MCP update tool or alter
+normal install/uninstall behavior. Source identity uses deterministic project
+metadata and repository markers; source/managed overlap and symlinked managed
+path components are rejected before writes. Candidate and final checks remove
+Python import-path overrides, use isolated interpreter flags, and assert that
+imports resolve beneath the intended interpreter and canonical distribution.
+Recovery validates the backup before moving a promoted environment aside and
+reports restoration failure separately from cleanup warnings. Concurrent update or
+launcher activity, power-loss atomicity, and descriptor-relative transactions
+remain outside the local Linux MVP guarantee.
+
 ## Current installation lifecycle
 
 ```text

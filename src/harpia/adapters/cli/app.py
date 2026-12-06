@@ -343,6 +343,15 @@ def init() -> None:
         typer.echo(f"Preserved existing planner target: {path}")
 
 
+@app.command("update")
+def update() -> None:
+    """Update the managed runtime from the current Harpia checkout."""
+
+    from harpia.install.updater import main as update_main
+
+    raise typer.Exit(code=update_main())
+
+
 @app.command("uninstall")
 def uninstall(
     apply: bool = typer.Option(
