@@ -475,13 +475,19 @@ skips local hardware probing and persists `remote`. These values cross the
 managed continuation boundary and are validated by the global configuration
 schema.
 
-Selected-harness health is an adapter boundary. OpenCode uses `opencode mcp
-list`, Codex uses `codex mcp list`, and Claude Code uses `claude mcp get harpia`,
-with a bounded 30-second timeout and one supported retry. Each adapter validates
-readable configuration, exactly one named `harpia` record, positive
-non-ambiguous status, and exposed command/type/protocol fields. Health parses
-stdout and stderr together and uses the shared bounded diagnostic sanitizer;
-missing, unreadable, contradictory, or mismatched state fails closed.
+Selected-harness health is an adapter boundary. OpenCode uses
+`opencode api mcp.list --param location[directory]=...`, Codex uses `codex mcp
+list`, and Claude Code uses `claude mcp get harpia`, with a bounded 30-second
+command timeout. OpenCode probes `v2.mcp.list` only after a recognized operation-not-found/
+unknown-operation response; this compatibility probe is outside its five readiness
+attempts, which retain two-second delays between empty/pending results. Each
+adapter validates readable configuration, exactly one named `harpia` record,
+positive non-ambiguous status, and exposed command/type/protocol fields. The
+structured OpenCode API envelope is closed and fail-closed for malformed,
+failed, disabled, missing, or contradictory state. Health parses stdout and
+stderr together and uses the shared bounded diagnostic sanitizer. Installer
+selection separately requires OpenCode `>=2.1.0` from `opencode --version`;
+the version check has no explicit timeout.
 
 ## Lifecycle invariant and failure boundary
 
@@ -514,7 +520,10 @@ The host Python performs only dependency-light work:
 - creation of a staging or managed virtual environment;
 - clean-source wheel build and installation using the managed interpreter,
   followed by `import harpia.adapters.mcp.server` through that interpreter
-  before promotion.
+  before promotion. Package commands and the managed continuation remove
+  `PYTHONPATH` and `PYTHONHOME` and set `PYTHONNOUSERSITE=1`; temporary
+  checkpoints report whether `harpia` resolves from managed `site-packages` or
+  outside the venv, but are diagnostic rather than an independent import gate.
 
 The host phase must not import dependency-heavy configuration modules merely to
 continue installation. The declared package dependencies belong in the managed
@@ -533,7 +542,9 @@ After package installation, the installer executes:
 <managed-root>/.venv/bin/python -m harpia.install.continuation
 ```
 
-The continuation owns dependency-dependent work:
+The continuation owns dependency-dependent work. Its managed subprocess is
+launched with the same sanitized environment used for package commands
+(`PYTHONPATH`/`PYTHONHOME` removed and `PYTHONNOUSERSITE=1`).
 
 - `finalization.py` validates and writes global configuration and finalizes
   canonical managed launchers;
@@ -617,13 +628,14 @@ that the entry is absent while deleting the runtime.
 OpenCode registration is user-scope and uses the reserved server name `harpia`.
 The adapter reads both supported configuration layers and narrowly strips
 comments/trailing commas before decoding JSONC. Recognized stale entries can be
-updated in file-backed layers without the CLI. Fresh registration omits
-`protocol` and invokes the official command through structured argv, with the
-local `harpia-mcp` command after `--`. Only a recognized negotiation failure
-triggers a retry: the adapter guarded-writes `protocol: 2026-07-28` to every
-affected layer, including entryless existing layers, then retries without an
-unsupported CLI flag and verifies every affected command/protocol before
-reporting success, while preserving unrelated settings.
+updated in file-backed layers without the CLI. Fresh registration omits the
+protocol flag and invokes the official command through structured argv, with the
+local `harpia-mcp` command after `--`; successful registration is then pinned to
+`protocol: 2026-07-28` and reread/verified in every affected layer. Only a
+recognized negotiation failure triggers a retry: the adapter guardedly writes
+the dated protocol to every affected layer, including entryless existing layers,
+then retries without an unsupported CLI flag and verifies every affected
+command/protocol before reporting success, while preserving unrelated settings.
 Structured registration writes pass the previously read bytes as expected
 content to the writer, which detects an edit at its pre-replacement check. This
 is not an atomic compare-and-swap against uncoordinated writers. JSONC comments
@@ -640,7 +652,22 @@ The current OpenCode limitations are:
   accepted this residual.
 - stale matching is broader than an exact captured old reference;
 - production supplies an absolute managed command while only the bare-command
-  form was verified against a real CLI.
+  form was verified against a real CLI;
+- the managed-environment correction's package-origin checkpoint does not itself
+  gate a future top-level checkout package layout, the OpenCode version probe is
+  untimed and its protocol constant is unused by that probe, and venv bootstrap
+  inherits the parent environment before managed commands are sanitized; and
+- the already-matching-registration postcondition/concurrency observation was
+  accepted as inapplicable to the supported installation scenario. The retired
+  installer health remnants are tracked in the open P3 backlog card
+  `BACKLOG-INSTALL-RETIRED-HEALTH-CODE`.
+
+No post-sanitization real installation, MCP launch, network query, or live
+`opencode api mcp.list` invocation was performed in the fresh verification;
+pre-cycle live diagnostics established the checkout-import leakage and
+uninstall behavior. Post-correction OpenCode compatibility and launcher
+interoperability therefore remain unverified; health evidence here is
+fixture-based.
 
 Codex and Claude Code use their own file-backed adapters. Their real CLIs were
 not invoked in this environment.

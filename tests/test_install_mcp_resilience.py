@@ -28,6 +28,8 @@ from harpia.install.installer import (
 )
 from harpia.install.staging import (
     _clean_source_copy,
+    _managed_environment,
+    _print_managed_package_check,
     _run_package_command,
 )
 
@@ -43,6 +45,77 @@ def test_compute_target_distinguishes_loopback_remote_and_detection_failure() ->
         == "unknown"
     )
     assert compute_target(remote, GpuInfo(True, "must not be queried")) == "remote"
+
+
+def test_managed_environment_removes_checkout_python_import_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PYTHONPATH", "/checkout/src")
+    monkeypatch.setenv("PYTHONHOME", "/unexpected/python")
+
+    environment = _managed_environment()
+
+    assert "PYTHONPATH" not in environment
+    assert "PYTHONHOME" not in environment
+    assert environment["PYTHONNOUSERSITE"] == "1"
+
+
+def test_package_command_uses_clean_managed_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PYTHONPATH", "/checkout/src")
+    captured: dict[str, object] = {}
+
+    class Runner:
+        def run(self, args, **kwargs):
+            del args
+            captured.update(kwargs)
+            return CommandResult(0)
+
+    _run_package_command(
+        Runner(),
+        ("/managed/bin/python", "-c", "import harpia"),
+        cwd=tmp_path,
+        failure="package command failed",
+    )
+
+    environment = captured["env"]
+    assert isinstance(environment, dict)
+    assert "PYTHONPATH" not in environment
+    assert environment["PYTHONNOUSERSITE"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("child_output", "expected"),
+    [
+        ("PACKAGE_PRESENT_IN_VENV:/managed/site-packages/harpia/__init__.py", "here"),
+        (
+            "PACKAGE_PRESENT_OUTSIDE_VENV:/checkout/src/harpia/__init__.py "
+            "expected=/managed/site-packages",
+            "not here",
+        ),
+        ("PACKAGE_NOT_PRESENT", "not here"),
+    ],
+)
+def test_package_checkpoint_reports_managed_venv_presence(
+    capsys: pytest.CaptureFixture[str],
+    child_output: str,
+    expected: str,
+    tmp_path: Path,
+) -> None:
+    class Runner:
+        def run(self, args, **kwargs):
+            del args, kwargs
+            return CommandResult(0, stdout=child_output)
+
+    _print_managed_package_check(
+        Runner(),
+        tmp_path / "python",
+        checkpoint="test",
+        cwd=tmp_path,
+    )
+
+    assert expected in capsys.readouterr().out
 
 
 def test_vendor_detectors_use_inspection_only() -> None:
@@ -127,7 +200,10 @@ def test_opencode_new_registration_omits_protocol_and_preserves_explicit_mode(
     adapter = OpenCodeAdapter(home=home, command_runner=register)
     result = adapter.register(McpServerDefinition("harpia", ("harpia-mcp",)))
     assert result.status == "completed"
-    assert "protocol" not in json.loads(target.read_text())["mcp"]["servers"]["harpia"]
+    assert (
+        json.loads(target.read_text())["mcp"]["servers"]["harpia"]["protocol"]
+        == "2026-07-28"
+    )
 
     target.write_text(
         json.dumps(
@@ -149,7 +225,7 @@ def test_opencode_new_registration_omits_protocol_and_preserves_explicit_mode(
     assert preserved.status == "completed"
     assert (
         json.loads(target.read_text())["mcp"]["servers"]["harpia"]["protocol"]
-        == "legacy"
+        == "2026-07-28"
     )
 
 
@@ -205,13 +281,20 @@ def test_clean_source_copy_excludes_generated_install_artifacts(tmp_path: Path) 
     assert not (destination / ".venv").exists()
 
 
+def _api_response(payload: dict[str, object]) -> str:
+    return json.dumps({
+        "location": {"directory": str(Path.cwd())},
+        "data": payload["data"],
+    })
+
+
 def test_selected_harness_health_uses_bounded_native_command(tmp_path: Path) -> None:
     calls: list[tuple[list[str], float]] = []
 
     def health(args, *, timeout, **kwargs):
         del kwargs
         calls.append((args, timeout))
-        return SimpleNamespace(returncode=0, stdout="harpia connected", stderr="")
+        return SimpleNamespace(returncode=0, stdout=_api_response({"data": [{"name": "harpia", "status": {"status": "connected"}, "integrationID": "local"}]}), stderr="")  # noqa: E501
 
     home = tmp_path / "home"
     target = home / ".config" / "opencode" / "opencode.json"
@@ -228,7 +311,7 @@ def test_selected_harness_health_uses_bounded_native_command(tmp_path: Path) -> 
     )
     adapter = OpenCodeAdapter(home=home, health_runner=health)
     assert adapter.verify_health() == (True, "")
-    assert calls == [(["opencode", "mcp", "list"], 30.0)]
+    assert calls == [(["opencode", "api", "mcp.list", "--param", f"location[directory]={Path.cwd()}"], 30.0)]  # noqa: E501
 
 
 def test_selected_harness_health_fails_closed_on_missing_cli(tmp_path: Path) -> None:
@@ -236,10 +319,14 @@ def test_selected_harness_health_fails_closed_on_missing_cli(tmp_path: Path) -> 
         del args, kwargs
         raise FileNotFoundError("not installed")
 
-    adapter = OpenCodeAdapter(home=tmp_path / "home", health_runner=missing)
+    home = tmp_path / "home"
+    target = home / ".config" / "opencode" / "opencode.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(json.dumps({"mcp": {"servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}}}))  # noqa: E501
+    adapter = OpenCodeAdapter(home=home, health_runner=missing)
     healthy, message = adapter.verify_health()
     assert not healthy
-    assert message == "OpenCode MCP health check could not run"
+    assert message == "OpenCode MCP API health check unavailable"
 
 
 def test_native_health_commands_are_harness_specific(tmp_path: Path) -> None:
@@ -309,8 +396,8 @@ def test_clean_copy_cannot_mix_stale_generated_module_with_current_source(
 
 def test_package_failure_diagnostic_is_bounded_sanitized_and_redacted() -> None:
     class Runner:
-        def run(self, args, *, cwd=None):
-            del args, cwd
+        def run(self, args, *, cwd=None, env=None):
+            del args, cwd, env
             return CommandResult(
                 1,
                 stderr="https://user:secret@example.test/pkg\x1b[31m" + "x" * 5000,
@@ -351,7 +438,11 @@ def test_selected_registration_must_be_completed_and_owned(tmp_path: Path) -> No
         "scope": "user",
         "name": "harpia",
         "status": "preserved",
-        "definition": {"type": "local", "command": [str(root / "bin/harpia-mcp")]},
+        "definition": {
+            "type": "local",
+            "command": [str(root / "bin/harpia-mcp")],
+            "protocol": "2026-07-28",
+        },
         "target": str(root / "opencode.json"),
         "message": "kept",
         "owned": False,
@@ -478,8 +569,10 @@ def test_pre_promotion_artifact_failures_preserve_previous_root(
     from harpia.install.staging import StagingLifecycle
 
     class Runner:
-        def run(self, args, *, cwd=None):
-            del cwd
+        def run(self, args, *, cwd=None, env=None):
+            del cwd, env
+            if args == ("opencode", "--version"):
+                return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
             if "pip" in args and "wheel" in args:
                 if failure_step == "wheel":
                     return CommandResult(1, stderr="wheel failed")
@@ -528,7 +621,7 @@ def test_pre_promotion_artifact_failures_preserve_previous_root(
     [
         (
             OpenCodeAdapter,
-            '{"servers":[{"name":"harpia","status":"connected","type":"local","command":["harpia-mcp"]}]}',
+            '{"servers":[{"name":"harpia","status":"connected","type":"local","command":["harpia-mcp"]}]}',  # noqa: E501
             '{"servers":[{"name":"harpia","status":"disconnected"}]}',
         ),
         (
@@ -786,6 +879,8 @@ def test_staging_rollback_continues_after_reference_restore_error(
     class Runner:
         def run(self, args, *, cwd=None, env=None):
             del cwd, env
+            if args == ("opencode", "--version"):
+                return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
             if "pip" in args and "wheel" in args:
                 wheel_dir = Path(args[args.index("--wheel-dir") + 1])
                 wheel_dir.mkdir(parents=True, exist_ok=True)
@@ -981,7 +1076,11 @@ def test_selected_registration_statuses_fail_closed(
         "scope": "user",
         "name": "harpia",
         "status": status,
-        "definition": {"type": "local", "command": [str(root / "bin/harpia-mcp")]},
+        "definition": {
+            "type": "local",
+            "command": [str(root / "bin/harpia-mcp")],
+            "protocol": "2026-07-28",
+        },
         "target": str(root / "opencode.json"),
         "message": "diagnostic",
         "owned": False,
@@ -1031,6 +1130,8 @@ def test_installer_routes_compute_detection_and_persists_target(
 
         def run(self, args, *, cwd=None, env=None):
             del cwd, env
+            if args == ("opencode", "--version"):
+                return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
             if "pip" in args and "wheel" in args:
                 wheel_dir = Path(args[args.index("--wheel-dir") + 1])
                 wheel_dir.mkdir(parents=True, exist_ok=True)
@@ -1057,6 +1158,7 @@ def test_installer_routes_compute_detection_and_persists_target(
                             "definition": {
                                 "type": "local",
                                 "command": [str(root / "bin/harpia-mcp")],
+                                "protocol": "2026-07-28",
                             },
                             "target": str(root / "opencode.json"),
                             "message": "",
@@ -1404,7 +1506,13 @@ def test_opencode_jsonc_only_entry_is_observable_and_removable_across_layers(
         json.dumps(
             {
                 "mcp": {
-                    "servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}
+                    "servers": {
+                        "harpia": {
+                            "type": "local",
+                            "command": ["harpia-mcp"],
+                            "protocol": "2026-07-28",
+                        }
+                    }
                 }
             }
         ),
@@ -1618,3 +1726,292 @@ def test_opencode_entryless_layer_change_is_guarded_before_fallback_write(
     assert result.status == "failed"
     assert len(calls) == 1
     assert changed.read_text(encoding="utf-8") == '{"intervening":true}'
+
+
+def test_opencode_structured_api_retries_pending_with_location(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    target = home / ".config/opencode/opencode.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(json.dumps({"mcp": {"servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}}}))  # noqa: E501
+    calls: list[list[str]] = []
+    delays: list[float] = []
+    responses = [
+        {"data": []},
+        {"data": [{"name": "harpia", "status": {"status": "pending"}, "integrationID": "local"}]},  # noqa: E501
+        {"data": [{"name": "harpia", "status": {"status": "connected"}, "integrationID": "local"}]},  # noqa: E501
+    ]
+
+    def health(args, **kwargs):
+        del kwargs
+        calls.append(args)
+        return SimpleNamespace(returncode=0, stdout=_api_response(responses.pop(0)), stderr="")  # noqa: E501
+
+    location = tmp_path / "project"
+    result = OpenCodeAdapter(home=home, health_runner=health, health_sleeper=delays.append).verify_health(location=location)  # noqa: E501
+    assert result == (True, "")
+    assert len(calls) == 3
+    assert delays == [2.0, 2.0]
+    assert all(f"location[directory]={location}" in call for call in calls)
+
+
+def test_opencode_structured_api_malformed_fails_without_readiness_retry(tmp_path: Path) -> None:  # noqa: E501
+    home = tmp_path / "home"
+    target = home / ".config/opencode/opencode.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(json.dumps({"mcp": {"servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}}}))  # noqa: E501
+    calls: list[list[str]] = []
+
+    def health(args, **kwargs):
+        del kwargs
+        calls.append(args)
+        return SimpleNamespace(returncode=0, stdout=_api_response({"data": [{"name": "harpia", "status": {"status": "wat"}, "integrationID": "local"}]}), stderr="")  # noqa: E501
+
+    result = OpenCodeAdapter(home=home, health_runner=health, health_sleeper=lambda _: None).verify_health()  # noqa: E501
+    assert result == (False, "OpenCode MCP API health check failed: unknown Harpia status")  # noqa: E501
+    assert len(calls) == 1
+
+
+def test_opencode_api_supports_v2_operation_name(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    target = home / ".config/opencode/opencode.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(json.dumps({"mcp": {"servers": {"harpia": {"type": "local", "command": ["harpia-mcp"]}}}}))  # noqa: E501
+    calls: list[list[str]] = []
+
+    def health(args, **kwargs):
+        del kwargs
+        calls.append(args)
+        if args[2] == "mcp.list":
+            return SimpleNamespace(returncode=1, stdout="", stderr="unknown operation mcp.list")  # noqa: E501
+        return SimpleNamespace(returncode=0, stdout=_api_response({"data": [{"name": "harpia", "status": {"status": "connected"}, "integrationID": "local"}]}), stderr="")  # noqa: E501
+
+    assert OpenCodeAdapter(home=home, health_runner=health).verify_health() == (True, "")  # noqa: E501
+    assert [call[2] for call in calls] == ["mcp.list", "v2.mcp.list"]
+
+
+def test_opencode_api_accepts_observed_v2_envelope_without_integration_id() -> None:
+    from harpia.adapters.harness.opencode import _parse_opencode_mcp_api
+
+    payload = {
+        "location": {
+            "directory": "/tmp/project",
+            "workspaceID": None,
+            "project": {
+                "id": "project-id",
+                "directory": "/tmp/project",
+                "canonical": "/tmp/project",
+            },
+        },
+        "data": [{"name": "harpia", "status": {"status": "connected"}}],
+    }
+    assert _parse_opencode_mcp_api(json.dumps(payload)) == ("connected", "")
+
+
+def test_opencode_api_accepts_observed_empty_v2_envelope() -> None:
+    from harpia.adapters.harness.opencode import _parse_opencode_mcp_api
+
+    payload = {
+        "location": {
+            "directory": "/tmp/project",
+            "workspaceID": None,
+            "project": {
+                "id": "project-id",
+                "directory": "/tmp/project",
+                "canonical": "/tmp/project",
+            },
+        },
+        "data": [],
+    }
+    assert _parse_opencode_mcp_api(json.dumps(payload)) == (
+        "empty",
+        "Harpia record is absent",
+    )
+
+
+def _write_opencode_layer(path: Path, entry: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"mcp": {"servers": {"harpia": entry}}}))
+
+
+def test_opencode_api_failed_error_is_sanitized_and_visible() -> None:
+    from harpia.adapters.harness.opencode import _parse_opencode_mcp_api
+
+    result = _parse_opencode_mcp_api(
+        _api_response(
+            {
+                "data": [
+                    {
+                        "name": "harpia",
+                        "status": {
+                            "status": "failed",
+                            "error": "spawn failed token=secret-value",
+                        },
+                    }
+                ]
+            }
+        )
+    )
+    assert result[0] == "failed"
+    assert "spawn failed" in result[1]
+    assert "secret-value" not in result[1]
+
+
+def test_opencode_api_accepts_needs_auth_and_connected_title() -> None:
+    from harpia.adapters.harness.opencode import _parse_opencode_mcp_api
+
+    needs_auth = _parse_opencode_mcp_api(
+        _api_response(
+            {
+                "data": [
+                    {
+                        "name": "harpia",
+                        "status": {"status": "needs_auth", "error": "login required"},
+                    }
+                ]
+            }
+        )
+    )
+    connected = _parse_opencode_mcp_api(
+        _api_response(
+            {
+                "data": [
+                    {
+                        "name": "harpia",
+                        "title": "Harpia",
+                        "status": {"status": "connected"},
+                    }
+                ]
+            }
+        )
+    )
+    assert needs_auth == (
+        "needs_auth", "Harpia connection is needs_auth: login required"
+    )
+    assert connected == ("connected", "")
+
+
+def test_opencode_malformed_protocol_is_controlled(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    target = home / ".config/opencode/opencode.json"
+    _write_opencode_layer(
+        target,
+        {"type": "local", "command": ["harpia-mcp"], "protocol": []},
+    )
+    healthy, message = OpenCodeAdapter(home=home).verify_health()
+    assert not healthy
+    assert "protocol" in message.lower()
+    assert "TypeError" not in message
+
+
+def test_opencode_identical_dual_layers_are_valid(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    entry = {"type": "local", "command": ["harpia-mcp"]}
+    _write_opencode_layer(home / ".config/opencode/opencode.json", entry)
+    _write_opencode_layer(home / ".config/opencode/opencode.jsonc", entry)
+
+    adapter = OpenCodeAdapter(
+        home=home,
+        health_runner=lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout=_api_response(
+                {
+                    "data": [
+                        {
+                            "name": "harpia",
+                            "status": {"status": "connected"},
+                        }
+                    ]
+                }
+            ),
+            stderr="",
+        ),
+    )
+    assert adapter.verify_health() == (True, "")
+
+
+def test_opencode_operation_probe_is_outside_readiness_budget(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    _write_opencode_layer(
+        home / ".config/opencode/opencode.json",
+        {"type": "local", "command": ["harpia-mcp"]},
+    )
+    calls: list[list[str]] = []
+    delays: list[float] = []
+
+    def health(args, **kwargs):
+        del kwargs
+        calls.append(args)
+        if args[2] == "mcp.list":
+            return SimpleNamespace(returncode=1, stdout="", stderr="unknown operation")
+        return SimpleNamespace(
+            returncode=0,
+            stdout=_api_response({"data": []}),
+            stderr="",
+        )
+
+    result = OpenCodeAdapter(
+        home=home, health_runner=health, health_sleeper=delays.append
+    ).verify_health()
+    assert not result[0]
+    assert len(calls) == 6
+    assert delays == [2.0, 2.0, 2.0, 2.0]
+
+
+def test_opencode_health_failure_exposes_sanitized_api_error(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    _write_opencode_layer(
+        home / ".config/opencode/opencode.json",
+        {"type": "local", "command": ["harpia-mcp"]},
+    )
+    adapter = OpenCodeAdapter(
+        home=home,
+        health_runner=lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stdout=_api_response(
+                {
+                    "data": [
+                        {
+                            "name": "harpia",
+                            "status": {
+                                "status": "failed",
+                                "error": "process exited password=super-secret",
+                            },
+                        }
+                    ]
+                }
+            ),
+            stderr="",
+        ),
+    )
+    healthy, message = adapter.verify_health()
+    assert not healthy
+    assert "process exited" in message
+    assert "super-secret" not in message
+
+
+def test_opencode_live_nested_failure_preserves_import_diagnostic() -> None:
+    from harpia.adapters.harness.opencode import _parse_opencode_mcp_api
+
+    result = _parse_opencode_mcp_api(
+        json.dumps(
+            {
+                "location": {"directory": "/tmp/project"},
+                "data": [
+                    {
+                        "name": "harpia",
+                        "status": {
+                            "status": "failed",
+                            "error": (
+                                "Connection closed: MCP server process exited "
+                                "with code 1: ModuleNotFoundError: "
+                                "No module named 'harpia'"
+                            ),
+                        },
+                    }
+                ],
+            }
+        )
+    )
+    assert result[0] == "failed"
+    assert "managed launcher/package import failure" in result[1]
+    assert "ModuleNotFoundError: No module named 'harpia'" in result[1]

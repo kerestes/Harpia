@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import tempfile
 import uuid
@@ -12,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
-from harpia.adapters.harness import RegistrationResult, supported_adapters
+from harpia.adapters.harness import RegistrationResult
 from harpia.adapters.harness.base import _safe_diagnostic
 from harpia.adapters.harness.registration import (
     RegistrationStatus,
@@ -147,8 +148,7 @@ def _read_continuation(
                 and definition.get("type") == "local"
                 and definition.get("command") == [expected_command]
                 and set(definition).issubset({"type", "command", "protocol"})
-                and definition.get("protocol", "auto")
-                in {"legacy", "auto", "2026-07-28"}
+                and definition.get("protocol") == "2026-07-28"
             )
             if not valid_opencode:
                 raise RealInstallError(
@@ -216,30 +216,65 @@ def _clean_source_copy(repository: Path, destination: Path) -> None:
 def _run_package_command(
     runner: CommandRunner, args: tuple[str, ...], *, cwd: Path, failure: str
 ) -> None:
-    result = runner.run(args, cwd=cwd)
+    result = runner.run(args, cwd=cwd, env=_managed_environment())
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
         safe_detail = _safe_diagnostic(detail)
         raise RealInstallError(f"{failure}: {safe_detail}" if safe_detail else failure)
 
 
-def _verify_selected_harness(harness: str) -> None:
-    """Require native health evidence for the selected harness."""
+def _print_managed_package_check(
+    runner: CommandRunner,
+    interpreter: Path,
+    *,
+    checkpoint: str,
+    cwd: Path,
+) -> None:
+    """Print a temporary package-presence checkpoint for direct debugging."""
 
-    adapter = supported_adapters(home=Path.home()).get(harness)
-    if adapter is None:
-        raise RealInstallError(
-            f"No adapter is available for selected harness: {harness}"
-        )
-    verifier = getattr(adapter, "verify_health", None)
-    if not callable(verifier):
-        raise RealInstallError(f"{harness} health verification is unavailable")
-    result = verifier(timeout_seconds=30.0)
-    if not isinstance(result, tuple) or len(result) != 2 or result[0] is not True:
-        message = (
-            result[1] if isinstance(result, tuple) and len(result) == 2 else "failed"
-        )
-        raise RealInstallError(f"{harness} MCP health verification failed: {message}")
+    result = runner.run(
+        (
+            str(interpreter),
+            "-c",
+            (
+                "import importlib.util, pathlib, sysconfig; "
+                "spec=importlib.util.find_spec('harpia'); "
+                "purelib=pathlib.Path(sysconfig.get_paths()['purelib']).resolve(); "
+                "origin=(pathlib.Path(spec.origin).resolve() if spec and spec.origin "
+                "else None); "
+                "inside=bool(origin and origin.is_relative_to(purelib)); "
+                "print(('PACKAGE_PRESENT_IN_VENV:' + str(origin)) if inside else "
+                "(('PACKAGE_PRESENT_OUTSIDE_VENV:' + str(origin) + "
+                "' expected=' + str(purelib)) if origin else 'PACKAGE_NOT_PRESENT'))"
+            ),
+        ),
+        cwd=cwd,
+        env=_managed_environment(),
+    )
+    output = _safe_diagnostic(
+        (result.stdout or result.stderr).strip().replace("\n", " ")
+    )
+    if result.returncode == 0 and "PACKAGE_PRESENT_IN_VENV:" in output:
+        print(f"Harpia: package check {checkpoint}: package is here: {output}")
+    else:
+        detail = output or f"child exit code {result.returncode}"
+        print(f"Harpia: package check {checkpoint}: package is not here: {detail}")
+
+
+def _managed_environment() -> dict[str, str]:
+    """Run managed-interpreter commands without checkout import overrides."""
+
+    environment = dict(os.environ)
+    environment.pop("PYTHONPATH", None)
+    environment.pop("PYTHONHOME", None)
+    environment["PYTHONNOUSERSITE"] = "1"
+    return environment
+
+
+
+def _verify_selected_harness(harness: str) -> None:
+    """Compatibility placeholder; installer health verification is retired."""
+    del harness
 
 
 class StagingLifecycle:
@@ -290,7 +325,9 @@ class StagingLifecycle:
                 args.append("--staging")
             elif previous_root is not None:
                 args.extend(("--previous-root", str(previous_root)))
-            result = self._runner.run(tuple(args), cwd=repository)
+            result = self._runner.run(
+                tuple(args), cwd=repository, env=_managed_environment()
+            )
             continuation_warnings, continuation_registrations = _read_continuation(
                 result,
                 continuation_root,
@@ -355,6 +392,12 @@ class StagingLifecycle:
                     cwd=source_copy,
                     failure="Harpia wheel installation failed",
                 )
+                _print_managed_package_check(
+                    self._runner,
+                    interpreter,
+                    checkpoint="1 after wheel installation",
+                    cwd=source_copy,
+                )
                 self._progress("Checking the managed MCP import")
                 _run_package_command(
                     self._runner,
@@ -368,12 +411,24 @@ class StagingLifecycle:
                 )
             self._progress("Preparing under the managed interpreter")
             run_continuation(stage, staging=True)
+            _print_managed_package_check(
+                self._runner,
+                interpreter,
+                checkpoint="2 after staging continuation",
+                cwd=stage,
+            )
 
             if old_present:
                 root.rename(backup)
                 old_root_moved = True
             stage.rename(root)
             swapped = True
+            _print_managed_package_check(
+                self._runner,
+                root / ".venv" / "bin" / "python",
+                checkpoint="3 after promotion",
+                cwd=root,
+            )
             from harpia.logging import configure_logging
 
             configure_logging(managed_root=root)
@@ -382,8 +437,12 @@ class StagingLifecycle:
             run_continuation(
                 root, staging=False, previous_root=root if old_present else None
             )
-            self._progress("Verifying the selected harness")
-            _verify_selected_harness(continuation.harness)
+            _print_managed_package_check(
+                self._runner,
+                root / ".venv" / "bin" / "python",
+                checkpoint="4 after final continuation",
+                cwd=root,
+            )
         except (InstallError, OSError) as exc:
             rollback_errors: list[Exception] = []
             # Every restoration class is attempted independently.  A harness

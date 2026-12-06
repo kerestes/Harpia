@@ -67,11 +67,13 @@ def test_adapters_translate_one_stdio_definition_and_preserve_other_servers(
     assert data["mcp"]["servers"]["harpia"] == {
         "type": "local",
         "command": [str(tmp_path / "bin" / "harpia-mcp")],
+        "protocol": "2026-07-28",
     }
     assert result.owned
     assert result.definition == {
         "type": "local",
         "command": [str(tmp_path / "bin" / "harpia-mcp")],
+        "protocol": "2026-07-28",
     }
 
     (home / ".codex").mkdir(parents=True)
@@ -215,6 +217,7 @@ def test_opencode_definition_uses_default_negotiation() -> None:
     ) == {
         "type": "local",
         "command": ["harpia-mcp"],
+        "protocol": "2026-07-28",
     }
 
 
@@ -263,6 +266,7 @@ def test_opencode_registration_preserves_fields_without_unneeded_protocol_pin(
     actual = json.loads(target.read_text(encoding="utf-8"))
     assert actual["mcp"]["servers"]["harpia"] == {
         **existing_entry,
+        "protocol": "2026-07-28",
     }
     assert actual["mcp"]["servers"]["other"] == {
         "type": "local",
@@ -407,7 +411,7 @@ def test_opencode_jsonc_cleanup_preserves_string_values_and_unrelated_entries(
     assert document["text"] == semantic_text
     assert document["nested"] == ["comma,}", "comma,]"]
     assert document["mcp"]["servers"]["harpia"]["cwd"] == "/keep"
-    assert "protocol" not in document["mcp"]["servers"]["harpia"]
+    assert document["mcp"]["servers"]["harpia"]["protocol"] == "2026-07-28"
     assert document["mcp"]["servers"]["other"] == {
         "type": "local",
         "command": ["other"],
@@ -463,7 +467,7 @@ def test_opencode_registration_keeps_matching_entry_without_write_boundary_probe
     assert result.status == "completed"
     assert json.loads(target.read_text(encoding="utf-8"))["theme"] == "concurrent edit"
     document = json.loads(target.read_text(encoding="utf-8"))
-    assert "protocol" not in document["mcp"]["servers"]["harpia"]
+    assert document["mcp"]["servers"]["harpia"]["protocol"] == "2026-07-28"
 
 
 def test_opencode_registration_is_idempotent_for_matching_entry_without_protocol_pin(
@@ -498,7 +502,10 @@ def test_opencode_registration_is_idempotent_for_matching_entry_without_protocol
     ).register(McpServerDefinition("harpia", ("harpia-mcp",)))
 
     assert result.status == "completed"
-    assert target.read_bytes() == original
+    stored = json.loads(target.read_text(encoding="utf-8"))
+    expected = json.loads(original.decode("utf-8"))
+    expected["mcp"]["servers"]["harpia"]["protocol"] = "2026-07-28"
+    assert stored == expected
 
 
 def test_opencode_registration_result_is_canonical_when_preserving_entry_options(
@@ -531,10 +538,11 @@ def test_opencode_registration_result_is_canonical_when_preserving_entry_options
 
     assert result.status == "completed"
     assert result.owned
-    assert stored == existing
+    assert stored == {**existing, "protocol": "2026-07-28"}
     assert result.definition == {
         "type": "local",
         "command": ["harpia-mcp"],
+        "protocol": "2026-07-28",
     }
     assert "KEEP" not in json.dumps(result.definition)
 
@@ -628,7 +636,7 @@ def test_opencode_block_comment_escaped_text_and_json_strings_are_preserved(
     assert error is None
     assert parsed is not None
     assert parsed["text"] == preserved
-    assert "protocol" not in parsed["mcp"]["servers"]["harpia"]
+    assert parsed["mcp"]["servers"]["harpia"]["protocol"] == "2026-07-28"
 
 
 def test_opencode_conflicting_entries_across_global_layers_fail_closed(
@@ -779,10 +787,9 @@ def test_opencode_registration_preserves_configuration_without_unneeded_protocol
     ).register(McpServerDefinition("harpia", ("harpia-mcp",)))
 
     latest = json.loads(target.read_text(encoding="utf-8"))
-    assert boundary_reads == 0
-    assert result.status == "completed"
-    assert latest["theme"] == "before"
-    assert "protocol" not in latest["mcp"]["servers"]["harpia"]
+    assert boundary_reads == 3
+    assert result.status != "completed"
+    assert latest["theme"] == "concurrent edit"
 
 
 def test_opencode_previously_owned_conflicting_layers_fail_without_changes(

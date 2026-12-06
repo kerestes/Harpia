@@ -37,7 +37,12 @@ def fake_selected_harness_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     bin_dir.mkdir()
     for name in ("opencode", "codex", "claude"):
         executable = bin_dir / name
-        executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        script = (
+            "#!/bin/sh\nprintf '2.1.0\n'\n"
+            if name == "opencode"
+            else "#!/bin/sh\nexit 0\n"
+        )
+        executable.write_text(script, encoding="utf-8")
         executable.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
 
@@ -84,6 +89,8 @@ class Runner:
     def run(self, args, *, cwd=None, env=None):
         del cwd, env
         self.calls.append(tuple(args))
+        if tuple(args) == ("opencode", "--version"):
+            return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
         if "pip" in args and "wheel" in args:
             wheel_dir = Path(args[args.index("--wheel-dir") + 1])
             wheel_dir.mkdir(parents=True, exist_ok=True)

@@ -62,7 +62,12 @@ materialization path are implemented separately from initialization.
   `*.egg-info`, and `.venv`. The managed interpreter builds exactly one wheel,
   installs that wheel, and runs `import harpia.adapters.mcp.server` before
   continuation or promotion. Wheel build, installation, and import failures
-  therefore preserve the prior managed root.
+  therefore preserve the prior managed root. Managed package commands and the
+  managed continuation receive a copied environment with `PYTHONPATH` and
+  `PYTHONHOME` removed and `PYTHONNOUSERSITE=1`. Temporary package-origin
+  checkpoints classify checkout imports as outside the managed virtualenv and
+  installed `site-packages` imports as present; the checkpoints are diagnostic
+  and do not independently gate the import smoke test.
   dependency-dependent finalization runs through
   `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
   non-secret state and machine-readable completion validation.
@@ -75,12 +80,16 @@ materialization path are implemented separately from initialization.
   continuation requires exactly one completed, owned record for the selected
   harness; nonzero continuation/pip failures may still display bounded
   sanitized child output.
-- Selected-harness health runs the adapter-specific bounded native command
-  (`opencode mcp list`, `codex mcp list`, or `claude mcp get harpia`) with a
-  30-second timeout and one supported retry. It fails closed for missing or
-  unreadable configuration, an absent/negative/ambiguous named `harpia` record,
-  or a mismatched exposed command, type, or protocol. Native stdout and stderr
-  are parsed and sanitized through the shared bounded diagnostic helper.
+- The installer requires OpenCode `>=2.1.0` from `opencode --version` before
+  installation when OpenCode is selected. Selected-harness health uses the
+  adapter-specific bounded command (`opencode api mcp.list` with a directory
+  parameter, `codex mcp list`, or `claude mcp get harpia`) with a 30-second
+  timeout. OpenCode retries the alternate `v2.mcp.list` operation only after a recognized
+  operation-not-found/unknown-operation response; that compatibility probe is outside
+  the five readiness attempts. Empty or pending OpenCode records receive up to
+  four two-second delays, and malformed, failed, disabled, missing, ambiguous,
+  or mismatched state fails closed. Native stdout and stderr are parsed and
+  sanitized through the shared bounded diagnostic helper.
 - Managed and user-local `harpia` and `harpia-mcp` launchers are direct POSIX
   wrappers. They invoke the managed interpreter with the correct module and
   forward only the caller's `"$@"` arguments; no synthetic `harpia` or
@@ -96,19 +105,18 @@ materialization path are implemented separately from initialization.
 - OpenCode registration reads both `opencode.json` and `opencode.jsonc`, has
   narrow support for comments and trailing commas, preserves unrelated settings,
   and updates recognized stale `harpia` entries in file-backed layers without
-  requiring the OpenCode executable. Fresh registration omits `protocol` and
-  uses structured argv for the documented V2 command shape
-  `opencode mcp add harpia --global -- <managed harpia-mcp command>`. Only a
-  recognized protocol-negotiation failure triggers a retry: the adapter first
-  guarded-writes `protocol: 2026-07-28` to every affected layer, including
-  entryless existing layers, then retries without an unsupported CLI flag and
-  verifies all affected entries. Structured registration writes compare
-  expected file content at the write boundary, but are not an atomic
-  compare-and-swap against uncoordinated writers. JSONC comments are replaced
-  with whitespace to prevent token fusion, and trailing commas are removed
-  only outside quoted strings; focused tests preserve string values containing
-  `,}` and `,]`. Codex and Claude Code retain file-backed user-scope adapters.
-  Real CLI evidence remains limited as described below.
+  requiring the OpenCode executable. The add command omits a protocol flag and
+  uses structured argv for `opencode mcp add harpia --global -- <managed
+  harpia-mcp command>`; a successful or recognized negotiation-fallback
+  registration is then guardedly pinned to `protocol: 2026-07-28` in every
+  affected layer and reread/verified. Only a recognized protocol-negotiation
+  failure triggers a CLI retry, after the dated protocol is persisted. Structured
+  registration writes compare expected file content at the write boundary, but
+  are not an atomic compare-and-swap against uncoordinated writers. JSONC
+  comments are replaced with whitespace to prevent token fusion, and trailing
+  commas are removed only outside quoted strings; focused tests preserve string
+  values containing `,}` and `,]`. Codex and Claude Code retain file-backed
+  user-scope adapters. Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
   the Ollaya-only `decider.provider`, decider settings,
   `decider.compute_target`, and harness name/preferences. Invalid or different
@@ -395,6 +403,19 @@ materialization path are implemented separately from initialization.
   `git diff --check` passing; its full-suite run recorded 537 passed and 2
   excluded fixture failures.
 
+- The managed-environment/OpenCode correction is verified by 30 harness-adapter
+  tests, 80 installer-resilience tests, 34 real/lifecycle tests, 15 runtime-
+  correction tests, 595 full-suite tests, Ruff, mypy for 77 source files, and
+  `git diff --check`. It removes checkout `PYTHONPATH`/`PYTHONHOME` leakage from
+  managed package and continuation commands, records package-origin checkpoints,
+  retains the OpenCode version gate and dated protocol postcondition, and adds
+  structured OpenCode V2 API health parsing. No post-sanitization real
+  installation, MCP launch, network query, or live `opencode api mcp.list`
+  invocation was performed in the fresh verification;
+  pre-cycle live diagnostics established the checkout-import leakage and
+  uninstall behavior. Live post-correction OpenCode and launcher
+  interoperability therefore remain unverified here.
+
 - Installer lifecycle, MCP runtime, uninstall, and packaging tests use
   fixture-owned `HOME`/XDG roots and temporary source copies where builds need a
   mutable tree; the remaining audited subprocess and path uses are dry-run,
@@ -605,6 +626,12 @@ materialization path are implemented separately from initialization.
   implemented. Informational auxiliary-cardinality and parent-language metadata
   observations remain pending decisions.
 
+- Installer-side runtime-health remnants have an open P3 backlog card
+  `BACKLOG-INSTALL-RETIRED-HEALTH-CODE`: `verify_managed_runtime`, the unused
+  `runtime_check` parameter, and the no-op `_verify_selected_harness` placeholder
+  have no production caller. This is deferred maintenance; adapter-level
+  `verify_health` behavior remains part of the harness boundary.
+
 - The operator intentionally accepted two support-lookup behaviors: the
   `no-auxiliary-store` catalog selection sentinel may be reported as supported,
   and runtime aliases beyond Node.js may resolve through their parent language in
@@ -662,5 +689,15 @@ materialization path are implemented separately from initialization.
   `.harpia/project.yml` full-suite fixture failures. Real Codex and Claude Code
   CLI interoperability was unavailable, and live OpenCode probing was not
   claimed. Symlink rollback ambiguity remains deferred MVP hardening.
+
+- For the managed-environment/OpenCode correction, the stale-migration review
+  finding was rejected as inapplicable to the supported scenario; the
+  operator stated that no old records or migration occurs. The already-matching-
+  registration concurrency
+  observation, the non-gating package-origin checkpoint, the untimed OpenCode
+  version probe/unused protocol constant, and venv-bootstrap environment
+  inheritance remain accepted non-blocking residuals. Stale test names and the
+  guarded-write behavior were informational observations. The retired health
+  cleanup is deferred to the backlog card above.
 
 This document is a factual snapshot, not a changelog.

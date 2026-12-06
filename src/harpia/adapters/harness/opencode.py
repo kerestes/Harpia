@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
@@ -33,13 +34,93 @@ class OpenCodeAdapter(FileHarnessAdapter):
         home: Path | None = None,
         command_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
         health_runner: Callable[..., Any] | None = None,
+        health_sleeper: Callable[[float], None] | None = None,
     ) -> None:
         super().__init__(home=home, health_runner=health_runner)
         self._command_runner = command_runner or subprocess.run
+        self._health_sleeper = health_sleeper or time.sleep
 
     @property
     def health_command(self) -> tuple[str, ...]:
-        return (self.executable, "mcp", "list")
+        return (self.executable, "api", "mcp.list")
+
+    def verify_health(
+        self,
+        *,
+        timeout_seconds: float = 30.0,
+        location: Path | None = None,
+    ) -> tuple[bool, str]:
+        """Verify Harpia through OpenCode's structured V2 MCP API."""
+        layers, error = self._read_layers("harpia")
+        if error:
+            return False, f"{self.harness} configuration is unreadable: {error}"
+        entries = [entry for _, _, entry in layers if entry is not None]
+        if not entries or _layers_have_conflicting_entries(layers):
+            return False, (
+                f"{self.harness} configuration does not contain exactly one "
+                "consistent Harpia entry"
+            )
+        dict_entries = [entry for entry in entries if isinstance(entry, dict)]
+        if len(dict_entries) != len(entries):
+            return False, f"{self.harness} Harpia configuration entry is invalid"
+        valid, detail = self._validate_harpia_entry(dict_entries[0])
+        if not valid:
+            return False, detail
+        for entry in dict_entries[1:]:
+            valid, detail = self._validate_harpia_entry(entry)
+            if not valid:
+                return False, detail
+        directory = Path(location) if location is not None else Path.cwd()
+        operation = "mcp.list"
+        attempt = 0
+        while attempt < 5:
+            try:
+                completed = self._health_runner(
+                    [self.executable, "api", operation, "--param",
+                     f"location[directory]={directory}"],
+                    env={**dict(os.environ), "HOME": str(self.home),
+                         "XDG_CONFIG_HOME": str(self.home / ".config")},
+                    capture_output=True, text=True, check=False,
+                    timeout=timeout_seconds,
+                )
+            except (subprocess.TimeoutExpired, OSError):
+                return False, f"{self.harness} MCP API health check unavailable"
+            except Exception:
+                return False, f"{self.harness} MCP API health check failed"
+            stdout = getattr(completed, "stdout", "") or ""
+            stderr = getattr(completed, "stderr", "") or ""
+            if completed.returncode != 0:
+                if operation == "mcp.list" and _is_v2_operation_failure(stdout, stderr):
+                    operation = "v2.mcp.list"
+                    # Compatibility discovery is not a readiness attempt.
+                    continue
+                return False, f"{self.harness} MCP API health check unavailable"
+            state, message = _parse_opencode_mcp_api(stdout)
+            if state == "connected":
+                return True, ""
+            if state in {"empty", "pending"} and attempt < 4:
+                self._health_sleeper(2.0)
+                attempt += 1
+                continue
+            return False, f"{self.harness} MCP API health check failed: {message}"
+        return False, f"{self.harness} MCP API health check failed: readiness timeout"
+
+    @staticmethod
+    def _validate_harpia_entry(entry: dict[str, Any]) -> tuple[bool, str]:
+        if entry.get("type") != "local":
+            return False, "OpenCode Harpia configuration type is invalid"
+        command = entry.get("command")
+        if (not isinstance(command, list) or not command or
+                not all(isinstance(item, str) for item in command) or
+                Path(command[0]).name != "harpia-mcp"):
+            return False, "OpenCode Harpia configuration command is invalid"
+        protocol = entry.get("protocol")
+        if protocol is not None and (
+            not isinstance(protocol, str)
+            or protocol not in {"legacy", "auto", "2026-07-28"}
+        ):
+            return False, "OpenCode Harpia configuration protocol is invalid"
+        return True, ""
 
     def snapshot_targets(self) -> tuple[Path, ...]:
         return self._paths()
@@ -110,6 +191,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
         return {
             "type": "local",
             "command": list(server.command),
+            "protocol": "2026-07-28",
         }
 
     def _read_layers(
@@ -185,11 +267,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
                 migrated_entry = deepcopy(current)
                 migrated_entry["type"] = "local"
                 migrated_entry["command"] = list(server.command)
-                if "protocol" in current and current["protocol"] not in {
-                    "legacy",
-                    "auto",
-                    "2026-07-28",
-                }:
+                if "protocol" in current and not _valid_protocol(current["protocol"]):
                     raise ValueError("unsupported OpenCode protocol")
                 servers[server.name] = migrated_entry
                 _write_config(path, updated, "stale-migration", expected_contents[path])
@@ -426,11 +504,23 @@ class OpenCodeAdapter(FileHarnessAdapter):
             isinstance(current, dict)
             and current.get("type") == "local"
             and current.get("command") == list(server.command)
-            and current.get("protocol", "auto") in {"legacy", "auto", "2026-07-28"}
+            and (
+                current.get("protocol", "auto") is None
+                or (
+                    isinstance(current.get("protocol", "auto"), str)
+                    and current.get("protocol", "auto")
+                    in {"legacy", "auto", "2026-07-28"}
+                )
+            )
             for current in current_entries
         ):
-            persisted, message, stored_definition = self._persist_and_verify_protocol(
-                server
+            persisted, message = self._persist_modern_protocol(server)
+            stored_definition = (
+                self._persist_and_verify_protocol(
+                    server, require_protocol="2026-07-28"
+                )[2]
+                if persisted
+                else None
             )
             return result(
                 self,
@@ -453,18 +543,45 @@ class OpenCodeAdapter(FileHarnessAdapter):
             return result(
                 self, server, status="failed", definition=definition, message=message
             )
-        if fallback:
-            persisted_fallback, fallback_message = self._persist_modern_protocol(server)
-            if not persisted_fallback:
-                return result(
-                    self,
-                    server,
-                    status="failed",
-                    definition=definition,
-                    message=f"{message}; {fallback_message}",
-                )
+        # A successful CLI invocation is not itself a registration
+        # postcondition.  It must have produced the expected entry before we
+        # pin and verify the dated protocol; do not manufacture or overwrite a
+        # mismatched entry on the success path.
+        post_layers, post_error = self._read_layers(server.name)
+        post_entries = [entry for _, _, entry in post_layers if entry is not None]
+        if (
+            post_error
+            or not post_entries
+            or any(
+                not isinstance(entry, dict)
+                or entry.get("type") != "local"
+                or entry.get("command") != list(server.command)
+                for entry in post_entries
+            )
+        ):
+            return result(
+                self,
+                server,
+                status="failed",
+                definition=definition,
+                message=(
+                    "OpenCode configuration-read failure: postcondition is "
+                    "missing or invalid"
+                    if post_error
+                    else "OpenCode registration postcondition is missing or invalid"
+                ),
+            )
+        persisted_fallback, fallback_message = self._persist_modern_protocol(server)
+        if not persisted_fallback:
+            return result(
+                self,
+                server,
+                status="failed",
+                definition=definition,
+                message=f"{message}; {fallback_message}",
+            )
         persisted, verify_message, stored_definition = (
-            self._persist_and_verify_protocol(server)
+            self._persist_and_verify_protocol(server, require_protocol="2026-07-28")
         )
         if verify_message:
             message = f"{message}; {verify_message}" if message else verify_message
@@ -510,7 +627,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
             not isinstance(entry, dict)
             or entry.get("type") != "local"
             or entry.get("command") != list(server.command)
-            or entry.get("protocol") not in {None, "legacy", "auto", "2026-07-28"}
+            or not _valid_protocol(entry.get("protocol"))
             or (
                 require_protocol is not None
                 and entry.get("protocol") != require_protocol
@@ -538,7 +655,7 @@ class OpenCodeAdapter(FileHarnessAdapter):
             not isinstance(entry, dict)
             or entry.get("type") != "local"
             or entry.get("command") != list(server.command)
-            or entry.get("protocol", "auto") not in {"legacy", "auto", "2026-07-28"}
+            or not _valid_protocol(entry.get("protocol", "auto"))
             or (
                 require_protocol is not None
                 and entry.get("protocol") != require_protocol
@@ -686,6 +803,83 @@ def _is_stale_harpia_entry(current: object, desired: dict[str, object]) -> bool:
         and isinstance(command[0], str)
         and Path(command[0]).name == "harpia-mcp"
     )
+
+
+def _opencode_error_diagnostic(error: str) -> str:
+    detail = _safe_diagnostic(error)
+    if "ModuleNotFoundError" in error or "No module named 'harpia'" in error:
+        return f"managed launcher/package import failure: {detail}"
+    return detail
+
+
+def _valid_protocol(value: object) -> bool:
+    return value is None or (
+        isinstance(value, str) and value in {"legacy", "auto", "2026-07-28"}
+    )
+
+
+def _parse_opencode_mcp_api(text: str) -> tuple[str, str]:
+    """Validate the closed V2 ``GET /api/mcp`` response shape."""
+    try:
+        payload = json.loads(text)
+    except (TypeError, ValueError):
+        return "malformed", "malformed JSON response"
+    if not isinstance(payload, dict) or set(payload) != {"location", "data"}:
+        return "malformed", "malformed MCP API response"
+    location = payload["location"]
+    if not isinstance(location, dict) or not isinstance(location.get("directory"), str):
+        return "malformed", "malformed MCP API location"
+    records = payload["data"]
+    if not isinstance(records, list):
+        return "malformed", "malformed MCP API data"
+    harpia = [
+        item for item in records
+        if isinstance(item, dict) and item.get("name") == "harpia"
+    ]
+    if len(harpia) > 1:
+        return "malformed", "duplicate Harpia records"
+    if not harpia:
+        return "empty", "Harpia record is absent"
+    record = harpia[0]
+    allowed_fields = {"name", "status", "integrationID", "title", "error"}
+    if set(record) - allowed_fields or set(record) < {"name", "status"}:
+        return "malformed", "malformed Harpia record"
+    if not isinstance(record["name"], str):
+        return "malformed", "malformed Harpia name"
+    for optional in ("integrationID", "title"):
+        if optional in record and not isinstance(record[optional], str):
+            return "malformed", f"malformed Harpia {optional}"
+    status = record["status"]
+    if not isinstance(status, dict) or set(status) - {"status", "error"}:
+        return "malformed", "malformed Harpia status"
+    if not isinstance(status.get("status"), str):
+        return "malformed", "malformed Harpia status"
+    value = status["status"]
+    if value in {"failed", "needs_auth"}:
+        error = status.get("error")
+        if not isinstance(error, str):
+            return "malformed", f"Harpia {value} status has no error"
+        return value, (
+            f"Harpia connection is {value}: "
+            f"{_opencode_error_diagnostic(error)}"
+        )
+    if "error" in status:
+        return "malformed", "malformed Harpia status error"
+    if value == "connected":
+        return "connected", ""
+    if value == "pending":
+        return "pending", "Harpia connection is pending"
+    if value == "disabled":
+        return value, f"Harpia connection is {value}"
+    return "malformed", "unknown Harpia status"
+
+
+def _is_v2_operation_failure(stdout: str, stderr: str) -> bool:
+    text = f"{stdout}\n{stderr}".casefold()
+    return any(marker in text for marker in (
+        "operation not found", "unknown operation", "mcp.list is not",
+        "v2.mcp.list", "404 not found",
+    ))
 
 
 def _is_protocol_negotiation_failure(stdout: str, stderr: str) -> bool:

@@ -72,6 +72,7 @@ Registration rules:
 | File | ID | Priority | Status | Origin |
 |---|---|---:|---|---|
 | [mcp-uninstall-preserved-runtime-P1.md](mcp-uninstall-preserved-runtime-P1.md) | `BACKLOG-MCP-UNINSTALL-PRESERVED-RUNTIME` | P1 | cancelled | `HARPIA-CYCLE3-HIGH-001` |
+| [install-retired-health-code-P3.md](install-retired-health-code-P3.md) | `BACKLOG-INSTALL-RETIRED-HEALTH-CODE` | P3 | open | `HARPIA-OPENCODE-MCP-HEALTH-001-CORR-002` |
 
 ## Promotion conditions
 

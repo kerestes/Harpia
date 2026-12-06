@@ -34,7 +34,7 @@ def isolate_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for name in ("opencode", "codex", "claude"):
         executable = bin_dir / name
         executable.write_text(
-            '#!/bin/sh\nprintf "harpia connected\\n"\n', encoding="utf-8"
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'opencode 2.1.0\n'; else printf 'harpia connected\n'; fi\n", encoding="utf-8"  # noqa: E501
         )
         executable.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
@@ -56,6 +56,8 @@ class FakeRunner:
     def run(self, args: Sequence[str], *, cwd: Path | None = None, env=None) -> Result:
         del env
         self.calls.append((tuple(args), cwd))
+        if tuple(args) == ("opencode", "--version"):
+            return Result(0, stdout="opencode 2.1.0\n")
         if "pip" in args and "wheel" in args:
             wheel_dir = Path(args[args.index("--wheel-dir") + 1])
             wheel_dir.mkdir(parents=True, exist_ok=True)
@@ -79,7 +81,11 @@ class FakeRunner:
                         "Claude Code": ".claude.json",
                     }[harness]
                     definition = (
-                        {"type": "local", "command": [str(root / "bin/harpia-mcp")]}
+                        {
+                        "type": "local",
+                        "command": [str(root / "bin/harpia-mcp")],
+                        "protocol": "2026-07-28",
+                    }
                         if harness == "OpenCode"
                         else {
                             "type": "stdio",
@@ -230,14 +236,19 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
 
     installer.install(request(repo, managed))
 
-    assert runner.calls[0][0][1:3] == ("-m", "pip")
-    assert "wheel" in runner.calls[0][0]
-    assert runner.calls[1][0][1:3] == ("-m", "pip")
-    assert runner.calls[1][0][3] == "install"
-    assert runner.calls[1][0][-1].endswith(".whl")
-    assert runner.calls[2][0][1] == "-c"
-    assert runner.calls[2][0][2].startswith("import harpia.adapters.mcp.server")
-    continuation = runner.calls[3][0]
+    assert runner.calls[2][0][1:3] == ("-m", "pip")
+    assert "wheel" in runner.calls[1][0]
+    assert runner.calls[2][0][1:3] == ("-m", "pip")
+    assert runner.calls[2][0][3] == "install"
+    assert runner.calls[2][0][-1].endswith(".whl")
+    import_call = next(
+        call for call, _ in runner.calls
+        if call[1:3] == ("-c", "import harpia.adapters.mcp.server")
+    )
+    assert import_call[1] == "-c"
+    continuation = next(
+        call for call, _ in runner.calls if "harpia.install.continuation" in call
+    )
     assert continuation[:4] == (
         str(Path(continuation[0]).parent.parent.parent / ".venv" / "bin" / "python"),
         "-m",
@@ -342,7 +353,11 @@ def main():
             "Claude Code": ".claude.json",
         }[harness]
         if harness == "OpenCode":
-            definition = {"type": "local", "command": [str(root / "bin/harpia-mcp")]}
+            definition = {
+                        "type": "local",
+                        "command": [str(root / "bin/harpia-mcp")],
+                        "protocol": "2026-07-28",
+                    }
             target = Path.home() / ".config" / "opencode" / "opencode.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(
@@ -429,7 +444,9 @@ def test_production_lifecycle_imports_current_mcp_from_managed_venv(
     opencode.write_text(
         "#!/usr/bin/env python3\n"
         "import json, os, sys\n"
-        "if sys.argv[1:3] == ['mcp', 'add']:\n"
+        "if sys.argv[1:] == ['--version']:\n"
+        "    print('opencode 2.1.0')\n"
+        "elif sys.argv[1:3] == ['mcp', 'add']:\n"
         "    path = os.path.join(os.environ['HOME'], '.config', 'opencode', "
         "'opencode.json')\n"
         "    os.makedirs(os.path.dirname(path), exist_ok=True)\n"
@@ -437,7 +454,7 @@ def test_production_lifecycle_imports_current_mcp_from_managed_venv(
         "        json.dump({'mcp': {'servers': {'harpia': "
         "{'type': 'local', 'command': [sys.argv[-1]]}}}}, stream)\n"
         "else:\n"
-        "    print('harpia connected')\n",
+        "    print('{\"location\":{\"directory\":\".\"},\"data\":[{\"name\":\"harpia\",\"status\":{\"status\":\"connected\"},\"integrationID\":\"local\"}]}')\n",  # noqa: E501
         encoding="utf-8",
     )
     opencode.chmod(0o755)
@@ -548,6 +565,7 @@ def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
 ) -> None:
     import harpia.install.registration as registration_module
     from harpia.adapters.harness import OpenCodeAdapter
+    from harpia.install import continuation as continuation_module
     from harpia.install.continuation import finalize_installation
     from harpia.install.continuation_state import ContinuationState
     from harpia.install.paths import external_launcher_path
@@ -585,6 +603,9 @@ def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
         encoding="utf-8",
     )
 
+    monkeypatch.setattr(
+        continuation_module, "verify_managed_runtime", lambda root: "test smoke"
+    )
     adapter = OpenCodeAdapter(home=home)
     monkeypatch.setattr(
         registration_module,
@@ -862,3 +883,31 @@ def test_ollaya_gateway_uses_minimal_typed_request_and_recognizes_model_not_foun
             "responded",
             "unavailable",
         ]
+
+
+def test_managed_runtime_smoke_reports_paths_and_sanitized_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.install import continuation
+
+    root = tmp_path / "managed"
+    interpreter = root / ".venv/bin/python"
+    launcher = root / "bin/harpia-mcp"
+    interpreter.parent.mkdir(parents=True)
+    launcher.parent.mkdir(parents=True)
+    interpreter.write_text("python", encoding="utf-8")
+    launcher.write_text("launcher", encoding="utf-8")
+    monkeypatch.setattr(continuation.sys, "executable", str(interpreter))
+
+    def runner(args, **kwargs):
+        assert args == [str(launcher)]
+        assert kwargs["timeout"] == 5.0
+        return Result(1, stderr="child failed password=secret-value")
+
+    with pytest.raises(RuntimeError, match="child failed"):
+        continuation.verify_managed_runtime(root, runner=runner)
+    output = capsys.readouterr().err
+    assert str(interpreter) in output
+    assert str(launcher) in output
+    assert "password=secret-value" not in output
+    assert "child failed" in output

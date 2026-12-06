@@ -203,16 +203,17 @@
   `opencode.jsonc`, preserves unrelated settings, migrates recognized stale
   entries without requiring the CLI, and uses structured argv for the
   documented command shape `opencode mcp add harpia --global -- <command>` for
-  fresh registration. Fresh entries omit `protocol`; only a recognized
-  negotiation failure triggers a retry after guarded persistence of
-  `protocol: 2026-07-28` to every affected layer, including entryless existing
-  layers. The retry uses no unsupported protocol flag and verifies every
-  affected stored command/protocol. Structured writes use expected file content
-  at the pre-replacement check, not atomic compare-and-swap. JSONC comment
-  removal preserves token separation, and trailing commas are removed outside
-  quoted strings; focused fixtures preserve values containing `,}` and `,]`.
-  The real experiment verified the bare `harpia-mcp` command; production's
-  absolute managed command is not treated as equally verified.
+  fresh registration. The add command omits a protocol flag; successful or
+  recognized-fallback registration is then guardedly pinned to
+  `protocol: 2026-07-28` in every affected layer, including entryless existing
+  layers, and reread/verified. Only a recognized negotiation failure triggers a
+  retry, which uses no unsupported protocol flag. Structured writes use
+  expected file content at the pre-replacement check, not atomic compare-and-
+  swap. JSONC comment removal preserves token separation, and trailing commas
+  are removed outside quoted strings; focused fixtures preserve values
+  containing `,}` and `,]`. The real experiment verified the bare `harpia-mcp`
+  command; production's absolute managed command is not treated as equally
+  verified.
 - Registration removal is attempted before bounded launcher/runtime removal.
   Unsafe, preserved, modified, conflicting, or unverifiable external targets
   are retained and reported. Registration rollback snapshots all adapter
@@ -222,7 +223,11 @@
 - Current lifecycle rollback also restores the previous managed root after
   post-promotion health failure. Concurrent edits and symlink-state ambiguity
   remain outside the MVP guarantee, and real native CLI interoperability is
-  not claimed without the corresponding executable.
+  not claimed without the corresponding executable. Managed package commands
+  and continuation remove `PYTHONPATH`/`PYTHONHOME` and set
+  `PYTHONNOUSERSITE=1`; package-origin checkpoints are diagnostic and do not
+  independently gate the import smoke test. Venv bootstrap still inherits the
+  parent environment before those managed commands are sanitized.
 - The former `HARPIA-CYCLE3-HIGH-001` preserved-registration/runtime backlog
   card was cancelled when the disposable lifecycle was approved. Its
   cancellation supersedes the old manifest-lifecycle description; it does not
@@ -485,7 +490,14 @@
   change detected on a pre-write stale-migration abort can return `preserved`
   for a previously owned registration, allowing installation to continue with
   the old managed command. The later expected-content guard does not cover that
-  abort path and provides no atomic compare-and-swap guarantee.
+  abort path and provides no atomic compare-and-swap guarantee. The later
+  managed-environment correction accepted its already-matching registration
+  concurrency observation as inapplicable to the supported installation
+  scenario. Its package-origin checkpoint remains non-gating, its OpenCode
+  version probe is untimed with an unused protocol constant, and venv bootstrap
+  environment inheritance remains accepted. Retired installer health remnants
+  are deferred under the open P3 card
+  `BACKLOG-INSTALL-RETIRED-HEALTH-CODE`; adapter-level health remains retained.
 - The Low launcher-subcommand and missing-CLI coverage gaps and the Low
   hard-linked external-launcher risk remain accepted. Real Codex and Claude
   Code CLI interoperability remains unverified and is an environment

@@ -5,9 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import subprocess
+import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from harpia.adapters.harness import RegistrationResult
+from harpia.adapters.harness.base import _safe_diagnostic
 
 from .continuation_state import ContinuationState
 from .finalization import finalize_local_installation
@@ -21,12 +26,90 @@ def _required_artifacts(root: Path, *, staging: bool = False) -> tuple[Path, ...
     return tuple(artifacts)
 
 
+def verify_managed_runtime(
+    root: Path,
+    *,
+    runner: Callable[..., Any] = subprocess.run,
+) -> str:
+    """Prove the promoted interpreter and exact managed MCP launcher work."""
+    interpreter = Path(sys.executable).resolve()
+    launcher = (root / "bin" / "harpia-mcp").resolve()
+    try:
+        import harpia
+
+        package_path = Path(harpia.__file__).resolve()
+    except (AttributeError, ImportError, OSError) as exc:
+        detail = _safe_diagnostic(str(exc))
+        message = (
+            f"Managed runtime smoke failed: interpreter={interpreter} "
+            f"launcher={launcher} package=<unresolved> import_error={detail}"
+        )
+        logging.getLogger("harpia").error(message)
+        print(f"Harpia: {message}", file=sys.stderr)
+        raise RuntimeError(message) from exc
+
+    if not launcher.is_file():
+        message = (
+            f"Managed runtime smoke failed: interpreter={interpreter} "
+            f"launcher={launcher} package={package_path} "
+            "returncode=<not-run> stderr=launcher missing"
+        )
+        logging.getLogger("harpia").error(message)
+        print(f"Harpia: {message}", file=sys.stderr)
+        raise RuntimeError(message)
+
+    try:
+        completed = runner(
+            [str(launcher)],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5.0,
+        )
+        returncode = getattr(completed, "returncode", 1)
+        raw_stderr = getattr(completed, "stderr", "") or ""
+        stderr = (
+            raw_stderr.decode(errors="replace")
+            if isinstance(raw_stderr, bytes)
+            else str(raw_stderr)
+        )
+        safe_stderr = _safe_diagnostic(stderr) or "<empty>"
+    except subprocess.TimeoutExpired as exc:
+        returncode = "timeout"
+        raw_stderr = getattr(exc, "stderr", "") or ""
+        stderr = (
+            raw_stderr.decode(errors="replace")
+            if isinstance(raw_stderr, bytes)
+            else str(raw_stderr)
+        )
+        safe_stderr = _safe_diagnostic(stderr) or "<timeout>"
+    except OSError as exc:
+        returncode = "unavailable"
+        safe_stderr = _safe_diagnostic(str(exc)) or "<unavailable>"
+
+    message = (
+        f"Managed runtime smoke: interpreter={interpreter} launcher={launcher} "
+        f"package={package_path} returncode={returncode} stderr={safe_stderr}"
+    )
+    logger = logging.getLogger("harpia")
+    if returncode != 0:
+        logger.error(message)
+        print(f"Harpia: {message}", file=sys.stderr)
+        raise RuntimeError(message)
+    logger.info(message)
+    print(f"Harpia: {message}", file=sys.stderr)
+    return message
+
+
 def finalize_installation(
     state: ContinuationState,
     *,
     register: bool = True,
     staging: bool = False,
     previous_root: Path | None = None,
+    runtime_check: bool = False,
 ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
     """Finalize local installation state, then coordinate external registration."""
 
@@ -60,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
             register=not args.staging,
             staging=args.staging,
             previous_root=args.previous_root,
+            runtime_check=False,
         )
         missing = tuple(
             str(path)

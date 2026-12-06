@@ -21,6 +21,8 @@ SUPPORTED_HARNESSES: Final[frozenset[str]] = frozenset(
 )
 MAX_MODEL_PREFERENCES: Final[int] = 3
 CONFIG_FILENAME: Final[str] = "config.yml"
+OPENCODE_MINIMUM_VERSION: Final[tuple[int, int, int]] = (2, 1, 0)
+OPENCODE_PROTOCOL: Final[str] = "2026-07-28"
 _SUPPORTED_ANSWER_TYPES: Final[frozenset[str]] = frozenset(
     {"boolean", "choice", "noul"}
 )
@@ -72,6 +74,10 @@ class ModelNotFoundError(InstallError):
 
 class OllayaResponseError(InstallError):
     """Raised when an Ollaya response is not a typed response."""
+
+
+class OpenCodeCompatibilityError(InstallError):
+    """Raised when the local OpenCode executable is unavailable or too old."""
 
 
 class UnsupportedHarnessError(InstallError):

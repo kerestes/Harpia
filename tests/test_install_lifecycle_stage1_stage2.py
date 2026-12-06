@@ -27,7 +27,7 @@ def fake_selected_harness_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     for name in ("opencode", "codex", "claude"):
         executable = bin_dir / name
         executable.write_text(
-            '#!/bin/sh\nprintf "harpia connected\\n"\n', encoding="utf-8"
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'opencode 2.1.0\n'; else printf 'harpia connected\n'; fi\n", encoding="utf-8"  # noqa: E501
         )
         executable.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
@@ -42,6 +42,8 @@ class Runner:
     def run(self, args, *, cwd=None, env=None):
         del env
         self.calls.append((tuple(args), cwd))
+        if tuple(args) == ("opencode", "--version"):
+            return SimpleNamespace(returncode=0, stdout="opencode 2.1.0\n", stderr="")
         if "pip" in args and "wheel" in args:
             wheel_dir = Path(args[args.index("--wheel-dir") + 1])
             wheel_dir.mkdir(parents=True, exist_ok=True)
@@ -64,7 +66,11 @@ class Runner:
                     "Claude Code": ".claude.json",
                 }[harness]
                 definition = (
-                    {"type": "local", "command": [str(root / "bin/harpia-mcp")]}
+                    {
+                        "type": "local",
+                        "command": [str(root / "bin/harpia-mcp")],
+                        "protocol": "2026-07-28",
+                    }
                     if harness == "OpenCode"
                     else {
                         "type": "stdio",
@@ -261,24 +267,19 @@ def test_install_invokes_real_managed_interpreter_continuation(
             authorize_config=True,
         )
     )
-    assert runner.calls[0][0][3] == "wheel"
-    assert runner.calls[1][0][3] == "install"
-    assert runner.calls[2][0][1] == "-c"
-    assert runner.calls[2][0][2].startswith("import harpia.adapters.mcp.server")
-    assert runner.calls[3][0][:4] == (
-        str(
-            Path(runner.calls[3][0][0]).parent.parent.parent
-            / ".venv"
-            / "bin"
-            / "python"
-        ),
-        "-m",
-        "harpia.install.continuation",
-        "--state",
+    assert runner.calls[1][0][3] == "wheel"
+    assert runner.calls[2][0][3] == "install"
+    import_call = next(
+        call for call, _ in runner.calls
+        if call[1:3] == ("-c", "import harpia.adapters.mcp.server")
     )
-    state = ContinuationState.from_mapping(json.loads(runner.calls[3][0][4]))
+    assert import_call[1] == "-c"
+    continuation_calls = [
+        call for call, _ in runner.calls if "harpia.install.continuation" in call
+    ]
+    state = ContinuationState.from_mapping(json.loads(continuation_calls[0][4]))
     assert state.managed_root.name.startswith(".managed.staging-")
-    final_state = ContinuationState.from_mapping(json.loads(runner.calls[4][0][4]))
+    final_state = ContinuationState.from_mapping(json.loads(continuation_calls[1][4]))
     assert final_state.managed_root == tmp_path / "managed"
 
 
@@ -500,7 +501,10 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
         restore_references=lambda: None,
     )
 
-    for args, _ in (runner.calls[3], runner.calls[4]):
+    continuation_calls = [
+        call for call, _ in runner.calls if "harpia.install.continuation" in call
+    ]
+    for args in continuation_calls:
         state = ContinuationState.from_mapping(
             json.loads(args[args.index("--state") + 1])
         )
@@ -510,7 +514,7 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
             key: value for key, value in mapping.items() if key != "managed_root"
         } == {key: value for key, value in original.items() if key != "managed_root"}
     final_state = ContinuationState.from_mapping(
-        json.loads(runner.calls[4][0][runner.calls[4][0].index("--state") + 1])
+        json.loads(continuation_calls[-1][continuation_calls[-1].index("--state") + 1])
     )
     assert final_state.managed_root == root
 
