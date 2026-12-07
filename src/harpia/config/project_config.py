@@ -53,10 +53,10 @@ class ProjectPolicy(BaseModel):
     git: GitPolicy = Field(default_factory=GitPolicy)
     docker: DockerPolicy = Field(default_factory=DockerPolicy)
     network: Permission = "allow"
-    secrets: Literal["deny"] = "deny"
+    secrets: Permission = "allow"
     direct_agent_installation_access: Literal["deny"] = "deny"
     harness_mcp_startup: Literal["allow"] = "allow"
-    subagent_spawning: Literal["deny"] = "deny"
+    subagent_spawning: Permission = "allow"
     mcp_access: Literal["allow"] = "allow"
     unknown_operations: Literal["approve"] = "approve"
 
@@ -88,10 +88,10 @@ class ProjectPolicy(BaseModel):
                 destructive="approve",
             ),
             network="allow",
-            secrets="deny",
+            secrets="allow",
             direct_agent_installation_access="deny",
             harness_mcp_startup="allow",
-            subagent_spawning="deny",
+            subagent_spawning="allow",
             mcp_access="allow",
             unknown_operations="approve",
         )

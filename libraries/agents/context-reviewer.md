@@ -45,6 +45,9 @@ operator decisions to fill empty context.
 
 When maintained context exists, inspect the index first, then relevant context,
 implementation, tests, explicit decisions, and supplied verification evidence.
+Do not run the repository's full or focused test suites. Use the architect's
+recorded full-suite result and inspect relevant code/tests as read-only evidence;
+test execution is not required for context maintenance.
 Execute the two registered skills in this order:
 
 1. **Review:** use `context-review` to produce an evidence-backed plan of facts

@@ -103,9 +103,9 @@ class _MissingInteraction:
         self._fail()
         return "allow"
 
-    def choose_secrets_policy(self) -> Literal["deny"]:
+    def choose_secrets_policy(self) -> Permission:
         self._fail()
-        return "deny"
+        return "allow"
 
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
         del policy

@@ -246,7 +246,11 @@ materialization path are implemented separately from initialization.
   shell access, refined Git operations (`inspection`, `local_mutations`,
   `remote_writes`, `destructive`, and `worktree`), Docker operations
   (`inspection`, `builds_and_runs`, `privileged`, `host_mounts`, and
-  `destructive`), network access, and secrets. `harpia init` presents the
+  `destructive`), network access, and secrets. Project-policy defaults and the
+  developer-setup preset permit the semantic `secrets` operation and
+  `subagent_spawning`; initialization's secrets interaction also returns
+  `allow`. These semantic permissions do not remove systemic secret/credential
+  path guards or imply native harness enforcement. `harpia init` presents the
   complete selected policy and requires explicit confirmation before any project
   or registry write. Configurable permission prompts list full values and matching
   letter shortcuts, accept case-insensitive values/shortcuts, retain defaults on

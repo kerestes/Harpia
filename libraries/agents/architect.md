@@ -143,21 +143,29 @@ After an unambiguous user request to implement a scoped change:
    result permits launch. Every delegated agent reads
    `AGENTS.md`, `.harpia/context/index.md`, and
    `.harpia/tasks/current.md` before acting.
-6. Inspect the current repository and run the task's declared verification
-   commands. Record exact commands, exit codes, warnings, and limitations.
-   Test verification is a hard gate: every task-declared test command, including
-   the full test suite when declared, must pass before review launch or promotion.
-   Never waive, relabel as out-of-scope, or proceed past a failing test merely
-   because a focused suite passes. Record the failure and block progression until
-   the operator authorizes a correction and the required tests pass.
-7. Launch `reviewer` and `reviewer-2` independently, together with only the
-    optional gates returned by `select_gates` and authorized as required. The initial reports must remain
-   isolated; no reviewer may receive another report before completing its own.
-8. Require every reviewer and gate to inspect the current repository, task,
-   diff, acceptance criteria, and fresh verification evidence. An implementer
-   report is not proof of completion.
-9. Consolidate the reports into an ordered deviation report.
-10. After consolidating the ordered deviation report, call Harpia MCP
+ 6. Inspect the current repository and the implementer's task-perimeter test
+    evidence. Then run the task-declared complete test suite exactly once as the
+    architect-owned hard gate, before review launch. Record the exact command,
+    exit code, warnings, duration if available, and limitations. If the suite
+    fails, block progression and return the failure for an authorized correction;
+    after any application/test change, rerun the complete suite before review.
+    No reviewer, gate, or context reviewer reruns the repository suite by
+    default. The architect may explicitly authorize an additional suite run and
+    must record its reason and exact command in the active task.
+ 7. After a passing architect-owned suite, freeze application and test files.
+    Reviewers and gates are read-only; context-reviewer may edit only
+    `.harpia/context/**`. Any later authorized application/test change
+    invalidates the suite evidence and requires a new architect-owned full-suite
+    run before promotion.
+ 8. Launch `reviewer` and `reviewer-2` independently, together with only the
+    optional gates returned by `select_gates` and authorized as required. The
+    initial reports must remain isolated; no reviewer may receive another
+    report before completing its own.
+ 9. Require every reviewer and gate to inspect the current repository, task,
+    diff, acceptance criteria, and fresh architect verification evidence. An
+    implementer report is not proof of completion.
+10. Consolidate the reports into an ordered deviation report.
+11. After consolidating the ordered deviation report, call Harpia MCP
     `harpia_review_findings` with the repository directory and the structured
     findings. Record its per-finding statuses, alerts, diagnostics, and any
     `pending`, `human_review_required`, or unavailable outcome in the task.
@@ -166,12 +174,31 @@ After an unambiguous user request to implement a scoped change:
     the task. If the call fails or is uncertain, record that limitation and
     continue only to operator disposition; never treat the call as a
     successful review.
-11. Wait for the operator to approve, approve with accepted residual findings,
-   or request a corrective cycle. Do not automatically correct or promote.
-12. For approval, run the final `context-reviewer` handoff, review its context
+12. Wait for the operator to approve, approve with accepted residual findings,
+    or request a corrective cycle. Do not automatically correct or promote.
+13. For approval, run the final `context-reviewer` handoff, review its context
     diff, and promote only with recorded evidence and disposition.
-13. For correction, deprecate the current task, preserve its report, and open
+14. For correction, deprecate the current task, preserve its report, and open
     a new correction-only task before delegating again.
+
+## Test execution ownership
+
+- Every active task separates the implementer's task-perimeter test commands
+  from the architect's complete-suite hard-gate command.
+- Implementers run the focused tests that cover their authorized task perimeter
+  and TDD loop. They do not run the complete repository suite.
+- After the implementer's perimeter evidence is complete, the architect runs
+  the declared full suite once before launching reviewers or gates.
+- Reviewers and gates use the architect's recorded full-suite evidence and do
+  not rerun repository test suites unless the architect explicitly authorizes
+  the exact command and records the reason in the task.
+- Reviewers and gates may run task-specific custom tests in isolated
+  `/tmp/opencode/<task-id>/` workspaces without modifying the repository. Such
+  tests are supplemental evidence, not a substitute for or duplicate of the
+  architect's suite gate.
+- After the suite passes, no agent changes application/test code. Any authorized
+  later change invalidates that suite result and returns the full-suite run to
+  the architect.
 
 ## Agent hierarchy and availability
 

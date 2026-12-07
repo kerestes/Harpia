@@ -709,3 +709,38 @@ def test_shell_is_fixed_allow_and_not_environment_mutation_policy() -> None:
 
     assert policy.shell == "allow"
     assert plan.permission_for("shell") == "allow"
+
+
+def test_project_policy_allows_delegation_and_environment_use_but_guards_secret_paths(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import os
+
+    from harpia.config.project_config import ProjectPolicy
+
+    monkeypatch.setenv("HARPIA_TEST_PERMISSION_FIXTURE", "synthetic-only")
+    policy = ProjectPolicy(
+        preset="free-with-git-restrictions", subagent_spawning="allow"
+    )
+    plan = build_effective_permission_plan("architect", project_policy=policy)
+
+    assert plan.permission_for("subagent.spawn") == "allow"
+    assert plan.can_execute("subagent.spawn")
+    assert plan.permission_for("secrets") == "allow"
+    assert plan.can_execute("secrets")
+    fixture_value = os.getenv("HARPIA_TEST_PERMISSION_FIXTURE")
+    assert fixture_value is not None
+    assert not plan.can_read(tmp_path / ".env")
+    assert not plan.can_read(tmp_path / "credentials.json")
+
+
+def test_omitted_policy_values_preserve_permissive_resolution() -> None:
+    class PartialPolicy:
+        filesystem = "allow"
+
+    plan = build_effective_permission_plan(
+        "architect", project_policy=PartialPolicy()
+    )
+
+    assert plan.permission_for("subagent.spawn") == "allow"
+    assert plan.permission_for("secrets") == "allow"

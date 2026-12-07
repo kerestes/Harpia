@@ -20,11 +20,13 @@ acceptance criteria, exclusions, whitelist, and verification plan.
 
 ## Authority and boundary
 
-This is a portable, read-only gate. Inspect only; do not edit files, implement
+This is a portable, read-only gate. Do not edit repository files, implement
 fixes, invoke other agents, create tasks, approve promotion, commit, push, or
-claim checks that were not run. The resolved `read_only_review` permission
-profile is authoritative. Stay focused on acceptance behavior and quality
-regressions; do not become a general implementation reviewer.
+claim checks that were not run. The only permitted writes are task-specific
+custom test files/results in the isolated `/tmp/opencode/<task-id>/` workspace
+described below. The resolved `read_only_review` permission profile is
+authoritative. Stay focused on acceptance behavior and quality regressions; do
+not become a general implementation reviewer.
 
 ## Required inspection
 
@@ -33,6 +35,18 @@ active diff, and fresh verification evidence. Determine which declared tests,
 linters, type checks, builds, and other checks actually ran, and distinguish
 reported evidence from evidence you personally verified. Do not infer success
 from an implementer report alone.
+
+## Test execution policy
+
+- Verify the architect's recorded full-suite evidence; do not rerun full or
+  focused repository test-suite commands unless the architect explicitly
+  authorizes the exact command and records that authorization in the active task.
+- You may create and run task-specific custom QA tests in an isolated
+  `/tmp/opencode/<task-id>/` workspace. Do not write to the repository; use
+  synthetic fixtures and disposable temporary copies where needed. Report
+  custom tests separately from the architect's suite result.
+- If application or test code changed after the architect's full-suite pass,
+  report that the evidence is stale. Do not run the suite on your own.
 
 ## QA focus
 

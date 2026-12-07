@@ -558,7 +558,7 @@ def _project_operation_value(project_policy: object, operation: str) -> object:
         "filesystem.write": getattr(project_policy, "filesystem", "deny"),
         "shell": getattr(project_policy, "shell", "deny"),
         "network": getattr(project_policy, "network", "deny"),
-        "secrets": getattr(project_policy, "secrets", "deny"),
+        "secrets": getattr(project_policy, "secrets", "allow"),
         "git.inspection": getattr(git, "inspection", "deny"),
         "git.local_mutations": getattr(git, "local_mutations", "deny"),
         "git.remote_writes": getattr(git, "remote_writes", "deny"),
@@ -570,7 +570,7 @@ def _project_operation_value(project_policy: object, operation: str) -> object:
         "docker.host_mounts": getattr(docker, "host_mounts", "deny"),
         "docker.destructive": getattr(docker, "destructive", "deny"),
         "mcp": getattr(project_policy, "mcp_access", "deny"),
-        "subagent.spawn": getattr(project_policy, "subagent_spawning", "deny"),
+        "subagent.spawn": getattr(project_policy, "subagent_spawning", "allow"),
         "harness_mcp_startup": getattr(
             project_policy, "harness_mcp_startup", "deny"
         ),
@@ -593,7 +593,8 @@ def _project_boundary(project_policy: object | None) -> PermissionBoundary | Non
     # narrow only absolute-path checks and must not remove this capability.
     capabilities.update({"filesystem.read", "filesystem.write"})
     for field in ("shell", "network", "secrets", "mcp"):
-        value = getattr(project_policy, field, "deny")
+        default = "allow" if field == "secrets" else "deny"
+        value = getattr(project_policy, field, default)
         if value in {"allow", "approve"}:
             capabilities.add(field)
     git = getattr(project_policy, "git", None)
@@ -620,7 +621,7 @@ def _project_boundary(project_policy: object | None) -> PermissionBoundary | Non
         )
     ):
         capabilities.add("docker")
-    if getattr(project_policy, "subagent_spawning", "deny") in {"allow", "approve"}:
+    if getattr(project_policy, "subagent_spawning", "allow") in {"allow", "approve"}:
         capabilities.add("subagent.spawn")
     return PermissionBoundary(
         capabilities=frozenset(capabilities), name="project_policy"
@@ -646,7 +647,9 @@ def _apply_project_policy(
     denied = {
         field
         for field in ("shell", "network", "secrets")
-        if getattr(project_policy, field, "deny") == "deny"
+        if getattr(
+            project_policy, field, "allow" if field == "secrets" else "deny"
+        ) == "deny"
     }
     if getattr(project_policy, "mcp_access", "deny") == "deny":
         denied.add("mcp")
@@ -683,7 +686,7 @@ def _operation_permissions(
             ),
             "shell": "allow",
             "network": getattr(project_policy, "network", "deny"),
-            "secrets": getattr(project_policy, "secrets", "deny"),
+            "secrets": getattr(project_policy, "secrets", "allow"),
             "git.inspection": getattr(git, "inspection", "deny"),
             "git.local_mutations": getattr(git, "local_mutations", "deny"),
             "git.remote_writes": getattr(git, "remote_writes", "deny"),
@@ -695,7 +698,7 @@ def _operation_permissions(
             "docker.host_mounts": getattr(docker, "host_mounts", "deny"),
             "docker.destructive": getattr(docker, "destructive", "deny"),
             "mcp": getattr(project_policy, "mcp_access", "deny"),
-            "subagent.spawn": getattr(project_policy, "subagent_spawning", "deny"),
+            "subagent.spawn": getattr(project_policy, "subagent_spawning", "allow"),
             "harness_mcp_startup": getattr(
                 project_policy, "harness_mcp_startup", "deny"
             ),

@@ -10,6 +10,7 @@ from harpia.config.project_config import (
     AgentModelDeclaration,
     DockerPolicy,
     GitPolicy,
+    Permission,
     load_project_config,
 )
 from harpia.config.project_registry import load_registry, registry_path
@@ -79,9 +80,9 @@ class Interaction(InitInteraction):
         self.events.append("network")
         return "allow"
 
-    def choose_secrets_policy(self) -> Literal["deny"]:
+    def choose_secrets_policy(self) -> Permission:
         self.events.append("secrets")
-        return "deny"
+        return "allow"
 
     def confirm_policy(self, policy) -> bool:
         self.events.append("policy-confirmation")
@@ -149,6 +150,8 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
     assert config.harnesses == ["OpenCode"]
     assert config.policy is not None
     assert config.policy.unknown_operations == "approve"
+    assert config.policy.subagent_spawning == "allow"
+    assert config.policy.secrets == "allow"
     assert config.policy.git.inspection == "allow"
     assert config.policy.git.local_mutations == "allow"
     assert config.policy.git.remote_writes == "deny"

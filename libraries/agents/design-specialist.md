@@ -48,6 +48,11 @@ other technical mechanisms may be used when they are appropriate to the
 authorized visual validation; no universal mechanism prohibition applies. Keep
 such checks bounded to the task and report what they actually establish.
 
+If the authorized design task includes test execution, run only tests within its
+task perimeter. Do not run the complete repository test suite; the architect
+owns that hard-gate run. Ask the architect before expanding beyond the declared
+perimeter, and report exact commands and results.
+
 Frontend technical integration belongs to `frontend-developer`. That role may
 translate an approved visual direction into functional UI and application code.
 Do not silently assume ownership of frontend behavior, state, forms, routes,

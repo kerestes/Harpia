@@ -54,6 +54,7 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
     managed.mkdir()
     monkeypatch.chdir(target)
     import importlib
+
     module = importlib.import_module("harpia.engine.use_cases.dev_setup")
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
@@ -134,6 +135,7 @@ def test_dev_setup_missing_core_does_not_create_local_metadata(
     target = _checkout(tmp_path / "harpia")
     monkeypatch.chdir(target)
     import importlib
+
     module = importlib.import_module("harpia.engine.use_cases.dev_setup")
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.setattr(
@@ -144,3 +146,30 @@ def test_dev_setup_missing_core_does_not_create_local_metadata(
 
     assert result.exit_code != 0
     assert not (target / ".harpia/project.yml").exists()
+
+
+def test_dev_setup_generated_policy_permits_architect_delegation_and_secrets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    monkeypatch.chdir(target)
+    import importlib
+
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
+
+    result = CliRunner().invoke(app, ["dev", "setup"])
+
+    assert result.exit_code == 0, result.stdout
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.policy is not None
+    assert config.policy.subagent_spawning == "allow"
+    assert config.policy.secrets == "allow"
+    from harpia.permissions import build_effective_permission_plan
+
+    plan = build_effective_permission_plan("architect", project_policy=config.policy)
+    assert plan.permission_for("subagent.spawn") == "allow"
+    assert plan.permission_for("secrets") == "allow"

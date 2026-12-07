@@ -151,9 +151,9 @@ class TerminalInitInteraction(InitInteraction):
             choices=("allow", "approve", "deny"),
         )
 
-    def choose_secrets_policy(self) -> Literal["deny"]:
-        # Secrets access is a fixed safety value, not an init-time choice.
-        return "deny"
+    def choose_secrets_policy(self) -> Permission:
+        # Secrets access follows the permissive project-policy default.
+        return "allow"
 
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
         typer.echo("\nSelected repository policy:")

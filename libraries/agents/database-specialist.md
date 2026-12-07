@@ -54,6 +54,13 @@ When authorized and applicable, handle the complete bounded persistence change:
   auxiliary storage is involved; and
 - focused persistence tests that exercise the chosen technology's real contract.
 
+Run only the persistence and other tests that fall within the active task's
+authorized perimeter. Do not run the complete repository suite; the architect
+owns that hard-gate run after implementer verification. If the task lacks a
+bounded persistence test command or the applicable test boundary is unclear,
+ask the architect before running broader tests. Report exact task-perimeter
+commands and results.
+
 Do not add a database, storage family, provider, migration, cache, queue,
 application feature, adapter, or infrastructure change unless the task and
 project decisions authorize it. Do not implement unrelated application code.
@@ -63,7 +70,7 @@ project decisions authorize it. Do not implement unrelated application code.
 - For production behavior changes, use and evidence **RED**, **GREEN**, and
   **REFACTOR**: first make a focused test fail for the correct reason, then make
   the smallest change that passes it, then refactor without changing behavior
-  and rerun the relevant tests. Do not silently bypass TDD.
+  and rerun task-perimeter tests only. Do not silently bypass TDD.
 - Keep test data isolated, deterministic, and disposable. Never use production
   data or credentials in tests, logs, fixtures, or reports; handle secrets only
   through approved project mechanisms.

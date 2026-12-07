@@ -47,7 +47,9 @@ def test_native_skill_metadata_uses_name_and_supported_fields(tmp_path: Path) ->
 
 
 def test_unsupported_policy_restrictions_are_explicit(tmp_path: Path) -> None:
-    policy = ProjectPolicy(preset="free-with-git-restrictions", network="deny")
+    policy = ProjectPolicy(
+        preset="free-with-git-restrictions", network="deny", secrets="deny"
+    )
     planned = plan_planner_materialization(tmp_path, "Claude Code", policy)
     assert planned.degradations[:3] == (
         "network restriction cannot be enforced by the selected harness",

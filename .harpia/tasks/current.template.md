@@ -71,7 +71,29 @@ events: []
 
 ## Verification
 
-- <Exact command and expected result>
+### Implementer task-perimeter tests
+
+- <Exact focused test command(s), task behavior covered, and expected result>
+
+### Architect full-suite gate
+
+- <Exact complete-suite command and expected result; architect runs it after
+  implementer perimeter tests pass and before reviewers/gates are launched>
+
+### Other checks
+
+- <Exact lint/type/build/other command, owner, and expected result>
+
+### Post-suite boundary
+
+- After the architect records a passing full suite, reviewers and gates do not
+  rerun repository test suites unless the architect explicitly authorizes the
+  exact command in the active task.
+- Reviewers/gates may run supplemental task-specific custom tests only in
+  isolated `/tmp/opencode/<task-id>/` workspaces without modifying the
+  repository.
+- Application/test changes after the architect's passing suite invalidate that
+  evidence and require the architect to rerun the full suite before promotion.
 
 ## Optional gate selection
 
@@ -83,6 +105,11 @@ gates only and do not ask for another selection confirmation. Include each
 proposed set. A pending result requires manual handling and never means “all
 gates” or “no gates.” The independent reviewer pair and final context-reviewer
 remain separate.
+
+Reviewers and optional gates inspect architect-recorded verification evidence
+and do not rerun repository test suites by default. They may perform supplemental
+custom tests in isolated `/tmp/opencode/<task-id>/` workspaces. Any suite run
+requires explicit architect authorization recorded in this task.
 
 ## Finding analysis
 

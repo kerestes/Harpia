@@ -18,6 +18,26 @@ launches the selected review pair and optional gates. Initial review reports
 remain independent. Findings use Informational, Low, Medium, High, or Critical
 severity and are consolidated by the architect in descending severity order.
 
+### Test ownership and suite evidence
+
+- The implementer runs only the exact task-perimeter tests assigned in the
+  active task, including focused TDD tests. The implementer does not run the
+  complete repository suite.
+- After those perimeter tests pass, the architect runs the task-declared
+  complete suite once as a hard gate, before reviewer/gate launch. The architect
+  records the command and result in the task. A failure blocks review and
+  promotion until an authorized correction is complete and the architect reruns
+  the suite on the corrected tree.
+- Reviewers and gates do not rerun repository test suites unless the architect
+  explicitly authorizes a specific command and records the reason in the task.
+  They may run task-specific custom tests in isolated
+  `/tmp/opencode/<task-id>/` workspaces without modifying the repository.
+- Once the architect's suite passes, application/test files are frozen for the
+  remaining review and context handoff. Any later authorized change to those
+  files invalidates the suite evidence and returns suite verification to the
+  architect. Context-reviewer may edit only `.harpia/context/**` and does not
+  rerun the suite.
+
 The operator decides whether to approve, approve with accepted residual
 findings, or request correction. A corrective decision deprecates the original
 task and creates a new task containing only the accepted findings and its

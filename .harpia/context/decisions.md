@@ -68,8 +68,10 @@
   `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`,
   `builds_and_runs`, `privileged`, `host_mounts`, and `destructive`), network,
   and secrets groups, with strict schema validation. The effective resolver uses
-  a permissive baseline: omitted/unrepresented operations remain allowed,
-  project `allow` does not narrow it, `approve` requires confirmation, and
+  a permissive baseline: `secrets` and `subagent_spawning` default to `allow`,
+  while systemic secret/credential path guards remain in force; omitted/unrepresented
+  operations remain allowed, project `allow` does not narrow the baseline,
+  `approve` requires confirmation, and
   `deny` narrows it except where a protected minimum mission applies; systemic
   operation/path guards and hard execution scopes remain outside that override.
   Present the complete policy with concise field descriptions and require

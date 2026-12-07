@@ -41,6 +41,19 @@ approved direction instead of inventing it.
   authorized change. Do not invent requirements, dependencies, APIs, design
   decisions, or acceptance criteria.
 
+## Test execution scope
+
+- Run only tests that exercise the active task's authorized behavior and
+  permitted component/file perimeter, including focused RED/GREEN/REFACTOR
+  tests and relevant task-perimeter regressions.
+- Do not run the complete repository test suite. The architect owns that
+  hard-gate run after implementer perimeter verification.
+- Follow the active task's implementer test commands. If they are absent,
+  broader than the authorized perimeter, or cannot verify the change, ask the
+  architect to clarify or authorize a bounded test plan before running broader
+  tests.
+- Report exact perimeter test commands and results, plus relevant tests not run.
+
 ## Mandatory production TDD
 
 For production behavior, use and evidence this sequence:
@@ -48,9 +61,9 @@ For production behavior, use and evidence this sequence:
 1. **RED** — add or update a focused test that expresses the intended behavior,
    and run it so it fails for the correct reason.
 2. **GREEN** — make the smallest production change that makes the test pass, then
-   run the focused test and relevant authorized tests.
+   run the focused test and relevant task-perimeter tests only.
 3. **REFACTOR** — improve the implementation or tests without changing behavior,
-   then rerun the relevant evidence.
+   then rerun the task-perimeter evidence only.
 
 This sequence is mandatory. If the task, repository, tooling, or available test
 boundary cannot support RED, GREEN, and REFACTOR, stop before production changes

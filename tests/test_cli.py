@@ -99,10 +99,10 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
         ("docker.host_mounts", "approve"),
         ("docker.destructive", "approve"),
         ("network", "approve"),
-        ("secrets", "deny"),
+        ("secrets", "allow"),
         ("direct_agent_installation_access", "deny"),
         ("harness_mcp_startup", "allow"),
-        ("subagent_spawning", "deny"),
+        ("subagent_spawning", "allow"),
         ("mcp_access", "allow"),
         ("unknown_operations", "approve"),
     ):
@@ -204,7 +204,7 @@ def test_permission_empty_answers_preserve_defaults(
     assert interaction.choose_git_policy().remote_writes == "deny"
     assert interaction.choose_docker_policy().builds_and_runs == "approve"
     assert interaction.choose_network_policy() == "allow"
-    assert interaction.choose_secrets_policy() == "deny"
+    assert interaction.choose_secrets_policy() == "allow"
 
 
 def test_update_command_is_registered(

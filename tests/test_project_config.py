@@ -16,8 +16,6 @@ from harpia.config.project_config import (
 )
 from harpia.config.resources import resource_root
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-
 
 def test_project_config_loads_synthetic_configuration(tmp_path: Path) -> None:
     path = tmp_path / "project.yml"
@@ -96,10 +94,15 @@ libraries:
         load_project_config(path)
 
 
-def test_find_project_root_walks_to_project_marker() -> None:
-    nested_path = REPOSITORY_ROOT / "src" / "harpia"
+def test_find_project_root_walks_to_project_marker(tmp_path: Path) -> None:
+    project_root = tmp_path / "project"
+    nested_path = project_root / "src" / "harpia"
+    nested_path.mkdir(parents=True)
+    marker = project_root / ".harpia" / "project.yml"
+    marker.parent.mkdir()
+    marker.write_text("schema_version: 1\n", encoding="utf-8")
 
-    assert find_project_root(nested_path) == REPOSITORY_ROOT
+    assert find_project_root(nested_path) == project_root
 
 
 def test_find_project_root_returns_none_outside_project(tmp_path: Path) -> None:
@@ -548,10 +551,35 @@ def test_development_policy_factory_is_explicitly_permissive() -> None:
             "destructive": "approve",
         },
         "network": "allow",
-        "secrets": "deny",
+        "secrets": "allow",
         "direct_agent_installation_access": "deny",
         "harness_mcp_startup": "allow",
-        "subagent_spawning": "deny",
+        "subagent_spawning": "allow",
         "mcp_access": "allow",
         "unknown_operations": "approve",
     }
+
+
+def test_policy_accepts_delegation_and_defaults_secrets_to_allow() -> None:
+    from harpia.config.project_config import ProjectConfig, ProjectPolicy
+
+    project = ProjectConfig.model_validate(
+        {
+            "schema_version": 1,
+            "project": {"name": "fixture"},
+            "stack": {"id": None, "catalog_version": None},
+            "harnesses": ["OpenCode"],
+            "libraries": {},
+            "policy": {
+                "preset": "free-with-git-restrictions",
+                "subagent_spawning": "allow",
+            },
+        }
+    )
+    policy = project.policy
+
+    assert policy is not None
+    assert policy.subagent_spawning == "allow"
+    assert policy.secrets == "allow"
+    assert ProjectPolicy.free_with_git_restrictions().subagent_spawning == "allow"
+    assert ProjectPolicy.free_with_git_restrictions().secrets == "allow"

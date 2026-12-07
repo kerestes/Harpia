@@ -937,3 +937,15 @@ def test_opencode_overlapping_git_patterns_use_restrictive_effective_state(
     ):
         assert last_git_effect(command) == expected, command
     assert last_git_effect("git bisect start") == "allow"
+
+
+def test_planner_policy_defaults_omitted_secret_semantics_to_allow() -> None:
+    from types import SimpleNamespace
+
+    from harpia.agents.materialization import project_planner_policy
+
+    policy = project_planner_policy(
+        SimpleNamespace(filesystem="allow", shell="allow", network="allow")
+    )
+
+    assert policy.secrets == "allow"

@@ -988,7 +988,10 @@ def load_planner_resources() -> tuple[
 def project_planner_policy(project: ProjectPolicy) -> PlannerPolicy:
     """Project policy is an upper bound; planner permissions never broaden it."""
     return PlannerPolicy(
-        project.filesystem, project.shell, project.network, project.secrets
+        project.filesystem,
+        project.shell,
+        project.network,
+        getattr(project, "secrets", "allow"),
     )
 
 

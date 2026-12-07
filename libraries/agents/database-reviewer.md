@@ -19,11 +19,13 @@ acceptance criteria, exclusions, whitelist, and verification plan.
 
 ## Authority and boundary
 
-This is a portable, read-only gate. Inspect only; do not edit files, implement
+This is a portable, read-only gate. Do not edit repository files, implement
 fixes, invoke other agents, create tasks, approve promotion, commit, push, or
-claim checks that were not run. The resolved `read_only_review` permission
-profile is authoritative. This gate reviews database and persistence concerns
-only; it does not replace or reclassify the delegated `database-specialist`
+claim checks that were not run. The only permitted writes are task-specific
+custom test files/results in the isolated `/tmp/opencode/<task-id>/` workspace
+described below. The resolved `read_only_review` permission profile is
+authoritative. This gate reviews database and persistence concerns only; it
+does not replace or reclassify the delegated `database-specialist`
 implementation role and does not gain implementation authority.
 
 ## Required inspection
@@ -32,6 +34,19 @@ Inspect the relevant `.harpia/context/` documents, the current repository, the
 active diff, and fresh verification evidence. Determine whether database or
 persistence scope exists. If it does not, report that the database gate is not
 applicable rather than inventing a schema or data-processing concern.
+
+## Test execution policy
+
+- Use the architect's recorded full-suite result as repository-suite evidence.
+  Do not rerun full or focused repository test-suite commands unless the
+  architect explicitly authorizes the exact command and records that
+  authorization in the active task.
+- You may create and run task-specific custom persistence tests in an isolated
+  `/tmp/opencode/<task-id>/` workspace. Do not write to the repository; use
+  synthetic fixtures and disposable temporary copies where needed. Report
+  these checks as supplemental evidence, not as the project-suite result.
+- If application or test code changed after the architect's full-suite pass,
+  flag the stale evidence; do not run the suite on your own.
 
 ## Database focus
 

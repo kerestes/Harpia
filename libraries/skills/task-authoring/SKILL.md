@@ -22,6 +22,27 @@ non-goals, exact permitted files, acceptance criteria, verification commands,
 risks, and unresolved choices. Keep acceptance criteria observable and
 project-specific; do not invent frameworks, budgets, commands, or behavior.
 
+## Verification ownership
+
+Every active task separates test ownership explicitly:
+
+- List exact, task-perimeter test commands for the implementer. These cover the
+  authorized change and its TDD loop; the implementer does not run the complete
+  repository suite.
+- List the exact complete-suite command as an architect-owned hard gate to run
+  after implementer perimeter verification and before launching reviewers.
+- List any lint, type, build, or other checks with their owner where that is not
+  obvious.
+- State that the architect records the full-suite command and result. Reviewers
+  and gates rely on that evidence and do not rerun repository test suites unless
+  the architect explicitly authorizes a particular command and records why.
+- Reviewers and gates may run task-specific custom tests in isolated
+  `/tmp/opencode/<task-id>/` workspaces without changing the repository. Treat
+  those checks as supplemental evidence, not as the repository-suite result.
+- After the architect's suite passes, application/test files are frozen. Any
+  later authorized application/test change invalidates that suite evidence and
+  requires the architect to run the full suite again before promotion.
+
 For a parent/child plan, define each child's objective, dependency, exclusive
 file ownership, integration order, verification, and relationship to the parent
 scope. Do not split work whose decisions or ownership are still shared.
