@@ -60,13 +60,13 @@ System One optional, centralizing provider construction, supporting installation
 without a decider, adding secure installation-time credential storage, and
 adding Jev/TypeSafe through the provider-neutral System One boundary.
 
-The eight cards under
-`system-one-evolution/` are planning-only artifacts. They do not authorize
-implementation, delegation, review, gate selection, promotion, or changes to
-`.harpia/tasks/current.md`. The sequence preserves the existing Ollaya
-configuration, makes `provider: none` explicit, keeps credentials out of
-configuration and continuation state, and postpones Jev onboarding until the
-neutral contract and secure secret-store boundary exist.
+The cards under `system-one-evolution/` are planning-only unless marked promoted
+below. Unpromoted cards do not authorize implementation, delegation, review,
+gate selection, or changes to `.harpia/tasks/current.md`. The sequence
+preserves the existing Ollaya configuration, makes `provider: none` explicit,
+keeps credentials out of configuration values and continuation state, and
+postpones Jev onboarding until the neutral contract and secure secret-store
+boundary exist.
 
 | Order | Task | Status |
 |---|---|---|
@@ -74,14 +74,17 @@ neutral contract and secure secret-store boundary exist.
 | 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Promoted (record: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-DECIDER-002.md`) |
 | 3 | `system-one-evolution/003-installation-without-system-one.md` | Promoted (evidence: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-INSTALLATION-003.md`) |
 | 4 | `system-one-evolution/004-provider-neutral-system-one-boundary.md` | Planned |
-| 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Planned |
+| 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Promoted (record: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005.md`) |
 | 6 | `system-one-evolution/006-jev-runtime-provider.md` | Planned |
 | 7 | `system-one-evolution/007-jev-installation-onboarding.md` | Planned |
 | 8 | `system-one-evolution/008-multi-provider-hardening-and-regression.md` | Planned |
 
 Task 003 was authorized and promoted on 2026-12-07. Its implementation,
 verification, reviews, operator disposition, and final context handoff are
-recorded in the linked past task. Tasks 004-008 remain planning-only.
+recorded in the linked past task. Task 005 was also promoted on 2026-12-07;
+its archive records the operator's lock-only override, accepted LOW concurrency
+residual, and skipped post-correction subagent/context reviews. Tasks 004 and
+006-008 remain planning-only.
 
 ## Additional installer MCP registration follow-up
 

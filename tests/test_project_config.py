@@ -482,6 +482,34 @@ def test_global_config_rejects_unknown_fields(tmp_path: Path) -> None:
         load_global_config(path)
 
 
+def test_global_config_rejects_secret_values(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: none
+  endpoint_url: null
+  model: null
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: unknown
+harness:
+  name: OpenCode
+  model_preferences: []
+jev_api: synthetic-secret-value
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        GlobalConfigError, match="Invalid Harpia global config"
+    ) as error:
+        load_global_config(path)
+    assert "synthetic-secret-value" not in str(error.value)
+
+
 def test_git_policy_uses_refined_repository_groups() -> None:
     from pydantic import ValidationError
 
