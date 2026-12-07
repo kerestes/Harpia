@@ -9,13 +9,13 @@ from harpia.catalog.loader import load_catalog
 from harpia.catalog.models import Catalog
 from harpia.config.global_config import GlobalConfig, load_global_config
 from harpia.config.project_origin import ProjectOrigin, resolve_project_origin
-from harpia.decider.factory import create_decision_service
-from harpia.decider.ollaya_client import (
+from harpia.decider.contracts import (
     ChoiceDecision,
     Decision,
     NoulDecision,
     ScoreDecision,
 )
+from harpia.decider.factory import create_decision_service
 from harpia.decider.sequential import (
     ContextualSelections,
     SequentialAnswer,

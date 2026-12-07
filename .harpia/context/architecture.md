@@ -124,6 +124,15 @@ Configured-provider transport failures remain distinct: stack decisions use a
 generic temporary-unavailability response, gate selection returns pending, and
 finding review reports its `ollaya_transport_failure` diagnostic.
 
+Expected decision failures use the provider-neutral `DecisionFailure` contract
+in `decider.contracts`, with categories for transport, malformed response,
+model mismatch, and truncated state. The Ollaya adapter translates its
+transport/parsing failures into these categories; `review_findings` does not
+branch on Ollaya exception classes or HTTP transport exceptions. Its diagnostic
+mapping is deliberately unchanged, retaining the existing `ollaya_*` strings;
+unclassified failures use `review_decision_unavailable`, and exception details
+are not returned.
+
 ## Implemented contextual-skill MCP flow
 
 ```text

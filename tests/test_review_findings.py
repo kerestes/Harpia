@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from harpia.config.global_config import GlobalConfig
+from harpia.decider.contracts import DecisionFailure, DecisionFailureCategory
 from harpia.decider.ollaya_client import ChoiceDecision, MultiChoiceDecision
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import ReviewFinding, ReviewFindingsRequest
@@ -299,6 +302,34 @@ def test_one_finding_failure_does_not_abort_later_findings(tmp_path: Path) -> No
     assert [item.finding_id for item in result.findings] == ["F-1", "F-2"]
     assert result.findings[0].diagnostics == ("review_decision_unavailable",)
     assert result.findings[1].status == "no_suspicion_detected"
+
+
+@pytest.mark.parametrize(
+    ("category", "diagnostic"),
+    [
+        (DecisionFailureCategory.TRANSPORT, "ollaya_transport_failure"),
+        (DecisionFailureCategory.MALFORMED_RESPONSE, "ollaya_malformed_response"),
+        (DecisionFailureCategory.MODEL_MISMATCH, "ollaya_model_mismatch"),
+        (DecisionFailureCategory.STATE_TRUNCATED, "ollaya_state_truncated"),
+    ],
+)
+def test_provider_neutral_decider_failures_keep_stable_diagnostics(
+    tmp_path: Path, category: DecisionFailureCategory, diagnostic: str
+) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    task_path.write_text(TASK, encoding="utf-8")
+
+    class FailedClient(FakeClient):
+        def decide_many(self, **kwargs: object) -> MultiChoiceDecision:
+            raise DecisionFailure(category, "provider details must stay private")
+
+    result = review_findings(
+        _request(tmp_path, _finding()), service=DecisionService(FailedClient())
+    )
+
+    assert result.findings[0].diagnostics == (diagnostic,)
+    assert "provider details" not in repr(result)
 
 
 def test_oversized_expanded_context_is_not_submitted(tmp_path: Path) -> None:

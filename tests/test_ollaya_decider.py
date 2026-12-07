@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 
+from harpia.decider.contracts import DecisionFailure, DecisionFailureCategory
 from harpia.decider.ollaya_client import (
     ChoiceDecision,
     NoulDecision,
@@ -92,6 +93,46 @@ def test_typed_answers_and_configured_endpoint() -> None:
     assert "criteria" not in transport.calls[0][1]["questions"]["decision"]
 
 
+def test_effective_model_and_optional_metadata_are_normalized() -> None:
+    response = payload(
+        {"type": "choice", "choice": "stable-id"},
+        model="responding-model",
+        total_duration=None,
+        eval_duration=None,
+    )
+    response.pop("prompt_eval_count", None)
+    response.pop("eval_count", None)
+    c, _ = client(response)
+    result = c.decide(
+        question="q",
+        response_type="choice",
+        options=[{"id": "stable-id", "label": "Shown", "description": "Meaning"}],
+        state="{}",
+    )
+    assert result.model == "responding-model"
+    assert result.choice == "stable-id"
+    assert result.prompt_tokens is None and result.output_tokens is None
+    assert result.total_duration is None and result.eval_duration is None
+
+
+def test_option_ids_and_score_order_are_preserved_on_wire() -> None:
+    options = [
+        {"id": "second", "label": "Second", "description": "Second level"},
+        {"id": "first", "label": "First", "description": "First level"},
+    ]
+    c, transport = client(
+        payload({"type": "score", "score": 0.25, "legend": {0: "second", 1: "first"}})
+    )
+    result = c.decide(
+        question="q", response_type="score", options=options, state="{}"
+    )
+    assert transport.calls[0][1]["questions"]["decision"]["criteria"] == [
+        "second",
+        "first",
+    ]
+    assert result.legend == {0: "second", 1: "first"}
+
+
 def test_malformed_probability_model_status_and_truncation_are_errors() -> None:
     c, _ = client(
         payload({"type": "choice", "choice": "yes"}, probabilities={"yes": 2})
@@ -101,12 +142,30 @@ def test_malformed_probability_model_status_and_truncation_are_errors() -> None:
     c, _ = client(payload({"type": "choice", "choice": "yes"}, state_truncated=True))
     with pytest.raises(OllayaStateTruncatedError):
         c.decide(question="q", response_type="choice", options=[], state={})
-    c, _ = client({"model": "other"})
+    c, _ = client({"model": "model-x"})
+    with pytest.raises(OllayaResponseError):
+        c.decide(question="q", response_type="choice", options=[], state={})
+    c, _ = client({"model": ""})
     with pytest.raises(OllayaModelError):
         c.decide(question="q", response_type="choice", options=[], state={})
     c, _ = client({}, 500)
     with pytest.raises(OllayaHTTPError):
         c.decide(question="q", response_type="choice", options=[], state={})
+
+
+def test_expected_transport_exceptions_use_neutral_contract_and_legacy_error() -> None:
+    class BrokenTransport:
+        def post(self, url: str, *, json: object, timeout: float) -> object:
+            raise TimeoutError("private endpoint detail")
+
+    c = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5), BrokenTransport()
+    )
+    with pytest.raises(OllayaHTTPError) as error:
+        c.decide(question="q", response_type="choice", options=[], state="{}")
+    assert isinstance(error.value, DecisionFailure)
+    assert error.value.category is DecisionFailureCategory.TRANSPORT
+    assert "private endpoint detail" not in str(error.value)
 
 
 @pytest.mark.parametrize("duration_field", ["total_duration", "eval_duration"])
@@ -279,6 +338,31 @@ def test_multi_choice_supports_distinct_option_sets() -> None:
     assert wire["evidence"]["criteria"] == ["aligned", "unclear"]
     assert wire["scope"]["criteria"] == ["within", "outside"]
     assert result.answers["scope"].choice == "within"
+
+
+def test_multi_choice_accepts_missing_optional_metadata_and_effective_model() -> None:
+    c, _ = client(
+        {
+            "model": "responding-model",
+            "answers": {
+                "gate": {
+                    "type": "choice",
+                    "value": "stable-id",
+                    "probabilities": {"stable-id": 1.0},
+                }
+            },
+        }
+    )
+    result = c.decide_many(
+        questions={"gate": "Need this?"},
+        options=[{"id": "stable-id", "label": "Stable", "description": "Meaning"}],
+        state="{}",
+    )
+    assert result.model == "responding-model"
+    assert result.answers["gate"].model == "responding-model"
+    assert result.answers["gate"].choice == "stable-id"
+    assert result.prompt_tokens is None and result.output_tokens is None
+    assert result.total_duration is None and result.eval_duration is None
 
 
 def test_disabled_provider_fails_before_constructing_http_client(

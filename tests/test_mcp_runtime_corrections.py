@@ -181,6 +181,7 @@ def test_state_round_trip_has_no_secret_or_credential_fields() -> None:
         "model_preferences",
         "compute_target",
         "authorize_config",
+        "provider",
     }
     assert ContinuationState.from_mapping(state.as_mapping()) == state
 

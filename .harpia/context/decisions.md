@@ -450,6 +450,12 @@
   reads only the supplied project's fixed `.harpia/tasks/current.md`, performs
   sequential per-finding Ollaya calls across five dimensions, and never writes
   project/task/registry state or enables automatic correction/promotion.
+- Keep expected decider failures provider-neutral at the application boundary:
+  use typed categories for transport, malformed response, model mismatch, and
+  truncated state, translating provider-specific failures in the provider
+  adapter. Preserve the existing finding-review diagnostic strings and map
+  unclassified failures to `review_decision_unavailable` without exposing
+  exception details.
 - Require at least two valid probabilities before calculating confidence for a
   finding dimension. Apply the approved `0.75` dominant-probability and `0.20`
   top-two-margin policy to valid distributions; insufficient or ambiguous model

@@ -9,7 +9,7 @@ from typing import Any
 from harpia.catalog.loader import resolve_question_options
 from harpia.catalog.models import Catalog
 
-from .ollaya_client import ChoiceDecision, Decision, NoulDecision, ScoreDecision
+from .contracts import ChoiceDecision, Decision, NoulDecision, ScoreDecision
 from .service import DecisionQuestion, DecisionService
 
 

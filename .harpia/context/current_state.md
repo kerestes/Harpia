@@ -399,7 +399,14 @@ materialization path are implemented separately from initialization.
   references, alerts, dimensions, diagnostics, model metadata, and explicit
   false automatic-action flags. The tool intentionally uses the supplied
   filesystem directory rather than project-registry authentication and does not
-  discover reviewer reports.
+  discover reviewer reports. The use case classifies expected decider failures
+  through provider-neutral categories (`transport`, `malformed_response`,
+  `model_mismatch`, `state_truncated`); the Ollaya adapter translates its
+  expected transport/parsing failures into that contract. Existing diagnostics
+  remain `decider_unavailable`, `ollaya_state_truncated`,
+  `ollaya_model_mismatch`, `ollaya_transport_failure`,
+  `ollaya_malformed_response`, and `review_decision_unavailable`; unknown
+  failures use the safe latter fallback, without exposing exception details.
 - MCP exposes `harpia_status`, a thin `decide_stack` tool accepting only
   `directory` and `description`, a thin argument-free `list_stack_catalog` tool,
   and a thin `check_stack_compatibility` tool accepting only `category` and

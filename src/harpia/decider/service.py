@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, cast
 
-from .ollaya_client import Decision, MultiChoiceDecision
+from .contracts import Decision, MultiChoiceDecision
 
 ChoiceOptions = Sequence[Mapping[str, str]] | Mapping[str, Sequence[Mapping[str, str]]]
 

@@ -10,13 +10,30 @@ from typing import Any, Protocol
 
 import httpx
 
+from .contracts import (
+    ChoiceDecision,
+    Decision,
+    DecisionFailure,
+    DecisionFailureCategory,
+    MultiChoiceDecision,
+    NoulDecision,
+    ScoreDecision,
+)
 
-class OllayaError(ValueError):
+
+class OllayaError(DecisionFailure, ValueError):
     """Base error for an unusable Ollaya decision."""
+
+    category = DecisionFailureCategory.MALFORMED_RESPONSE
+
+    def __init__(self, message: str) -> None:
+        DecisionFailure.__init__(self, self.category, message)
 
 
 class OllayaHTTPError(OllayaError):
     """The decision endpoint did not return success."""
+
+    category = DecisionFailureCategory.TRANSPORT
 
 
 class OllayaResponseError(OllayaError):
@@ -26,9 +43,13 @@ class OllayaResponseError(OllayaError):
 class OllayaModelError(OllayaResponseError):
     """The response was produced by an unexpected model."""
 
+    category = DecisionFailureCategory.MODEL_MISMATCH
+
 
 class OllayaStateTruncatedError(OllayaResponseError):
     """Ollaya discarded part of the supplied state."""
+
+    category = DecisionFailureCategory.STATE_TRUNCATED
 
 
 @dataclass(frozen=True)
@@ -36,47 +57,6 @@ class OllayaConfig:
     endpoint_url: str
     model: str
     timeout_seconds: float
-
-
-@dataclass(frozen=True)
-class Decision:
-    model: str
-    probabilities: dict[str, float]
-    duration: int | float | None = None
-    confidence: float | None = None
-    legend: Mapping[object, str] | None = None
-    total_duration: int | float | None = None
-    eval_duration: int | float | None = None
-    prompt_tokens: int | None = None
-    output_tokens: int | None = None
-
-
-@dataclass(frozen=True)
-class ChoiceDecision(Decision):
-    choice: str = ""
-
-
-@dataclass(frozen=True)
-class MultiChoiceDecision:
-    """Validated categorical answers from one batched decision request."""
-
-    model: str
-    answers: dict[str, ChoiceDecision]
-    total_duration: int | float | None = None
-    eval_duration: int | float | None = None
-    prompt_tokens: int | None = None
-    output_tokens: int | None = None
-    client_latency_ms: float | None = None
-
-
-@dataclass(frozen=True)
-class ScoreDecision(Decision):
-    score: float = 0.0
-
-
-@dataclass(frozen=True)
-class NoulDecision(Decision):
-    noul: float = 0.0
 
 
 class DecisionTransport(Protocol):
@@ -140,6 +120,14 @@ class OllayaClient:
         self.config = config
         self._transport = transport or HttpxDecisionTransport()
 
+    def _post(self, url: str, payload: Mapping[str, Any]) -> Any:
+        try:
+            return self._transport.post(
+                url, json=payload, timeout=self.config.timeout_seconds
+            )
+        except (httpx.HTTPError, OSError, TimeoutError, ConnectionError) as exc:
+            raise OllayaHTTPError("Ollaya decision transport failed") from exc
+
     def decide(
         self,
         *,
@@ -162,9 +150,7 @@ class OllayaClient:
             "state": state,
             "questions": {"decision": wire_decision},
         }
-        response = self._transport.post(
-            url, json=payload, timeout=self.config.timeout_seconds
-        )
+        response = self._post(url, payload)
         status = getattr(response, "status_code", None)
         if not isinstance(status, int) or not 200 <= status < 300:
             raise OllayaHTTPError(f"Ollaya /api/decide returned HTTP {status}")
@@ -212,14 +198,13 @@ class OllayaClient:
             for key, prompt in questions.items()
         }
         started = time.monotonic()
-        response = self._transport.post(
+        response = self._post(
             self.config.endpoint_url.rstrip("/") + "/api/decide",
-            json={
+            {
                 "model": self.config.model,
                 "state": state,
                 "questions": wire_questions,
             },
-            timeout=self.config.timeout_seconds,
         )
         client_latency_ms = (time.monotonic() - started) * 1000
         status = getattr(response, "status_code", None)
@@ -231,12 +216,9 @@ class OllayaClient:
             raise OllayaResponseError("Ollaya response is not JSON") from exc
         if not isinstance(raw, Mapping):
             raise OllayaResponseError("Ollaya response must be an object")
-        if raw.get("model") != self.config.model:
-            raise OllayaModelError(
-                "Ollaya response model does not match configured model"
-            )
+        responding_model = self._model(raw.get("model"))
         truncated = raw.get("state_truncated")
-        if not isinstance(truncated, bool):
+        if truncated is not None and not isinstance(truncated, bool):
             raise OllayaResponseError("Ollaya truncation flag is malformed")
         if truncated:
             raise OllayaStateTruncatedError("Ollaya state was truncated")
@@ -250,7 +232,7 @@ class OllayaClient:
                 raise OllayaResponseError("Ollaya answer is missing")
             parsed_answer = self._parse(
                 {
-                    "model": self.config.model,
+                    "model": responding_model,
                     "answer": answer,
                     "total_duration": raw.get("total_duration"),
                     "eval_duration": raw.get("eval_duration"),
@@ -269,7 +251,7 @@ class OllayaClient:
                 )
             parsed[key] = parsed_answer
         return MultiChoiceDecision(
-            self.config.model,
+            responding_model,
             parsed,
             total_duration=_optional_number(raw.get("total_duration"), duration=True),
             eval_duration=_optional_number(raw.get("eval_duration"), duration=True),
@@ -290,11 +272,11 @@ class OllayaClient:
         if not isinstance(raw, Mapping):
             raise OllayaResponseError("Ollaya response must be an object")
         model = raw.get("model")
-        if model != self.config.model:
-            raise OllayaModelError(
-                "Ollaya response model does not match configured model"
-            )
-        if raw.get("state_truncated") is True:
+        model = self._model(model)
+        truncated = raw.get("state_truncated")
+        if truncated is not None and not isinstance(truncated, bool):
+            raise OllayaResponseError("Ollaya truncation flag is malformed")
+        if truncated is True:
             raise OllayaStateTruncatedError("Ollaya state was truncated")
         answer = raw.get("answer")
         if (
@@ -348,3 +330,9 @@ class OllayaClient:
         if expected_type == "score":
             return ScoreDecision(score=number, **common)
         return NoulDecision(noul=number, **common)
+
+    @staticmethod
+    def _model(value: object) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise OllayaModelError("Ollaya response model is missing or malformed")
+        return value

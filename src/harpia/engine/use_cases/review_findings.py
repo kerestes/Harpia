@@ -8,18 +8,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-import httpx
-
 from harpia.config.global_config import GlobalConfig, load_global_config
+from harpia.decider.contracts import DecisionFailure, DecisionFailureCategory
 from harpia.decider.factory import (
     DecisionUnavailableError,
     create_decision_service,
-)
-from harpia.decider.ollaya_client import (
-    OllayaError,
-    OllayaHTTPError,
-    OllayaModelError,
-    OllayaStateTruncatedError,
 )
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import ReviewFinding, ReviewFindingsRequest
@@ -114,6 +107,12 @@ _ALERTS: dict[tuple[str, str], tuple[str, str]] = {
 # only after each component fits; it is never cut after serialization.
 _MAX_FINDING_STATE_CHARS = 6_000
 _MAX_CONTEXT_STATE_CHARS = 5_000
+_FAILURE_DIAGNOSTICS = {
+    DecisionFailureCategory.TRANSPORT: "ollaya_transport_failure",
+    DecisionFailureCategory.MALFORMED_RESPONSE: "ollaya_malformed_response",
+    DecisionFailureCategory.MODEL_MISMATCH: "ollaya_model_mismatch",
+    DecisionFailureCategory.STATE_TRUNCATED: "ollaya_state_truncated",
+}
 
 
 class _ReviewStateError(ValueError):
@@ -219,16 +218,10 @@ def _questions() -> dict[str, str]:
 def _diagnostic(exc: Exception) -> str:
     if isinstance(exc, DecisionUnavailableError):
         return "decider_unavailable"
-    if isinstance(exc, OllayaStateTruncatedError):
-        return "ollaya_state_truncated"
-    if isinstance(exc, OllayaModelError):
-        return "ollaya_model_mismatch"
-    if isinstance(exc, OllayaHTTPError):
-        return "ollaya_transport_failure"
-    if isinstance(exc, OllayaError):
-        return "ollaya_malformed_response"
-    if isinstance(exc, (OSError, TimeoutError, ConnectionError, httpx.HTTPError)):
-        return "ollaya_transport_failure"
+    if isinstance(exc, DecisionFailure):
+        return _FAILURE_DIAGNOSTICS.get(
+            exc.category, "review_decision_unavailable"
+        )
     if isinstance(exc, (TypeError, ValueError)):
         return "ollaya_malformed_response"
     return "review_decision_unavailable"
