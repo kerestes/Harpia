@@ -9,12 +9,11 @@ from harpia.catalog.loader import load_catalog
 from harpia.catalog.models import Catalog
 from harpia.config.global_config import GlobalConfig, load_global_config
 from harpia.config.project_origin import ProjectOrigin, resolve_project_origin
+from harpia.decider.factory import create_decision_service
 from harpia.decider.ollaya_client import (
     ChoiceDecision,
     Decision,
     NoulDecision,
-    OllayaClient,
-    OllayaConfig,
     ScoreDecision,
 )
 from harpia.decider.sequential import (
@@ -74,16 +73,7 @@ def _service(
 ) -> DecisionService:
     if service is not None:
         return service
-    if global_config is None:
-        raise DecideStackError("Global decider configuration is required")
-    settings = global_config.decider
-    return DecisionService(
-        OllayaClient(
-            OllayaConfig(
-                settings.endpoint_url, settings.model, settings.request_timeout_seconds
-            )
-        )
-    )
+    return create_decision_service(global_config)
 
 
 def decide_stack(

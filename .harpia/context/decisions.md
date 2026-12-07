@@ -15,9 +15,11 @@
 - Keep global configuration schema version 1, with `decider.compute_target`
   and validated `harness.name`/`harness.model_preferences` in the same
   document. `decider.provider` accepts `ollaya` or explicit `none`; the latter
-  requires both endpoint and model fields to be present and null. This does not
-  define runtime/MCP disabled behavior: Task 2 must implement that handling
-  before the installer offers `none`. Do not add migration logic for this
+  requires both endpoint and model fields to be present and null. The central
+  factory raises a typed unavailable condition before creating an Ollaya client.
+  Use cases map that state to explicit unavailable, pending, or human-review
+  results, and MCP exposes only the approved sanitized message where an
+  unavailable exception reaches the adapter. Do not add migration logic for this
   pre-release configuration.
 - Package distributable libraries, catalog markers, and templates as
   `share/harpia` data-files; allow `HARPIA_DATA_DIR` to select a non-standard
@@ -274,6 +276,15 @@
   and timeout settings; preserve choice, score, and noul evidence; send only the
   original description plus structured prior answers; and do not invent confidence
   thresholds or silently select a complete stack.
+- Keep provider construction centralized in `decider.factory`. With
+  `provider: none`, construct no HTTP client and perform no request;
+  `decide_stack` raises the typed unavailable condition, `select_gates` returns
+  pending with no selected gates, and `review_findings` returns
+  `human_review_required` with `decider_unavailable`. The approved MCP message
+  for explicit absence is `Function unavailable: no System One provider is
+  configured.` Configured-provider transport failures remain distinct: stack
+  decisions use a generic temporary-unavailability response, gate selection
+  returns pending, and finding review uses `ollaya_transport_failure`.
 - Implement `decide_stack` as a read-only engine use case requiring a registered
   project origin and returning separate catalog-backed proposals, evidence,
   assumptions, missing information, and next questions. It must not write files,
@@ -440,8 +451,8 @@
 - `HARPIA-SYSTEM-ONE-CONFIG-001-MED-001` remains unresolved and operator-accepted
   for promotion: global Ollaya endpoint validation can accept a missing
   hostname and empty query, fragment, or user-info delimiters. These malformed
-  forms are not treated as corrected; runtime/MCP handling for `provider: none`
-  is separate Task 2 work and remains a prerequisite before installer exposure.
+  forms are not treated as corrected; provider-unavailable behavior is separate
+  and does not change endpoint validation.
 - `HARPIA-INIT-ONBOARDING-SCOPE-001` was approved with three non-blocking test-coverage limitations accepted as residuals: adoption inventory exclusion lacks a direct assertion, pre-existing excluded canonical artifacts lack a focused preservation regression, and Codex/Claude init absence is not asserted across every native destination. These are coverage gaps, not claims of incorrect current behavior; no corrective cycle was authorized.
 - The operator approved promotion of `HARPIA-STACK-HARNESS-MATERIALIZATION-001`
   with three unresolved test-evidence gaps accepted as residuals, not corrected

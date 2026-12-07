@@ -134,9 +134,18 @@ materialization path are implemented separately from initialization.
   `decider.provider` (`ollaya` or `none`), decider settings,
   `decider.compute_target`, and harness name/preferences. `provider: none` loads
   only when the required `endpoint_url` and `model` fields are explicitly null;
-  this is configuration-only, not safe runtime/MCP disablement. Explicit
-  runtime/MCP handling in follow-up Task 2 is required before the installer
-  offers this option. Ollaya endpoint validation still accepts malformed
+  the decider factory raises `DecisionUnavailableError` before constructing an
+  Ollaya client, so this configuration makes no HTTP client or request.
+  `decide_stack` fails explicitly, `select_gates` returns `pending` without
+  selected gates, and `review_findings` returns `human_review_required` with
+  diagnostic `decider_unavailable`. The MCP `decide_stack` adapter maps explicit
+  absence to `Function unavailable: no System One provider is configured.`;
+  gate selection and finding review expose their structured pending and
+  human-review results. Configured-provider transport failures remain distinct:
+  stack decisions use the generic temporary unavailability message, gate
+  selection returns pending, and finding review uses its
+  `ollaya_transport_failure` diagnostic.
+  Ollaya endpoint validation still accepts malformed
   absolute URL forms, including empty query/fragment/user-info delimiters and
   URLs with no hostname (`HARPIA-SYSTEM-ONE-CONFIG-001-MED-001`); the operator
   accepted this unresolved Medium residual for promotion, and it is not fixed.

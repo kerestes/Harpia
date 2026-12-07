@@ -279,3 +279,32 @@ def test_multi_choice_supports_distinct_option_sets() -> None:
     assert wire["evidence"]["criteria"] == ["aligned", "unclear"]
     assert wire["scope"]["criteria"] == ["within", "outside"]
     assert result.answers["scope"].choice == "within"
+
+
+def test_disabled_provider_fails_before_constructing_http_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import harpia.decider.factory as factory
+    from harpia.config.global_config import GlobalConfig
+    from harpia.decider.factory import DecisionUnavailableError
+
+    def unexpected_client(*args: object, **kwargs: object) -> object:
+        raise AssertionError("disabled provider must not create an HTTP client")
+
+    config = GlobalConfig(
+        schema_version=1,
+        decider={
+            "provider": "none",
+            "endpoint_url": None,
+            "model": None,
+            "connect_timeout_seconds": 5,
+            "request_timeout_seconds": 120,
+            "keep_alive": None,
+            "compute_target": "unknown",
+        },
+        harness={"name": "OpenCode", "model_preferences": []},
+    )
+    monkeypatch.setattr(factory, "OllayaClient", unexpected_client)
+
+    with pytest.raises(DecisionUnavailableError):
+        factory.create_decision_service(config)

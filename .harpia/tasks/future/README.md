@@ -70,8 +70,8 @@ neutral contract and secure secret-store boundary exist.
 
 | Order | Task | Status |
 |---|---|---|
-| 1 | `system-one-evolution/001-explicit-optional-system-one-configuration.md` | Planned |
-| 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Planned |
+| 1 | `system-one-evolution/001-explicit-optional-system-one-configuration.md` | Promoted (evidence: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-CONFIG-001.md`) |
+| 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Promoted (record: `.harpia/tasks/current.md`) |
 | 3 | `system-one-evolution/003-installation-without-system-one.md` | Planned |
 | 4 | `system-one-evolution/004-provider-neutral-system-one-boundary.md` | Planned |
 | 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Planned |

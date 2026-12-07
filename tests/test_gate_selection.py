@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from harpia.config.global_config import GlobalConfig
 from harpia.decider.ollaya_client import ChoiceDecision, MultiChoiceDecision
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import SelectGatesRequest
@@ -287,6 +288,36 @@ def test_decider_configuration_failure_returns_pending(
     )
     assert result.status == "pending"
     assert result.suggested_gates == ()
+
+
+def test_missing_provider_returns_pending_without_selected_gates(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
+    config = GlobalConfig(
+        schema_version=1,
+        decider={
+            "provider": "none",
+            "endpoint_url": None,
+            "model": None,
+            "connect_timeout_seconds": 5,
+            "request_timeout_seconds": 120,
+            "keep_alive": None,
+            "compute_target": "unknown",
+        },
+        harness={"name": "OpenCode", "model_preferences": []},
+    )
+
+    result = select_gates(
+        SelectGatesRequest(("qa-engineer",), tmp_path),
+        origin=SimpleNamespace(directory=tmp_path),
+        global_config=config,
+    )
+
+    assert result.status == "pending"
+    assert result.suggested_gates == ()
+    assert result.answers == {}
 
 
 def test_oversized_header_stops_before_decision(tmp_path: Path) -> None:

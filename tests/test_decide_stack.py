@@ -4,7 +4,9 @@ from typing import Any
 import pytest
 
 from harpia.catalog.loader import load_catalog
+from harpia.config.global_config import GlobalConfig
 from harpia.config.project_origin import ProjectOrigin
+from harpia.decider.factory import DecisionUnavailableError
 from harpia.decider.ollaya_client import ChoiceDecision, Decision
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import DecideStackRequest
@@ -102,4 +104,31 @@ def test_decider_failure_propagates_from_use_case(tmp_path: Path) -> None:
             catalog=load_catalog(),
             origin=origin,
             service=DecisionService(FailingService()),
+        )
+
+
+def test_decide_stack_fails_with_typed_unavailable_when_provider_is_none(
+    tmp_path: Path,
+) -> None:
+    config = GlobalConfig(
+        schema_version=1,
+        decider={
+            "provider": "none",
+            "endpoint_url": None,
+            "model": None,
+            "connect_timeout_seconds": 5,
+            "request_timeout_seconds": 120,
+            "keep_alive": None,
+            "compute_target": "unknown",
+        },
+        harness={"name": "OpenCode", "model_preferences": []},
+    )
+    origin = ProjectOrigin(tmp_path, object(), object())  # type: ignore[arg-type]
+
+    with pytest.raises(DecisionUnavailableError):
+        decide_stack(
+            DecideStackRequest(tmp_path, "description"),
+            catalog=load_catalog(),
+            origin=origin,
+            global_config=config,
         )

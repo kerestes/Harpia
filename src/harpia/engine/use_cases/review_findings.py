@@ -11,9 +11,11 @@ from typing import Any, Literal
 import httpx
 
 from harpia.config.global_config import GlobalConfig, load_global_config
+from harpia.decider.factory import (
+    DecisionUnavailableError,
+    create_decision_service,
+)
 from harpia.decider.ollaya_client import (
-    OllayaClient,
-    OllayaConfig,
     OllayaError,
     OllayaHTTPError,
     OllayaModelError,
@@ -172,16 +174,7 @@ def _service(
     if service is not None:
         return service
     config = global_config or load_global_config()
-    settings = config.decider
-    return DecisionService(
-        OllayaClient(
-            OllayaConfig(
-                settings.endpoint_url,
-                settings.model,
-                settings.request_timeout_seconds,
-            )
-        )
-    )
+    return create_decision_service(config)
 
 
 def _state(context: ReviewTaskContext, finding: ReviewFinding, expanded: bool) -> str:
@@ -224,6 +217,8 @@ def _questions() -> dict[str, str]:
 
 
 def _diagnostic(exc: Exception) -> str:
+    if isinstance(exc, DecisionUnavailableError):
+        return "decider_unavailable"
     if isinstance(exc, OllayaStateTruncatedError):
         return "ollaya_state_truncated"
     if isinstance(exc, OllayaModelError):
@@ -459,4 +454,3 @@ def review_findings(
         for finding in request.findings
     )
     return ReviewFindingsResult(_aggregate(results), results, True, False, False)
-

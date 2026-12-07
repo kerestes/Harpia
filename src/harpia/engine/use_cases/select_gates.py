@@ -9,7 +9,7 @@ from typing import Literal, cast
 from harpia.agents.loader import load_agent_registry
 from harpia.config.global_config import GlobalConfig, load_global_config
 from harpia.config.project_origin import ProjectOrigin, resolve_project_origin
-from harpia.decider.ollaya_client import OllayaClient, OllayaConfig
+from harpia.decider.factory import create_decision_service
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import SelectGatesRequest
 from harpia.tasks.gate_selection import TaskHeaderError, load_current_task_header
@@ -58,16 +58,7 @@ def select_gates(
     if service is None:
         try:
             config = global_config or load_global_config()
-            settings = config.decider
-            service = DecisionService(
-                OllayaClient(
-                    OllayaConfig(
-                        settings.endpoint_url,
-                        settings.model,
-                        settings.request_timeout_seconds,
-                    )
-                )
-            )
+            service = create_decision_service(config)
         except Exception:
             return GateSelectionResult("pending", {}, (), (), False)
     questions = {

@@ -17,6 +17,7 @@ from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 from harpia import __version__
+from harpia.decider.factory import DecisionUnavailableError
 from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.logging import log_process_start
@@ -343,6 +344,10 @@ def decide_stack(directory: str, description: str) -> dict[str, Any]:
     try:
         try:
             result = dispatcher.dispatch(request)
+        except DecisionUnavailableError:
+            raise ToolError(
+                "Function unavailable: no System One provider is configured."
+            ) from None
         except ValueError:
             raise ToolError("Unable to decide stack for the supplied project") from None
         except Exception:
@@ -491,6 +496,10 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
     try:
         result = dispatcher.dispatch(request)
         return gate_selection_payload(result)
+    except DecisionUnavailableError:
+        raise ToolError(
+            "Function unavailable: no System One provider is configured."
+        ) from None
     except ValueError:
         raise ToolError("Unable to select gates for the supplied project") from None
     except Exception:
@@ -506,6 +515,10 @@ def harpia_review_findings(directory: str, findings: list[object]) -> dict[str, 
         raise ToolError("Invalid harpia_review_findings arguments") from None
     try:
         return review_findings_payload(dispatcher.dispatch(request))
+    except DecisionUnavailableError:
+        raise ToolError(
+            "Function unavailable: no System One provider is configured."
+        ) from None
     except ValueError:
         raise ToolError("Unable to review the supplied findings") from None
     except Exception:

@@ -7,6 +7,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.decider.factory import DecisionUnavailableError
 from harpia.engine.use_cases.decide_stack import TechnologyProposal
 
 
@@ -83,6 +84,45 @@ async def test_decide_stack_maps_domain_failure_without_raw_details(
                 {"directory": "/tmp/project", "description": "A web app"},
             )
     assert "secret" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_decide_stack_maps_missing_provider_to_approved_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(_: object) -> object:
+        raise DecisionUnavailableError("internal detail")
+
+    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool(
+                "decide_stack",
+                {"directory": "/tmp/project", "description": "A web app"},
+            )
+    assert str(error.value) == (
+        "Function unavailable: no System One provider is configured."
+    )
+    assert "internal detail" not in str(error.value)
+    assert "Traceback" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_decide_stack_keeps_generic_message_for_configured_provider_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(_: object) -> object:
+        raise OSError("network detail")
+
+    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool(
+                "decide_stack",
+                {"directory": "/tmp/project", "description": "A web app"},
+            )
+    assert str(error.value) == "Stack decision is temporarily unavailable"
+    assert "network detail" not in str(error.value)
 
 @pytest.mark.asyncio
 async def test_decide_stack_rejects_invalid_schema_without_echoing_value() -> None:

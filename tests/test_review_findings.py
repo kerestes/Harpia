@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from harpia.config.global_config import GlobalConfig
 from harpia.decider.ollaya_client import ChoiceDecision, MultiChoiceDecision
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import ReviewFinding, ReviewFindingsRequest
@@ -99,6 +100,36 @@ def test_reviews_each_finding_in_order_and_preserves_task_context(
     assert result.status == "no_suspicion_detected"
     assert result.automatic_correction is False
     assert result.automatic_promotion is False
+
+
+def test_missing_provider_requires_human_review_with_stable_diagnostic(
+    tmp_path: Path,
+) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    task_path.write_text(TASK, encoding="utf-8")
+    config = GlobalConfig(
+        schema_version=1,
+        decider={
+            "provider": "none",
+            "endpoint_url": None,
+            "model": None,
+            "connect_timeout_seconds": 5,
+            "request_timeout_seconds": 120,
+            "keep_alive": None,
+            "compute_target": "unknown",
+        },
+        harness={"name": "OpenCode", "model_preferences": []},
+    )
+
+    result = review_findings(
+        _request(tmp_path, _finding()),
+        global_config=config,
+    )
+
+    assert result.status == "human_review_required"
+    assert result.findings[0].status == "human_review_required"
+    assert result.findings[0].diagnostics == ("decider_unavailable",)
 
 
 def test_ambiguous_result_is_retried_with_bounded_context_and_requires_review(

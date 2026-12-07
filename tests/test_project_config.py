@@ -423,6 +423,31 @@ harness:
         load_global_config(path)
 
 
+def test_global_config_rejects_unknown_nested_decider_fields(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://127.0.0.1:11435
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+  unexpected: true
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
 def test_global_config_rejects_invalid_harness_preferences(tmp_path: Path) -> None:
     path = tmp_path / "config.yml"
     path.write_text(

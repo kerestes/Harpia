@@ -111,6 +111,19 @@ context, and explicit no-database/no-auxiliary sentinels remain distinct from
 unresolved answers. It performs no filesystem or configuration writes and does not
 approve compatibility or generate a complete stack.
 
+The shared decider factory in `decider.factory` constructs the configured
+Ollaya service or raises the typed `DecisionUnavailableError` for
+`provider: none` before creating an HTTP client. In that case `decide_stack`
+raises the unavailable condition, `select_gates` returns `pending` with no
+selected gates, and `review_findings` returns `human_review_required` with the
+provider-neutral `decider_unavailable` diagnostic. The MCP `decide_stack`
+adapter maps its explicit unavailable exception to the approved sanitized
+no-provider message. Gate selection and finding review expose their structured
+pending and human-review results, respectively.
+Configured-provider transport failures remain distinct: stack decisions use a
+generic temporary-unavailability response, gate selection returns pending, and
+finding review reports its `ollaya_transport_failure` diagnostic.
+
 ## Implemented contextual-skill MCP flow
 
 ```text
@@ -764,8 +777,9 @@ not invoked in this environment.
   installation-local project registry and canonical managed/virtual-environment
   paths, and keeps path lookup dependency-light through lazy `platformdirs`
   loading. Global schema v1 accepts `decider.provider: none` only with required
-  null endpoint/model fields, but this is configuration-only: runtime/MCP
-  handling remains a Task 2 prerequisite before installer exposure. Project
+  null endpoint/model fields. The shared decider factory turns that explicit
+  state into a typed unavailable condition without constructing an HTTP client;
+  use cases and MCP expose their defined unavailable outcomes. Project
   policy is repository-local, not global.
 - `install.finalization` owns managed local configuration validation/writing and
   canonical launcher finalization; `install.registration` owns user-local
