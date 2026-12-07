@@ -763,7 +763,10 @@ not invoked in this environment.
 - `config` separates user-global settings from project-local metadata, owns the
   installation-local project registry and canonical managed/virtual-environment
   paths, and keeps path lookup dependency-light through lazy `platformdirs`
-  loading. Project policy is repository-local, not global.
+  loading. Global schema v1 accepts `decider.provider: none` only with required
+  null endpoint/model fields, but this is configuration-only: runtime/MCP
+  handling remains a Task 2 prerequisite before installer exposure. Project
+  policy is repository-local, not global.
 - `install.finalization` owns managed local configuration validation/writing and
   canonical launcher finalization; `install.registration` owns user-local
   launcher handling, supported harness MCP registration, and registration

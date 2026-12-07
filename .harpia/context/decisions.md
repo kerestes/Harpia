@@ -14,7 +14,11 @@
   config loading must not create the file.
 - Keep global configuration schema version 1, with `decider.compute_target`
   and validated `harness.name`/`harness.model_preferences` in the same
-  document. Do not add migration logic for this pre-release configuration.
+  document. `decider.provider` accepts `ollaya` or explicit `none`; the latter
+  requires both endpoint and model fields to be present and null. This does not
+  define runtime/MCP disabled behavior: Task 2 must implement that handling
+  before the installer offers `none`. Do not add migration logic for this
+  pre-release configuration.
 - Package distributable libraries, catalog markers, and templates as
   `share/harpia` data-files; allow `HARPIA_DATA_DIR` to select a non-standard
   resource location.
@@ -433,6 +437,11 @@
   advisory tool.
 
 ## Accepted residual risks
+- `HARPIA-SYSTEM-ONE-CONFIG-001-MED-001` remains unresolved and operator-accepted
+  for promotion: global Ollaya endpoint validation can accept a missing
+  hostname and empty query, fragment, or user-info delimiters. These malformed
+  forms are not treated as corrected; runtime/MCP handling for `provider: none`
+  is separate Task 2 work and remains a prerequisite before installer exposure.
 - `HARPIA-INIT-ONBOARDING-SCOPE-001` was approved with three non-blocking test-coverage limitations accepted as residuals: adoption inventory exclusion lacks a direct assertion, pre-existing excluded canonical artifacts lack a focused preservation regression, and Codex/Claude init absence is not asserted across every native destination. These are coverage gaps, not claims of incorrect current behavior; no corrective cycle was authorized.
 - The operator approved promotion of `HARPIA-STACK-HARNESS-MATERIALIZATION-001`
   with three unresolved test-evidence gaps accepted as residuals, not corrected

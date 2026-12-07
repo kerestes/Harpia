@@ -131,10 +131,17 @@ materialization path are implemented separately from initialization.
   values containing `,}` and `,]`. Codex and Claude Code retain file-backed
   user-scope adapters. Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
-  the Ollaya-only `decider.provider`, decider settings,
-  `decider.compute_target`, and harness name/preferences. Invalid or different
-  existing configuration is preserved as a conflict, and a pre-existing
-  `harness.yml` remains unowned legacy content.
+  `decider.provider` (`ollaya` or `none`), decider settings,
+  `decider.compute_target`, and harness name/preferences. `provider: none` loads
+  only when the required `endpoint_url` and `model` fields are explicitly null;
+  this is configuration-only, not safe runtime/MCP disablement. Explicit
+  runtime/MCP handling in follow-up Task 2 is required before the installer
+  offers this option. Ollaya endpoint validation still accepts malformed
+  absolute URL forms, including empty query/fragment/user-info delimiters and
+  URLs with no hostname (`HARPIA-SYSTEM-ONE-CONFIG-001-MED-001`); the operator
+  accepted this unresolved Medium residual for promotion, and it is not fixed.
+  Invalid or different existing configuration is preserved as a conflict, and
+  a pre-existing `harness.yml` remains unowned legacy content.
 - Active installation and removal do not require or write an ownership
   manifest/digest record. Uninstall validates the canonical managed path,
   observes supported reserved `harpia` entries, removes registrations before

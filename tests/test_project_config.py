@@ -19,11 +19,28 @@ from harpia.config.resources import resource_root
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_repository_project_config_loads() -> None:
-    config = load_project_config(REPOSITORY_ROOT / ".harpia" / "project.yml")
+def test_project_config_loads_synthetic_configuration(tmp_path: Path) -> None:
+    path = tmp_path / "project.yml"
+    path.write_text(
+        """
+schema_version: 1
+project:
+  name: synthetic-project
+stack:
+  id: null
+  catalog_version: null
+harnesses: []
+libraries:
+  agents_version: null
+  skills_version: null
+""".strip(),
+        encoding="utf-8",
+    )
+
+    config = load_project_config(path)
 
     assert config.schema_version == 1
-    assert config.project.name == "harpia"
+    assert config.project.name == "synthetic-project"
     assert config.stack.id is None
 
 
@@ -193,6 +210,162 @@ harness:
     assert config.decider.model == "winnow:e4b"
     assert config.decider.keep_alive is None
     assert config.decider.compute_target == "cpu"
+
+
+def test_global_config_loads_explicitly_disabled_decider(tmp_path: Path) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        """
+schema_version: 1
+decider:
+  provider: none
+  endpoint_url: null
+  model: null
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+
+    config = load_global_config(path)
+
+    assert config.schema_version == 1
+    assert config.decider.provider == "none"
+    assert config.decider.endpoint_url is None
+    assert config.decider.model is None
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "localhost:11435",
+        "ftp://ollaya.example.test",
+        "http://user:password@ollaya.example.test",
+        "http://ollaya.example.test?debug=true",
+        "http://ollaya.example.test#section",
+    ],
+)
+def test_global_config_rejects_invalid_ollaya_endpoints(
+    tmp_path: Path, endpoint: str
+) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        f"""
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: {endpoint}
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+@pytest.mark.parametrize(
+    "provider, endpoint, model",
+    [
+        ("ollaya", "null", "winnow:e4b"),
+        ("ollaya", "http://ollaya.example.test", "null"),
+        ("none", "http://ollaya.example.test", "null"),
+        ("none", "null", "winnow:e4b"),
+        ("unknown", "null", "null"),
+    ],
+)
+def test_global_config_rejects_invalid_provider_combinations(
+    tmp_path: Path, provider: str, endpoint: str, model: str
+) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        f"""
+schema_version: 1
+decider:
+  provider: {provider}
+  endpoint_url: {endpoint}
+  model: {model}
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+@pytest.mark.parametrize("model", ["", "model with spaces"])
+def test_global_config_rejects_invalid_ollaya_models(
+    tmp_path: Path, model: str
+) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        f"""
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://ollaya.example.test
+  model: {model!r}
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+@pytest.mark.parametrize("missing_field", ["endpoint_url", "model"])
+def test_global_config_requires_ollaya_fields(
+    tmp_path: Path, missing_field: str
+) -> None:
+    path = tmp_path / "config.yml"
+    field_lines = {
+        "endpoint_url": "  endpoint_url: http://ollaya.example.test\n",
+        "model": "  model: winnow:e4b\n",
+    }
+    config = """
+schema_version: 1
+decider:
+  provider: ollaya
+  endpoint_url: http://ollaya.example.test
+  model: winnow:e4b
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 120
+  keep_alive: null
+  compute_target: cpu
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip().replace(field_lines[missing_field], "")
+    path.write_text(config, encoding="utf-8")
+
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
 
 
 def test_global_config_loads_harness_and_compute_target_in_schema_one(

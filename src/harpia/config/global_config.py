@@ -4,22 +4,51 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 import yaml
 from platformdirs import user_config_path
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from harpia.install.contracts import OllayaEndpoint, validate_model_identifier
 
 
 class DeciderSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    endpoint_url: str
-    model: str
-    provider: Literal["ollaya"]
+    endpoint_url: str | None
+    model: str | None
+    provider: Literal["ollaya", "none"]
     connect_timeout_seconds: float = Field(gt=0)
     request_timeout_seconds: float = Field(gt=0)
     keep_alive: int | str | None = None
     compute_target: Literal["cpu", "gpu", "remote", "unknown"]
+
+    @model_validator(mode="after")
+    def validate_provider_settings(self) -> DeciderSettings:
+        if self.provider == "none":
+            if self.endpoint_url is not None or self.model is not None:
+                raise ValueError(
+                    "disabled decider requires null endpoint_url and model"
+                )
+            return self
+
+        if self.endpoint_url is None or self.model is None:
+            raise ValueError("Ollaya requires endpoint_url and model")
+
+        parsed = urlsplit(self.endpoint_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("Ollaya endpoint must be an absolute HTTP(S) URL")
+        OllayaEndpoint.from_url(self.endpoint_url)
+        validate_model_identifier(self.model, field_name="Ollaya model")
+        return self
 
 
 class HarnessSettings(BaseModel):

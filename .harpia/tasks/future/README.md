@@ -53,6 +53,36 @@ focused test. Its removal or archival disposition is deliberately not included
 in these five refactoring tasks; it requires a separate explicit decision and
 must not be inferred from this plan.
 
+## System One provider evolution
+
+On 2026-12-07, the operator requested a dedicated planning sequence for making
+System One optional, centralizing provider construction, supporting installation
+without a decider, adding secure installation-time credential storage, and
+adding Jev/TypeSafe through the provider-neutral System One boundary.
+
+The eight cards under
+`system-one-evolution/` are planning-only artifacts. They do not authorize
+implementation, delegation, review, gate selection, promotion, or changes to
+`.harpia/tasks/current.md`. The sequence preserves the existing Ollaya
+configuration, makes `provider: none` explicit, keeps credentials out of
+configuration and continuation state, and postpones Jev onboarding until the
+neutral contract and secure secret-store boundary exist.
+
+| Order | Task | Status |
+|---|---|---|
+| 1 | `system-one-evolution/001-explicit-optional-system-one-configuration.md` | Planned |
+| 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Planned |
+| 3 | `system-one-evolution/003-installation-without-system-one.md` | Planned |
+| 4 | `system-one-evolution/004-provider-neutral-system-one-boundary.md` | Planned |
+| 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Planned |
+| 6 | `system-one-evolution/006-jev-runtime-provider.md` | Planned |
+| 7 | `system-one-evolution/007-jev-installation-onboarding.md` | Planned |
+| 8 | `system-one-evolution/008-multi-provider-hardening-and-regression.md` | Planned |
+
+No task-signing call, implementer delegation, reviewer invocation, optional
+gate selection, application verification, or context-reviewer handoff was
+performed for this planning sequence.
+
 ## Additional installer MCP registration follow-up
 
 On 2026-12-02, the operator requested a separate planned follow-up after task 016
