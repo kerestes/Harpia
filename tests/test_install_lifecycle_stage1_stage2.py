@@ -230,8 +230,39 @@ def test_continuation_state_is_typed_and_contains_no_secret_fields() -> None:
         "model_preferences",
         "compute_target",
         "authorize_config",
+        "provider",
     }
     assert ContinuationState.from_mapping(mapping) == state
+
+
+def test_none_provider_continuation_is_closed_and_requires_unknown_compute(
+) -> None:
+    state = ContinuationState(
+        managed_root=Path("/tmp/harpia-none"),
+        endpoint_url=None,
+        model=None,
+        harness="Codex",
+        model_preferences=(),
+        compute_target="unknown",
+        authorize_config=True,
+        provider="none",
+    )
+
+    assert state.as_mapping()["provider"] == "none"
+    assert state.as_mapping()["endpoint_url"] is None
+    assert state.as_mapping()["model"] is None
+    assert ContinuationState.from_mapping(state.as_mapping()) == state
+    with pytest.raises(ValueError):
+        ContinuationState(
+            managed_root=Path("/tmp/harpia-none"),
+            endpoint_url=None,
+            model=None,
+            harness="Codex",
+            model_preferences=(),
+            compute_target="cpu",
+            authorize_config=True,
+            provider="none",
+        )
 
 
 def test_install_invokes_real_managed_interpreter_continuation(

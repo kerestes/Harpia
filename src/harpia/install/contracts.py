@@ -140,6 +140,7 @@ class InstallRequest:
     authorize_model: bool | None = None
     authorize_model_download: bool | None = None
     authorize_config: bool | None = None
+    provider: str | None = "ollaya"
 
 
 @dataclass(frozen=True)

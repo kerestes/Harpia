@@ -91,26 +91,28 @@ class InstallCancelledError(InstallError):
 class DryRunRequest:
     """Inputs collected by an installer adapter before planning."""
 
-    endpoint_url: str
-    model: str
+    endpoint_url: str | None
+    model: str | None
     harness: str
     model_preferences: tuple[str, ...] = ()
     cancelled: bool = False
+    provider: str = "ollaya"
 
 
 @dataclass(frozen=True)
 class DryRunPlan:
     """A complete, side-effect-free description of the onboarding plan."""
 
-    endpoint: OllayaEndpoint
+    endpoint: OllayaEndpoint | None
     models: tuple[str, ...]
-    model: str
-    verification: DecisionVerification
+    model: str | None
+    verification: DecisionVerification | None
     harness: str
     model_preferences: tuple[str, ...]
     virtual_environment_path: Path
     actions: tuple[str, ...]
     filesystem_effects: tuple[str, ...] = ()
+    provider: str = "ollaya"
 
 
 class InstallerFlow:
@@ -126,28 +128,52 @@ class InstallerFlow:
             raise PlatformNotSupportedError(
                 "The Harpia installer prototype is Linux only"
             )
-        endpoint = OllayaEndpoint.from_url(request.endpoint_url)
-        model = validate_model_identifier(request.model)
+        if not isinstance(request.provider, str) or request.provider not in {
+            "ollaya",
+            "none",
+        }:
+            raise InstallError("provider must be ollaya or none")
         harness = validate_harness(request.harness)
         model_preferences = validate_model_preferences(request.model_preferences)
 
-        tags = _discover_models(gateway, endpoint)
-        if not tags.models:
-            raise NoModelsAvailableError("No Ollaya models are available")
-        if model not in tags.models:
-            raise ModelSelectionError(
-                f"Selected Ollaya model is not available: {model}"
-            )
-        verification = _verify_model(gateway, endpoint, model)
-
         environment_path = virtual_environment_path()
         interpreter_path = environment_path / "bin" / "python"
+        if request.provider == "none":
+            if request.endpoint_url is not None or request.model is not None:
+                raise InstallError(
+                    "provider none requires null endpoint and model"
+                )
+            endpoint = None
+            model = None
+            models: tuple[str, ...] = ()
+            verification = None
+            onboarding_actions: tuple[str, ...] = (
+                "Install without System One (no decider)",
+                "Do not discover or verify Ollaya models",
+            )
+        else:
+            if request.endpoint_url is None or request.model is None:
+                raise InstallError("provider ollaya requires endpoint and model")
+            endpoint = OllayaEndpoint.from_url(request.endpoint_url)
+            model = validate_model_identifier(request.model)
+            tags = _discover_models(gateway, endpoint)
+            if not tags.models:
+                raise NoModelsAvailableError("No Ollaya models are available")
+            if model not in tags.models:
+                raise ModelSelectionError(
+                    f"Selected Ollaya model is not available: {model}"
+                )
+            verification = _verify_model(gateway, endpoint, model)
+            models = tags.models
+            onboarding_actions = (
+                "Configure the Ollaya endpoint for this preview",
+                "Discover Ollaya models through /api/tags",
+                f"Select the Ollaya decider model: {model}",
+                "Verify the selected model through typed Ollaya /api/decide data",
+            )
         actions = (
             "Validate Linux-only dry-run execution",
-            "Configure the Ollaya endpoint for this preview",
-            "Discover Ollaya models through /api/tags",
-            f"Select the Ollaya decider model: {model}",
-            "Verify the selected model through typed Ollaya /api/decide data",
+            *onboarding_actions,
             f"Record the selected harness: {harness}",
             "Prepare up to three harness model preference identifiers",
             (
@@ -163,13 +189,14 @@ class InstallerFlow:
         )
         return DryRunPlan(
             endpoint=endpoint,
-            models=tags.models,
+            models=models,
             model=model,
             verification=verification,
             harness=harness,
             model_preferences=model_preferences,
             virtual_environment_path=environment_path,
             actions=actions,
+            provider=request.provider,
         )
 
 

@@ -98,6 +98,33 @@ def test_successful_plan_describes_ollaya_flow_without_filesystem_effects() -> N
     assert all("write" not in action.lower() for action in plan.actions)
 
 
+def test_none_provider_plan_skips_gateway_and_verification() -> None:
+    class NoGateway:
+        def discover_models(self, endpoint: OllayaEndpoint) -> TagsResponse:
+            raise AssertionError("disabled provider must not discover models")
+
+        def verify_model(
+            self, endpoint: OllayaEndpoint, model: str
+        ) -> DecisionVerification:
+            raise AssertionError("disabled provider must not verify a model")
+
+    request = DryRunRequest(
+        endpoint_url=None,
+        model=None,
+        harness="Codex",
+        provider="none",
+    )
+
+    plan = InstallerFlow().plan(request, NoGateway())
+
+    assert plan.provider == "none"
+    assert plan.endpoint is None
+    assert plan.models == ()
+    assert plan.model is None
+    assert plan.verification is None
+    assert any("without System One" in action for action in plan.actions)
+
+
 def test_successful_plan_describes_platformdirs_managed_venv_and_direct_interpreter(
 ) -> None:
     plan = InstallerFlow().plan(valid_request(), valid_client())

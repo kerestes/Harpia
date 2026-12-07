@@ -19,20 +19,38 @@ class ContinuationState:
     """Non-secret facts carried across the host/managed interpreter boundary."""
 
     managed_root: Path
-    endpoint_url: str
-    model: str
+    endpoint_url: str | None
+    model: str | None
     harness: str
     model_preferences: tuple[str, ...]
     compute_target: str
     authorize_config: bool
+    provider: str = "ollaya"
 
     def __post_init__(self) -> None:
         if not isinstance(self.managed_root, Path):
             raise TypeError("managed_root must be a path")
         if not isinstance(self.authorize_config, bool):
             raise TypeError("authorize_config must be a boolean")
-        OllayaEndpoint.from_url(self.endpoint_url)
-        validate_model_identifier(self.model)
+        if not isinstance(self.provider, str) or self.provider not in {
+            "ollaya",
+            "none",
+        }:
+            raise ValueError("provider must be ollaya or none")
+        if self.provider == "none":
+            if (
+                self.endpoint_url is not None
+                or self.model is not None
+                or self.compute_target != "unknown"
+            ):
+                raise ValueError(
+                    "provider none requires null endpoint/model and unknown compute"
+                )
+        else:
+            if self.endpoint_url is None or self.model is None:
+                raise ValueError("provider ollaya requires endpoint and model")
+            OllayaEndpoint.from_url(self.endpoint_url)
+            validate_model_identifier(self.model)
         validate_harness(self.harness)
         validate_model_preferences(self.model_preferences)
         if self.compute_target not in {"cpu", "gpu", "remote", "unknown"}:
@@ -47,6 +65,7 @@ class ContinuationState:
             "model_preferences": list(self.model_preferences),
             "compute_target": self.compute_target,
             "authorize_config": self.authorize_config,
+            "provider": self.provider,
         }
 
     def as_json(self) -> str:
@@ -64,6 +83,7 @@ class ContinuationState:
             "model_preferences",
             "compute_target",
             "authorize_config",
+            "provider",
         }
         if set(value) != allowed:
             raise ValueError("Continuation state contains unsupported fields")
@@ -71,9 +91,15 @@ class ContinuationState:
         preferences = value["model_preferences"]
         if not isinstance(root, str) or not isinstance(preferences, list):
             raise ValueError("Continuation state has invalid path or preferences")
-        scalar_names = ("endpoint_url", "model", "harness", "compute_target")
+        scalar_names = ("harness", "compute_target", "provider")
         if any(not isinstance(value[name], str) for name in scalar_names):
             raise ValueError("Continuation state has invalid text fields")
+        if value["endpoint_url"] is not None and not isinstance(
+            value["endpoint_url"], str
+        ):
+            raise ValueError("Continuation state has invalid endpoint")
+        if value["model"] is not None and not isinstance(value["model"], str):
+            raise ValueError("Continuation state has invalid model")
         if not isinstance(value["authorize_config"], bool):
             raise ValueError("Continuation state has invalid authorization")
         if any(not isinstance(item, str) for item in preferences):
@@ -86,4 +112,5 @@ class ContinuationState:
             model_preferences=tuple(preferences),
             compute_target=value["compute_target"],
             authorize_config=value["authorize_config"],
+            provider=value["provider"],
         )

@@ -179,15 +179,24 @@
   restoration, while distinguishing restoration failures from cleanup warnings.
   Do not add an update lock, general transaction framework, MCP tool, or changes
   to unrelated install/uninstall behavior.
-- Keep v0.1 onboarding Ollaya-only. Treat an explicitly entered alternate URL
-  as the selected endpoint and probe it first; if unavailable, report the
-  failure and repeat the appropriate choice between available local Ollaya or
-  local setup and another URL. Require separate explicit authorization for the
-  official installer, model/default selection, and local model download; use the
-  fixed three-item recommendation mapping (`decima:small`, `winnow:e4b`,
-  `winnow:12b`), and permit alternate endpoints only for already-available
-  models. Persist only the real Ollaya identifier and require the approved
-  liveness check before configuration is written.
+- Keep installation onboarding explicit about provider choice: the approved
+  no-decider option is `Install without System One (no decider)`, alongside
+  Ollaya. Choosing no decider must avoid Ollaya detection, network calls,
+  discovery/verification, model download/load, and recommendation-only GPU
+  probes, while retaining staging, launcher/harness registration, continuation
+  artifact validation, and finalization. Persist `provider: none` with null
+  endpoint/model and `compute_target: unknown`. The typed
+  `InstallerFlow.plan()` represents this mode without Ollaya verification; the
+  separate shell `install.sh --dry-run` remains unchanged. When Ollaya is
+  selected, treat an explicitly entered alternate URL as the selected endpoint
+  and probe it first; if unavailable, report the failure and repeat the
+  appropriate choice between available local Ollaya or local setup and another
+  URL. Require separate explicit authorization for the official installer,
+  model/default selection, and local model download; use the fixed three-item
+  recommendation mapping (`decima:small`, `winnow:e4b`, `winnow:12b`), and
+  permit alternate endpoints only for already-available models. Persist only
+  the real Ollaya identifier and require the approved liveness check before
+  configuration is written.
 - Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
   `11435`, and retain an explicitly supplied port. Continue supporting absolute
   HTTP(S) URLs and reject IPv6 as unsupported.

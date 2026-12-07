@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 import venv
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
@@ -832,7 +832,7 @@ class Installer:
 
     def _onboard(
         self, request: InstallRequest, gpu: GpuInfo, detector_present: bool
-    ) -> tuple[OllayaEndpoint, str, DecisionVerification]:
+    ) -> tuple[OllayaEndpoint | None, str | None, DecisionVerification | None]:
         """Delegate endpoint selection and model readiness to onboarding."""
 
         return coordinate_onboarding(
@@ -1016,22 +1016,50 @@ class Installer:
                         f"Cannot inspect external launcher: {path}"
                     ) from exc
 
-        self._progress("Detecting Ollaya")
-        detector_present = self._ollaya_detector.detect()
-        # Model recommendations are deliberately independent of local hardware.
-        endpoint, model, _verification = self._onboard(
-            request, GpuInfo(False, "GPU detection deferred"), detector_present
-        )
-        if _is_loopback_endpoint(endpoint):
-            try:
-                gpu = self._gpu_detector.detect()
-            except Exception:
-                gpu = GpuInfo(
-                    False, "Local GPU detection failed", detection_failed=True
-                )
-            target = compute_target(endpoint, gpu if isinstance(gpu, GpuInfo) else None)
+        if request.provider is None:
+            provider_choice = self._prompt.choose(
+                "Choose a System One provider",
+                ("Install without System One (no decider)", "Use Ollaya"),
+            )
+            if provider_choice == "Install without System One (no decider)":
+                request = replace(request, provider="none")
+            elif provider_choice == "Use Ollaya":
+                request = replace(request, provider="ollaya")
+            else:
+                raise RealInstallError("Invalid provider selection")
+        if request.provider is not None and (
+            not isinstance(request.provider, str)
+            or request.provider not in {"ollaya", "none"}
+        ):
+            raise RealInstallError("Unsupported installer provider")
+        provider = request.provider
+        if provider is None:
+            raise RealInstallError("Installer provider selection is missing")
+        if provider == "none":
+            endpoint = None
+            model = None
+            target = "unknown"
         else:
-            target = compute_target(endpoint, None)
+            self._progress("Detecting Ollaya")
+            detector_present = self._ollaya_detector.detect()
+            # Model recommendations are deliberately independent of local hardware.
+            endpoint, model, _verification = self._onboard(
+                request, GpuInfo(False, "GPU detection deferred"), detector_present
+            )
+            if endpoint is None or model is None:
+                raise RealInstallError("Ollaya onboarding did not select a model")
+            if _is_loopback_endpoint(endpoint):
+                try:
+                    gpu = self._gpu_detector.detect()
+                except Exception:
+                    gpu = GpuInfo(
+                        False, "Local GPU detection failed", detection_failed=True
+                    )
+                target = compute_target(
+                    endpoint, gpu if isinstance(gpu, GpuInfo) else None
+                )
+            else:
+                target = compute_target(endpoint, None)
         harness = request.harness or self._prompt.choose(
             "Select the harness", ("OpenCode", "Claude Code", "Codex")
         )
@@ -1066,12 +1094,13 @@ class Installer:
         harness_before = self._snapshot_harness_files()
         continuation = ContinuationState(
             managed_root=root,
-            endpoint_url=endpoint.base_url,
+            endpoint_url=endpoint.base_url if endpoint is not None else None,
             model=model,
             harness=harness,
             model_preferences=preferences or (),
             compute_target=target or "cpu",
             authorize_config=True,
+            provider=provider,
         )
         warnings, registrations = StagingLifecycle(
             runner=self._runner,
@@ -1169,6 +1198,7 @@ def main(argv: list[str] | None = None) -> int:
             InstallRequest(
                 repository_root=args.repo_root,
                 managed_root=managed_installation_path(),
+                provider=None,
             )
         )
     except (InstallError, OSError, urllib.error.URLError) as exc:

@@ -84,7 +84,7 @@ def finalize_local_installation(
         "schema_version": 1,
         "decider": {
             "endpoint_url": state.endpoint_url,
-            "provider": "ollaya",
+            "provider": state.provider,
             "model": state.model,
             "connect_timeout_seconds": 5,
             "request_timeout_seconds": 100,

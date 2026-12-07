@@ -233,6 +233,7 @@ def test_alternate_endpoint_is_authoritative_without_localhost_probe() -> None:
                 "decider_model": "existing:model",
                 "authorize_model": True,
                 "authorize_model_download": None,
+                "provider": "ollaya",
             },
         )(),
         GpuInfo(True, "test GPU", 8),
@@ -263,6 +264,30 @@ def test_alternate_endpoint_never_bootstraps_a_missing_model() -> None:
     )
     with pytest.raises(RealInstallError, match="remote model installation"):
         installer._onboard(request, GpuInfo(True, "test GPU", 8), True)
+
+
+def test_none_provider_onboarding_returns_without_ollaya_interaction() -> None:
+    prompt = ScriptedPrompt(("Install without System One (no decider)",), ())
+    gateway = InteractiveGateway((), set())
+    installer = make_installer(Runner())
+    installer._prompt = prompt
+    installer._gateway = gateway
+    request = InstallRequest(
+        repository_root=Path.cwd(),
+        managed_root=Path("/tmp/harpia-onboarding-test"),
+        provider=None,
+    )
+
+    outcome = installer._onboard(request, GpuInfo(False, "not used"), False)
+
+    assert outcome == (None, None, None)
+    assert gateway.probes == []
+    assert prompt.selections == [
+        (
+            "Choose a System One provider",
+            ("Install without System One (no decider)", "Use Ollaya"),
+        )
+    ]
 
 
 class RetryPrompt(Prompt):

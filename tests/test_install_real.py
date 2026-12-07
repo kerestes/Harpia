@@ -265,7 +265,68 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
         "model_preferences",
         "compute_target",
         "authorize_config",
+        "provider",
     }
+
+
+def test_install_none_choice_skips_ollaya_and_gpu_and_stages_none_state(
+    tmp_path: Path,
+) -> None:
+    class ForbiddenDetector:
+        def detect(self) -> bool:
+            raise AssertionError("disabled provider must not inspect Ollaya")
+
+    class ForbiddenGpu:
+        def detect(self) -> GpuInfo:
+            raise AssertionError("disabled provider must not inspect GPU")
+
+    repo = make_repo(tmp_path)
+    runner = FakeRunner([], [])
+    installer = Installer(
+        runner=runner,
+        venv_builder=FakeVenv(),
+        prompt=Prompt(),
+        ollaya_detector=ForbiddenDetector(),
+        gpu_detector=ForbiddenGpu(),
+        gateway=type(
+            "ForbiddenGateway",
+            (),
+            {
+                "probe": lambda self, endpoint: (_ for _ in ()).throw(
+                    AssertionError("disabled provider must not probe")
+                ),
+                "discover_models": lambda self, endpoint: (_ for _ in ()).throw(
+                    AssertionError("disabled provider must not discover")
+                ),
+                "verify_model": lambda self, endpoint, model: (_ for _ in ()).throw(
+                    AssertionError("disabled provider must not verify")
+                ),
+            },
+        )(),
+        system_name="Linux",
+    )
+    install_request = InstallRequest(
+        repository_root=repo,
+        managed_root=tmp_path / "managed-none",
+        harness="Codex",
+        model_preferences=(),
+        authorize_config=True,
+        provider=None,
+    )
+
+    installer.install(install_request)
+
+    continuation_states = [
+        json.loads(args[args.index("--state") + 1])
+        for args, _ in runner.calls
+        if "harpia.install.continuation" in args
+    ]
+    assert len(continuation_states) == 2
+    assert all(state["provider"] == "none" for state in continuation_states)
+    assert all(state["endpoint_url"] is None for state in continuation_states)
+    assert all(state["model"] is None for state in continuation_states)
+    assert all(state["compute_target"] == "unknown" for state in continuation_states)
+    assert not runner.shell_calls
 
 
 def test_continuation_failure_resets_disposable_root(tmp_path: Path) -> None:

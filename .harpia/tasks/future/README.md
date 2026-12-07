@@ -71,17 +71,17 @@ neutral contract and secure secret-store boundary exist.
 | Order | Task | Status |
 |---|---|---|
 | 1 | `system-one-evolution/001-explicit-optional-system-one-configuration.md` | Promoted (evidence: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-CONFIG-001.md`) |
-| 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Promoted (record: `.harpia/tasks/current.md`) |
-| 3 | `system-one-evolution/003-installation-without-system-one.md` | Planned |
+| 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Promoted (record: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-DECIDER-002.md`) |
+| 3 | `system-one-evolution/003-installation-without-system-one.md` | Promoted (evidence: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-INSTALLATION-003.md`) |
 | 4 | `system-one-evolution/004-provider-neutral-system-one-boundary.md` | Planned |
 | 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Planned |
 | 6 | `system-one-evolution/006-jev-runtime-provider.md` | Planned |
 | 7 | `system-one-evolution/007-jev-installation-onboarding.md` | Planned |
 | 8 | `system-one-evolution/008-multi-provider-hardening-and-regression.md` | Planned |
 
-No task-signing call, implementer delegation, reviewer invocation, optional
-gate selection, application verification, or context-reviewer handoff was
-performed for this planning sequence.
+Task 003 was authorized and promoted on 2026-12-07. Its implementation,
+verification, reviews, operator disposition, and final context handoff are
+recorded in the linked past task. Tasks 004-008 remain planning-only.
 
 ## Additional installer MCP registration follow-up
 

@@ -469,7 +469,8 @@ remain outside the local Linux MVP guarantee.
 ```text
 install.sh
   -> dependency-light host bootstrap
-  -> Ollaya onboarding and typed model liveness
+  -> explicit Ollaya or no-decider onboarding
+  -> typed Ollaya model liveness when Ollaya is selected
   -> disposable/staging managed root
   -> managed .venv creation
   -> package installation
@@ -518,6 +519,16 @@ model to return a typed `/api/decide` response. It does not interpret `choice`,
 confidence, probabilities, or answer quality; transport and malformed-response
 errors fail closed. In the real installer, a selected-model `MODEL_NOT_FOUND` is
 reported specifically as a missing selected model.
+
+The installer also supports explicit provider `none`. The approved onboarding
+choice is `Install without System One (no decider)`; this branch skips Ollaya
+detection, HTTP calls, model operations, and GPU detection used only for model
+recommendation. It carries null endpoint/model and `compute_target: unknown`
+through continuation and writes `provider: none`, while retaining installation
+staging, launchers, harness registration, artifact validation, and finalization.
+`InstallerFlow.plan()` represents this mode without gateway discovery or model
+verification. The separate shell `install.sh --dry-run` remains network-free
+input validation/presentation and is unchanged.
 
 The operator accepted three unresolved onboarding residuals on 2026-12-02:
 local availability may change after the initial probe without a recheck on a
@@ -572,10 +583,11 @@ Concurrent edits and symlink-state ambiguity remain outside the MVP guarantee.
 The host Python performs only dependency-light work:
 
 - Linux and Python prerequisite checks;
-- Ollaya endpoint discovery and typed model liveness: an explicit
-  `MODEL_NOT_FOUND` from the nonexistent-model negative control, followed by any
-  typed selected-model response;
-- user authorization and selection of the Ollaya model;
+- explicit provider selection; when Ollaya is selected, endpoint discovery and
+  typed model liveness require an explicit `MODEL_NOT_FOUND` from the
+  nonexistent-model negative control, followed by any typed selected-model
+  response;
+- Ollaya-specific authorization and model selection when that provider is used;
 - creation of a staging or managed virtual environment;
 - clean-source wheel build and installation using the managed interpreter,
   followed by `import harpia.adapters.mcp.server` through that interpreter
@@ -584,9 +596,12 @@ The host Python performs only dependency-light work:
   checkpoints report whether `harpia` resolves from managed `site-packages` or
   outside the venv, but are diagnostic rather than an independent import gate.
 
-The host phase must not import dependency-heavy configuration modules merely to
-continue installation. The declared package dependencies belong in the managed
-environment. `config.paths` is a dependency-light owner for canonical managed-root
+For provider `none`, onboarding skips Ollaya detection/discovery/verification,
+model download/load, and recommendation-only GPU probes, and continuation state
+uses null endpoint/model with unknown compute placement. The host phase must not
+import dependency-heavy configuration modules merely to continue installation.
+The declared package dependencies belong in the managed environment.
+`config.paths` is a dependency-light owner for canonical managed-root
 and virtual-environment paths; it imports `platformdirs` lazily and retains the
 XDG/`~/.config/harpia` fallback. Shared installer/Ollaya data types and pure
 validation live in `install.contracts`; `install.flow` owns planning-specific

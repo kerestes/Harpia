@@ -56,6 +56,13 @@ materialization path are implemented separately from initialization.
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
   bounded launcher handling, and supported global MCP registration adapters.
+  Installation supports an explicit `ollaya` or `none` provider. The no-decider
+  onboarding branch skips Ollaya detection, discovery and verification, model
+  download/load, and recommendation-only GPU detection while retaining staging,
+  launcher and harness registration, continuation validation, and finalization.
+  It persists `provider: none` with null endpoint/model and
+  `compute_target: unknown`; the default interactive installer asks whether to
+  install without System One or use Ollaya.
   Endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP on port
   `11435` by default, and retains an explicitly supplied port. Existing absolute
   HTTP(S) URL normalization remains supported; IPv6 support is not intended.
@@ -424,7 +431,7 @@ materialization path are implemented separately from initialization.
 - Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
   presentation and pre-write rejection, MCP status and `decide_stack`, project
   policy, project registry and reusable writer rollback, configuration and resource
-  lookup, Ollaya-only onboarding, installer staging/continuation and real
+  lookup, Ollaya and no-decider onboarding, installer staging/continuation and real
   isolated lifecycle behavior, launcher conflicts and migration, supported
   harness adapters, OpenCode JSONC fixtures, registration rollback, and
   disposable uninstall behavior, focused support-lookup regressions,

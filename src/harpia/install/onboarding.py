@@ -74,8 +74,24 @@ def coordinate_onboarding(
     collaborators: OnboardingCollaborators,
     request: InstallRequest,
     detector_present: bool,
-) -> tuple[OllayaEndpoint, str, DecisionVerification]:
+) -> tuple[OllayaEndpoint | None, str | None, DecisionVerification | None]:
     """Complete Ollaya-first onboarding before managed files are changed."""
+
+    if request.provider == "none":
+        return None, None, None
+    if request.provider is not None and (
+        not isinstance(request.provider, str) or request.provider != "ollaya"
+    ):
+        raise RealInstallError("Unsupported installer provider")
+    if request.provider is None:
+        selected = collaborators.choose(
+            "Choose a System One provider",
+            ("Install without System One (no decider)", "Use Ollaya"),
+        )
+        if selected == "Install without System One (no decider)":
+            return None, None, None
+        if selected != "Use Ollaya":
+            raise RealInstallError("Invalid provider selection")
 
     print(OLLAYA_ONLY_MESSAGE, flush=True)
     local = OllayaEndpoint.from_url(DEFAULT_OLLAYA_ENDPOINT)

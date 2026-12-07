@@ -561,6 +561,35 @@ def test_compute_target_values_persist_through_continuation_and_global_yaml(
         assert loaded.decider.compute_target == target
 
 
+def test_none_provider_finalizes_explicit_null_decider_configuration(
+    tmp_path: Path,
+) -> None:
+    from harpia.config.global_config import load_global_config
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.finalization import finalize_local_installation
+
+    root = tmp_path / "managed-none"
+    root.mkdir()
+    state = ContinuationState(
+        root,
+        None,
+        None,
+        "Codex",
+        (),
+        "unknown",
+        True,
+        provider="none",
+    )
+
+    finalize_local_installation(state, staging=True)
+
+    loaded = load_global_config(root / "config.yml")
+    assert loaded.decider.provider == "none"
+    assert loaded.decider.endpoint_url is None
+    assert loaded.decider.model is None
+    assert loaded.decider.compute_target == "unknown"
+
+
 @pytest.mark.parametrize("failure_step", ("wheel", "install", "import"))
 def test_pre_promotion_artifact_failures_preserve_previous_root(
     tmp_path: Path, failure_step: str
