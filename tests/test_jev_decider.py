@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 import pytest
 
 from harpia.config.global_config import DeciderSettings
@@ -17,9 +18,15 @@ from harpia.decider.service import DecisionQuestion
 
 
 class Response:
-    def __init__(self, payload: Any, status_code: int = 200) -> None:
+    def __init__(
+        self,
+        payload: Any,
+        status_code: int = 200,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.payload = payload
         self.status_code = status_code
+        self.headers = headers or {}
 
     def json(self) -> Any:
         return self.payload
@@ -590,9 +597,12 @@ def test_ollaya_and_none_factory_paths_do_not_access_jev_secrets(
 def test_jev_status_failures_map_to_neutral_categories(
     status: int, category: DecisionFailureCategory
 ) -> None:
+    responses = [Response({"error": "synthetic provider detail"}, status)]
+    if status == 429:
+        responses *= 3
     client = JevClient(
         JevConfig("alias", "synthetic-secret", 7),
-        Transport(Response({"error": "synthetic provider detail"}, status)),
+        Transport(*responses),
     )
     with pytest.raises(DecisionFailure) as caught:
         client.decide(
@@ -607,6 +617,9 @@ def test_jev_status_failures_map_to_neutral_categories(
 
 def test_jev_transport_and_malformed_response_failures_are_neutral() -> None:
     class BrokenTransport:
+        def __init__(self) -> None:
+            self.calls = 0
+
         def post(
             self,
             url: str,
@@ -615,15 +628,18 @@ def test_jev_transport_and_malformed_response_failures_are_neutral() -> None:
             headers: dict[str, str],
             timeout: float,
         ) -> Response:
+            self.calls += 1
             raise TimeoutError("synthetic transport detail")
 
+    transport = BrokenTransport()
     client = JevClient(
-        JevConfig("alias", "synthetic-secret", 7), BrokenTransport()  # type: ignore[arg-type]
+        JevConfig("alias", "synthetic-secret", 7), transport  # type: ignore[arg-type]
     )
     with pytest.raises(DecisionFailure) as caught:
         client.decide(question="q", response_type="noul", options=[], state="")
     assert caught.value.category is DecisionFailureCategory.TRANSPORT
     assert "synthetic transport detail" not in str(caught.value)
+    assert transport.calls == 1
 
     class InvalidJsonResponse(Response):
         def json(self) -> Any:
@@ -644,6 +660,161 @@ def test_jev_transport_and_malformed_response_failures_are_neutral() -> None:
             DecisionFailureCategory.MALFORMED_RESPONSE
         )
         assert "synthetic json detail" not in str(malformed_error.value)
+
+
+def test_jev_retries_connectivity_and_retryable_status_with_injected_waits() -> None:
+    class SequenceTransport:
+        def __init__(self) -> None:
+            self.responses: list[object] = [
+                httpx.ConnectError("private host"),
+                Response({"error": "busy"}, 503, {"Retry-After": "7"}),
+                Response(
+                    {
+                        "model": "effective",
+                        "answers": {
+                            "decision": {
+                                "type": "choice",
+                                "value": "ok",
+                                "probabilities": {"ok": 1.0},
+                                "confidence": 0.9,
+                            }
+                        },
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                ),
+            ]
+            self.calls = 0
+
+        def post(
+            self,
+            url: str,
+            *,
+            json: dict[str, Any],
+            headers: dict[str, str],
+            timeout: float,
+        ) -> object:
+            del url, json, headers, timeout
+            self.calls += 1
+            response = self.responses.pop(0)
+            if isinstance(response, BaseException):
+                raise response
+            return response
+
+        def get(
+            self, url: str, *, headers: dict[str, str], timeout: float
+        ) -> object:
+            del url, headers, timeout
+            raise AssertionError("discovery is not part of this test")
+
+    waits: list[float] = []
+    transport = SequenceTransport()
+    client = JevClient(
+        JevConfig("alias", "synthetic-secret", 7),
+        transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+
+    result = client.decide(
+        question="q",
+        response_type="choice",
+        options=[{"id": "ok", "label": "OK", "description": "okay"}],
+        state="",
+    )
+
+    assert result.choice == "ok"
+    assert transport.calls == 3
+    assert waits == [0.5, 5.0]
+
+
+def test_jev_read_timeout_is_terminal_and_retry_metadata_is_bounded() -> None:
+    class SequenceTransport:
+        def __init__(self, responses: list[object]) -> None:
+            self.responses = responses
+            self.calls = 0
+
+        def post(
+            self,
+            url: str,
+            *,
+            json: dict[str, Any],
+            headers: dict[str, str],
+            timeout: float,
+        ) -> object:
+            del url, json, headers, timeout
+            self.calls += 1
+            response = self.responses.pop(0)
+            if isinstance(response, BaseException):
+                raise response
+            return response
+
+        def get(
+            self, url: str, *, headers: dict[str, str], timeout: float
+        ) -> object:
+            del url, headers, timeout
+            raise AssertionError("discovery is not part of this test")
+
+    waits: list[float] = []
+    transport = SequenceTransport([httpx.ReadTimeout("response not ready")])
+    client = JevClient(
+        JevConfig("alias", "synthetic-secret", 7),
+        transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+    with pytest.raises(DecisionFailure) as caught:
+        client.decide(question="q", response_type="noul", options=[], state="")
+
+    assert caught.value.category is DecisionFailureCategory.TRANSPORT
+    assert transport.calls == 1
+    assert waits == []
+
+
+@pytest.mark.parametrize(
+    "terminal_error",
+    [
+        httpx.WriteTimeout("request was not sent"),
+        TimeoutError("generic timeout"),
+        OSError("unclassified operating-system failure"),
+        httpx.WriteError("unclassified write failure"),
+    ],
+)
+def test_jev_does_not_retry_unclassified_or_ambiguous_transport_failures(
+    terminal_error: BaseException,
+) -> None:
+    class SequenceTransport:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def post(
+            self,
+            url: str,
+            *,
+            json: dict[str, Any],
+            headers: dict[str, str],
+            timeout: float,
+        ) -> object:
+            del url, json, headers, timeout
+            self.calls += 1
+            raise terminal_error
+
+        def get(
+            self, url: str, *, headers: dict[str, str], timeout: float
+        ) -> object:
+            del url, headers, timeout
+            raise AssertionError("discovery is not part of this test")
+
+    waits: list[float] = []
+    transport = SequenceTransport()
+    client = JevClient(
+        JevConfig("alias", "synthetic-secret", 7),
+        transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+    with pytest.raises(DecisionFailure) as caught:
+        client.decide(question="q", response_type="noul", options=[], state="")
+
+    assert caught.value.category is DecisionFailureCategory.TRANSPORT
+    assert transport.calls == 1
+    assert waits == []
 
 
 def test_secret_store_lookup_exception_is_sanitized() -> None:

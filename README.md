@@ -650,15 +650,27 @@ the consolidation of engineering evidence.
 
 ### Current execution model
 
-For now, Harpia runs with local models through its Ollaya-compatible decision
-service. Harpia does not yet manage API keys, cloud-provider credentials,
-provider accounts, or remote model provisioning. Model availability and
-configuration remain responsibilities of the local environment and the
-configured harness.
+System One can use the configured Ollaya-compatible service or the authenticated
+Jev/TypeSafe service. It can also be explicitly disabled with
+`decider.provider: none`; disabled mode does not construct an HTTP client or
+look up credentials, while unrelated MCP tools remain usable. Jev credentials
+are resolved only through Harpia's keyring boundary. Harpia does not silently
+switch providers or fall back from one provider to another.
 
-This local-first boundary keeps System One focused on typed decision support
-without introducing a credential-management subsystem before that contract is
-approved.
+Provider clients make at most three total attempts. They retry connection or
+pre-transmission failures and HTTP 408, 429, and 5xx responses, honor a valid
+`Retry-After` value up to five seconds per wait, and use 0.5-second/1-second
+fallback waits. Read timeouts and semantic, authentication, validation,
+model, malformed-response, and state failures are terminal. Retries can
+increase provider cost and latency, so diagnostics remain sanitized and do not
+include credentials or response bodies. Ollaya retains the configured request
+timeout (120 seconds in the template); newly generated Jev configuration uses
+30 seconds for requests and 5 seconds for connection establishment.
+
+Jev model discovery may return an alias while a response reports the effective
+model. That behavior is preserved. The finding-review confidence policy stays
+provider-neutral; current Jev and Ollaya calibration evidence is not assumed to
+be equivalent.
 
 System One may recommend or classify. It must not silently dismiss findings,
 authorize implementation, approve architectural changes, or promote tasks.

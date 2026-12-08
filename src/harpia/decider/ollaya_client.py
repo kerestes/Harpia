@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
 import httpx
@@ -19,6 +21,9 @@ from .contracts import (
     NoulDecision,
     ScoreDecision,
 )
+
+_MAX_ATTEMPTS = 3
+_LAST_ATTEMPT = _MAX_ATTEMPTS - 1
 
 
 class OllayaError(DecisionFailure, ValueError):
@@ -115,18 +120,41 @@ class OllayaClient:
     """Call Ollaya with injected transport and validate its typed result."""
 
     def __init__(
-        self, config: OllayaConfig, transport: DecisionTransport | None = None
+        self,
+        config: OllayaConfig,
+        transport: DecisionTransport | None = None,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.config = config
         self._transport = transport or HttpxDecisionTransport()
+        self._sleep = sleep
 
     def _post(self, url: str, payload: Mapping[str, Any]) -> Any:
-        try:
-            return self._transport.post(
-                url, json=payload, timeout=self.config.timeout_seconds
-            )
-        except (httpx.HTTPError, OSError, TimeoutError, ConnectionError) as exc:
-            raise OllayaHTTPError("Ollaya decision transport failed") from exc
+        for attempt in range(_MAX_ATTEMPTS):
+            try:
+                response = self._transport.post(
+                    url, json=payload, timeout=self.config.timeout_seconds
+                )
+            except (
+                httpx.HTTPError,
+                OSError,
+                TimeoutError,
+                ConnectionError,
+            ) as exc:
+                if attempt < _LAST_ATTEMPT and _retryable_exception(exc):
+                    self._sleep(_retry_delay(None, attempt))
+                    continue
+                raise OllayaHTTPError("Ollaya decision transport failed") from None
+            status = getattr(response, "status_code", None)
+            if status in {408, 429} or (
+                isinstance(status, int) and 500 <= status < 600
+            ):
+                if attempt < _LAST_ATTEMPT:
+                    self._sleep(_retry_delay(response, attempt))
+                    continue
+            return response
+        raise AssertionError("retry loop exhausted without a response")
 
     def decide(
         self,
@@ -336,3 +364,45 @@ class OllayaClient:
         if not isinstance(value, str) or not value.strip():
             raise OllayaModelError("Ollaya response model is missing or malformed")
         return value
+
+
+def _retry_delay(response: object | None, attempt: int) -> float:
+    """Return a bounded wait after retry number ``attempt`` (zero-based)."""
+    retry_after = _retry_after_seconds(response)
+    if retry_after is not None:
+        return min(retry_after, 5.0)
+    return 0.5 if attempt == 0 else 1.0
+
+
+def _retry_after_seconds(response: object | None) -> float | None:
+    if response is None:
+        return None
+    headers = getattr(response, "headers", None)
+    if not isinstance(headers, Mapping):
+        return None
+    value: object = None
+    for key, candidate in headers.items():
+        if isinstance(key, str) and key.lower() == "retry-after":
+            value = candidate
+            break
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if value.isdigit():
+        seconds = float(value)
+    else:
+        try:
+            date = parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=UTC)
+        seconds = (date - datetime.now(UTC)).total_seconds()
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    return seconds
+
+
+def _retryable_exception(error: BaseException) -> bool:
+    """Return whether the transport proves the request was not transmitted."""
+    return isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout))

@@ -402,6 +402,17 @@ materialization path are implemented separately from initialization.
   executor that sends the original description plus structured prior answers.
   It preserves typed evidence and does not invent confidence thresholds or
   choose a complete stack.
+- Ollaya and Jev provider clients own bounded retries: at most three total
+  attempts, retrying only explicit `httpx.ConnectError`/`httpx.ConnectTimeout`
+  pre-transmission failures and HTTP 408, 429, or 5xx responses. Read timeouts,
+  write timeouts, generic timeouts, broad `OSError` failures, and unclassified
+  write failures are terminal. Valid `Retry-After` delays are capped at five
+  seconds per wait; the fallback waits are 0.5 seconds and then 1 second.
+  The accepted low `T008-RETRY-002` residual remains: malformed Unicode numeric
+  `Retry-After` values such as `"²"` are not corrected to the fallback path.
+  Existing valid configuration timeout values are preserved during
+  re-finalization; newly generated configuration uses 120 seconds for Ollaya
+  requests and 30 seconds for Jev requests, with a 5-second connection timeout.
 - `decide_stack` is a read-only engine use case. It authenticates a project directory against local metadata and the installation registry, evaluates independent catalog-backed proposals with nested language/framework and data-model/database branches, preserves unresolved information, and performs no writes.
 - MCP exposes `search_skills` and `load_skill` for contextual skills through
   typed `SearchSkillsRequest`/`LoadSkillRequest` dispatch to shared engine use
@@ -500,6 +511,13 @@ materialization path are implemented separately from initialization.
   storage, config and continuation serialization, and credential retention on
   simulated staging failure. They do not execute Jev through real staging,
   promotion, registration, or uninstall.
+  The Task 008 corrective cycle added deterministic provider retry and
+  timeout-preservation regressions. Its architect verification recorded 133
+  corrective-perimeter tests, 751 full-suite tests, Ruff, mypy for 84 source
+  files, and `git diff --check` passing. Verification used synthetic/fake
+  boundaries only; no live provider, real keyring, external provider program,
+  or external harness was used. The accepted low `T008-RETRY-002`
+  invalid-`Retry-After` parsing residual remains unchanged.
   The init-onboarding-scope correction freshly verified 78 focused tests and
   650 full-suite tests, with Ruff, mypy, and `git diff --check` passing. The
   operator accepted three non-blocking coverage limitations: adoption inventory

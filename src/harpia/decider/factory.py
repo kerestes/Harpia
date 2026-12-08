@@ -38,7 +38,12 @@ def create_decision_service(
             raise DecisionUnavailableError("Jev credential is unavailable")
         return DecisionService(
             JevClient(
-                JevConfig(settings.model, credential, settings.request_timeout_seconds),
+                JevConfig(
+                    settings.model,
+                    credential,
+                    settings.request_timeout_seconds,
+                    settings.connect_timeout_seconds,
+                ),
                 transport=jev_transport,
             )
         )

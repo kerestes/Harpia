@@ -299,6 +299,15 @@
   TypeSafe endpoint and configured model; both preserve choice, score, and noul
   evidence, send only the original description plus structured prior answers,
   and do not invent confidence thresholds or silently select a complete stack.
+- Keep retry policy at the Ollaya and Jev provider-client boundary: allow at
+  most three total attempts for explicit pre-transmission connection failures
+  and HTTP 408, 429, or 5xx responses; do not retry read timeouts, write
+  timeouts, generic timeouts, broad `OSError` failures, or unclassified write
+  failures. Cap valid `Retry-After` waits at five seconds and use 0.5-second
+  then 1-second fallback waits. Preserve explicit request and connection
+  timeout values from valid existing configuration during finalization. New
+  configuration uses 120/5 seconds for Ollaya request/connection timeouts and
+  30/5 seconds for Jev.
 - Keep provider construction centralized in `decider.factory`. With
   `provider: none`, construct no HTTP client and perform no request;
   `decide_stack` raises the typed unavailable condition, `select_gates` returns
@@ -575,6 +584,10 @@
   non-blocking, and the pre-existing Ollaya numeric-overflow residual remains
   accepted. Informational auxiliary-cardinality and parent-language metadata
   observations remain pending decisions.
+- The operator approved promotion of the Task 008 corrective cycle while
+  accepting `T008-RETRY-002`: invalid Unicode numeric `Retry-After` input (for
+  example `"²"`) can still escape the fallback-delay path. This low parsing
+  residual was explicitly outside the correction and is not described as fixed.
 
 
 - `HARPIA-SECOND-MEDIUM-001` remains unresolved and accepted by explicit operator approval: project registry persistence uses the predictable `.projects.yml.tmp` path without exclusive creation or ownership tracking. A pre-existing temporary file can be overwritten and removed on failure, and a pre-existing symlink can redirect the write. This is an extreme edge-case risk, not a verified fix.

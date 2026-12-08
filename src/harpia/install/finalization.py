@@ -11,6 +11,10 @@ from .continuation_state import ContinuationState
 from .contracts import JEV_AUTH_REFERENCE
 from .paths import is_launcher_content, launcher_content
 
+_DEFAULT_CONNECT_TIMEOUT_SECONDS = 5
+_OLLAYA_REQUEST_TIMEOUT_SECONDS = 120
+_JEV_REQUEST_TIMEOUT_SECONDS = 30
+
 
 def _yaml_dump(document: dict[str, object]) -> bytes:
     import yaml
@@ -81,14 +85,30 @@ def finalize_local_installation(
             raise RuntimeError(f"Managed launcher conflict: {mcp_command}")
 
     config_path = root / "config.yml"
+    if config_path.exists():
+        # Validate before deriving the replacement document. Existing explicit
+        # timeout choices remain authoritative during re-finalization.
+        existing_config = load_global_config(config_path)
+        connect_timeout_seconds = existing_config.decider.connect_timeout_seconds
+        request_timeout_seconds = existing_config.decider.request_timeout_seconds
+    else:
+        if not state.authorize_config:
+            raise RuntimeError("Writing Harpia global configuration was not authorized")
+        connect_timeout_seconds = _DEFAULT_CONNECT_TIMEOUT_SECONDS
+        request_timeout_seconds = (
+            _JEV_REQUEST_TIMEOUT_SECONDS
+            if state.provider == "jev"
+            else _OLLAYA_REQUEST_TIMEOUT_SECONDS
+        )
+
     config = {
         "schema_version": 1,
         "decider": {
             "endpoint_url": state.endpoint_url,
             "provider": state.provider,
             "model": state.model,
-            "connect_timeout_seconds": 5,
-            "request_timeout_seconds": 100,
+            "connect_timeout_seconds": connect_timeout_seconds,
+            "request_timeout_seconds": request_timeout_seconds,
             "keep_alive": None,
             "compute_target": state.compute_target,
             **(
@@ -101,12 +121,6 @@ def finalize_local_installation(
             "model_preferences": list(state.model_preferences),
         },
     }
-    # This is deliberately the first canonical validation of the generated or
-    # existing global configuration. It therefore runs with managed packages.
-    if config_path.exists():
-        load_global_config(config_path)
-    elif not state.authorize_config:
-        raise RuntimeError("Writing Harpia global configuration was not authorized")
     config_path.write_bytes(_yaml_dump(config))
     load_global_config(config_path)
     return command_content, mcp_content

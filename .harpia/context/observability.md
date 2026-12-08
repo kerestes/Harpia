@@ -32,7 +32,9 @@ the shared bounded sanitizer. It removes URL credentials, authorization and
 Bearer/Basic values, token-like/API-key/password/secret/prompt assignments, and
 control characters before bounded excerpts are presented. Health parsers
 combine native stdout and stderr but do not log raw harness configuration or
-MCP payloads.
+MCP payloads. Ollaya and Jev provider failures likewise use fixed sanitized
+diagnostics; provider credentials, headers, and response bodies are not exposed
+through their decision-failure messages.
 
 CLI startup logs the invoked command identity, PID, PPID, and the direct
 parent's sanitized Linux `/proc/<ppid>/comm` value when available (`unknown`

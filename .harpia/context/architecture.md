@@ -137,6 +137,18 @@ finding-review diagnostic mapping is deliberately unchanged, retaining the
 existing `ollaya_*` strings; unclassified failures use
 `review_decision_unavailable`, and exception details are not returned.
 
+Retry behavior is owned by the provider clients rather than a generic installer
+or application retry layer. Each client permits at most three total attempts,
+retries explicit `httpx.ConnectError`/`httpx.ConnectTimeout` connection
+failures and HTTP 408, 429, or 5xx responses, and treats read, write, generic
+timeout, broad `OSError`, and unclassified write failures as terminal. Valid
+`Retry-After` values are capped at five seconds per wait, with 0.5-second and
+1-second fallback waits. A valid existing configuration's explicit request and
+connection timeout values remain authoritative during finalization; newly
+generated configurations use 120/5 seconds for Ollaya request/connection
+timeouts and 30/5 seconds for Jev. The accepted low `T008-RETRY-002`
+invalid-`Retry-After` parsing residual remains outside this boundary.
+
 ## Implemented contextual-skill MCP flow
 
 ```text

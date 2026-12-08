@@ -590,6 +590,102 @@ def test_none_provider_finalizes_explicit_null_decider_configuration(
     assert loaded.decider.compute_target == "unknown"
 
 
+def test_jev_installation_generates_approved_provider_timeouts(tmp_path: Path) -> None:
+    from harpia.config.global_config import load_global_config
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.finalization import finalize_local_installation
+
+    root = tmp_path / "managed-jev"
+    root.mkdir()
+    state = ContinuationState(
+        root,
+        "https://api.typesafe.ai",
+        "jev-model",
+        "Codex",
+        (),
+        "remote",
+        True,
+        provider="jev",
+    )
+
+    finalize_local_installation(state, staging=True)
+
+    loaded = load_global_config(root / "config.yml")
+    assert loaded.decider.connect_timeout_seconds == 5
+    assert loaded.decider.request_timeout_seconds == 30
+
+
+def test_ollaya_installation_generates_approved_provider_timeouts(
+    tmp_path: Path,
+) -> None:
+    from harpia.config.global_config import load_global_config
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.finalization import finalize_local_installation
+
+    root = tmp_path / "managed-ollaya"
+    root.mkdir()
+    state = ContinuationState(
+        root,
+        "https://ollaya.example.test",
+        "ollaya-model",
+        "Codex",
+        (),
+        "remote",
+        True,
+    )
+
+    finalize_local_installation(state, staging=True)
+
+    loaded = load_global_config(root / "config.yml")
+    assert loaded.decider.connect_timeout_seconds == 5
+    assert loaded.decider.request_timeout_seconds == 120
+
+
+def test_existing_provider_timeouts_are_preserved_during_refinalization(
+    tmp_path: Path,
+) -> None:
+    from harpia.config.global_config import load_global_config
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.finalization import finalize_local_installation
+
+    root = tmp_path / "managed-existing"
+    root.mkdir()
+    (root / "config.yml").write_text(
+        """\
+schema_version: 1
+decider:
+  endpoint_url: https://api.typesafe.ai
+  provider: jev
+  model: configured-model
+  auth_reference: jev
+  connect_timeout_seconds: 17
+  request_timeout_seconds: 43
+  keep_alive: null
+  compute_target: remote
+harness:
+  name: Codex
+  model_preferences: []
+""",
+        encoding="utf-8",
+    )
+    state = ContinuationState(
+        root,
+        "https://api.typesafe.ai",
+        "new-model",
+        "Codex",
+        (),
+        "remote",
+        True,
+        provider="jev",
+    )
+
+    finalize_local_installation(state, staging=True)
+
+    loaded = load_global_config(root / "config.yml")
+    assert loaded.decider.connect_timeout_seconds == 17
+    assert loaded.decider.request_timeout_seconds == 43
+
+
 @pytest.mark.parametrize("failure_step", ("wheel", "install", "import"))
 def test_pre_promotion_artifact_failures_preserve_previous_root(
     tmp_path: Path, failure_step: str

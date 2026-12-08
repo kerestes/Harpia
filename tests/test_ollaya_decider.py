@@ -1,5 +1,6 @@
 from typing import Any
 
+import httpx
 import pytest
 
 from harpia.decider.contracts import DecisionFailure, DecisionFailureCategory
@@ -19,9 +20,15 @@ from harpia.decider.ollaya_client import (
 class Response:
     status_code = 200
 
-    def __init__(self, payload: Any, status_code: int = 200) -> None:
+    def __init__(
+        self,
+        payload: Any,
+        status_code: int = 200,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.payload = payload
         self.status_code = status_code
+        self.headers = headers or {}
 
     def json(self) -> Any:
         return self.payload
@@ -155,17 +162,166 @@ def test_malformed_probability_model_status_and_truncation_are_errors() -> None:
 
 def test_expected_transport_exceptions_use_neutral_contract_and_legacy_error() -> None:
     class BrokenTransport:
+        def __init__(self) -> None:
+            self.calls = 0
+
         def post(self, url: str, *, json: object, timeout: float) -> object:
+            self.calls += 1
             raise TimeoutError("private endpoint detail")
 
+    transport = BrokenTransport()
     c = OllayaClient(
-        OllayaConfig("https://configured.example", "model-x", 2.5), BrokenTransport()
+        OllayaConfig("https://configured.example", "model-x", 2.5), transport
     )
     with pytest.raises(OllayaHTTPError) as error:
         c.decide(question="q", response_type="choice", options=[], state="{}")
     assert isinstance(error.value, DecisionFailure)
     assert error.value.category is DecisionFailureCategory.TRANSPORT
     assert "private endpoint detail" not in str(error.value)
+    assert transport.calls == 1
+
+
+def test_ollaya_retries_transient_failures_with_bounded_injected_waits() -> None:
+    class SequenceTransport:
+        def __init__(self) -> None:
+            self.responses: list[object] = [
+                Response({}, 503),
+                Response({}, 503),
+                Response(payload({"type": "choice", "choice": "yes"})),
+            ]
+            self.calls = 0
+
+        def post(self, url: str, *, json: object, timeout: float) -> object:
+            del url, json, timeout
+            self.calls += 1
+            return self.responses.pop(0)
+
+    waits: list[float] = []
+    transport = SequenceTransport()
+    client = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5),
+        transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+
+    result = client.decide(
+        question="q", response_type="choice", options=[], state="{}"
+    )
+
+    assert result.choice == "yes"
+    assert transport.calls == 3
+    assert waits == [0.5, 1.0]
+
+
+@pytest.mark.parametrize(
+    "terminal_error",
+    [
+        httpx.ReadTimeout("response not ready"),
+        httpx.WriteTimeout("request was not sent"),
+        TimeoutError("generic timeout"),
+        OSError("unclassified operating-system failure"),
+        httpx.WriteError("unclassified write failure"),
+    ],
+)
+def test_ollaya_does_not_retry_ambiguous_or_unclassified_transport_failures(
+    terminal_error: BaseException,
+) -> None:
+    class SequenceTransport:
+        def __init__(self, responses: list[object]) -> None:
+            self.responses = responses
+            self.calls = 0
+
+        def post(self, url: str, *, json: object, timeout: float) -> object:
+            del url, json, timeout
+            self.calls += 1
+            response = (
+                self.responses.pop(0)
+                if len(self.responses) > 1
+                else self.responses[0]
+            )
+            if isinstance(response, BaseException):
+                raise response
+            return response
+
+    waits: list[float] = []
+    terminal_transport = SequenceTransport([terminal_error])
+    terminal_client = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5),
+        terminal_transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+    with pytest.raises(OllayaHTTPError):
+        terminal_client.decide(
+            question="q", response_type="choice", options=[], state="{}"
+        )
+    assert terminal_transport.calls == 1
+    assert waits == []
+
+
+def test_ollaya_honors_retry_after_cap_and_retries_safe_connection_failure() -> None:
+    class SequenceTransport:
+        def __init__(self, responses: list[object]) -> None:
+            self.responses = responses
+            self.calls = 0
+
+        def post(self, url: str, *, json: object, timeout: float) -> object:
+            del url, json, timeout
+            self.calls += 1
+            response = self.responses.pop(0)
+            if isinstance(response, BaseException):
+                raise response
+            return response
+
+    waits: list[float] = []
+    retry_transport = SequenceTransport(
+        [
+            Response({}, 429, {"Retry-After": "9"}),
+            Response(payload({"type": "choice", "choice": "yes"})),
+        ]
+    )
+    retry_client = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5),
+        retry_transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+    assert retry_client.decide(
+        question="q", response_type="choice", options=[], state="{}"
+    ).choice == "yes"
+    assert waits == [5.0]
+
+    connection_transport = SequenceTransport(
+        [
+            httpx.ConnectTimeout("connection was not established"),
+            Response(payload({"type": "choice", "choice": "yes"})),
+        ]
+    )
+    connection_client = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5),
+        connection_transport,  # type: ignore[arg-type]
+        sleep=waits.append,
+    )
+    assert connection_client.decide(
+        question="q", response_type="choice", options=[], state="{}"
+    ).choice == "yes"
+    assert connection_transport.calls == 2
+    assert waits == [5.0, 0.5]
+
+    invalid_metadata_transport = SequenceTransport(
+        [
+            Response({}, 503, {"Retry-After": "not-a-delay"}),
+            Response(payload({"type": "choice", "choice": "yes"})),
+        ]
+    )
+    invalid_metadata_waits: list[float] = []
+    invalid_metadata_client = OllayaClient(
+        OllayaConfig("https://configured.example", "model-x", 2.5),
+        invalid_metadata_transport,  # type: ignore[arg-type]
+        sleep=invalid_metadata_waits.append,
+    )
+    assert invalid_metadata_client.decide(
+        question="q", response_type="choice", options=[], state="{}"
+    ).choice == "yes"
+    assert invalid_metadata_waits == [0.5]
 
 
 @pytest.mark.parametrize("duration_field", ["total_duration", "eval_duration"])
