@@ -98,7 +98,7 @@ automatically materialize a resolved stack skill plan.
 MCP decide_stack(directory, description)
   -> typed DecideStackRequest
   -> trusted project-origin resolution (metadata + registry)
-  -> validated catalog and configured Ollaya settings
+  -> validated catalog and configured System One provider settings
   -> sequential factual questions and independent candidate scoring
   -> typed DecideStackResult
   -> structured MCP presentation
@@ -112,26 +112,30 @@ unresolved answers. It performs no filesystem or configuration writes and does n
 approve compatibility or generate a complete stack.
 
 The shared decider factory in `decider.factory` constructs the configured
-Ollaya service or raises the typed `DecisionUnavailableError` for
-`provider: none` before creating an HTTP client. In that case `decide_stack`
-raises the unavailable condition, `select_gates` returns `pending` with no
-selected gates, and `review_findings` returns `human_review_required` with the
-provider-neutral `decider_unavailable` diagnostic. The MCP `decide_stack`
-adapter maps its explicit unavailable exception to the approved sanitized
-no-provider message. Gate selection and finding review expose their structured
-pending and human-review results, respectively.
+Ollaya or Jev service, or raises the typed `DecisionUnavailableError` for
+`provider: none` before creating an HTTP client. Jev uses the fixed TypeSafe
+endpoint and resolves its non-secret reference through `SecretStore` only in
+the factory; missing storage or credentials fail closed without a plaintext
+fallback. For `provider: none`, `decide_stack` raises the unavailable
+condition, `select_gates` returns `pending` with no selected gates, and
+`review_findings` returns `human_review_required` with the provider-neutral
+`decider_unavailable` diagnostic. The MCP `decide_stack` adapter maps its
+explicit unavailable exception to the approved sanitized no-provider message.
+Gate selection and finding review expose their structured pending and
+human-review results, respectively.
 Configured-provider transport failures remain distinct: stack decisions use a
 generic temporary-unavailability response, gate selection returns pending, and
 finding review reports its `ollaya_transport_failure` diagnostic.
 
 Expected decision failures use the provider-neutral `DecisionFailure` contract
 in `decider.contracts`, with categories for transport, malformed response,
-model mismatch, and truncated state. The Ollaya adapter translates its
-transport/parsing failures into these categories; `review_findings` does not
-branch on Ollaya exception classes or HTTP transport exceptions. Its diagnostic
-mapping is deliberately unchanged, retaining the existing `ollaya_*` strings;
-unclassified failures use `review_decision_unavailable`, and exception details
-are not returned.
+model mismatch, truncated state, authentication, unknown model, invalid
+request, and rate limiting. The Ollaya and Jev adapters translate provider
+transport/parsing/status failures into these categories; application use cases
+do not branch on provider exception classes or HTTP transport exceptions. The
+finding-review diagnostic mapping is deliberately unchanged, retaining the
+existing `ollaya_*` strings; unclassified failures use
+`review_decision_unavailable`, and exception details are not returned.
 
 ## Implemented contextual-skill MCP flow
 
@@ -173,7 +177,7 @@ MCP harpia_review_findings(directory, findings)
   -> typed ReviewFindingsRequest
   -> engine review_findings use case
       -> fixed local .harpia/tasks/current.md context
-      -> sequential keyed Ollaya choice decisions per finding
+      -> sequential keyed decisions through the configured System One provider
       -> deterministic confidence and alert mapping
   -> closed structured MCP result
 ```
@@ -245,20 +249,20 @@ MCP select_gates(available_gate_ids, directory)
   -> trusted project-origin resolution
   -> local current-task version-2 header validation
   -> registered optional-gate filtering
-  -> configured Ollaya multi-answer decision
+  -> configured System One multi-answer decision
   -> typed selected or manual-pending result
 ```
 
 The selector reads only the current task's YAML front matter; it does not send
-the task body to Ollaya. Header delimiters must be complete `---` lines, and
+the task body to the configured provider. Header delimiters must be complete `---` lines, and
 parsed metadata is checked against the task-signing contract before use. An
 empty available-gate list returns a valid empty selection. For eligible gates,
 `yes` is suggested, `no` is omitted, and `unclear` is included and requires
-operator confirmation. Ollaya/configuration failures return `pending` for manual
+operator confirmation. Provider/configuration failures return `pending` for manual
 handling rather than selecting all or no gates. A non-empty list containing
-only ineligible IDs also returns pending without an Ollaya call; however, mixed
+only ineligible IDs also returns pending without a provider call; however, mixed
 valid and invalid IDs are filtered to the eligible subset and may still be sent
-to Ollaya. This behavior remains an operator-accepted residual, not a fully
+to the configured provider. This behavior remains an operator-accepted residual, not a fully
 enforced reject-on-any-invalid-input contract. The operator also accepted
 residual task-governance, distributable-template, test-coverage, and archived
 metadata findings; their exact dispositions are recorded in the corrective task
@@ -431,6 +435,18 @@ write authority. Relative repository scopes do not match absolute paths, so
 absolute temporary paths require an explicitly approved temporary-workspace scope.
 The resolver performs these checks independently of any one harness; supported
 harness capability declarations remain the adapter boundary.
+
+## Credential storage boundary
+
+`src/harpia/secret_store.py` owns the `SecretStore` protocol and the Linux
+Secret Service adapter. It validates references, exposes lookup/presence/store
+operations, and provides non-echoing terminal input. Runtime credential lookup
+is approved to use this store boundary; the former `JEV_API` environment reader
+is absent. Credential tests inject a fake backend and synthetic values rather
+than accessing a real keyring. Keyring replacement uses a check followed by a
+write, not an atomic operation; the accepted concurrency residual is recorded in
+`decisions.md`. This module does not implement Jev provider selection or
+credential enrollment.
 
 ## Reusable project-file write boundary
 
@@ -777,13 +793,16 @@ not invoked in this environment.
   parsing and validation for gate selection, and the fixed-path task-context
   reader used by finding review. It does not write task files or discover
   reviewer reports.
-- `decider` owns the configured typed Ollaya client and service boundary for
-  sequential catalog-question execution and batched keyed-choice decisions
-  (`decide_many`/`answer_many`). It preserves typed evidence and does not write
+- `decider` owns the configured typed Ollaya and Jev clients and service
+  boundary for sequential catalog-question execution and batched keyed-choice
+  decisions (`decide_many`/`answer_many`). The Jev adapter owns TypeSafe
+  request/response and HTTP-status translation; it uses injected transport in
+  deterministic tests. The decider preserves typed evidence and does not write
   files, choose a complete stack, or apply confidence thresholds. The planner
-  materialization boundary validates canonical resources, projects policy against
-  per-harness enforcement capabilities, reports degradations, and requires
-  explicit confirmation before writing when restrictions cannot be enforced.
+  materialization boundary validates canonical resources, projects policy
+  against per-harness enforcement capabilities, reports degradations, and
+  requires explicit confirmation before writing when restrictions cannot be
+  enforced.
 - `catalog` loads and validates versioned YAML question and technology resources,
   including cross-resource and skill references, aliases, contextual sources, and
   explicit selection sentinels. Its category-scoped support resolver normalizes
@@ -800,11 +819,17 @@ not invoked in this environment.
 - `config` separates user-global settings from project-local metadata, owns the
   installation-local project registry and canonical managed/virtual-environment
   paths, and keeps path lookup dependency-light through lazy `platformdirs`
-  loading. Global schema v1 accepts `decider.provider: none` only with required
-  null endpoint/model fields. The shared decider factory turns that explicit
-  state into a typed unavailable condition without constructing an HTTP client;
-  use cases and MCP expose their defined unavailable outcomes. Project
-  policy is repository-local, not global.
+  loading. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
+  `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
+  credential reference, while `none` requires null endpoint/model/reference
+  fields. The shared decider factory turns explicit absence into a typed
+  unavailable condition without constructing an HTTP client, and performs Jev
+  credential lookup only through `SecretStore`; use cases and MCP expose their
+  defined unavailable outcomes. Project policy is repository-local, not global.
+- `secret_store.py` owns the `SecretStore` protocol, the explicit Linux Secret
+  Service keyring adapter, and non-echoing terminal credential input. Runtime
+  credential lookup uses this boundary rather than a `JEV_API` environment
+  override; it does not implement provider selection or enrollment.
 - `install.finalization` owns managed local configuration validation/writing and
   canonical launcher finalization; `install.registration` owns user-local
   launcher handling, supported harness MCP registration, and registration

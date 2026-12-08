@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import getpass
-import os
 import sys
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Protocol, cast
 
 _KEYRING_SERVICE = "harpia"
@@ -111,17 +110,6 @@ def read_secret_input(prompt: str) -> str:
         raise SecretStoreError(
             "Non-echoing credential input is unavailable."
         ) from None
-
-
-def read_jev_api_override(
-    environment: Mapping[str, str] | None = None,
-) -> str | None:
-    """Read temporary JEV_API input without persisting or logging it."""
-
-    if environment is None:
-        environment = os.environ
-    value = environment.get("JEV_API")
-    return value if value else None
 
 
 def _validate_reference(reference: str) -> None:

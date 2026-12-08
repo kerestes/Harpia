@@ -66,7 +66,10 @@ gate selection, or changes to `.harpia/tasks/current.md`. The sequence
 preserves the existing Ollaya configuration, makes `provider: none` explicit,
 keeps credentials out of configuration values and continuation state, and
 postpones Jev onboarding until the neutral contract and secure secret-store
-boundary exist.
+boundary exist. Jev runtime credentials are resolved only through Harpia's
+keyring-backed secret-store protocol; runtime code must not read process
+environment credentials. Deterministic provider tests use synthetic values and
+fake/mock boundaries, never live services or external provider programs.
 
 | Order | Task | Status |
 |---|---|---|
@@ -74,17 +77,21 @@ boundary exist.
 | 2 | `system-one-evolution/002-central-decider-factory-and-unavailable-contract.md` | Promoted (record: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-DECIDER-002.md`) |
 | 3 | `system-one-evolution/003-installation-without-system-one.md` | Promoted (evidence: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-INSTALLATION-003.md`) |
 | 4 | `system-one-evolution/004-provider-neutral-system-one-boundary.md` | Planned |
-| 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Promoted (record: `.harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005.md`) |
-| 6 | `system-one-evolution/006-jev-runtime-provider.md` | Planned |
+| 5 | `system-one-evolution/005-secure-installation-credential-storage.md` | Deprecated; corrective replacement promoted (`.harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-CORR-001.md`) |
+| 6 | `system-one-evolution/006-jev-runtime-provider.md` | Promoted (record: `.harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-JEV-RUNTIME-006.md`; corrective record: `.harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-JEV-RUNTIME-006-CORR-001.md`) |
 | 7 | `system-one-evolution/007-jev-installation-onboarding.md` | Planned |
 | 8 | `system-one-evolution/008-multi-provider-hardening-and-regression.md` | Planned |
 
 Task 003 was authorized and promoted on 2026-12-07. Its implementation,
 verification, reviews, operator disposition, and final context handoff are
 recorded in the linked past task. Task 005 was also promoted on 2026-12-07;
-its archive records the operator's lock-only override, accepted LOW concurrency
-residual, and skipped post-correction subagent/context reviews. Tasks 004 and
-006-008 remain planning-only.
+its archive preserves the original implementation and review evidence, records
+the accepted LOW concurrency residual, and now records the superseding operator
+decision and corrective-task replacement. The correction removes the runtime
+environment override while preserving keyring storage and non-echo input. Tasks
+004 and 006-008 remain planning-only. The corrective replacement was promoted
+on 2026-12-08; its accepted Low inventory/scope-attribution observation remains
+an unresolved residual, not a corrected finding.
 
 ## Additional installer MCP registration follow-up
 

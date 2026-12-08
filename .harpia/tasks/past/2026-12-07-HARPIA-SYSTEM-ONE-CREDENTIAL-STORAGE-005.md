@@ -2,7 +2,7 @@
 signature_version: 2
 task_id: HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005
 kind: standard
-status: promoted
+status: deprecated
 date: '2026-12-07'
 module: install
 objective: Implement Harpia's secure Jev credential-storage boundary using keyring
@@ -18,7 +18,7 @@ keywords:
 - secret service
 - secret storage
 origin_task: null
-replacement_task: null
+replacement_task: .harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-CORR-001.md
 accepted_findings: []
 result_summary: Implemented keyring-backed Linux Secret Service storage and updated
   uv.lock; promoted with LOW-001 accepted as residual.
@@ -42,17 +42,26 @@ events:
     subagent reviews/context review, accept LOW-001 as residual, and promote
     after the declared verification passes. This bypass is limited to the lock
     correction and task promotion.
+- type: operator-override
+  date: '2026-12-07'
+  summary: >-
+    The operator superseded Task 005's JEV_API environment-override behavior:
+    JEV_API is development-only and must not be read by runtime code. The
+    corrective replacement task removes that runtime helper, uses mocked
+    credential sources in deterministic tests, and aligns future provider
+    cards. Historical implementation, verification, review, and promotion
+    evidence above remains unchanged.
 ```
 
 ## Status and authorization
 
-- Status: promoted
+- Status: deprecated
 - Type: standard
 - Authorization: The operator authorized implementation with `keyring`, approved
   the secret-store architecture and the scope of planned Jev tasks, and requested
   future-task alignment before canonical gate selection on 2026-12-07.
 - Origin task: none
-- Replacement task: none
+- Replacement task: `.harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-CORR-001.md` (`HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-CORR-001`)
 
 ### Operator process override
 

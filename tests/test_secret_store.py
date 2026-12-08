@@ -11,7 +11,6 @@ from harpia.secret_store import (
     CredentialAlreadyStoredError,
     SecretStoreError,
     create_secret_store,
-    read_jev_api_override,
     read_secret_input,
 )
 
@@ -132,11 +131,6 @@ def test_unavailable_or_unapproved_backend_fails_closed(
 
     with pytest.raises(SecretStoreError):
         create_secret_store()
-
-
-def test_temporary_environment_override_is_read_only() -> None:
-    override = read_jev_api_override({"JEV_API": "synthetic-override"})
-    assert override == "synthetic-override"
 
 
 def test_secret_input_uses_non_echoing_reader(monkeypatch: pytest.MonkeyPatch) -> None:

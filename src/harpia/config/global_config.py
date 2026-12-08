@@ -25,7 +25,8 @@ class DeciderSettings(BaseModel):
 
     endpoint_url: str | None
     model: str | None
-    provider: Literal["ollaya", "none"]
+    provider: Literal["ollaya", "jev", "none"]
+    auth_reference: str | None = None
     connect_timeout_seconds: float = Field(gt=0)
     request_timeout_seconds: float = Field(gt=0)
     keep_alive: int | str | None = None
@@ -34,12 +35,37 @@ class DeciderSettings(BaseModel):
     @model_validator(mode="after")
     def validate_provider_settings(self) -> DeciderSettings:
         if self.provider == "none":
-            if self.endpoint_url is not None or self.model is not None:
+            if (
+                self.endpoint_url is not None
+                or self.model is not None
+                or self.auth_reference is not None
+            ):
                 raise ValueError(
-                    "disabled decider requires null endpoint_url and model"
+                    "disabled decider requires null endpoint_url, model, "
+                    "and auth_reference"
                 )
             return self
 
+        if self.provider == "jev":
+            if self.endpoint_url != "https://api.typesafe.ai":
+                raise ValueError("Jev endpoint must be https://api.typesafe.ai")
+            if self.model is None:
+                raise ValueError("Jev requires a configured model")
+            validate_model_identifier(self.model, field_name="Jev model")
+            if (
+                not isinstance(self.auth_reference, str)
+                or not self.auth_reference
+                or self.auth_reference != self.auth_reference.strip()
+                or any(
+                    ord(char) < 32 or ord(char) == 127
+                    for char in self.auth_reference
+                )
+            ):
+                raise ValueError("Jev requires a non-empty auth_reference")
+            return self
+
+        if self.auth_reference is not None:
+            raise ValueError("auth_reference is only valid for Jev")
         if self.endpoint_url is None or self.model is None:
             raise ValueError("Ollaya requires endpoint_url and model")
 

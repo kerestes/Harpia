@@ -283,10 +283,11 @@
   references. `no-primary-database` and `no-auxiliary-store` are selection
   sentinels distinct from unresolved `noul` outcomes; they do not represent
   technologies or introduce stack combinations.
-- Keep the Ollaya decider sequential and typed. Use configured endpoint, model,
-  and timeout settings; preserve choice, score, and noul evidence; send only the
-  original description plus structured prior answers; and do not invent confidence
-  thresholds or silently select a complete stack.
+- Keep the configured System One decider sequential and typed. Ollaya uses its
+  configured endpoint, model, and timeout settings, while Jev uses its fixed
+  TypeSafe endpoint and configured model; both preserve choice, score, and noul
+  evidence, send only the original description plus structured prior answers,
+  and do not invent confidence thresholds or silently select a complete stack.
 - Keep provider construction centralized in `decider.factory`. With
   `provider: none`, construct no HTTP client and perform no request;
   `decide_stack` raises the typed unavailable condition, `select_gates` returns
@@ -296,6 +297,18 @@
   configured.` Configured-provider transport failures remain distinct: stack
   decisions use a generic temporary-unavailability response, gate selection
   returns pending, and finding review uses `ollaya_transport_failure`.
+- Support Jev/TypeSafe as a runtime provider behind the provider-neutral
+  decision boundary. `provider: jev` uses the fixed
+  `https://api.typesafe.ai` endpoint, the configured model, and a non-secret
+  `auth_reference`; only the central factory resolves that reference through
+  `SecretStore`. Jev supports typed discovery and single/batched decisions,
+  translates authentication, unknown-model, invalid-request, rate-limit,
+  malformed-response, model-mismatch, state-truncation, and transport failures
+  to neutral categories, and does not add provider-specific use-case branches.
+  Task 007 remains responsible for Jev enrollment, reference persistence, and
+  model-default selection. Deterministic Jev tests use injected transports,
+  synthetic credentials, and fake stores; no live provider call is part of the
+  runtime verification.
 - Implement `decide_stack` as a read-only engine use case requiring a registered
   project origin and returning separate catalog-backed proposals, evidence,
   assumptions, missing information, and next questions. It must not write files,
@@ -315,15 +328,16 @@
   lifecycle events are structured in the task body, outside the signed header.
   The current MCP adapter does not validate or index those events; a future
   history-search contract is separate work.
-- Use configured Ollaya to classify only the currently available, registered
-  optional gates from the locally read current-task header. `yes` selects a
-  gate, `no` omits it, and `unclear` is treated as yes and requires operator
-  confirmation; definite results launch with only yes gates, while pending
-  outcomes require manual handling and never mean all or no gates. Keep the
-  mandatory independent reviewer pair and final context review outside optional
-  gate selection. No probability threshold or automated live Ollaya call is
-  approved. The operator approved promotion of the corrective task with six
-  residual findings accepted, not corrected: the conflicting task README
+- Use the configured System One provider to classify only the currently
+  available, registered optional gates from the locally read current-task
+  header. `yes` selects a gate, `no` omits it, and `unclear` is treated as yes
+  and requires operator confirmation; definite results launch with only yes
+  gates, while pending outcomes require manual handling and never mean all or
+  no gates. Keep the mandatory independent reviewer pair and final context
+  review outside optional gate selection. No probability threshold or automated
+  live provider call is approved. The operator approved promotion of the
+  corrective task with six residual findings accepted, not corrected: the
+  conflicting task README
   authorization phrase, mixed valid/invalid IDs reaching Ollaya, the
   scaffolded-template manual-selection wording, absent structured lifecycle
   events, incomplete keyword-bound test coverage, and non-normalized archived
@@ -450,6 +464,11 @@
   reads only the supplied project's fixed `.harpia/tasks/current.md`, performs
   sequential per-finding Ollaya calls across five dimensions, and never writes
   project/task/registry state or enables automatic correction/promotion.
+- Use Harpia's `SecretStore` protocol as the runtime credential lookup boundary;
+  do not read `JEV_API` from the process environment. Keep deterministic
+  credential tests on synthetic values and fake/mocked stores. The explicit
+  Linux Secret Service adapter and non-echoing input primitive do not imply that
+  Jev provider selection or enrollment is implemented.
 - Keep expected decider failures provider-neutral at the application boundary:
   use typed categories for transport, malformed response, model mismatch, and
   truncated state, translating provider-specific failures in the provider
@@ -465,6 +484,11 @@
   advisory tool.
 
 ## Accepted residual risks
+- `HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-LOW-001` remains unresolved and
+  operator-accepted: the keyring replacement check-before-write sequence is not
+  atomic, so concurrent enrollment can race. The environment-reader correction
+  did not address this separate storage concurrency risk; see the archived
+  Task 005 and its corrective replacement task for evidence.
 - `HARPIA-SYSTEM-ONE-CONFIG-001-MED-001` remains unresolved and operator-accepted
   for promotion: global Ollaya endpoint validation can accept a missing
   hostname and empty query, fragment, or user-info delimiters. These malformed

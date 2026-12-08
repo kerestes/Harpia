@@ -14,6 +14,10 @@ class DecisionFailureCategory(StrEnum):
     MALFORMED_RESPONSE = "malformed_response"
     MODEL_MISMATCH = "model_mismatch"
     STATE_TRUNCATED = "state_truncated"
+    AUTHENTICATION = "authentication"
+    UNKNOWN_MODEL = "unknown_model"
+    INVALID_REQUEST = "invalid_request"
+    RATE_LIMITED = "rate_limited"
 
 
 class DecisionFailure(Exception):

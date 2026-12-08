@@ -138,11 +138,19 @@ materialization path are implemented separately from initialization.
   values containing `,}` and `,]`. Codex and Claude Code retain file-backed
   user-scope adapters. Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
-  `decider.provider` (`ollaya` or `none`), decider settings,
+  `decider.provider` (`ollaya`, `jev`, or `none`), decider settings,
   `decider.compute_target`, and harness name/preferences. `provider: none` loads
-  only when the required `endpoint_url` and `model` fields are explicitly null;
-  the decider factory raises `DecisionUnavailableError` before constructing an
-  Ollaya client, so this configuration makes no HTTP client or request.
+  only when the required `endpoint_url`, `model`, and `auth_reference` fields
+  are explicitly null; the decider factory raises `DecisionUnavailableError`
+  before constructing an HTTP client, so this configuration makes no request.
+  `provider: jev` requires the fixed `https://api.typesafe.ai` endpoint, a
+  configured model, and a non-secret `auth_reference`. The factory resolves
+  that reference only through `SecretStore`, constructs the typed Jev adapter,
+  and fails closed when storage or the credential is unavailable. The adapter
+  supports authenticated `/v1/models` discovery and `/v1/systemone` single or
+  batched decisions through an injected transport, translating provider status
+  and response failures to neutral categories. Jev does not change application
+  use-case branching or Ollaya behavior.
   `decide_stack` fails explicitly, `select_gates` returns `pending` without
   selected gates, and `review_findings` returns `human_review_required` with
   diagnostic `decider_unavailable`. The MCP `decide_stack` adapter maps explicit
@@ -165,6 +173,11 @@ materialization path are implemented separately from initialization.
   modified, conflicting, or unverifiable external targets. Explicit
   confirmation is required; global configuration, projects, Ollaya, models,
   drivers, and unrelated harness settings are preserved.
+- `src/harpia/secret_store.py` defines the `SecretStore` protocol, explicitly
+  constructs the Linux Secret Service keyring backend, and provides
+  non-echoing terminal credential input. Runtime code does not read `JEV_API`;
+  secret-store tests use synthetic credentials and a fake backend. This is a
+  storage/input boundary, not a Jev provider or enrollment flow.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or registry writes. It asks for the repository
@@ -372,7 +385,11 @@ materialization path are implemented separately from initialization.
   `NodeJs`, and `node.js`) with canonical ID `javascript`; `redis` is supported in
   the auxiliary-store category. The lookup does not inspect project identity,
   policy, versions, or complete technology combinations.
-- Ollaya decision support uses configured endpoint/model/timeout values, typed `choice`/`score`/`noul` responses, and a sequential executor that sends the original description plus structured prior answers. It preserves typed evidence and does not invent confidence thresholds or choose a complete stack.
+- System One decision support uses the configured provider's endpoint/model/
+  timeout values, typed `choice`/`score`/`noul` responses, and a sequential
+  executor that sends the original description plus structured prior answers.
+  It preserves typed evidence and does not invent confidence thresholds or
+  choose a complete stack.
 - `decide_stack` is a read-only engine use case. It authenticates a project directory against local metadata and the installation registry, evaluates independent catalog-backed proposals with nested language/framework and data-model/database branches, preserves unresolved information, and performs no writes.
 - MCP exposes `search_skills` and `load_skill` for contextual skills through
   typed `SearchSkillsRequest`/`LoadSkillRequest` dispatch to shared engine use
@@ -390,7 +407,8 @@ materialization path are implemented separately from initialization.
   `null`; malformed records become sanitized per-position human-review results
   without preventing later records from running. The use case reads only the
   target `.harpia/tasks/current.md`, checks the fixed path boundary, analyzes
-  valid findings sequentially through five keyed Ollaya choice dimensions, and
+  valid findings sequentially through five keyed choice dimensions on the
+  configured System One provider, and
   never writes project state or enables automatic correction/promotion. Compact
   context is used first; structured finding/context budgets are checked before
   serialization, and invalid or degenerate model distributions (fewer than two
@@ -401,9 +419,10 @@ materialization path are implemented separately from initialization.
   filesystem directory rather than project-registry authentication and does not
   discover reviewer reports. The use case classifies expected decider failures
   through provider-neutral categories (`transport`, `malformed_response`,
-  `model_mismatch`, `state_truncated`); the Ollaya adapter translates its
-  expected transport/parsing failures into that contract. Existing diagnostics
-  remain `decider_unavailable`, `ollaya_state_truncated`,
+  `model_mismatch`, `state_truncated`, `authentication`, `unknown_model`,
+  `invalid_request`, `rate_limited`); configured adapters translate expected
+  provider failures into that contract. Existing diagnostics remain
+  `decider_unavailable`, `ollaya_state_truncated`,
   `ollaya_model_mismatch`, `ollaya_transport_failure`,
   `ollaya_malformed_response`, and `review_decision_unavailable`; unknown
   failures use the safe latter fallback, without exposing exception details.
@@ -418,12 +437,12 @@ materialization path are implemented separately from initialization.
   metadata and returns only the task ID and serialized header; signing and
   finalization are pure operations and do not write task files. MCP also exposes
   `select_gates`, which reads and validates the current task's version-2 YAML
-  header locally, then asks configured Ollaya to classify supplied registered
+  header locally, then asks the configured System One provider to classify supplied registered
   optional gates. Definite `yes` gates are suggested, `no` gates are omitted,
-  and `unclear` gates are included with operator confirmation required; Ollaya
+  and `unclear` gates are included with operator confirmation required; provider
   and setup failures return a manual-pending result. An empty available-gate
   list is a valid empty selection. Mixed valid and invalid gate IDs are still
-  filtered rather than rejected, so a valid ID can reach Ollaya alongside an
+  filtered rather than rejected, so a valid ID can reach the configured provider alongside an
   invalid one.
 - Task-signature metadata is typed and deterministic. Explicit keywords are
   limited to 15 normalized values of at most 64 characters each; fallback
@@ -459,6 +478,11 @@ materialization path are implemented separately from initialization.
   stale degradation wording, incomplete Codex/Claude mode-absence coverage,
   and archival/context wording observations; MCP workflow/template findings
   remain outside the narrowed materialization scope.
+  The Jev runtime-provider cycle added deterministic adapter/configuration and
+  factory coverage: 119 focused tests and 720 full-suite tests passed, with
+  Ruff, mypy, `git diff --check`, and the no-`JEV_API` source/test search
+  passing. No live Jev/Ollaya request, real credential/keyring access, or
+  external provider program was used.
   The init-onboarding-scope correction freshly verified 78 focused tests and
   650 full-suite tests, with Ruff, mypy, and `git diff --check` passing. The
   operator accepted three non-blocking coverage limitations: adoption inventory
@@ -547,6 +571,11 @@ materialization path are implemented separately from initialization.
 
 ## Accepted residual risks and limitations
 
+- `HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-LOW-001` remains an
+  operator-accepted concurrency risk: the keyring replacement check and write
+  are not atomic, so concurrent enrollment could replace a credential without
+  observing the intervening write. This residual was not changed by the later
+  removal of the `JEV_API` runtime reader.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
   remains unresolved and was outside the symlink-parent corrective scope:
   replacement and rollback are not guarded against concurrent edits. The
