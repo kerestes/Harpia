@@ -12,7 +12,8 @@ from harpia.engine.use_cases.review_findings import (
 
 
 async def test_mcp_review_findings_has_closed_serialized_shape(monkeypatch) -> None:
-    def dispatch(request):
+    def dispatch(request, **kwargs):
+        del kwargs
         return ReviewFindingsResult(
             "no_suspicion_detected",
             (
@@ -115,7 +116,8 @@ async def test_mcp_review_findings_serializes_nullable_position_and_populated_re
         FindingAlert,
     )
 
-    def dispatch(request):
+    def dispatch(request, **kwargs):
+        del kwargs
         return ReviewFindingsResult(
             "alert_detected",
             (

@@ -38,7 +38,8 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
 ) -> None:
     seen: list[object] = []
 
-    def dispatch(request: object) -> object:
+    def dispatch(request: object, **kwargs: object) -> object:
+        del kwargs
         seen.append(request)
         return fake_result()
 
@@ -61,7 +62,9 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
 async def test_decide_stack_rejects_blank_description(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server.dispatcher, "dispatch", lambda _: fake_result())
+    monkeypatch.setattr(
+        server.dispatcher, "dispatch", lambda _, **kwargs: fake_result()
+    )
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Invalid decide_stack arguments"):
             await client.call_tool(
@@ -73,7 +76,8 @@ async def test_decide_stack_rejects_blank_description(
 async def test_decide_stack_maps_domain_failure_without_raw_details(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(_: object) -> object:
+    def fail(_: object, **kwargs: object) -> object:
+        del kwargs
         raise ValueError("secret")
 
     monkeypatch.setattr(server.dispatcher, "dispatch", fail)
@@ -90,7 +94,8 @@ async def test_decide_stack_maps_domain_failure_without_raw_details(
 async def test_decide_stack_maps_missing_provider_to_approved_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(_: object) -> object:
+    def fail(_: object, **kwargs: object) -> object:
+        del kwargs
         raise DecisionUnavailableError("internal detail")
 
     monkeypatch.setattr(server.dispatcher, "dispatch", fail)
@@ -111,7 +116,8 @@ async def test_decide_stack_maps_missing_provider_to_approved_message(
 async def test_decide_stack_keeps_generic_message_for_configured_provider_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(_: object) -> object:
+    def fail(_: object, **kwargs: object) -> object:
+        del kwargs
         raise OSError("network detail")
 
     monkeypatch.setattr(server.dispatcher, "dispatch", fail)
@@ -153,7 +159,9 @@ async def test_decide_stack_reports_actual_unregistered_origin(
 async def test_decide_stack_sanitizes_result_serialization_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server.dispatcher, "dispatch", lambda _: fake_result())
+    monkeypatch.setattr(
+        server.dispatcher, "dispatch", lambda _, **kwargs: fake_result()
+    )
     monkeypatch.setattr(
         server,
         "result_payload",

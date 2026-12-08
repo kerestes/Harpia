@@ -49,6 +49,47 @@ def test_uninstall_removes_everything_inside_root(tmp_path: Path) -> None:
     assert not root.exists()
 
 
+def test_uninstall_preserves_durable_secret_outside_managed_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.secret_store as secret_store
+
+    root = tmp_path / "managed"
+    secret_directory = tmp_path / "data" / "harpia" / "secrets"
+    monkeypatch.setattr(
+        secret_store, "secret_directory_path", lambda: secret_directory
+    )
+    secret_store.create_secret_store().store("jev", "synthetic-secret")
+
+    result = apply_uninstall(root, authorized=True)
+
+    assert result.applied
+    assert (secret_directory / "jev").read_text(encoding="utf-8") == (
+        "synthetic-secret"
+    )
+
+
+def test_uninstall_rejects_a_colliding_durable_secret_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.install.uninstaller as uninstaller
+
+    root = tmp_path / "managed"
+    secret_directory = root / "secrets"
+    secret_directory.mkdir(parents=True)
+    credential = secret_directory / "jev"
+    credential.write_text("synthetic-secret", encoding="utf-8")
+    monkeypatch.setattr(
+        uninstaller, "secret_directory_path", lambda: secret_directory
+    )
+
+    result = apply_uninstall(root, authorized=True)
+
+    assert not result.applied
+    assert not result.plan.root_safe
+    assert credential.read_text(encoding="utf-8") == "synthetic-secret"
+
+
 def test_uninstall_rejects_symlinked_root_or_parent(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()

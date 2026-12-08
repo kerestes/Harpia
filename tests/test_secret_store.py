@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import getpass
-import sys
-import types
+import shutil
+import stat
 import warnings
+from pathlib import Path
 
 import pytest
 
+import harpia.secret_store as secret_store
+from harpia.config import paths
 from harpia.secret_store import (
     CredentialAlreadyStoredError,
     SecretStoreError,
@@ -15,51 +18,36 @@ from harpia.secret_store import (
 )
 
 
-class FakeBackend:
-    priority = 1
-
-    def __init__(self) -> None:
-        self.values: dict[tuple[str, str], str] = {}
-
-    def get_password(self, service: str, username: str) -> str | None:
-        return self.values.get((service, username))
-
-    def set_password(self, service: str, username: str, password: str) -> None:
-        self.values[(service, username)] = password
+def _store_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    root = tmp_path / "data" / "harpia" / "secrets"
+    monkeypatch.setattr(secret_store, "secret_directory_path", lambda: root)
+    return root
 
 
-def install_fake_secret_service(
-    monkeypatch: pytest.MonkeyPatch, backend: FakeBackend
-) -> None:
-    backend_module = types.ModuleType("keyring.backends.SecretService")
-    backend_module.Keyring = lambda: backend  # type: ignore[attr-defined]
-    keyring_module = types.ModuleType("keyring")
-    keyring_module.backends = types.SimpleNamespace(SecretService=backend_module)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "keyring", keyring_module)
-    monkeypatch.setitem(sys.modules, "keyring.backends", keyring_module.backends)
-    monkeypatch.setitem(sys.modules, "keyring.backends.SecretService", backend_module)
-
-
-def test_secret_store_writes_looks_up_and_checks_presence_without_disclosing_secret(
+def test_secret_store_writes_protected_file_without_disclosing_secret(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    backend = FakeBackend()
-    install_fake_secret_service(monkeypatch, backend)
+    root = _store_root(monkeypatch, tmp_path)
     store = create_secret_store()
     secret = "synthetic-secret-never-print"
 
     store.store("jev", secret)
+
+    path = root / "jev"
     assert store.has("jev") is True
     assert store.lookup("jev") == secret
+    assert stat.S_IMODE(root.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert path.read_text(encoding="utf-8") == secret
     assert secret not in caplog.text
 
 
 def test_replacing_secret_requires_explicit_confirmation(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    backend = FakeBackend()
-    install_fake_secret_service(monkeypatch, backend)
+    _store_root(monkeypatch, tmp_path)
     store = create_secret_store()
     store.store("jev", "synthetic-old-secret")
 
@@ -71,66 +59,173 @@ def test_replacing_secret_requires_explicit_confirmation(
     assert store.lookup("jev") == "synthetic-new-secret"
 
 
-def test_keyring_errors_are_sanitized_and_fail_closed(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("kind", ["symlink", "directory", "permissive"])
+def test_unsafe_secret_paths_fail_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: str
 ) -> None:
-    secret = "synthetic-secret-never-print"
+    root = _store_root(monkeypatch, tmp_path)
+    secrets = root / "secrets"
+    secrets.mkdir(parents=True)
+    secrets.chmod(0o700)
+    path = secrets / "jev"
+    if kind == "symlink":
+        target = tmp_path / "outside"
+        target.write_text("synthetic-secret", encoding="utf-8")
+        path.symlink_to(target)
+    elif kind == "directory":
+        path.mkdir()
+        path.chmod(0o700)
+    else:
+        path.write_text("synthetic-secret", encoding="utf-8")
+        path.chmod(0o644)
 
-    class UnavailableBackend(FakeBackend):
-        def get_password(self, service: str, username: str) -> str | None:
-            raise RuntimeError(secret)
-
-    install_fake_secret_service(monkeypatch, UnavailableBackend())
     store = create_secret_store()
-    with pytest.raises(SecretStoreError) as error:
+    with pytest.raises(SecretStoreError):
         store.lookup("jev")
-    assert secret not in str(error.value)
-    assert error.value.__suppress_context__ is True
+    with pytest.raises(SecretStoreError):
+        store.store("jev", "new-secret", confirm_replace=True)
 
 
-def test_linux_factory_selects_secret_service_not_ambient_backend(
-    monkeypatch: pytest.MonkeyPatch,
+def test_secret_store_rejects_reference_path_escape(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    calls: list[str] = []
-
-    class ApprovedBackend(FakeBackend):
-        @property
-        def priority(self) -> int:
-            return 1
-
-    def create_backend() -> ApprovedBackend:
-        calls.append("secret-service")
-        return ApprovedBackend()
-
-    backend_module = types.ModuleType("keyring.backends.SecretService")
-    backend_module.Keyring = create_backend  # type: ignore[attr-defined]
-    keyring_module = types.ModuleType("keyring")
-    keyring_module.backends = types.SimpleNamespace(SecretService=backend_module)  # type: ignore[attr-defined]
-    keyring_module.get_keyring = lambda: (_ for _ in ()).throw(  # type: ignore[attr-defined]
-        AssertionError("ambient backend must not be inspected")
-    )
-    monkeypatch.setitem(sys.modules, "keyring", keyring_module)
-    monkeypatch.setitem(sys.modules, "keyring.backends", keyring_module.backends)
-    monkeypatch.setitem(sys.modules, "keyring.backends.SecretService", backend_module)
-
+    _store_root(monkeypatch, tmp_path)
     store = create_secret_store()
 
-    assert calls == ["secret-service"]
-    assert store.has("jev") is False
+    with pytest.raises(ValueError):
+        store.lookup("../outside")
 
 
-def test_unavailable_or_unapproved_backend_fails_closed(
-    monkeypatch: pytest.MonkeyPatch,
+def test_secret_store_is_outside_the_disposable_managed_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    class UnavailableBackend(FakeBackend):
-        @property
-        def priority(self) -> int:
-            raise RuntimeError("synthetic backend failure")
+    managed = tmp_path / "managed"
+    secret_directory = _store_root(monkeypatch, tmp_path)
+    store = create_secret_store()
 
-    install_fake_secret_service(monkeypatch, UnavailableBackend())
+    store.store("jev", "synthetic-secret")
+
+    assert secret_directory != managed / "secrets"
+    assert (secret_directory / "jev").is_file()
+    shutil.rmtree(managed, ignore_errors=True)
+    assert (secret_directory / "jev").read_text(encoding="utf-8") == (
+        "synthetic-secret"
+    )
+
+
+def test_secret_store_rejects_symlinked_ancestor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    data = tmp_path / "data"
+    redirected = tmp_path / "redirected"
+    redirected.mkdir()
+    data.symlink_to(redirected, target_is_directory=True)
+    monkeypatch.setattr(
+        secret_store, "secret_directory_path", lambda: data / "harpia" / "secrets"
+    )
 
     with pytest.raises(SecretStoreError):
-        create_secret_store()
+        create_secret_store().store("jev", "synthetic-secret")
+
+
+@pytest.mark.parametrize(
+    ("managed_root", "secret_directory"),
+    [
+        ("same", "same"),
+        ("managed", "managed/secrets"),
+        ("secret/managed", "secret"),
+    ],
+)
+def test_secret_store_rejects_managed_secret_path_collisions_before_creation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    managed_root: str,
+    secret_directory: str,
+) -> None:
+    managed = tmp_path / managed_root
+    secret = tmp_path / secret_directory
+
+    monkeypatch.setattr(paths, "managed_installation_path", lambda: managed)
+    monkeypatch.setattr(secret_store, "secret_directory_path", lambda: secret)
+
+    with pytest.raises(SecretStoreError) as error:
+        create_secret_store().store("jev", "synthetic-secret")
+
+    assert str(error.value) == "Credential storage is unavailable."
+    assert not secret.exists()
+    assert not (secret / "jev").exists()
+
+
+def test_secret_store_allows_distinct_managed_and_secret_paths(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    managed = tmp_path / "managed"
+    secret = tmp_path / "data" / "harpia" / "secrets"
+    monkeypatch.setattr(paths, "managed_installation_path", lambda: managed)
+    monkeypatch.setattr(secret_store, "secret_directory_path", lambda: secret)
+
+    create_secret_store().store("jev", "synthetic-secret")
+
+    assert (secret / "jev").read_text(encoding="utf-8") == "synthetic-secret"
+    assert not managed.exists()
+
+
+def test_secret_store_fails_closed_when_current_user_cannot_be_verified(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _store_root(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        secret_store.os, "getuid", lambda: (_ for _ in ()).throw(OSError)
+    )
+
+    with pytest.raises(SecretStoreError):
+        create_secret_store().store("jev", "synthetic-secret")
+
+
+def test_secret_store_rejects_a_foreign_owner(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    directory = _store_root(monkeypatch, tmp_path)
+    directory.mkdir(parents=True)
+    directory.chmod(0o700)
+    owner = directory.stat().st_uid
+    monkeypatch.setattr(secret_store.os, "getuid", lambda: owner + 1)
+
+    with pytest.raises(SecretStoreError):
+        create_secret_store().lookup("jev")
+
+
+def test_secret_commit_is_deferred_and_can_rollback_a_new_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    directory = _store_root(monkeypatch, tmp_path)
+    store = create_secret_store()
+
+    with secret_store.defer_secret_persistence() as persistence:
+        store.store("jev", "synthetic-secret")
+        assert not (directory / "jev").exists()
+        assert persistence.commit is not None
+        persistence.commit.commit()
+        assert (directory / "jev").read_text(encoding="utf-8") == "synthetic-secret"
+        persistence.commit.rollback()
+
+    assert not (directory / "jev").exists()
+
+
+def test_secret_commit_restores_previous_secret_on_rollback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    directory = _store_root(monkeypatch, tmp_path)
+    store = create_secret_store()
+    store.store("jev", "synthetic-old-secret")
+
+    with secret_store.defer_secret_persistence() as persistence:
+        store.store("jev", "synthetic-new-secret", confirm_replace=True)
+        assert persistence.commit is not None
+        persistence.commit.commit()
+        persistence.commit.rollback()
+
+    assert (directory / "jev").read_text(encoding="utf-8") == "synthetic-old-secret"
 
 
 def test_secret_input_uses_non_echoing_reader(monkeypatch: pytest.MonkeyPatch) -> None:

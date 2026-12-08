@@ -13,7 +13,8 @@ async def test_mcp_select_gates_translates_and_returns_declared_shape(
 ) -> None:
     seen = []
 
-    def dispatch(request):
+    def dispatch(request, **kwargs):
+        del kwargs
         seen.append(request)
         return GateSelectionResult(
             "selected", {"qa-engineer": "yes"}, ("qa-engineer",), (), False
@@ -42,7 +43,7 @@ async def test_mcp_gate_selection_sanitizes_dispatch_failure(
     monkeypatch.setattr(
         server.dispatcher,
         "dispatch",
-        lambda _: (_ for _ in ()).throw(RuntimeError("secret")),
+        lambda _, **kwargs: (_ for _ in ()).throw(RuntimeError("secret")),
     )
     async with Client(server.mcp) as client:
         with pytest.raises(

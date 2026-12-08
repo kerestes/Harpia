@@ -298,6 +298,8 @@ class StagingLifecycle:
         repository: Path,
         continuation: ContinuationState,
         restore_references: Callable[[], None],
+        commit_secret: Callable[[], None] | None = None,
+        restore_secret: Callable[[], None] | None = None,
     ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
         stage = root.parent / f".{root.name}.staging-{uuid.uuid4().hex}"
         backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
@@ -443,6 +445,14 @@ class StagingLifecycle:
                 checkpoint="4 after final continuation",
                 cwd=root,
             )
+            if commit_secret is not None:
+                self._progress("Persisting the validated Jev credential")
+                try:
+                    commit_secret()
+                except Exception as exc:
+                    raise RealInstallError(
+                        "Durable Jev credential persistence failed"
+                    ) from exc
         except (InstallError, OSError) as exc:
             rollback_errors: list[Exception] = []
             # Every restoration class is attempted independently.  A harness
@@ -450,6 +460,11 @@ class StagingLifecycle:
             if swapped:
                 try:
                     restore_references()
+                except Exception as restore_exc:
+                    rollback_errors.append(restore_exc)
+            if commit_secret is not None and restore_secret is not None:
+                try:
+                    restore_secret()
                 except Exception as restore_exc:
                     rollback_errors.append(restore_exc)
             try:

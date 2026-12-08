@@ -13,7 +13,11 @@ from pathlib import Path
 from typing import Any
 
 from harpia.adapters.harness import RegistrationOwnership, supported_adapters
-from harpia.config.paths import managed_installation_path
+from harpia.config.paths import (
+    managed_installation_path,
+    paths_overlap,
+    secret_directory_path,
+)
 
 from .paths import (
     external_launcher_path,
@@ -194,6 +198,17 @@ def build_uninstall_plan(
             root_safe=False,
             rejected=(
                 RejectedEntry("managed root contains a symlinked path component"),
+            ),
+        )
+    if paths_overlap(root, secret_directory_path()):
+        return UninstallPlan(
+            managed_root=root,
+            manifest_path=root / MANIFEST_FILENAME,
+            root_safe=False,
+            rejected=(
+                RejectedEntry(
+                    "managed root overlaps durable credential storage"
+                ),
             ),
         )
     if root.exists() and not root.is_dir():

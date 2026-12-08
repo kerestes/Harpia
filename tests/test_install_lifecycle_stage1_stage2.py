@@ -550,6 +550,114 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
     assert final_state.managed_root == root
 
 
+def test_staging_commits_deferred_secret_after_final_continuation(
+    tmp_path: Path,
+) -> None:
+    from harpia.install.staging import StagingLifecycle
+
+    root = tmp_path / "managed"
+    events: list[str] = []
+    lifecycle = StagingLifecycle(
+        runner=Runner(), venv_builder=Venv(), progress=lambda _: None
+    )
+    state = ContinuationState(
+        root, "https://example.test", "model:one", "Codex", (), "remote", True
+    )
+
+    lifecycle.install(
+        root=root,
+        repository=tmp_path,
+        continuation=state,
+        restore_references=lambda: events.append("restore-references"),
+        commit_secret=lambda: events.append("commit-secret"),
+        restore_secret=lambda: events.append("restore-secret"),
+    )
+
+    assert events == ["commit-secret"]
+
+
+def test_secret_commit_failure_restores_references_and_previous_root(
+    tmp_path: Path,
+) -> None:
+    from harpia.install.contracts import RealInstallError
+    from harpia.install.staging import StagingLifecycle
+
+    root = tmp_path / "managed"
+    root.mkdir()
+    (root / "old-runtime").write_text("usable", encoding="utf-8")
+    events: list[str] = []
+    lifecycle = StagingLifecycle(
+        runner=Runner(), venv_builder=Venv(), progress=lambda _: None
+    )
+    state = ContinuationState(
+        root, "https://example.test", "model:one", "Codex", (), "remote", True
+    )
+
+    def fail_commit() -> None:
+        events.append("commit-secret")
+        raise RealInstallError("secret commit failed")
+
+    with pytest.raises(
+        RealInstallError, match="Durable Jev credential persistence failed"
+    ):
+        lifecycle.install(
+            root=root,
+            repository=tmp_path,
+            continuation=state,
+            restore_references=lambda: events.append("restore-references"),
+            commit_secret=fail_commit,
+            restore_secret=lambda: events.append("restore-secret"),
+        )
+
+    assert events == ["commit-secret", "restore-references", "restore-secret"]
+    assert (root / "old-runtime").read_text(encoding="utf-8") == "usable"
+
+
+def test_secret_commit_compensation_removes_new_secret_after_partial_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.secret_store as secret_store
+    from harpia.install.contracts import RealInstallError
+    from harpia.install.staging import StagingLifecycle
+
+    secret_directory = tmp_path / "data" / "harpia" / "secrets"
+    monkeypatch.setattr(
+        secret_store, "secret_directory_path", lambda: secret_directory
+    )
+    store = secret_store.create_secret_store()
+    with secret_store.defer_secret_persistence() as persistence:
+        store.store("jev", "synthetic-secret")
+    assert persistence.commit is not None
+    commit = persistence.commit
+
+    root = tmp_path / "managed"
+    root.mkdir()
+    (root / "old-runtime").write_text("usable", encoding="utf-8")
+    lifecycle = StagingLifecycle(
+        runner=Runner(), venv_builder=Venv(), progress=lambda _: None
+    )
+    state = ContinuationState(
+        root, "https://example.test", "model:one", "Codex", (), "remote", True
+    )
+
+    def publish_then_fail() -> None:
+        commit.commit()
+        raise RealInstallError("synthetic post-publish failure")
+
+    with pytest.raises(RealInstallError, match="Durable Jev credential persistence"):
+        lifecycle.install(
+            root=root,
+            repository=tmp_path,
+            continuation=state,
+            restore_references=lambda: None,
+            commit_secret=publish_then_fail,
+            restore_secret=commit.rollback,
+        )
+
+    assert not (secret_directory / "jev").exists()
+    assert (root / "old-runtime").read_text(encoding="utf-8") == "usable"
+
+
 def test_promoted_install_logging_uses_canonical_root(tmp_path: Path) -> None:
     import logging
 

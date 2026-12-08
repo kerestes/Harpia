@@ -17,7 +17,9 @@ from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 from harpia import __version__
+from harpia.decider import runtime
 from harpia.decider.factory import DecisionUnavailableError
+from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.logging import log_process_start
@@ -325,6 +327,21 @@ def get_status() -> dict[str, str]:
     return {"name": "harpia", "version": __version__, "status": "scaffold"}
 
 
+def _decision_service() -> DecisionService | None:
+    """Resolve the MCP process cache without changing generic dispatch."""
+
+    try:
+        return runtime.get_decision_service()
+    except DecisionUnavailableError:
+        return None
+    except Exception:
+        return None
+
+
+def _dispatch_decision(request: object) -> Any:
+    return dispatcher.dispatch(request, service=_decision_service())
+
+
 @mcp.tool()
 def harpia_status() -> dict[str, str]:
     """Return the installed Harpia version and scaffold status."""
@@ -343,7 +360,7 @@ def decide_stack(directory: str, description: str) -> dict[str, Any]:
 
     try:
         try:
-            result = dispatcher.dispatch(request)
+            result = _dispatch_decision(request)
         except DecisionUnavailableError:
             raise ToolError(
                 "Function unavailable: no System One provider is configured."
@@ -494,7 +511,7 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
     except (TypeError, ValueError):
         raise ToolError("Invalid select_gates arguments") from None
     try:
-        result = dispatcher.dispatch(request)
+        result = _dispatch_decision(request)
         return gate_selection_payload(result)
     except DecisionUnavailableError:
         raise ToolError(
@@ -514,7 +531,7 @@ def harpia_review_findings(directory: str, findings: list[object]) -> dict[str, 
     except (TypeError, ValueError):
         raise ToolError("Invalid harpia_review_findings arguments") from None
     try:
-        return review_findings_payload(dispatcher.dispatch(request))
+        return review_findings_payload(_dispatch_decision(request))
     except DecisionUnavailableError:
         raise ToolError(
             "Function unavailable: no System One provider is configured."

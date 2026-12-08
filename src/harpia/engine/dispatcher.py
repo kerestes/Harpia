@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from harpia.decider.service import DecisionService
+
 from .requests import (
     CheckStackCompatibilityRequest,
     DecideStackRequest,
@@ -30,7 +32,9 @@ from .use_cases.select_gates import select_gates
 from .use_cases.sign_task import finalize_task, sign_task
 
 
-def dispatch(request: object) -> Any:
+def dispatch(
+    request: object, *, service: DecisionService | None = None
+) -> Any:
     """Dispatch one explicit shared request to its application use case."""
 
     if isinstance(request, ListStackCatalogRequest):
@@ -46,15 +50,15 @@ def dispatch(request: object) -> Any:
     if isinstance(request, InitializeProjectRequest):
         return initialize_project(request)
     if isinstance(request, SelectGatesRequest):
-        return select_gates(request)
+        return select_gates(request, service=service)
     if isinstance(request, ReviewFindingsRequest):
-        return review_findings(request)
+        return review_findings(request, service=service)
     if isinstance(request, SignTaskRequest):
         return sign_task(request)
     if isinstance(request, FinalizeTaskRequest):
         return finalize_task(request)
     if isinstance(request, DecideStackRequest):
-        return decide_stack(request)
+        return decide_stack(request, service=service)
     if isinstance(request, CheckStackCompatibilityRequest):
         return check_stack_compatibility(request)
     raise TypeError(f"Unsupported Harpia request: {type(request).__name__}")

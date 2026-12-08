@@ -654,8 +654,15 @@ System One can use the configured Ollaya-compatible service or the authenticated
 Jev/TypeSafe service. It can also be explicitly disabled with
 `decider.provider: none`; disabled mode does not construct an HTTP client or
 look up credentials, while unrelated MCP tools remain usable. Jev credentials
-are resolved only through Harpia's keyring boundary. Harpia does not silently
-switch providers or fall back from one provider to another.
+are resolved only through Harpia's protected local secret file at
+`<platformdirs user data path>/harpia/secrets/jev` (separate from the
+disposable managed installation root). Harpia does not silently switch providers
+or fall back from one provider to another. The directory is protected with mode
+`0700` and
+the credential file with mode `0600`; unsafe, symlinked, non-regular, or
+incorrectly owned paths fail closed. The file is read once per MCP process for
+the first Jev-backed decision request and is reread after a process restart.
+There is no keyring migration, environment fallback, or secret-management CLI.
 
 Provider clients make at most three total attempts. They retry connection or
 pre-transmission failures and HTTP 408, 429, and 5xx responses, honor a valid

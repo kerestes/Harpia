@@ -39,6 +39,29 @@ def test_managed_paths_use_platformdirs_canonical_location(
     assert paths.virtual_environment_path() == expected / ".venv"
 
 
+def test_secret_path_uses_platformdirs_user_data_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected = Path("/platform/data/harpia")
+    monkeypatch.setitem(
+        sys.modules,
+        "platformdirs",
+        type(
+            "Platformdirs",
+            (),
+            {
+                "user_config_path": lambda *args, **kwargs: Path(
+                    "/platform/config/harpia"
+                ),
+                "user_data_path": lambda *args, **kwargs: expected,
+            },
+        ),
+    )
+
+    assert paths.user_data_path() == expected
+    assert paths.secret_directory_path() == expected / "secrets"
+
+
 def test_managed_paths_keep_dependency_light_fallback(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -47,6 +70,15 @@ def test_managed_paths_keep_dependency_light_fallback(
 
     assert paths.managed_installation_path() == tmp_path / "xdg" / "harpia"
     assert paths.virtual_environment_path() == tmp_path / "xdg" / "harpia" / ".venv"
+
+
+def test_secret_path_keep_dependency_light_data_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(sys.modules, "platformdirs", None)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
+
+    assert paths.secret_directory_path() == tmp_path / "xdg-data" / "harpia" / "secrets"
 
 
 def test_managed_path_fallback_defaults_to_user_config(

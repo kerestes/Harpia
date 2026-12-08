@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 from harpia.adapters.harness import RegistrationResult, supported_adapters
 from harpia.adapters.harness.base import _safe_diagnostic
+from harpia.secret_store import SecretCommit, defer_secret_persistence
 
 from .continuation_state import ContinuationState
 from .contracts import (
@@ -1018,12 +1019,15 @@ class Installer:
                     ) from exc
 
         provider = select_provider(request.provider, self._prompt)
+        secret_commit: SecretCommit | None = None
         if provider == "none":
             endpoint_url = None
             model = None
             target = "unknown"
         elif provider == "jev":
-            model = enroll_jev(self._prompt)
+            with defer_secret_persistence() as persistence:
+                model = enroll_jev(self._prompt)
+            secret_commit = persistence.commit
             endpoint_url = JEV_ENDPOINT_URL
             target = "remote"
         else:
@@ -1102,6 +1106,14 @@ class Installer:
             continuation=continuation,
             restore_references=lambda: self._restore_lifecycle_references(
                 harness_before, external_before, root
+            ),
+            **(
+                {
+                    "commit_secret": secret_commit.commit,
+                    "restore_secret": secret_commit.rollback,
+                }
+                if secret_commit is not None
+                else {}
             ),
         )
         warning_items = list(warnings)
