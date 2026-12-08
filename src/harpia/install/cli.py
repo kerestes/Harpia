@@ -85,14 +85,14 @@ def main(argv: list[str] | None = None) -> int:
 
     print("Harpia Linux installer dry-run prototype")
     print(
-        "Harpia v0.1 supports Ollaya only; other providers and API-key-based "
-        "providers are not supported."
+        "Choose Ollaya, Jev, or installation without System One. Jev uses "
+        "secure credential storage and explicit model selection during installation."
     )
     print(
         "No installation will be performed and no external service will be contacted."
     )
     print(f"Ollaya endpoint: {endpoint_text}")
-    print("Onboarding sequence:")
+    print("Ollaya onboarding sequence:")
     print("  1. Detect CPU/GPU capability for model recommendations")
     print("  2. Probe http://127.0.0.1:11435/ before asking for another URL")
     print("  3. Discover available Ollaya models through /api/tags")

@@ -37,6 +37,26 @@ class Runner:
         return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
 
+@pytest.mark.parametrize("answer", ["0", "-1", ""])
+def test_console_requires_displayed_model_number(monkeypatch, answer):
+    from harpia.install.installer import ConsolePrompt
+
+    monkeypatch.setattr("builtins.input", lambda _: answer)
+    with pytest.raises(RealInstallError, match="Invalid selection"):
+        ConsolePrompt().choose("Choose a Jev model", ("first", "second"))
+
+
+def test_dry_run_describes_jev_without_enrollment(capsys, monkeypatch, tmp_path):
+    from harpia import secret_store
+    from harpia.install.cli import main
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(secret_store, "create_secret_store", lambda: pytest.fail())
+    assert main(["--dry-run"]) == 0
+    output = capsys.readouterr().out
+    assert "Jev" in output and "Ollaya only" not in output
+
+
 class StreamingRunner(Runner):
     def __init__(self, result=None) -> None:
         super().__init__()
@@ -285,7 +305,7 @@ def test_none_provider_onboarding_returns_without_ollaya_interaction() -> None:
     assert prompt.selections == [
         (
             "Choose a System One provider",
-            ("Install without System One (no decider)", "Use Ollaya"),
+            ("Install without System One (no decider)", "Use Ollaya", "Use Jev"),
         )
     ]
 

@@ -114,10 +114,10 @@ approve compatibility or generate a complete stack.
 The shared decider factory in `decider.factory` constructs the configured
 Ollaya or Jev service, or raises the typed `DecisionUnavailableError` for
 `provider: none` before creating an HTTP client. Jev uses the fixed TypeSafe
-endpoint and resolves its non-secret reference through `SecretStore` only in
-the factory; missing storage or credentials fail closed without a plaintext
-fallback. For `provider: none`, `decide_stack` raises the unavailable
-condition, `select_gates` returns `pending` with no selected gates, and
+endpoint. For configured runtime use, the factory resolves the non-secret
+reference through `SecretStore`; missing storage or credentials fail closed
+without a plaintext fallback. For `provider: none`, `decide_stack` raises the
+unavailable condition, `select_gates` returns `pending` with no selected gates, and
 `review_findings` returns `human_review_required` with the provider-neutral
 `decider_unavailable` diagnostic. The MCP `decide_stack` adapter maps its
 explicit unavailable exception to the approved sanitized no-provider message.
@@ -445,8 +445,8 @@ is approved to use this store boundary; the former `JEV_API` environment reader
 is absent. Credential tests inject a fake backend and synthetic values rather
 than accessing a real keyring. Keyring replacement uses a check followed by a
 write, not an atomic operation; the accepted concurrency residual is recorded in
-`decisions.md`. This module does not implement Jev provider selection or
-credential enrollment.
+`decisions.md`. Installer enrollment is a separate caller of this boundary,
+owned by `install.onboarding`.
 
 ## Reusable project-file write boundary
 
@@ -494,8 +494,8 @@ remain outside the local Linux MVP guarantee.
 ```text
 install.sh
   -> dependency-light host bootstrap
-  -> explicit Ollaya or no-decider onboarding
-  -> typed Ollaya model liveness when Ollaya is selected
+  -> explicit Ollaya, Jev, or no-decider onboarding
+  -> provider-specific typed liveness when a provider is selected
   -> disposable/staging managed root
   -> managed .venv creation
   -> package installation
@@ -519,9 +519,10 @@ registration, and selected-harness health verification. A clean reinstall is
 verified. Recognized old Harpia launchers and reserved MCP references are
 migrated; unrelated or conflicting external targets are preserved and reported.
 
-Runtime onboarding is coordinated by `install.onboarding` through a typed
-collaborator protocol; `installer.py` supplies the adapter to prompts, gateway,
-installer runner, model selection, and readiness checks. Endpoint validation in
+`install.onboarding` owns explicit provider selection and the provider-specific
+onboarding routines. For Ollaya, `installer.py` supplies the typed
+collaborators for prompts, gateway, installer runner, model selection, and
+readiness checks. Ollaya endpoint validation in
 `install.contracts` accepts bare IPv4 and normalizes it to HTTP with port
 `11435` unless a port is explicit; full absolute HTTP(S) URLs retain their
 existing normalization. IPv6 is unsupported, including unbracketed IPv6 URL
@@ -545,15 +546,28 @@ confidence, probabilities, or answer quality; transport and malformed-response
 errors fail closed. In the real installer, a selected-model `MODEL_NOT_FOUND` is
 reported specifically as a missing selected model.
 
+For Jev, the host phase calls `install.onboarding.enroll_jev` before staging.
+It uses `SecretStore` for lookup and storage at the fixed reference `jev`,
+non-echoing input for a new or explicitly replaced credential, and `JevClient`
+for authenticated discovery and typed liveness. This path requires `keyring`
+with Linux Secret Service and `httpx` in the host environment; `install.sh`
+does not provision them before enrollment. Neither Ollaya nor `none` enters
+this path. Credential writes follow discovery and liveness but precede the
+filesystem lifecycle; rollback and uninstall do not compensate them. Only
+non-secret provider/model/endpoint/compute data crosses the continuation
+boundary for Jev settings, and managed finalization adds the fixed reference
+to configuration.
+
 The installer also supports explicit provider `none`. The approved onboarding
 choice is `Install without System One (no decider)`; this branch skips Ollaya
 detection, HTTP calls, model operations, and GPU detection used only for model
 recommendation. It carries null endpoint/model and `compute_target: unknown`
 through continuation and writes `provider: none`, while retaining installation
 staging, launchers, harness registration, artifact validation, and finalization.
-`InstallerFlow.plan()` represents this mode without gateway discovery or model
-verification. The separate shell `install.sh --dry-run` remains network-free
-input validation/presentation and is unchanged.
+`InstallerFlow.plan()` supports Ollaya and `none` only and represents `none`
+without gateway discovery or verification. The separate shell
+`install.sh --dry-run` mentions Jev but remains network-free input validation
+and presentation, not an enrollment preview.
 
 The operator accepted three unresolved onboarding residuals on 2026-12-02:
 local availability may change after the initial probe without a recheck on a
@@ -562,11 +576,12 @@ though that fallback does not execute setup again; and tests do not observe the
 official installer's `run_shell()` call, leaving that authorization boundary
 without deterministic coverage. These limitations are not described as fixed.
 
-After onboarding, compute placement is derived from the selected endpoint:
+For Ollaya, compute placement is derived from the selected endpoint:
 loopback `localhost`/`127.0.0.1` invokes inspection-only NVIDIA, AMD, and Intel
 probes; a confirmed local GPU persists `gpu`, a clean no-GPU result persists
 `cpu`, and a local detector failure persists `unknown`. A non-loopback endpoint
-skips local hardware probing and persists `remote`. These values cross the
+skips local hardware probing and persists `remote`. Jev uses its fixed remote
+endpoint and `remote` placement without probing. These values cross the
 managed continuation boundary and are validated by the global configuration
 schema.
 
@@ -605,7 +620,8 @@ Concurrent edits and symlink-state ambiguity remain outside the MVP guarantee.
 
 ## Stage 1 — Host bootstrap
 
-The host Python performs only dependency-light work:
+The host Python performs dependency-light bootstrap work, except for the
+Jev-only enrollment dependencies described above:
 
 - Linux and Python prerequisite checks;
 - explicit provider selection; when Ollaya is selected, endpoint discovery and
@@ -613,6 +629,7 @@ The host Python performs only dependency-light work:
   nonexistent-model negative control, followed by any typed selected-model
   response;
 - Ollaya-specific authorization and model selection when that provider is used;
+- Jev-only credential enrollment and explicit model selection when Jev is used;
 - creation of a staging or managed virtual environment;
 - clean-source wheel build and installation using the managed interpreter,
   followed by `import harpia.adapters.mcp.server` through that interpreter
@@ -625,7 +642,8 @@ For provider `none`, onboarding skips Ollaya detection/discovery/verification,
 model download/load, and recommendation-only GPU probes, and continuation state
 uses null endpoint/model with unknown compute placement. The host phase must not
 import dependency-heavy configuration modules merely to continue installation.
-The declared package dependencies belong in the managed environment.
+Managed package installation also installs the declared runtime dependencies
+for subsequent Harpia operation.
 `config.paths` is a dependency-light owner for canonical managed-root
 and virtual-environment paths; it imports `platformdirs` lazily and retains the
 XDG/`~/.config/harpia` fallback. Shared installer/Ollaya data types and pure
@@ -821,11 +839,12 @@ not invoked in this environment.
   paths, and keeps path lookup dependency-light through lazy `platformdirs`
   loading. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
   `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
-  credential reference, while `none` requires null endpoint/model/reference
-  fields. The shared decider factory turns explicit absence into a typed
-  unavailable condition without constructing an HTTP client, and performs Jev
-  credential lookup only through `SecretStore`; use cases and MCP expose their
-  defined unavailable outcomes. Project policy is repository-local, not global.
+  credential reference, while `none` requires a null endpoint and model and
+  allows an omitted or null reference. The shared decider factory turns explicit
+  absence into a typed unavailable condition without constructing an HTTP
+  client, and performs Jev credential lookup only through `SecretStore`; use
+  cases and MCP expose their defined unavailable outcomes. Project policy is
+  repository-local, not global.
 - `secret_store.py` owns the `SecretStore` protocol, the explicit Linux Secret
   Service keyring adapter, and non-echoing terminal credential input. Runtime
   credential lookup uses this boundary rather than a `JEV_API` environment
@@ -837,11 +856,11 @@ not invoked in this environment.
   entrypoint and protocol coordinator.
 - `install.contracts` owns shared installer/Ollaya types, the config filename,
   runner/venv protocols, and pure validation; `install.staging` owns disposable-
-  root staging, promotion, and recovery. `install.onboarding` owns runtime
-  endpoint/model onboarding coordination over a typed collaborator boundary,
-  with `installer.py` adapting concrete operations. `install.flow` owns
-  injected-gateway discovery/readiness planning, which applies no filesystem
-  changes, and flow-specific failures, while retaining compatibility
+  root staging, promotion, and recovery. `install.onboarding` owns explicit
+  provider selection, Jev credential/model enrollment, and Ollaya
+  endpoint/model coordination, with `installer.py` sequencing the branches.
+  `install.flow` owns injected-gateway Ollaya planning and no-decider planning,
+  which apply no filesystem changes, and retains compatibility
   re-exports. The shell `install.sh --dry-run` remains a separate network-free
   input-validation/presentation path. Config and engine do not import
   `install.flow`.

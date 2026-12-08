@@ -11,10 +11,8 @@ from typing import Final, Protocol, cast
 from urllib.parse import urlsplit, urlunsplit
 
 DEFAULT_OLLAYA_ENDPOINT: Final[str] = "http://127.0.0.1:11435"
-OLLAYA_ONLY_MESSAGE: Final[str] = (
-    "Harpia v0.1 supports Ollaya only; other providers and API-key-based "
-    "providers are not supported."
-)
+JEV_AUTH_REFERENCE: Final = "jev"
+JEV_ENDPOINT_URL: Final = "https://api.typesafe.ai"
 
 SUPPORTED_HARNESSES: Final[frozenset[str]] = frozenset(
     {"OpenCode", "Claude Code", "Codex"}

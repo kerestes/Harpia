@@ -1,4 +1,4 @@
-"""Ollaya endpoint selection and onboarding coordination."""
+"""System One provider selection and credential/model onboarding."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Protocol
 
 from .contracts import (
     DEFAULT_OLLAYA_ENDPOINT,
-    OLLAYA_ONLY_MESSAGE,
+    JEV_AUTH_REFERENCE,
     DecisionVerification,
     InstallRequest,
     OllayaEndpoint,
@@ -15,6 +15,89 @@ from .contracts import (
     TagsResponse,
     validate_model_identifier,
 )
+
+
+class EnrollmentPrompt(Protocol):
+    def choose(self, message: str, options: Sequence[str]) -> str: ...
+    def confirm(self, message: str) -> bool: ...
+
+
+def select_provider(provider: str | None, prompt: EnrollmentPrompt) -> str:
+    choices = {
+        "Install without System One (no decider)": "none",
+        "Use Ollaya": "ollaya",
+        "Use Jev": "jev",
+    }
+    if provider is None:
+        selected = prompt.choose("Choose a System One provider", tuple(choices))
+        if selected not in choices:
+            raise RealInstallError("Invalid provider selection")
+        return choices[selected]
+    if provider not in choices.values():
+        raise RealInstallError("Unsupported installer provider")
+    return provider
+
+
+def _validate_jev_model(prompt: EnrollmentPrompt, credential: str) -> str:
+    from harpia.decider.contracts import DecisionFailure, DecisionFailureCategory
+
+    try:
+        from harpia.decider.jev_client import JevClient, JevConfig
+    except ImportError:
+        raise RealInstallError("Jev provider dependencies are unavailable") from None
+
+    try:
+        discovery = JevClient(JevConfig(model="", credential=credential))
+        models = tuple(
+            validate_model_identifier(m["name"]) for m in discovery.list_models()
+        )
+        if not models or any(credential in name for name in models):
+            raise RealInstallError("Invalid Jev model discovery response")
+        selected = prompt.choose("Select a discovered Jev model", models)
+        if selected not in models:
+            raise RealInstallError("Invalid Jev model selection")
+        client = JevClient(JevConfig(model=selected, credential=credential))
+        client.decide(
+            question="Is the model ready for typed decisions?",
+            response_type="choice",
+            options=(
+                {"id": "ready", "description": "Ready"},
+                {"id": "unavailable", "description": "Unavailable"},
+            ),
+            state="Harpia installation readiness check.",
+        )
+        return selected
+    except DecisionFailure as exc:
+        if exc.category == DecisionFailureCategory.AUTHENTICATION:
+            raise RealInstallError("Jev authentication failed") from None
+        raise RealInstallError("Jev provider unavailable or invalid response") from None
+
+
+def enroll_jev(prompt: EnrollmentPrompt) -> str:
+    """Validate a credential in memory and return only the selected identifier."""
+    from harpia import secret_store
+
+    try:
+        store = secret_store.create_secret_store()
+        credential = store.lookup(JEV_AUTH_REFERENCE)
+        replace = credential is not None and prompt.confirm(
+            "Replace the stored Jev credential instead of reusing it?"
+        )
+        needs_store = credential is None or replace
+        if needs_store:
+            credential = secret_store.read_secret_input("Jev credential: ")
+        if not credential or not all(32 < ord(char) < 127 for char in credential):
+            raise RealInstallError("Invalid Jev authentication credential")
+        selected = _validate_jev_model(prompt, credential)
+        if needs_store:
+            store.store(JEV_AUTH_REFERENCE, credential, confirm_replace=replace)
+        return selected
+    except secret_store.CredentialAlreadyStoredError:
+        raise RealInstallError("Credential replacement requires confirmation") from None
+    except secret_store.SecretStoreError:
+        raise RealInstallError(
+            "Secure Jev credential storage or input is unavailable"
+        ) from None
 
 
 class OnboardingCollaborators(Protocol):
@@ -77,23 +160,11 @@ def coordinate_onboarding(
 ) -> tuple[OllayaEndpoint | None, str | None, DecisionVerification | None]:
     """Complete Ollaya-first onboarding before managed files are changed."""
 
-    if request.provider == "none":
+    provider = select_provider(request.provider, collaborators)
+    if provider == "none":
         return None, None, None
-    if request.provider is not None and (
-        not isinstance(request.provider, str) or request.provider != "ollaya"
-    ):
-        raise RealInstallError("Unsupported installer provider")
-    if request.provider is None:
-        selected = collaborators.choose(
-            "Choose a System One provider",
-            ("Install without System One (no decider)", "Use Ollaya"),
-        )
-        if selected == "Install without System One (no decider)":
-            return None, None, None
-        if selected != "Use Ollaya":
-            raise RealInstallError("Invalid provider selection")
-
-    print(OLLAYA_ONLY_MESSAGE, flush=True)
+    if provider != "ollaya":
+        raise RealInstallError("Ollaya onboarding requires the Ollaya provider")
     local = OllayaEndpoint.from_url(DEFAULT_OLLAYA_ENDPOINT)
     endpoint: OllayaEndpoint | None = None
     tags: TagsResponse | None = None

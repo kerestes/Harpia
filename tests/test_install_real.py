@@ -229,6 +229,18 @@ def request(repo: Path, managed: Path) -> InstallRequest:
     )
 
 
+@pytest.fixture
+def forbid_jev_credentials(monkeypatch):
+    from harpia import secret_store
+
+    def forbidden(*args):
+        pytest.fail("Non-Jev installation accessed a Jev credential boundary")
+
+    monkeypatch.setattr(secret_store, "create_secret_store", forbidden)
+    monkeypatch.setattr(secret_store, "read_secret_input", forbidden)
+
+
+@pytest.mark.usefixtures("forbid_jev_credentials")
 def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     managed = tmp_path / "managed"
@@ -269,6 +281,7 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
     }
 
 
+@pytest.mark.usefixtures("forbid_jev_credentials")
 def test_install_none_choice_skips_ollaya_and_gpu_and_stages_none_state(
     tmp_path: Path,
 ) -> None:
@@ -327,6 +340,139 @@ def test_install_none_choice_skips_ollaya_and_gpu_and_stages_none_state(
     assert all(state["model"] is None for state in continuation_states)
     assert all(state["compute_target"] == "unknown" for state in continuation_states)
     assert not runner.shell_calls
+
+
+@pytest.mark.parametrize(
+    "existing,replace,scenario",
+    [
+        (False, False, "success"), (True, False, "reuse"),
+        (True, True, "replace"), (False, False, "staging failure"),
+        (True, False, "invalid authentication"), (False, False, "bad readiness"),
+        (False, False, "invalid selection"), (False, False, "storage unavailable"),
+        (True, True, "bad readiness"), (False, False, "store failed"),
+        (False, False, "provider unavailable"),
+    ],
+)
+def test_jev_enrollment(
+    tmp_path, monkeypatch, capsys, existing, replace, scenario
+) -> None:
+    import httpx
+
+    from harpia import secret_store
+    from harpia.config.global_config import load_global_config
+    from harpia.install.continuation_state import ContinuationState
+    from harpia.install.finalization import finalize_local_installation
+    from harpia.install.staging import StagingLifecycle
+
+    old, new = "synthetic-old-token", "synthetic-new-token"
+    saved = {"jev": old} if existing else {}
+    credential = old if existing and not replace else new
+    events = []
+
+    class Store:
+        def lookup(self, reference):
+            assert reference == "jev"
+            if scenario == "storage unavailable":
+                raise secret_store.SecretStoreError("unavailable")
+            return saved.get(reference)
+
+        def store(self, reference, secret, *, confirm_replace=False):
+            assert reference == "jev" and confirm_replace == replace
+            assert events[-1] == "readiness"
+            if scenario == "store failed":
+                raise secret_store.SecretStoreError("unavailable")
+            saved[reference] = secret
+            events.append("stored")
+
+    class JevPrompt(Prompt):
+        def choose(self, message, options):
+            if message == "Choose a System One provider":
+                assert "Use Jev" in options
+                return "Use Jev"
+            assert tuple(options) == ("first", "selected")
+            return "" if scenario == "invalid selection" else "selected"
+
+        def confirm(self, message):
+            assert existing and "replace" in message.lower()
+            return replace
+
+    def hidden(prompt):
+        events.append("input")
+        return new
+
+    def discover(url, *, headers, timeout):
+        assert url == "https://api.typesafe.ai/v1/models"
+        assert headers["Authorization"] == f"Bearer {credential}"
+        events.append("discovery")
+        if scenario == "invalid authentication":
+            return httpx.Response(401)
+        if scenario == "provider unavailable":
+            return httpx.Response(503)
+        models = [{"name": "first"}, {"name": "selected"}]
+        return httpx.Response(200, json={"models": models})
+
+    def verify(url, *, headers, json, timeout):
+        assert url == "https://api.typesafe.ai/v1/systemone"
+        assert headers["Authorization"] == f"Bearer {credential}"
+        assert json["model"] == "selected"
+        assert saved == ({"jev": old} if existing else {})
+        events.append("readiness")
+        if scenario == "bad readiness":
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={
+            "model": "effective", "usage": {"input_tokens": 1, "output_tokens": 1},
+            "answers": {"decision": {"type": "choice", "value": "ready",
+                                     "confidence": 1, "probabilities": {"ready": 1}}},
+        })
+
+    def stage(self, *, root, continuation, **kwargs):
+        if scenario == "staging failure":
+            raise RealInstallError("staging failed")
+        root.mkdir()
+        state = ContinuationState.from_mapping(json.loads(continuation.as_json()))
+        assert credential not in state.as_json()
+        finalize_local_installation(state, staging=True)
+        return (), ()
+
+    monkeypatch.setattr(secret_store, "create_secret_store", Store)
+    monkeypatch.setattr(secret_store, "read_secret_input", hidden)
+    monkeypatch.setattr(httpx, "get", discover)
+    monkeypatch.setattr(httpx, "post", verify)
+    monkeypatch.setattr(StagingLifecycle, "install", stage)
+    installer, runner = make_installer()
+    installer._prompt = JevPrompt()
+    installer._ollaya_detector = installer._gpu_detector = installer._gateway = object()
+    request = InstallRequest(
+        make_repo(tmp_path), tmp_path / "managed", harness="Codex",
+        model_preferences=(), authorize_config=True,
+        provider="jev" if scenario == "reuse" else None,
+    )
+    errors = {
+        "bad readiness": "response", "invalid authentication": "authentication",
+        "storage unavailable": "storage", "invalid selection": "selection",
+        "staging failure": "staging failed",
+        "store failed": "storage", "provider unavailable": "provider unavailable",
+    }
+    if scenario in errors:
+        with pytest.raises(RealInstallError, match=errors[scenario]) as failure:
+            installer.install(request)
+        assert credential not in str(failure.value)
+    else:
+        result = installer.install(request)
+        config = load_global_config(result.config_path).decider
+        assert (config.provider, config.auth_reference, config.model,
+                config.compute_target, config.endpoint_url) == (
+                    "jev", "jev", "selected", "remote", "https://api.typesafe.ai",
+                )
+        assert credential not in result.config_path.read_text()
+    wrote = scenario in {"success", "replace", "staging failure"}
+    assert ("stored" in events) == wrote
+    assert saved == ({"jev": new} if wrote else {"jev": old} if existing else {})
+    assert ("input" in events) == (
+        (not existing or replace) and scenario != "storage unavailable"
+    )
+    assert not runner.calls and not runner.shell_calls
+    assert credential not in str(capsys.readouterr())
 
 
 def test_continuation_failure_resets_disposable_root(tmp_path: Path) -> None:

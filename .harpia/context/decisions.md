@@ -14,9 +14,10 @@
   config loading must not create the file.
 - Keep global configuration schema version 1, with `decider.compute_target`
   and validated `harness.name`/`harness.model_preferences` in the same
-  document. `decider.provider` accepts `ollaya` or explicit `none`; the latter
-  requires both endpoint and model fields to be present and null. The central
-  factory raises a typed unavailable condition before creating an Ollaya client.
+  document. `decider.provider` accepts `ollaya`, `jev`, or explicit `none`;
+  the last requires endpoint and model fields to be present and null and
+  permits an omitted or null authentication reference. The central factory
+  raises a typed unavailable condition before creating an HTTP client.
   Use cases map that state to explicit unavailable, pending, or human-review
   results, and MCP exposes only the approved sanitized message where an
   unavailable exception reaches the adapter. Do not add migration logic for this
@@ -165,7 +166,7 @@
   virtual-environment path ownership in `src/harpia/config/paths.py`, with lazy
   `platformdirs` loading and the dependency-light fallback. Config and engine must
   not depend on `install.flow`. The dry-run CLI performs syntax/shape validation
-  only and does not make live gateway calls. Real apply uses Ollaya's typed
+  only and does not make live gateway calls. The Ollaya apply branch uses typed
   `/api/tags` and `/api/decide` endpoints. Readiness is liveness-only: the
   deliberately nonexistent-model negative control must return `MODEL_NOT_FOUND`,
   and the selected model must return a typed response regardless of its `choice`
@@ -183,7 +184,7 @@
   to unrelated install/uninstall behavior.
 - Keep installation onboarding explicit about provider choice: the approved
   no-decider option is `Install without System One (no decider)`, alongside
-  Ollaya. Choosing no decider must avoid Ollaya detection, network calls,
+  Ollaya and Jev. Choosing no decider must avoid Ollaya detection, provider calls,
   discovery/verification, model download/load, and recommendation-only GPU
   probes, while retaining staging, launcher/harness registration, continuation
   artifact validation, and finalization. Persist `provider: none` with null
@@ -199,6 +200,16 @@
   permit alternate endpoints only for already-available models. Persist only
   the real Ollaya identifier and require the approved liveness check before
   configuration is written.
+- Require explicit Jev selection and use the fixed non-secret reference `jev`
+  for installer lookup, storage, and configuration. Discover models through
+  authenticated `/v1/models` and require explicit selection without a default.
+  Send the selected model in typed `/v1/systemone` liveness, accept a valid
+  different effective model, and persist the selected model. Keep credentials
+  out of continuation state and configuration. Require secure storage and
+  non-echoing entry, validate a new credential before storing it, and require
+  explicit confirmation for replacement. Ollaya and `none` must not access the
+  Jev store. Keep credential persistence separate from filesystem rollback and
+  uninstall; do not remove a stored credential on either path.
 - Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
   `11435`, and retain an explicitly supplied port. Continue supporting absolute
   HTTP(S) URLs and reject IPv6 as unsupported.
@@ -300,13 +311,12 @@
 - Support Jev/TypeSafe as a runtime provider behind the provider-neutral
   decision boundary. `provider: jev` uses the fixed
   `https://api.typesafe.ai` endpoint, the configured model, and a non-secret
-  `auth_reference`; only the central factory resolves that reference through
+  `auth_reference`; the central factory resolves the configured reference through
   `SecretStore`. Jev supports typed discovery and single/batched decisions,
   translates authentication, unknown-model, invalid-request, rate-limit,
   malformed-response, model-mismatch, state-truncation, and transport failures
   to neutral categories, and does not add provider-specific use-case branches.
-  Task 007 remains responsible for Jev enrollment, reference persistence, and
-  model-default selection. Deterministic Jev tests use injected transports,
+  Deterministic Jev tests use injected or mocked transports,
   synthetic credentials, and fake stores; no live provider call is part of the
   runtime verification.
 - Implement `decide_stack` as a read-only engine use case requiring a registered
@@ -464,11 +474,10 @@
   reads only the supplied project's fixed `.harpia/tasks/current.md`, performs
   sequential per-finding Ollaya calls across five dimensions, and never writes
   project/task/registry state or enables automatic correction/promotion.
-- Use Harpia's `SecretStore` protocol as the runtime credential lookup boundary;
-  do not read `JEV_API` from the process environment. Keep deterministic
-  credential tests on synthetic values and fake/mocked stores. The explicit
-  Linux Secret Service adapter and non-echoing input primitive do not imply that
-  Jev provider selection or enrollment is implemented.
+- Use Harpia's `SecretStore` protocol and explicit Linux Secret Service adapter
+  for runtime credential lookup and installer enrollment; do not read
+  `JEV_API` or fall back to plaintext storage. Keep deterministic credential
+  tests on synthetic values and fake/mocked stores.
 - Keep expected decider failures provider-neutral at the application boundary:
   use typed categories for transport, malformed response, model mismatch, and
   truncated state, translating provider-specific failures in the provider
@@ -484,6 +493,11 @@
   advisory tool.
 
 ## Accepted residual risks
+- For Jev installation onboarding, the operator accepted two unresolved Low
+  risks: `REV-007-01` (some malformed discovery identifiers surface as a model
+  input-validation error) and `REV-007-02` (the full-credential substring
+  check can falsely reject a name and does not cover partial credential
+  fragments). Neither finding was corrected.
 - `HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-LOW-001` remains unresolved and
   operator-accepted: the keyring replacement check-before-write sequence is not
   atomic, so concurrent enrollment can race. The environment-reader correction
@@ -726,6 +740,8 @@
 
 ## Open
 
+- Jev onboarding currently aborts on invalid authentication without same-run
+  re-entry or automatic replacement. No broader recovery flow has been approved.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
   remains unresolved, unaccepted, and outside the symlink-parent correction;
   operator disposition is pending.

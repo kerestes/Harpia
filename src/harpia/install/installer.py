@@ -31,6 +31,7 @@ from .continuation_state import ContinuationState
 from .contracts import (
     CONFIG_FILENAME,
     DEFAULT_OLLAYA_ENDPOINT,
+    JEV_ENDPOINT_URL,
     OPENCODE_MINIMUM_VERSION,
     CommandResult,
     CommandRunner,
@@ -53,7 +54,7 @@ from .contracts import (
 from .contracts import (
     RealInstallError as RealInstallError,
 )
-from .onboarding import coordinate_onboarding
+from .onboarding import coordinate_onboarding, enroll_jev, select_provider
 from .paths import external_launcher_path, external_mcp_launcher_path
 from .staging import StagingLifecycle
 
@@ -1016,38 +1017,27 @@ class Installer:
                         f"Cannot inspect external launcher: {path}"
                     ) from exc
 
-        if request.provider is None:
-            provider_choice = self._prompt.choose(
-                "Choose a System One provider",
-                ("Install without System One (no decider)", "Use Ollaya"),
-            )
-            if provider_choice == "Install without System One (no decider)":
-                request = replace(request, provider="none")
-            elif provider_choice == "Use Ollaya":
-                request = replace(request, provider="ollaya")
-            else:
-                raise RealInstallError("Invalid provider selection")
-        if request.provider is not None and (
-            not isinstance(request.provider, str)
-            or request.provider not in {"ollaya", "none"}
-        ):
-            raise RealInstallError("Unsupported installer provider")
-        provider = request.provider
-        if provider is None:
-            raise RealInstallError("Installer provider selection is missing")
+        provider = select_provider(request.provider, self._prompt)
         if provider == "none":
-            endpoint = None
+            endpoint_url = None
             model = None
             target = "unknown"
+        elif provider == "jev":
+            model = enroll_jev(self._prompt)
+            endpoint_url = JEV_ENDPOINT_URL
+            target = "remote"
         else:
             self._progress("Detecting Ollaya")
             detector_present = self._ollaya_detector.detect()
             # Model recommendations are deliberately independent of local hardware.
             endpoint, model, _verification = self._onboard(
-                request, GpuInfo(False, "GPU detection deferred"), detector_present
+                replace(request, provider=provider),
+                GpuInfo(False, "GPU detection deferred"),
+                detector_present,
             )
             if endpoint is None or model is None:
                 raise RealInstallError("Ollaya onboarding did not select a model")
+            endpoint_url = endpoint.base_url
             if _is_loopback_endpoint(endpoint):
                 try:
                     gpu = self._gpu_detector.detect()
@@ -1094,7 +1084,7 @@ class Installer:
         harness_before = self._snapshot_harness_files()
         continuation = ContinuationState(
             managed_root=root,
-            endpoint_url=endpoint.base_url if endpoint is not None else None,
+            endpoint_url=endpoint_url,
             model=model,
             harness=harness,
             model_preferences=preferences or (),
@@ -1157,9 +1147,12 @@ class ConsolePrompt:
             print(f"  {index}. {option}", flush=True)
         answer = input("Choose an option: ").strip()
         try:
-            return options[int(answer) - 1]
-        except (IndexError, ValueError) as exc:
+            number = int(answer)
+        except ValueError as exc:
             raise RealInstallError("Invalid selection") from exc
+        if not 1 <= number <= len(options):
+            raise RealInstallError("Invalid selection")
+        return options[number - 1]
 
     def text(self, message: str, default: str | None = None) -> str:
         suffix = f" [{default}]" if default is not None else ""

@@ -8,6 +8,7 @@ from pathlib import Path
 from harpia.config.global_config import load_global_config
 
 from .continuation_state import ContinuationState
+from .contracts import JEV_AUTH_REFERENCE
 from .paths import is_launcher_content, launcher_content
 
 
@@ -90,6 +91,10 @@ def finalize_local_installation(
             "request_timeout_seconds": 100,
             "keep_alive": None,
             "compute_target": state.compute_target,
+            **(
+                {"auth_reference": JEV_AUTH_REFERENCE}
+                if state.provider == "jev" else {}
+            ),
         },
         "harness": {
             "name": state.harness,

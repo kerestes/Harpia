@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .contracts import (
+    JEV_ENDPOINT_URL,
     OllayaEndpoint,
     validate_harness,
     validate_model_identifier,
@@ -34,9 +35,10 @@ class ContinuationState:
             raise TypeError("authorize_config must be a boolean")
         if not isinstance(self.provider, str) or self.provider not in {
             "ollaya",
+            "jev",
             "none",
         }:
-            raise ValueError("provider must be ollaya or none")
+            raise ValueError("provider must be ollaya, jev, or none")
         if self.provider == "none":
             if (
                 self.endpoint_url is not None
@@ -46,6 +48,10 @@ class ContinuationState:
                 raise ValueError(
                     "provider none requires null endpoint/model and unknown compute"
                 )
+        elif self.provider == "jev":
+            if self.endpoint_url != JEV_ENDPOINT_URL or self.compute_target != "remote":
+                raise ValueError("Jev requires its fixed remote endpoint")
+            validate_model_identifier(self.model)
         else:
             if self.endpoint_url is None or self.model is None:
                 raise ValueError("provider ollaya requires endpoint and model")

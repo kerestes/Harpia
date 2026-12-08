@@ -56,16 +56,15 @@ materialization path are implemented separately from initialization.
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
   bounded launcher handling, and supported global MCP registration adapters.
-  Installation supports an explicit `ollaya` or `none` provider. The no-decider
-  onboarding branch skips Ollaya detection, discovery and verification, model
+  Installation supports explicit `ollaya`, `jev`, and `none` choices. The
+  no-decider branch skips Ollaya detection, discovery and verification, model
   download/load, and recommendation-only GPU detection while retaining staging,
   launcher and harness registration, continuation validation, and finalization.
   It persists `provider: none` with null endpoint/model and
-  `compute_target: unknown`; the default interactive installer asks whether to
-  install without System One or use Ollaya.
-  Endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP on port
-  `11435` by default, and retains an explicitly supplied port. Existing absolute
-  HTTP(S) URL normalization remains supported; IPv6 support is not intended.
+  `compute_target: unknown`. Neither Ollaya nor `none` accesses Jev credentials.
+  Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
+  on port `11435` by default, and retains an explicitly supplied port. Existing
+  absolute HTTP(S) URL normalization remains supported; IPv6 is unsupported.
   An explicitly entered alternate endpoint is probed as selected; if unavailable,
   onboarding reports it and repeats the local/setup-or-another-URL choice as
   applicable. Local setup, installer execution, model download, and default
@@ -77,6 +76,18 @@ materialization path are implemented separately from initialization.
   transport and malformed-response errors fail closed. The selected-model
   `MODEL_NOT_FOUND` diagnostic identifies the missing model rather than calling it
   a transport failure.
+- Jev apply skips Ollaya and local GPU probing. It reuses the Linux Secret
+  Service credential at reference `jev`, or uses non-echoing entry when the
+  credential is missing or replacement is explicitly confirmed. It requires a
+  model selection from authenticated `/v1/models` discovery, without a default,
+  and sends that model in a typed `/v1/systemone` liveness check. The response
+  may identify a different effective model; finalization persists the requested
+  model, the fixed TypeSafe endpoint, `compute_target: remote`, and non-secret
+  `auth_reference: jev`. Continuation carries neither a credential nor an
+  authentication reference. Newly entered credentials are stored only after the
+  checks succeed. Later installation failure and uninstall do not undo that
+  keyring write. Enrollment runs before staging and requires the Jev dependencies
+  and Secret Service to be available to the host process.
 - The host phase creates a staging virtual environment and installs the package
   from a disposable clean source copy that excludes `build/`, `dist/`,
   `*.egg-info`, and `.venv`. The managed interpreter builds exactly one wheel,
@@ -140,9 +151,10 @@ materialization path are implemented separately from initialization.
 - Global configuration is a strict schema-version-1 YAML document containing
   `decider.provider` (`ollaya`, `jev`, or `none`), decider settings,
   `decider.compute_target`, and harness name/preferences. `provider: none` loads
-  only when the required `endpoint_url`, `model`, and `auth_reference` fields
-  are explicitly null; the decider factory raises `DecisionUnavailableError`
-  before constructing an HTTP client, so this configuration makes no request.
+  only when the required `endpoint_url` and `model` fields are explicitly null
+  and `auth_reference` is absent or null. The factory raises
+  `DecisionUnavailableError` before constructing an HTTP client, so this
+  configuration makes no request.
   `provider: jev` requires the fixed `https://api.typesafe.ai` endpoint, a
   configured model, and a non-secret `auth_reference`. The factory resolves
   that reference only through `SecretStore`, constructs the typed Jev adapter,
@@ -177,7 +189,7 @@ materialization path are implemented separately from initialization.
   constructs the Linux Secret Service keyring backend, and provides
   non-echoing terminal credential input. Runtime code does not read `JEV_API`;
   secret-store tests use synthetic credentials and a fake backend. This is a
-  storage/input boundary, not a Jev provider or enrollment flow.
+  storage/input boundary; `install.onboarding` owns the enrollment flow.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or registry writes. It asks for the repository
@@ -461,8 +473,8 @@ materialization path are implemented separately from initialization.
 - Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
   presentation and pre-write rejection, MCP status and `decide_stack`, project
   policy, project registry and reusable writer rollback, configuration and resource
-  lookup, Ollaya and no-decider onboarding, installer staging/continuation and real
-  isolated lifecycle behavior, launcher conflicts and migration, supported
+  lookup, Ollaya, Jev, and no-decider onboarding, installer staging/continuation
+  and isolated lifecycle behavior, launcher conflicts and migration, supported
   harness adapters, OpenCode JSONC fixtures, registration rollback, and
   disposable uninstall behavior, focused support-lookup regressions,
   reviewer/governance-resource contracts, skill loading, composition, catalog
@@ -483,6 +495,11 @@ materialization path are implemented separately from initialization.
   Ruff, mypy, `git diff --check`, and the no-`JEV_API` source/test search
   passing. No live Jev/Ollaya request, real credential/keyring access, or
   external provider program was used.
+  Jev installer tests use synthetic credentials, mocked HTTP, and a fake store
+  and staging boundary. They exercise explicit selection, readiness before
+  storage, config and continuation serialization, and credential retention on
+  simulated staging failure. They do not execute Jev through real staging,
+  promotion, registration, or uninstall.
   The init-onboarding-scope correction freshly verified 78 focused tests and
   650 full-suite tests, with Ruff, mypy, and `git diff --check` passing. The
   operator accepted three non-blocking coverage limitations: adoption inventory
@@ -571,6 +588,11 @@ materialization path are implemented separately from initialization.
 
 ## Accepted residual risks and limitations
 
+- Jev onboarding can misclassify a malformed discovered model identifier as
+  input validation (`REV-007-01`). Its model-name guard rejects a full credential
+  substring but does not detect fragments and can falsely reject a name
+  (`REV-007-02`). Both limitations remain accepted, not corrected; see
+  `decisions.md`.
 - `HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-LOW-001` remains an
   operator-accepted concurrency risk: the keyring replacement check and write
   are not atomic, so concurrent enrollment could replace a credential without
