@@ -433,7 +433,7 @@ def test_installed_launcher_is_found_through_path_and_forwards_arguments(
         text=True,
     )
     assert completed.returncode == 0, completed.stderr
-    assert completed.stdout.strip() == "0.1.0"
+    assert completed.stdout.strip() == "0.1.1"
 
 
 def test_disposable_uninstall_removes_root_and_reserved_entry_only(
