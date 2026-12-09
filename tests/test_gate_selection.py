@@ -61,7 +61,7 @@ def test_selects_available_registered_gates_and_requires_confirmation_on_unclear
         SelectGatesRequest(
             ("qa-engineer", "mcp-specialist", "reviewer", "unknown"), tmp_path
         ),
-        origin=SimpleNamespace(
+        instance=SimpleNamespace(
             directory=tmp_path
         ),  # trusted boundary is independently tested
         service=DecisionService(client),
@@ -81,7 +81,7 @@ def test_unusable_header_stops_before_decision(tmp_path: Path) -> None:
     try:
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
-            origin=SimpleNamespace(directory=tmp_path),
+            instance=SimpleNamespace(directory=tmp_path),
             service=DecisionService(client),
         )
     except ValueError:
@@ -131,7 +131,7 @@ def test_signer_invalid_headers_stop_before_decision(
     with pytest.raises(ValueError):
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
-            origin=SimpleNamespace(directory=tmp_path),
+            instance=SimpleNamespace(directory=tmp_path),
             service=DecisionService(client),
         )
 
@@ -176,7 +176,7 @@ def test_definite_answers_select_only_yes_without_confirmation(
 
     result = select_gates(
         SelectGatesRequest(tuple(answers), tmp_path),
-        origin=SimpleNamespace(directory=tmp_path),
+        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(client),
     )
 
@@ -187,19 +187,22 @@ def test_definite_answers_select_only_yes_without_confirmation(
     assert result.operator_confirmation_required is False
 
 
-def test_unregistered_project_stops_before_decision(
+def test_unresolved_local_instance_stops_before_decision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import harpia.engine.use_cases.select_gates as module
+    from harpia.config.project_origin import LocalInstanceNotFoundError
 
     client = FakeClient()
     monkeypatch.setattr(
         module,
-        "resolve_project_origin",
-        lambda _: (_ for _ in ()).throw(ValueError("not registered")),
+        "resolve_local_instance",
+        lambda _: (_ for _ in ()).throw(
+            LocalInstanceNotFoundError("no local instance")
+        ),
     )
 
-    with pytest.raises(ValueError, match="not registered"):
+    with pytest.raises(LocalInstanceNotFoundError, match="no local instance"):
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
             service=DecisionService(client),
@@ -232,7 +235,7 @@ def test_decider_failures_return_pending(tmp_path: Path, failure: Exception) -> 
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     result = select_gates(
         SelectGatesRequest(("qa-engineer",), tmp_path),
-        origin=SimpleNamespace(directory=tmp_path),
+        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(FailingClient()),
     )
 
@@ -250,7 +253,7 @@ def test_nonempty_wholly_ineligible_gate_ids_are_pending(
 
     result = select_gates(
         SelectGatesRequest(available, tmp_path),
-        origin=SimpleNamespace(directory=tmp_path),
+        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(client),
     )
 
@@ -263,7 +266,7 @@ def test_empty_available_gates_remain_selected_empty(tmp_path: Path) -> None:
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     result = select_gates(
         SelectGatesRequest((), tmp_path),
-        origin=SimpleNamespace(directory=tmp_path),
+        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(FakeClient()),
     )
     assert result.status == "selected"
@@ -284,7 +287,7 @@ def test_decider_configuration_failure_returns_pending(
     )
     result = select_gates(
         SelectGatesRequest(("qa-engineer",), tmp_path),
-        origin=SimpleNamespace(directory=tmp_path),
+        instance=SimpleNamespace(directory=tmp_path),
     )
     assert result.status == "pending"
     assert result.suggested_gates == ()
@@ -311,7 +314,7 @@ def test_missing_provider_returns_pending_without_selected_gates(
 
     result = select_gates(
         SelectGatesRequest(("qa-engineer",), tmp_path),
-        origin=SimpleNamespace(directory=tmp_path),
+        instance=SimpleNamespace(directory=tmp_path),
         global_config=config,
     )
 
@@ -329,7 +332,7 @@ def test_oversized_header_stops_before_decision(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
-            origin=SimpleNamespace(directory=tmp_path),
+            instance=SimpleNamespace(directory=tmp_path),
             service=DecisionService(client),
         )
 

@@ -217,13 +217,36 @@ materialization path are implemented separately from initialization.
    credential lookup uses only this boundary; secret-store tests use synthetic
    credentials and isolated filesystem roots. This is a storage/input boundary;
    `install.onboarding` owns the enrollment flow.
+- Project-local `.harpia/project.yml` is strict schema version 2: `schema_version`
+  must be the exact integer `2` (`2.0`, `true`, and `"2"` are rejected), and a
+  required `identity` carries opaque `family_id` (`fam_` plus 32 lowercase hex),
+  non-blank `family_name`, `instance_id` (`inst_` plus 32 lowercase hex),
+  `instance_role` (`master`/`worktree`), and `derived_from_instance_id` under
+  master/worktree cross-field rules. There is no `invocation_address` and no
+  branch field; the legacy path-bound origin resolver is gone.
+  `resolve_local_instance` in `src/harpia/config/project_origin.py` is the
+  single local discovery path: it climbs from the supplied path (a file
+  contributes its parent) to the nearest ancestor `.harpia/project.yml` and
+  returns the resolved `LocalInstance`. Marker presence is lexical, so a
+  nearest non-regular, dangling, dir-pointing, or unreadable marker — or a
+  non-directory `.harpia` — raises `LocalInstanceInvalidError` at that ancestor
+  and never climbs to a valid ancestor; symlinks are followed for type checks,
+  so a marker symlink to a regular file counts as a regular file. No registry,
+  Git, path, or name fallback is used. The duplicated hand-maintained
+  `templates/project/.harpia/project.yml` and its data-files entry are removed;
+  the `ProjectConfig` model and the producers are the sole source of the v2
+  format. No central coordination index, derivation prompt/flow, `sign_task`
+  file writing, findings persistence, or promote/resume/search operation is
+  implemented; creation flows still use the legacy installation-local registry
+  registration and rollback unchanged.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or registry writes. It asks for the repository
   name first. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
   supported harness directories are starter entries; any other root content
   selects adoption mode without inferring a stack. Both modes write validated
-  `.harpia/project.yml` and the context/task skeleton, plus the
+  schema-version-2 `.harpia/project.yml` with a freshly minted master identity
+  (`create_project_identity`) and the context/task skeleton, plus the
   context-reviewer and independent reviewer pair. Starter-only projects
   materialize planner as the primary onboarding agent; projects with existing
   code materialize adopter as primary. `harpia init` does not materialize
@@ -243,10 +266,14 @@ materialization path are implemented separately from initialization.
   are preserved. Init does not create `.harpia/agents/` or `.harpia/skills/`.
 - `harpia dev setup` is a separate typed CLI workflow for the Harpia checkout.
   It validates repository and canonical-library markers, requires the installed
-  managed core and configured global harness, writes normalized local
-  `.harpia/project.yml`, materializes the curated eleven-agent contributor
-  profile—including user-facing `architect` and `concept-tester`, delegated
-  implementation/reviewer roles, all five optional gates, and excluding
+  managed core and configured global harness, writes normalized schema-version-2
+  local `.harpia/project.yml` (a valid existing v2 identity is preserved, a
+  missing file mints a fresh identity, and a recognized integer-`1`
+  `schema_version` mapping is replaced wholesale by fresh v2 metadata, while a
+  symlinked, invalid/non-mapping, or future/non-integer `schema_version` file
+  fails closed without overwriting), materializes the curated eleven-agent
+  contributor profile—including user-facing `architect` and `concept-tester`,
+  delegated implementation/reviewer roles, all five optional gates, and excluding
   `adopter`/`planner`—and its registry-backed skills for the selected harness,
   and registers the checkout in the installation-local project registry. It applies the explicit Harpia
   development policy through the shared `ProjectPolicy` and effective resolver;
@@ -440,7 +467,14 @@ materialization path are implemented separately from initialization.
   Existing valid configuration timeout values are preserved during
   re-finalization; newly generated configuration uses 120 seconds for Ollaya
   requests and 30 seconds for Jev requests, with a 5-second connection timeout.
-- `decide_stack` is a read-only engine use case. It authenticates a project directory against local metadata and the installation registry, evaluates independent catalog-backed proposals with nested language/framework and data-model/database branches, preserves unresolved information, and performs no writes.
+- `decide_stack` is a read-only engine use case. It resolves the nearest local
+  instance through `resolve_local_instance` with no installation-registry or
+  `invocation_address` check, evaluates independent catalog-backed proposals
+  with nested language/framework and data-model/database branches, preserves
+  unresolved information, and performs no writes. The typed result carries the
+  `LocalInstance`; the interim MCP payload keeps the `origin` key with
+  `directory`, `family_id`, and `instance_id`. `decide_stack` remains
+  directory-bound until card 006.
 - MCP exposes `search_skills` and `load_skill` for contextual skills through
   typed `SearchSkillsRequest`/`LoadSkillRequest` dispatch to shared engine use
   cases. Search is case-insensitive, matches any supplied keyword against the
@@ -486,10 +520,12 @@ materialization path are implemented separately from initialization.
   `sign_task` tool accepts task-signature
   metadata and returns only the task ID and serialized header; signing and
   finalization are pure operations and do not write task files. MCP also exposes
-  `select_gates`, which reads and validates the current task's version-2 YAML
-  header locally, then asks the configured System One provider to classify supplied registered
-  optional gates. Definite `yes` gates are suggested, `no` gates are omitted,
-  and `unclear` gates are included with operator confirmation required; provider
+  `select_gates`, which resolves the nearest local instance (without consulting
+  the installation registry), reads and validates the current task's version-2
+  YAML header from the resolved instance root, then asks the configured System
+  One provider to classify supplied registered optional gates. Definite `yes`
+  gates are suggested, `no` gates are omitted, and `unclear` gates are included
+  with operator confirmation required; provider
   and setup failures return a manual-pending result. An empty available-gate
   list is a valid empty selection. Mixed valid and invalid gate IDs are still
   filtered rather than rejected, so a valid ID can reach the configured provider alongside an

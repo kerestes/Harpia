@@ -146,7 +146,13 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
     ]
     assert result.address == str(target.resolve())
     config = load_project_config(target / ".harpia" / "project.yml")
-    assert config.project.invocation_address == result.address
+    assert config.schema_version == 2
+    assert config.identity.instance_role == "master"
+    assert config.identity.derived_from_instance_id is None
+    assert config.identity.family_name == "demo"
+    assert config.identity.family_id.startswith("fam_")
+    assert config.identity.instance_id.startswith("inst_")
+    assert not hasattr(config.project, "invocation_address")
     assert config.harnesses == ["OpenCode"]
     assert config.policy is not None
     assert config.policy.unknown_operations == "approve"
@@ -366,7 +372,13 @@ def test_init_rejects_existing_harpia_project_before_policy_questions(
     (marker / "project.yml").write_text(
         "\n".join(
             (
-                "schema_version: 1",
+                "schema_version: 2",
+                "identity:",
+                "  family_id: fam_0123456789abcdef0123456789abcdef",
+                "  family_name: old",
+                "  instance_id: inst_0123456789abcdef0123456789abcdef",
+                "  instance_role: master",
+                "  derived_from_instance_id: null",
                 "project:",
                 "  name: old",
                 "stack:",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +19,8 @@ from pydantic import (
 
 Permission = Literal["allow", "approve", "deny"]
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+_FAMILY_ID = re.compile(r"fam_[0-9a-f]{32}\Z")
+_INSTANCE_ID = re.compile(r"inst_[0-9a-f]{32}\Z")
 
 
 class GitPolicy(BaseModel):
@@ -112,18 +115,96 @@ class AgentModelDeclaration(BaseModel):
         return normalized
 
 
+class ProjectIdentity(BaseModel):
+    """Opaque local family/instance identity; display names are not keys."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    family_id: str
+    family_name: str = Field(min_length=1)
+    instance_id: str
+    instance_role: Literal["master", "worktree"]
+    derived_from_instance_id: str | None = None
+
+    @field_validator("family_id")
+    @classmethod
+    def validate_family_id(cls, value: str) -> str:
+        if not _FAMILY_ID.fullmatch(value):
+            raise ValueError(
+                "family_id must be fam_ followed by 32 lowercase hex characters."
+            )
+        return value
+
+    @field_validator("instance_id")
+    @classmethod
+    def validate_instance_id(cls, value: str) -> str:
+        if not _INSTANCE_ID.fullmatch(value):
+            raise ValueError(
+                "instance_id must be inst_ followed by 32 lowercase hex characters."
+            )
+        return value
+
+    @field_validator("derived_from_instance_id")
+    @classmethod
+    def validate_derived_from_instance_id(cls, value: str | None) -> str | None:
+        if value is not None and not _INSTANCE_ID.fullmatch(value):
+            raise ValueError(
+                "derived_from_instance_id must be inst_ followed by "
+                "32 lowercase hex characters."
+            )
+        return value
+
+    @field_validator("family_name")
+    @classmethod
+    def normalize_family_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Family name must not be blank.")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_role_contract(self) -> ProjectIdentity:
+        if self.instance_role == "master":
+            if self.derived_from_instance_id is not None:
+                raise ValueError(
+                    "A master instance must not declare derived_from_instance_id."
+                )
+        else:
+            if self.derived_from_instance_id is None:
+                raise ValueError(
+                    "A worktree instance must declare derived_from_instance_id."
+                )
+            if self.derived_from_instance_id == self.instance_id:
+                raise ValueError(
+                    "A worktree instance must not derive from itself."
+                )
+        return self
+
+
+def create_project_identity(
+    family_name: str,
+    *,
+    family_id: str | None = None,
+    instance_id: str | None = None,
+    instance_role: Literal["master", "worktree"] = "master",
+    derived_from_instance_id: str | None = None,
+) -> ProjectIdentity:
+    """Mint a fresh local identity, or use injected IDs (tests/factories)."""
+
+    return ProjectIdentity(
+        family_id=family_id or f"fam_{uuid.uuid4().hex}",
+        family_name=family_name,
+        instance_id=instance_id or f"inst_{uuid.uuid4().hex}",
+        instance_role=instance_role,
+        derived_from_instance_id=derived_from_instance_id,
+    )
+
+
 class ProjectInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1)
     description: str = ""
-    invocation_address: str | None = None
-
-    @property
-    def address(self) -> str | None:
-        """Compatibility accessor for the normalized invocation address."""
-
-        return self.invocation_address
 
     @field_validator("name")
     @classmethod
@@ -191,7 +272,8 @@ class ProjectConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal[1]
+    schema_version: Literal[2]
+    identity: ProjectIdentity
     project: ProjectInfo
     stack: StackSelection
     harnesses: list[str]
@@ -199,6 +281,16 @@ class ProjectConfig(BaseModel):
     policy: ProjectPolicy | None = None
     agents: list[AgentModelDeclaration] = Field(default_factory=list)
     agent_inventory: list[AgentSkillInventory] = Field(default_factory=list)
+
+    @field_validator("schema_version", mode="before")
+    @classmethod
+    def validate_schema_version(cls, value: object) -> object:
+        # Exact-integer policy: only int 2 loads. `type(...) is int` rejects
+        # 2.0, "2", and True (bool is an int subclass, so isinstance would
+        # not be strict enough despite True != 2 here).
+        if type(value) is not int or value != 2:
+            raise ValueError("schema_version must be the integer 2.")
+        return value
 
     @model_validator(mode="after")
     def validate_project_contract(self) -> ProjectConfig:
@@ -233,6 +325,9 @@ def load_project_config(path: Path) -> ProjectConfig:
         raw_data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except OSError as exc:
         raise ProjectConfigError(f"Cannot read Harpia project config: {path}") from exc
+    except UnicodeDecodeError as exc:
+        message = f"Invalid YAML in Harpia project config: {path}"
+        raise ProjectConfigError(message) from exc
     except yaml.YAMLError as exc:
         message = f"Invalid YAML in Harpia project config: {path}"
         raise ProjectConfigError(message) from exc
@@ -255,16 +350,3 @@ def load_project_config(path: Path) -> ProjectConfig:
         return config
     except (ValidationError, ValueError) as exc:
         raise ProjectConfigError(f"Invalid Harpia project config: {path}") from exc
-
-
-def find_project_root(start: Path) -> Path | None:
-    """Find the nearest directory containing `.harpia/project.yml`."""
-
-    candidate = start.expanduser().resolve()
-    if candidate.is_file():
-        candidate = candidate.parent
-
-    for directory in (candidate, *candidate.parents):
-        if (directory / ".harpia" / "project.yml").is_file():
-            return directory
-    return None

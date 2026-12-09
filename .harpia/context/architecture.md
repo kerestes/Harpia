@@ -119,14 +119,19 @@ automatically materialize a resolved stack skill plan.
 ```text
 MCP decide_stack(directory, description)
   -> typed DecideStackRequest
-  -> trusted project-origin resolution (metadata + registry)
+  -> local instance resolution (resolve_local_instance; no registry)
   -> validated catalog and configured System One provider settings
   -> sequential factual questions and independent candidate scoring
   -> typed DecideStackResult
   -> structured MCP presentation
 ```
 
-The decision use case accepts only a trusted project directory and description.
+The decision use case accepts a directory and description, resolves the nearest
+local instance through `resolve_local_instance`, and carries that
+`LocalInstance` in its typed result; the installation registry and the removed
+`invocation_address` check play no part. The interim MCP payload keeps the
+`origin` key with `directory`, `family_id`, and `instance_id`. `decide_stack`
+remains directory-bound until card 006 removes project context from it.
 It keeps backend language/framework, frontend mode/technology, data model/database,
 and auxiliary-store proposals separate; nested branches require their selected
 context, and explicit no-database/no-auxiliary sentinels remain distinct from
@@ -280,16 +285,18 @@ the task ID and serialized header.
 ```text
 MCP select_gates(available_gate_ids, directory)
   -> typed SelectGatesRequest
-  -> trusted project-origin resolution
-  -> local current-task version-2 header validation
+  -> local instance resolution (resolve_local_instance; no registry)
+  -> local current-task version-2 header validation at the resolved root
   -> registered optional-gate filtering
   -> configured System One multi-answer decision
   -> typed selected or manual-pending result
 ```
 
-The selector reads only the current task's YAML front matter; it does not send
-the task body to the configured provider. Header delimiters must be complete `---` lines, and
-parsed metadata is checked against the task-signing contract before use. An
+The selector resolves the local instance first (the installation registry is
+not consulted), reads only that resolved root's current task YAML front matter,
+and does not send the task body to the configured provider. Header delimiters
+must be complete `---` lines, and parsed metadata is checked against the
+task-signing contract before use. An
 empty available-gate list returns a valid empty selection. For eligible gates,
 `yes` is suggested, `no` is omitted, and `unclear` is included and requires
 operator confirmation. Provider/configuration failures return `pending` for manual
@@ -322,7 +329,8 @@ Initialization stops before interaction or writes if any `.harpia` path or a
 root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
-inference. Both modes write local `.harpia/project.yml`, context/task files,
+inference. Both modes write local schema-version-2 `.harpia/project.yml` with a
+freshly minted master identity, context/task files,
 context-reviewer and reviewer-pair artifacts, and only the mode-selected
 onboarding agent for the selected harness. Starter-only projects materialize
 planner as the primary onboarding agent; adoption-mode projects materialize
@@ -378,7 +386,11 @@ The project registry is a schema-version-1 YAML document at
 address, name, selected harness, semantic policy, and one or two project-scoped
 agent/model declarations. Production initialization obtains the managed root
 from the canonical installation path helper rather than from a caller-provided
-registry path. Conflicting or duplicate records stop initialization.
+registry path. Conflicting or duplicate records stop initialization. This
+legacy registry remains creation-time registration only (with its existing
+rollback semantics); it is not consulted by `decide_stack` or `select_gates`,
+which resolve through `resolve_local_instance`. No central coordination index
+exists yet.
 
 After a successful `implement_stack` operation, the selected onboarding agent
 explicitly calls context-reviewer with a bootstrap/refresh prompt. The
@@ -405,8 +417,12 @@ harpia dev setup
 
 `dev setup` is separate from `harpia init`. It validates repository and
 canonical-library markers before writes, creates or normalizes
-`.harpia/project.yml`, materializes the eleven-agent contributor profile—
-including user-facing `architect` and `concept-tester`, all five optional gates,
+schema-version-2 `.harpia/project.yml` (preserving a valid existing v2 identity,
+minting a fresh one when absent, replacing only a recognized integer-`1`
+file wholesale, and failing closed without overwriting on a symlinked,
+invalid/non-mapping, or future/non-integer file), materializes the eleven-agent
+contributor profile—including user-facing `architect` and `concept-tester`, all
+five optional gates,
 and excluding `adopter` and `planner`—and its registered
 skills for the configured OpenCode, Codex, or Claude Code harness, and registers
 the checkout in `<managed-root>/runtime/projects.yml`. The profile uses one
@@ -909,7 +925,11 @@ not invoked in this environment.
 - `config` separates user-global settings from project-local metadata, owns the
   installation-local project registry and canonical managed/virtual-environment
   paths, and keeps path lookup dependency-light through lazy `platformdirs`
-  loading. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
+  loading. `project_config` owns the strict schema-version-2 project format
+  (required opaque identity, exact-integer `schema_version`); `project_origin`
+  owns `resolve_local_instance`, the single nearest-ancestor local resolution
+  whose lexical marker-presence rule fails closed on a non-regular nearest
+  marker instead of climbing. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
   `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
   credential reference, while `none` requires a null endpoint and model and
   allows an omitted or null reference. The shared decider factory turns explicit

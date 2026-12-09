@@ -18,9 +18,11 @@ from harpia.config.project_config import (
     AgentSkillInventory,
     LibraryVersions,
     ProjectConfig,
+    ProjectIdentity,
     ProjectInfo,
     ProjectPolicy,
     StackSelection,
+    create_project_identity,
     load_project_config,
 )
 from harpia.config.project_registry import (
@@ -74,6 +76,46 @@ def _is_harpia_checkout(root: Path) -> bool:
     )
 
 
+def _existing_identity(config_path: Path) -> ProjectConfig | None:
+    """Return a valid existing v2 config, treating recognized v1 as absent.
+
+    Returns ``None`` when no file exists or when the file is a recognized
+    schema-version-1 mapping (replaced wholesale by generated v2 metadata).
+    Any other unreadable, non-mapping, unrecognized-version, or symlinked
+    metadata fails closed without overwriting.
+    """
+
+    if config_path.is_symlink():
+        raise DeveloperSetupError(
+            f"Existing Harpia project metadata is a symlink: {config_path}"
+        )
+    if not config_path.exists():
+        return None
+    try:
+        raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise DeveloperSetupError(
+            f"Existing Harpia project metadata is invalid: {config_path}"
+        ) from exc
+    if not isinstance(raw, dict):
+        raise DeveloperSetupError(
+            f"Existing Harpia project metadata is invalid: {config_path}"
+        )
+    schema_version = raw.get("schema_version")
+    if type(schema_version) is int and schema_version == 1:
+        return None
+    if type(schema_version) is not int or schema_version != 2:
+        raise DeveloperSetupError(
+            f"Existing Harpia project metadata is invalid: {config_path}"
+        )
+    try:
+        return load_project_config(config_path)
+    except ValueError as exc:
+        raise DeveloperSetupError(
+            f"Existing Harpia project metadata is invalid: {config_path}"
+        ) from exc
+
+
 def _project_config(
     root: Path,
     harness: str,
@@ -81,29 +123,17 @@ def _project_config(
     inventory: list[AgentSkillInventory],
 ) -> ProjectConfig:
     config_path = root / ".harpia" / "project.yml"
-    existing: ProjectConfig | None = None
-    if config_path.exists() or config_path.is_symlink():
-        try:
-            existing = load_project_config(config_path)
-        except ValueError as exc:
-            raise DeveloperSetupError(
-                f"Existing Harpia project metadata is invalid: {config_path}"
-            ) from exc
-        if (
-            existing.project.invocation_address is not None
-            and str(Path(existing.project.invocation_address).expanduser().resolve())
-            != str(root)
-        ):
-            raise DeveloperSetupError(
-                "Existing Harpia project metadata belongs to another directory."
-            )
+    existing = _existing_identity(config_path)
+    identity: ProjectIdentity = (
+        existing.identity if existing else create_project_identity("harpia")
+    )
 
     return ProjectConfig(
-        schema_version=1,
+        schema_version=2,
+        identity=identity,
         project=ProjectInfo(
             name="harpia",
             description=(existing.project.description if existing else ""),
-            invocation_address=str(root),
         ),
         stack=existing.stack if existing else StackSelection(),
         harnesses=[harness],

@@ -117,7 +117,6 @@ where = ["src"]
 "share/harpia/templates/global" = ["templates/global/config.yml", "templates/global/README.md"]
 "share/harpia/templates/project" = ["templates/project/AGENTS.md"]
 "share/harpia/templates/stacks" = ["templates/stacks/README.md"]
-"share/harpia/templates/project/.harpia" = ["templates/project/.harpia/project.yml"]
 "share/harpia/templates/project/.harpia/context" = [
   "templates/project/.harpia/context/index.md",
   "templates/project/.harpia/context/current_state.md",

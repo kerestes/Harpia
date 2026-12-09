@@ -296,7 +296,14 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
     (project / ".harpia/project.yml").write_text(
-        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "schema_version: 2\n"
+        "identity:\n"
+        "  family_id: fam_0123456789abcdef0123456789abcdef\n"
+        "  family_name: Example\n"
+        "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
+        "  instance_role: master\n"
+        "  derived_from_instance_id: null\n"
+        "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: [OpenCode]\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
@@ -389,7 +396,14 @@ def test_implement_stack_rejects_unavailable_global_config_before_writes(
     (project / ".harpia").mkdir(parents=True)
     config = project / ".harpia/project.yml"
     config.write_text(
-        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "schema_version: 2\n"
+        "identity:\n"
+        "  family_id: fam_0123456789abcdef0123456789abcdef\n"
+        "  family_name: Example\n"
+        "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
+        "  instance_role: master\n"
+        "  derived_from_instance_id: null\n"
+        "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
@@ -431,7 +445,14 @@ def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
     (project / ".harpia/project.yml").write_text(
-        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "schema_version: 2\n"
+        "identity:\n"
+        "  family_id: fam_0123456789abcdef0123456789abcdef\n"
+        "  family_name: Example\n"
+        "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
+        "  instance_role: master\n"
+        "  derived_from_instance_id: null\n"
+        "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
@@ -471,7 +492,14 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
     (project / ".harpia").mkdir(parents=True)
     config = project / ".harpia/project.yml"
     config.write_text(
-        "schema_version: 1\nproject:\n  name: Example\n  description: ''\n"
+        "schema_version: 2\n"
+        "identity:\n"
+        "  family_id: fam_0123456789abcdef0123456789abcdef\n"
+        "  family_name: Example\n"
+        "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
+        "  instance_role: master\n"
+        "  derived_from_instance_id: null\n"
+        "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",

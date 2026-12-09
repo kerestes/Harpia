@@ -97,7 +97,11 @@ def result_payload(result: DecideStackResult) -> dict[str, Any]:
     """Present the typed engine result as protocol-safe structured data."""
 
     return {
-        "origin": {"directory": str(result.origin.directory)},
+        "origin": {
+            "directory": str(result.instance.directory),
+            "family_id": result.instance.identity.family_id,
+            "instance_id": result.instance.identity.instance_id,
+        },
         "backend_languages": _jsonable(result.backend_languages),
         "backend_frameworks": _jsonable(result.backend_frameworks),
         "frontend_modes": _jsonable(result.frontend_modes),

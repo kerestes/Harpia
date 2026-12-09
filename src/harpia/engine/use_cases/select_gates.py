@@ -8,7 +8,7 @@ from typing import Literal, cast
 
 from harpia.agents.loader import load_agent_registry
 from harpia.config.global_config import GlobalConfig, load_global_config
-from harpia.config.project_origin import ProjectOrigin, resolve_project_origin
+from harpia.config.project_origin import LocalInstance, resolve_local_instance
 from harpia.decider.factory import create_decision_service
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import SelectGatesRequest
@@ -31,15 +31,17 @@ class GateSelectionError(ValueError):
 def select_gates(
     request: SelectGatesRequest,
     *,
-    origin: ProjectOrigin | None = None,
+    instance: LocalInstance | None = None,
     global_config: GlobalConfig | None = None,
     service: DecisionService | None = None,
     registry_root: Path | None = None,
 ) -> GateSelectionResult:
     """Classify only supplied, canonically registered optional gate IDs."""
-    resolved_origin = origin or resolve_project_origin(request.project_directory)
+    resolved_instance = instance or resolve_local_instance(
+        request.project_directory
+    )
     try:
-        header = load_current_task_header(resolved_origin.directory)
+        header = load_current_task_header(resolved_instance.directory)
     except TaskHeaderError as exc:
         raise GateSelectionError("Current task metadata is unusable") from exc
     registry = load_agent_registry(registry_root)

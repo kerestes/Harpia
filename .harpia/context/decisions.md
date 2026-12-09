@@ -62,6 +62,29 @@
   unrelated native files, require explicit replacement confirmation, and roll back
   generated project files when registration fails. Do not create context/task
   scaffolding or an MCP adapter for this CLI workflow.
+- Make project configuration a clean break at schema version 2 with no backward
+  compatibility: only schema v2 loads, `identity` is required (opaque family and
+  instance IDs, display name, `master`/`worktree` role with its cross-field
+  rules, and no branch field), and `invocation_address` plus the legacy
+  path-bound origin resolver are removed. Generic projects get no upgrade path.
+- Keep the sole v1 exception in `harpia dev setup`: its peek replaces a
+  recognized integer-`1` `schema_version` mapping wholesale with fresh v2
+  metadata through that command's normal bounded rewrite. This is not loader
+  compatibility and not a migration helper. A symlinked, invalid/non-mapping, or
+  future/non-integer `schema_version` file fails closed without overwriting.
+- Use one strict-int `schema_version` policy: the loader accepts only integer
+  `2` (`2.0`, `true`, and `"2"` are rejected), and the `dev setup` peek
+  recognizes only integer `1` for replacement (`1.0` fails closed).
+- Resolve local instances by lexical marker presence: the nearest ancestor's
+  `.harpia/project.yml` governs, and a lexically present non-regular, dangling,
+  dir-pointing, or unreadable marker — or a non-directory `.harpia` — fails
+  invalid at that ancestor without climbing to a valid ancestor. Symlinks are
+  followed for type checks in resolution (a symlink to a regular file counts as
+  regular), while `dev setup` separately rejects a symlinked `project.yml`
+  before any write-through.
+- Resolve `decide_stack` and `select_gates` through local instance resolution
+  without consulting the installation registry; `decide_stack` remains
+  directory-bound until card 006.
 - Keep project policy local to project metadata and the installation-local core
   registry; `harpia init` must not modify installation-wide configuration.
   Represent the approved `free-with-git-restrictions` policy by semantic
@@ -82,7 +105,7 @@
   fixed-value prompts show only their permitted value. The accepted `R2-001`
   residual remains unresolved: focused tests do not assert all permission
   descriptions or prompt/summary spacing.
-- Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
+- Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. This installation-local registry schema is distinct from the schema-version-2 project config and remains creation-time registration (with existing rollback semantics) only; `decide_stack` and `select_gates` no longer consult it. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
   write boundary. It validates root-contained paths, rejects symlinked lexical
   parents before resolving planned targets, preserves pre-existing files unless
@@ -364,11 +387,12 @@
   Deterministic Jev tests use injected or mocked transports,
   synthetic credentials, and fake stores; no live provider call is part of the
   runtime verification.
-- Implement `decide_stack` as a read-only engine use case requiring a registered
-  project origin and returning separate catalog-backed proposals, evidence,
-  assumptions, missing information, and next questions. It must not write files,
-  mutate registry/configuration, approve complete compatibility, or generate a
-  stack.
+- Implement `decide_stack` as a read-only engine use case resolving the nearest
+  local instance (no registered-project or registry requirement) and returning
+  separate catalog-backed proposals, evidence, assumptions, missing
+  information, and next questions. It remains directory-bound until card 006.
+  It must not write files, mutate registry/configuration, approve complete
+  compatibility, or generate a stack.
 - Keep version-2 task-signature metadata pure and deterministic. Normalize and
   validate caller-supplied task kind and lineage, cap explicit keywords at 15
   values and 64 characters per value, and cap fallback keywords at 15 after
@@ -401,9 +425,10 @@
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
   `directory` and `description`, while the project-independent
   `list_stack_catalog` and `check_stack_compatibility` tools expose catalog
-  discovery and individual support lookup. Keep catalog, origin, and decider
-  logic in the engine. The catalog listing is argument-free and limited to
-  `language`, `framework`, `database`, and `auxiliary_store`, with canonical
+  discovery and individual support lookup. Keep catalog, local-instance
+  resolution, and decider logic in the engine. The catalog listing is
+  argument-free and limited to `language`, `framework`, `database`, and
+  `auxiliary_store`, with canonical
   string `id`/`label` entries. Both catalog tools publish explicit closed output
   schemas; compatibility declares nullable fields and `available_ids` rather
   than exposing inferred open objects. The support lookup accepts exactly
@@ -813,6 +838,14 @@
 
 ## Open
 
+- The architectural migration remains in progress under the temporary
+  `architectural_migration.md` until its card-011 closure; the central
+  coordination index, same-name derivation prompts/flows, automatic worktree
+  derivation, removal of `decide_stack`'s directory binding, `sign_task` file
+  writing, findings persistence/`resume_findings`, `promote_task`, and
+  past-task search are future work, not implemented by cards 001 and its
+  correction. Decisions still listed there as open inside their cards remain
+  unresolved.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation

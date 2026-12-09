@@ -13,7 +13,13 @@ from harpia.engine.use_cases.decide_stack import TechnologyProposal
 
 def fake_result() -> SimpleNamespace:
     return SimpleNamespace(
-        origin=SimpleNamespace(directory=Path("/tmp/project")),
+        instance=SimpleNamespace(
+            directory=Path("/tmp/project"),
+            identity=SimpleNamespace(
+                family_id="fam_0123456789abcdef0123456789abcdef",
+                instance_id="inst_0123456789abcdef0123456789abcdef",
+            ),
+        ),
         backend_languages=(TechnologyProposal("python", "Python", "technology", 0.9),),
         backend_frameworks=(),
         frontend_modes=(),
@@ -53,7 +59,11 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
     request = seen[0]
     assert request.project_directory == Path("~/project").expanduser()
     assert request.project_description == "A web application"
-    assert result.data["origin"] == {"directory": "/tmp/project"}
+    assert result.data["origin"] == {
+        "directory": "/tmp/project",
+        "family_id": "fam_0123456789abcdef0123456789abcdef",
+        "instance_id": "inst_0123456789abcdef0123456789abcdef",
+    }
     assert result.data["data_models"][0]["selection_kind"] == "selection_sentinel"
     assert result.data["missing_information"] == ["auxiliary store"]
 
@@ -144,7 +154,7 @@ async def test_decide_stack_rejects_invalid_schema_without_echoing_value() -> No
 
 
 @pytest.mark.asyncio
-async def test_decide_stack_reports_actual_unregistered_origin(
+async def test_decide_stack_reports_actual_missing_local_instance(
     tmp_path: Path,
 ) -> None:
     async with Client(server.mcp) as client:

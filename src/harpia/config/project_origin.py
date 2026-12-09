@@ -1,68 +1,97 @@
-"""Trusted resolution of an initialized Harpia project."""
+"""Local resolution of a Harpia project instance by nearest metadata ancestor."""
 
 from __future__ import annotations
 
+import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from .paths import managed_installation_path
-from .project_config import ProjectConfig, ProjectConfigError, load_project_config
-from .project_registry import (
-    ProjectRegistryError,
-    RegisteredProject,
-    load_registry,
-    registry_path,
+from .project_config import (
+    ProjectConfig,
+    ProjectConfigError,
+    ProjectIdentity,
+    load_project_config,
 )
 
 
-class ProjectOriginError(ValueError):
-    """The requested directory is not a registered Harpia project."""
+class LocalInstanceNotFoundError(ValueError):
+    """The supplied path does not exist or has no Harpia instance ancestor."""
+
+
+class LocalInstanceInvalidError(ValueError):
+    """The nearest Harpia instance metadata is unreadable or invalid."""
 
 
 @dataclass(frozen=True)
-class ProjectOrigin:
+class LocalInstance:
     directory: Path
     metadata: ProjectConfig
-    registration: RegisteredProject
+
+    @property
+    def identity(self) -> ProjectIdentity:
+        return self.metadata.identity
 
 
-def resolve_project_origin(
-    project_directory: Path,
-    *,
-    managed_root: Path | None = None,
-    registry: Path | None = None,
-) -> ProjectOrigin:
-    """Resolve and authenticate a project against local metadata and registry."""
-    directory = project_directory.expanduser().resolve()
-    if not directory.is_dir():
-        raise ProjectOriginError(f"Project directory is not a directory: {directory}")
-    try:
-        metadata = load_project_config(directory / ".harpia" / "project.yml")
-    except ProjectConfigError as exc:
-        raise ProjectOriginError(str(exc)) from exc
-    address = str(directory)
-    if (
-        metadata.project.invocation_address is None
-        or str(Path(metadata.project.invocation_address).expanduser().resolve())
-        != address
-    ):
-        raise ProjectOriginError("Project metadata does not match its directory")
-    registry_path_value = registry or registry_path(
-        (managed_root or _default_managed_root()).expanduser().resolve()
+def resolve_local_instance(directory: Path) -> LocalInstance:
+    """Resolve the nearest ancestor carrying valid Harpia local metadata.
+
+    Discovery climbs from the supplied path (a file contributes its parent)
+    to the nearest `.harpia/project.yml`. Nearest invalid metadata fails
+    closed and shadows valid ancestors above it; there is no registry,
+    Git, path, or name fallback.
+    """
+
+    supplied = directory.expanduser()
+    if not supplied.exists():
+        raise LocalInstanceNotFoundError(
+            f"Local instance path does not exist: {supplied}"
+        )
+    candidate = supplied.resolve()
+    if candidate.is_file():
+        candidate = candidate.parent
+
+    for ancestor in (candidate, *candidate.parents):
+        harpia_dir = ancestor / ".harpia"
+        marker = harpia_dir / "project.yml"
+        invalid_message = f"Invalid Harpia local instance metadata: {marker}"
+
+        # Marker presence is lexical: a `.harpia` entry that exists (including
+        # a symlink) but is not a directory, or is unreadable, is invalid
+        # metadata at this ancestor and must never be climbed past. Symlinks
+        # are followed for type checks, so a `.harpia` symlink to a directory
+        # and a `project.yml` symlink to a regular file count as their targets.
+        try:
+            os.lstat(harpia_dir)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise LocalInstanceInvalidError(invalid_message) from exc
+        try:
+            harpia_stat = os.stat(harpia_dir)
+        except OSError as exc:
+            raise LocalInstanceInvalidError(invalid_message) from exc
+        if not stat.S_ISDIR(harpia_stat.st_mode):
+            raise LocalInstanceInvalidError(invalid_message)
+
+        try:
+            os.lstat(marker)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise LocalInstanceInvalidError(invalid_message) from exc
+        try:
+            marker_stat = os.stat(marker)
+        except OSError as exc:
+            raise LocalInstanceInvalidError(invalid_message) from exc
+        if not stat.S_ISREG(marker_stat.st_mode):
+            raise LocalInstanceInvalidError(invalid_message)
+
+        try:
+            metadata = load_project_config(marker)
+        except ProjectConfigError as exc:
+            raise LocalInstanceInvalidError(str(exc)) from exc
+        return LocalInstance(ancestor, metadata)
+    raise LocalInstanceNotFoundError(
+        f"No Harpia local instance metadata found for: {supplied}"
     )
-    try:
-        loaded = load_registry(registry_path_value)
-    except ProjectRegistryError as exc:
-        raise ProjectOriginError(str(exc)) from exc
-    matches = [
-        item
-        for item in loaded.projects
-        if str(Path(item.address).expanduser().resolve()) == address
-    ]
-    if len(matches) != 1:
-        raise ProjectOriginError("Project is not registered exactly once")
-    return ProjectOrigin(directory, metadata, matches[0])
-
-
-def _default_managed_root() -> Path:
-    return managed_installation_path()

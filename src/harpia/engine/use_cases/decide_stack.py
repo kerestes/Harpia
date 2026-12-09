@@ -8,7 +8,7 @@ from typing import Any
 from harpia.catalog.loader import load_catalog
 from harpia.catalog.models import Catalog
 from harpia.config.global_config import GlobalConfig, load_global_config
-from harpia.config.project_origin import ProjectOrigin, resolve_project_origin
+from harpia.config.project_origin import LocalInstance, resolve_local_instance
 from harpia.decider.contracts import (
     ChoiceDecision,
     Decision,
@@ -35,7 +35,7 @@ class TechnologyProposal:
 
 @dataclass(frozen=True)
 class DecideStackResult:
-    origin: ProjectOrigin
+    instance: LocalInstance
     backend_languages: tuple[TechnologyProposal, ...] = ()
     backend_frameworks: tuple[TechnologyProposal, ...] = ()
     frontend_modes: tuple[TechnologyProposal, ...] = ()
@@ -80,13 +80,15 @@ def decide_stack(
     request: DecideStackRequest,
     *,
     catalog: Catalog | None = None,
-    origin: ProjectOrigin | None = None,
+    instance: LocalInstance | None = None,
     global_config: GlobalConfig | None = None,
     service: DecisionService | None = None,
 ) -> DecideStackResult:
     if not request.project_description.strip():
         raise DecideStackError("Project description must not be blank")
-    resolved_origin = origin or resolve_project_origin(request.project_directory)
+    resolved_instance = instance or resolve_local_instance(
+        request.project_directory
+    )
     loaded_catalog = catalog or load_catalog()
     config = (
         global_config
@@ -259,7 +261,7 @@ def decide_stack(
     if not auxiliary:
         missing.append("auxiliary store")
     return DecideStackResult(
-        resolved_origin,
+        resolved_instance,
         backend_languages,
         backend_frameworks,
         frontend_modes,

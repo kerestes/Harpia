@@ -34,6 +34,7 @@ from harpia.config.project_config import (
     ProjectInfo,
     ProjectPolicy,
     StackSelection,
+    create_project_identity,
     load_project_config,
 )
 from harpia.config.project_registry import (
@@ -406,8 +407,9 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         for agent_id in initial_agent_ids
     ]
     config = ProjectConfig(
-        schema_version=1,
-        project=ProjectInfo(name=name, invocation_address=address),
+        schema_version=2,
+        identity=create_project_identity(name),
+        project=ProjectInfo(name=name),
         stack=StackSelection(id=None, catalog_version=None),
         harnesses=[global_config.harness.name],
         libraries=LibraryVersions(agents_version=None, skills_version=None),

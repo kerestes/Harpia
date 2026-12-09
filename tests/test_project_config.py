@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
 import harpia.config.global_config as global_config
 import harpia.config.resources as resources
@@ -11,17 +12,35 @@ from harpia.config.global_config import (
 )
 from harpia.config.project_config import (
     ProjectConfigError,
-    find_project_root,
+    create_project_identity,
     load_project_config,
 )
 from harpia.config.resources import resource_root
+
+FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
+INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
+DERIVED_FROM_ID = "inst_fedcba9876543210fedcba9876543210"
+
+
+def _identity_yaml(role: str = "master", derived: str = "null") -> str:
+    return (
+        "identity:\n"
+        f"  family_id: {FAMILY_ID}\n"
+        "  family_name: synthetic-project\n"
+        f"  instance_id: {INSTANCE_ID}\n"
+        f"  instance_role: {role}\n"
+        f"  derived_from_instance_id: {derived}\n"
+    )
 
 
 def test_project_config_loads_synthetic_configuration(tmp_path: Path) -> None:
     path = tmp_path / "project.yml"
     path.write_text(
         """
-schema_version: 1
+schema_version: 2
+"""
+        + _identity_yaml()
+        + """
 project:
   name: synthetic-project
 stack:
@@ -31,15 +50,21 @@ harnesses: []
 libraries:
   agents_version: null
   skills_version: null
-""".strip(),
+""".lstrip("\n"),
         encoding="utf-8",
     )
 
     config = load_project_config(path)
 
-    assert config.schema_version == 1
+    assert config.schema_version == 2
+    assert config.identity.family_id == FAMILY_ID
+    assert config.identity.family_name == "synthetic-project"
+    assert config.identity.instance_id == INSTANCE_ID
+    assert config.identity.instance_role == "master"
+    assert config.identity.derived_from_instance_id is None
     assert config.project.name == "synthetic-project"
     assert config.stack.id is None
+    assert not hasattr(config.project, "invocation_address")
 
 
 def test_invalid_project_config_is_rejected(tmp_path: Path) -> None:
@@ -53,8 +78,9 @@ def test_invalid_project_config_is_rejected(tmp_path: Path) -> None:
 def test_project_name_must_not_be_blank(tmp_path: Path) -> None:
     path = tmp_path / "project.yml"
     path.write_text(
-        """
-schema_version: 1
+        "schema_version: 2\n"
+        + _identity_yaml()
+        + """
 project:
   name: "   "
 stack:
@@ -64,7 +90,7 @@ harnesses: []
 libraries:
   agents_version: null
   skills_version: null
-""".strip(),
+""".lstrip("\n"),
         encoding="utf-8",
     )
 
@@ -75,8 +101,9 @@ libraries:
 def test_selected_stack_requires_catalog_version(tmp_path: Path) -> None:
     path = tmp_path / "project.yml"
     path.write_text(
-        """
-schema_version: 1
+        "schema_version: 2\n"
+        + _identity_yaml()
+        + """
 project:
   name: example
 stack:
@@ -86,27 +113,12 @@ harnesses: []
 libraries:
   agents_version: null
   skills_version: null
-""".strip(),
+""".lstrip("\n"),
         encoding="utf-8",
     )
 
     with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
         load_project_config(path)
-
-
-def test_find_project_root_walks_to_project_marker(tmp_path: Path) -> None:
-    project_root = tmp_path / "project"
-    nested_path = project_root / "src" / "harpia"
-    nested_path.mkdir(parents=True)
-    marker = project_root / ".harpia" / "project.yml"
-    marker.parent.mkdir()
-    marker.write_text("schema_version: 1\n", encoding="utf-8")
-
-    assert find_project_root(nested_path) == project_root
-
-
-def test_find_project_root_returns_none_outside_project(tmp_path: Path) -> None:
-    assert find_project_root(tmp_path) is None
 
 
 def test_resource_root_finds_repository_content() -> None:
@@ -534,7 +546,9 @@ def test_git_policy_uses_refined_repository_groups() -> None:
 def test_agent_inventory_rejects_unknown_canonical_agents(tmp_path: Path) -> None:
     path = tmp_path / "project.yml"
     path.write_text(
-        "schema_version: 1\nproject:\n  name: example\n"
+        "schema_version: 2\n"
+        + _identity_yaml()
+        + "project:\n  name: example\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n"
         "agent_inventory:\n  - agent_id: invented-agent\n    required_skill_ids: []\n",
@@ -593,7 +607,14 @@ def test_policy_accepts_delegation_and_defaults_secrets_to_allow() -> None:
 
     project = ProjectConfig.model_validate(
         {
-            "schema_version": 1,
+            "schema_version": 2,
+            "identity": {
+                "family_id": FAMILY_ID,
+                "family_name": "fixture",
+                "instance_id": INSTANCE_ID,
+                "instance_role": "master",
+                "derived_from_instance_id": None,
+            },
             "project": {"name": "fixture"},
             "stack": {"id": None, "catalog_version": None},
             "harnesses": ["OpenCode"],
@@ -611,3 +632,141 @@ def test_policy_accepts_delegation_and_defaults_secrets_to_allow() -> None:
     assert policy.secrets == "allow"
     assert ProjectPolicy.free_with_git_restrictions().subagent_spawning == "allow"
     assert ProjectPolicy.free_with_git_restrictions().secrets == "allow"
+
+
+def _project_document(**overrides: object) -> dict[str, object]:
+    document: dict[str, object] = {
+        "schema_version": 2,
+        "identity": {
+            "family_id": FAMILY_ID,
+            "family_name": "synthetic-project",
+            "instance_id": INSTANCE_ID,
+            "instance_role": "master",
+            "derived_from_instance_id": None,
+        },
+        "project": {"name": "synthetic-project"},
+        "stack": {"id": None, "catalog_version": None},
+        "harnesses": [],
+        "libraries": {"agents_version": None, "skills_version": None},
+    }
+    identity = dict(document["identity"])  # type: ignore[arg-type]
+    for key, value in overrides.items():
+        if key.startswith("identity_"):
+            identity[key.removeprefix("identity_")] = value
+        else:
+            document[key] = value
+    document["identity"] = identity
+    return document
+
+
+def _write_document(tmp_path: Path, document: object) -> Path:
+    path = tmp_path / "project.yml"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def test_project_config_rejects_schema_version_1(tmp_path: Path) -> None:
+    path = _write_document(
+        tmp_path,
+        _project_document(schema_version=1, identity={}),
+    )
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
+
+
+@pytest.mark.parametrize("schema_version", [2.0, True, "2"])
+def test_project_config_requires_exact_int_schema_version_2(
+    tmp_path: Path, schema_version: object
+) -> None:
+    path = _write_document(tmp_path, _project_document(schema_version=schema_version))
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
+
+
+def test_project_config_requires_identity(tmp_path: Path) -> None:
+    document = _project_document()
+    del document["identity"]
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(_write_document(tmp_path, document))
+
+
+def test_project_config_loads_valid_worktree_identity(tmp_path: Path) -> None:
+    path = _write_document(
+        tmp_path,
+        _project_document(
+            identity_instance_role="worktree",
+            identity_derived_from_instance_id=DERIVED_FROM_ID,
+        ),
+    )
+
+    config = load_project_config(path)
+
+    assert config.identity.instance_role == "worktree"
+    assert config.identity.derived_from_instance_id == DERIVED_FROM_ID
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"identity_family_id": "family-1"},
+        {"identity_family_id": "fam_short"},
+        {"identity_family_id": "fam_0123456789ABCDEF0123456789abcdef"},
+        {"identity_family_id": "inst_0123456789abcdef0123456789abcdef"},
+        {"identity_instance_id": "instance-1"},
+        {"identity_instance_id": "inst_0123456789abcdef0123456789abcde"},
+        {"identity_instance_id": "fam_0123456789abcdef0123456789abcdef"},
+        {"identity_family_name": "   "},
+        {"identity_family_name": ""},
+        {"identity_instance_role": "branch"},
+        {"identity_derived_from_instance_id": DERIVED_FROM_ID},
+        {"identity_instance_role": "worktree"},
+        {
+            "identity_instance_role": "worktree",
+            "identity_derived_from_instance_id": INSTANCE_ID,
+        },
+        {
+            "identity_instance_role": "worktree",
+            "identity_derived_from_instance_id": "not-an-instance",
+        },
+        {"identity_unexpected": True},
+        {"project": {"name": "x", "invocation_address": "/somewhere"}},
+    ],
+)
+def test_project_config_rejects_invalid_identity(
+    tmp_path: Path, overrides: dict[str, object]
+) -> None:
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(_write_document(tmp_path, _project_document(**overrides)))
+
+
+def test_create_project_identity_mints_master_ids() -> None:
+    identity = create_project_identity("demo")
+
+    assert identity.family_id.startswith("fam_")
+    assert len(identity.family_id) == len("fam_") + 32
+    assert identity.instance_id.startswith("inst_")
+    assert len(identity.instance_id) == len("inst_") + 32
+    assert identity.family_name == "demo"
+    assert identity.instance_role == "master"
+    assert identity.derived_from_instance_id is None
+    other = create_project_identity("demo")
+    assert other.family_id != identity.family_id
+    assert other.instance_id != identity.instance_id
+
+
+def test_create_project_identity_accepts_injected_ids_for_tests() -> None:
+    identity = create_project_identity(
+        "demo",
+        family_id=FAMILY_ID,
+        instance_id=INSTANCE_ID,
+        instance_role="worktree",
+        derived_from_instance_id=DERIVED_FROM_ID,
+    )
+
+    assert identity.family_id == FAMILY_ID
+    assert identity.instance_id == INSTANCE_ID
+    assert identity.instance_role == "worktree"
+    assert identity.derived_from_instance_id == DERIVED_FROM_ID
