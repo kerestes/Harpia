@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+import json
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -308,6 +311,322 @@ def test_none_provider_onboarding_returns_without_ollaya_interaction() -> None:
             ("Install without System One (no decider)", "Use Ollaya", "Use Jev"),
         )
     ]
+
+
+def test_managed_onboarding_protocol_never_serializes_secret(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from harpia.install import managed_session
+
+    secret = "synthetic-managed-secret"
+    request = InstallRequest(
+        repository_root=Path("/synthetic/repository"),
+        managed_root=Path("/synthetic/managed"),
+        provider="jev",
+    )
+
+    class Commit:
+        _secret = secret
+
+        def commit(self) -> None:
+            raise AssertionError("abort must not commit")
+
+        def rollback(self) -> None:
+            pass
+
+    monkeypatch.setattr(
+        managed_session,
+        "_managed_onboard",
+        lambda value: (
+            managed_session.ManagedOnboardingResult("jev", "https://api.typesafe.ai",
+                                                     "model:one", "remote"),
+            Commit(),
+        ),
+    )
+    monkeypatch.setattr(managed_session.sys, "stdin", io.StringIO("abort\n"))
+
+    assert managed_session._main(request) == 0
+    output = capsys.readouterr().out
+    assert secret not in output
+    assert secret not in json.dumps(managed_session._request_mapping(request))
+
+
+def test_managed_onboarding_failure_emits_actionable_sanitized_diagnostic(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from harpia.install import managed_session
+
+    request = InstallRequest(
+        repository_root=Path("/synthetic/repository"),
+        managed_root=Path("/synthetic/managed"),
+        provider="jev",
+    )
+    raw_detail = "Jev authentication failed: Authorization: Bearer synthetic-secret"
+    monkeypatch.setattr(
+        managed_session,
+        "_managed_onboard",
+        lambda value: (_ for _ in ()).throw(RealInstallError(raw_detail)),
+    )
+
+    monkeypatch.setattr(managed_session.sys, "stdin", io.StringIO(""))
+    assert managed_session._main(request) == 1
+
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {"status": "error"}
+    assert "authentication" in captured.err.lower()
+    assert "synthetic-secret" not in captured.err
+    assert raw_detail not in captured.err
+
+
+def test_managed_onboarding_suppresses_provider_terminal_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from harpia.install import managed_session
+
+    request = InstallRequest(
+        repository_root=Path("/synthetic/repository"),
+        managed_root=Path("/synthetic/managed"),
+        provider="ollaya",
+    )
+
+    def noisy_onboard(value):
+        del value
+        print("Authorization: Bearer synthetic-secret\x1b[31m")
+        return managed_session.ManagedOnboardingResult(
+            "none", None, None, "unknown"
+        ), None
+
+    monkeypatch.setattr(managed_session, "_managed_onboard", noisy_onboard)
+    monkeypatch.setattr(managed_session.sys, "stdin", io.StringIO("abort\n"))
+
+    assert managed_session._main(request) == 0
+
+    captured = capsys.readouterr()
+    assert "synthetic-secret" not in captured.out + captured.err
+    assert "\x1b" not in captured.out + captured.err
+    assert json.loads(captured.out) == {
+        "status": "ready",
+        "result": {
+            "provider": "none",
+            "endpoint_url": None,
+            "model": None,
+            "compute_target": "unknown",
+        },
+    }
+
+
+def test_managed_onboarding_start_failure_reaps_child_with_bounded_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from harpia.install import managed_session
+
+    events: list[str] = []
+
+    class Stream:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def close(self) -> None:
+            events.append(f"close-{self.name}")
+
+    class Process:
+        def __init__(self) -> None:
+            self.stdin = Stream("stdin")
+            self.stdout = self
+            self.waits = 0
+
+        def readline(self) -> str:
+            return '{"status":"error"}\n'
+
+        def close(self) -> None:
+            events.append("close-stdout")
+
+        def poll(self) -> None:
+            return None
+
+        def terminate(self) -> None:
+            events.append("terminate")
+
+        def kill(self) -> None:
+            events.append("kill")
+
+        def wait(self, *, timeout: float | None = None) -> int:
+            del timeout
+            self.waits += 1
+            events.append("wait")
+            if self.waits == 1:
+                raise subprocess.TimeoutExpired("managed-session", 1.0)
+            return 1
+
+    process = Process()
+    monkeypatch.setattr(
+        managed_session.subprocess,
+        "Popen",
+        lambda *args, **kwargs: process,
+    )
+
+    with pytest.raises(RealInstallError, match="Managed onboarding failed"):
+        managed_session.ManagedOnboardingSession.start(
+            Path("/synthetic/python"),
+            InstallRequest(
+                repository_root=tmp_path / "repository",
+                managed_root=tmp_path / "managed",
+                provider="none",
+            ),
+            cwd=tmp_path,
+        )
+
+    assert events == [
+        "close-stdin",
+        "terminate",
+        "wait",
+        "kill",
+        "wait",
+        "close-stdout",
+    ]
+
+
+def test_managed_session_suppresses_child_stderr_and_emits_fixed_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    from harpia.install import managed_session
+
+    captured_kwargs: dict[str, object] = {}
+
+    class Process:
+        stdin = None
+        stdout = None
+        stderr = None
+
+        def __init__(self) -> None:
+            self.stdout = self
+
+        def readline(self) -> str:
+            return '{"status":"error"}\n'
+
+        def poll(self) -> int:
+            return 1
+
+        def wait(self, *, timeout: float | None = None) -> int:
+            del timeout
+            return 1
+
+        def close(self) -> None:
+            pass
+
+    process = Process()
+
+    def popen(*args, **kwargs):
+        del args
+        captured_kwargs.update(kwargs)
+        return process
+
+    monkeypatch.setattr(managed_session.subprocess, "Popen", popen)
+
+    with pytest.raises(RealInstallError, match="Managed onboarding failed"):
+        managed_session.ManagedOnboardingSession.start(
+            Path("/synthetic/python"),
+            InstallRequest(
+                repository_root=tmp_path / "repository",
+                managed_root=tmp_path / "managed",
+                provider="none",
+            ),
+            cwd=tmp_path,
+        )
+
+    assert captured_kwargs["stderr"] is subprocess.DEVNULL
+    assert "Managed onboarding" in capsys.readouterr().err
+
+
+def test_managed_session_control_failure_uses_bounded_reap_cleanup() -> None:
+    from harpia.install import managed_session
+
+    events: list[str] = []
+
+    class Stream:
+        def close(self) -> None:
+            events.append("close")
+
+    class Process:
+        def __init__(self) -> None:
+            self.stdin = self
+            self.stdout = Stream()
+            self.waits = 0
+
+        def write(self, value: str) -> int:
+            del value
+            events.append("write")
+            return 1
+
+        def flush(self) -> None:
+            events.append("flush")
+
+        def close(self) -> None:
+            events.append("close")
+
+        def poll(self) -> None:
+            return None
+
+        def terminate(self) -> None:
+            events.append("terminate")
+
+        def kill(self) -> None:
+            events.append("kill")
+
+        def wait(self, *, timeout: float | None = None) -> int:
+            assert timeout is not None
+            self.waits += 1
+            events.append("wait")
+            if self.waits < 3:
+                raise subprocess.TimeoutExpired("managed-session", timeout)
+            return 1
+
+    process = Process()
+    session = managed_session.ManagedOnboardingSession(process)
+
+    with pytest.raises(RealInstallError, match="control channel"):
+        session.commit()
+
+    assert events == [
+        "write",
+        "flush",
+        "wait",
+        "close",
+        "terminate",
+        "wait",
+        "kill",
+        "wait",
+        "close",
+    ]
+
+
+@pytest.mark.parametrize("control", ["commit", "abort"])
+def test_managed_onboarding_real_protocol_handles_control_boundary(
+    tmp_path: Path, control: str
+) -> None:
+    import sys
+
+    from harpia.install import managed_session
+    from harpia.install.managed_session import ManagedOnboardingSession
+
+    request = InstallRequest(
+        repository_root=tmp_path / "repository",
+        managed_root=tmp_path / "managed",
+        provider="none",
+    )
+    session, result = ManagedOnboardingSession.start(
+        Path(sys.executable), request, cwd=tmp_path
+    )
+
+    assert result == managed_session.ManagedOnboardingResult(
+        "none", None, None, "unknown"
+    )
+    if control == "commit":
+        session.commit()
+    else:
+        session.rollback()
+    assert session._process.poll() == 0
 
 
 class RetryPrompt(Prompt):

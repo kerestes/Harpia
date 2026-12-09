@@ -91,6 +91,22 @@ class Runner:
         self.calls.append(tuple(args))
         if tuple(args) == ("opencode", "--version"):
             return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
+        if (
+            len(args) >= 3
+            and args[1] == "-c"
+            and "find_spec('harpia')" in args[2]
+        ):
+            purelib = "/managed/site-packages"
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "origin": f"{purelib}/harpia/__init__.py",
+                        "purelib": purelib,
+                    }
+                ),
+                stderr="",
+            )
         if "pip" in args and "wheel" in args:
             wheel_dir = Path(args[args.index("--wheel-dir") + 1])
             wheel_dir.mkdir(parents=True, exist_ok=True)

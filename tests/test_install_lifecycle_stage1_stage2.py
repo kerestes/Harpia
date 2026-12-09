@@ -49,6 +49,18 @@ class Runner:
             wheel_dir.mkdir(parents=True, exist_ok=True)
             (wheel_dir / "fixture-py3-none-any.whl").write_bytes(b"wheel")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if len(args) >= 3 and args[1] == "-c" and "find_spec('harpia')" in args[2]:
+            purelib = Path(sysconfig.get_paths()["purelib"]).resolve()
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "origin": str(purelib / "harpia" / "__init__.py"),
+                        "purelib": str(purelib),
+                    }
+                ),
+                stderr="",
+            )
         if "harpia.install.continuation" in args:
             state = json.loads(args[args.index("--state") + 1])
             root = Path(state["managed_root"])
@@ -276,6 +288,7 @@ def test_install_invokes_real_managed_interpreter_continuation(
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "pyproject.toml").write_text("[project]\nname='test'\n", encoding="utf-8")
+    managed = tmp_path / "managed"
     runner = Runner()
     installer = Installer(
         runner=runner,
@@ -288,8 +301,8 @@ def test_install_invokes_real_managed_interpreter_continuation(
     )
     installer.install(
         InstallRequest(
-            repository_root=repo,
-            managed_root=tmp_path / "managed",
+                repository_root=repo,
+                managed_root=managed,
             endpoint_url="http://127.0.0.1:11435",
             decider_model="model:one",
             harness="OpenCode",
@@ -305,9 +318,23 @@ def test_install_invokes_real_managed_interpreter_continuation(
         if call[1:3] == ("-c", "import harpia.adapters.mcp.server")
     )
     assert import_call[1] == "-c"
+    import_cwd = next(
+        cwd
+        for call, cwd in runner.calls
+        if call[1:3] == ("-c", "import harpia.adapters.mcp.server")
+    )
+    assert import_cwd != repo
     continuation_calls = [
         call for call, _ in runner.calls if "harpia.install.continuation" in call
     ]
+    continuation_cwds = [
+        cwd for call, cwd in runner.calls if "harpia.install.continuation" in call
+    ]
+    assert all(cwd != repo for cwd in continuation_cwds)
+    assert continuation_cwds[0] == Path(
+        json.loads(continuation_calls[0][4])["managed_root"]
+    )
+    assert continuation_cwds[1] == managed
     state = ContinuationState.from_mapping(json.loads(continuation_calls[0][4]))
     assert state.managed_root.name.startswith(".managed.staging-")
     final_state = ContinuationState.from_mapping(json.loads(continuation_calls[1][4]))
@@ -548,6 +575,78 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
         json.loads(continuation_calls[-1][continuation_calls[-1].index("--state") + 1])
     )
     assert final_state.managed_root == root
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["outside", "missing"],
+)
+def test_staging_preparation_rejects_untrusted_package_origin(
+    tmp_path: Path, origin: str
+) -> None:
+    from harpia.install.contracts import RealInstallError
+    from harpia.install.staging import StagingLifecycle
+
+    class OriginRunner(Runner):
+        def run(self, args, *, cwd=None, env=None):
+            if (
+                len(args) >= 3
+                and args[1] == "-c"
+                and "find_spec('harpia')" in args[2]
+            ):
+                purelib = tmp_path / "purelib"
+                package = (
+                    purelib / "harpia" / "__init__.py"
+                    if origin == "missing"
+                    else tmp_path / "checkout" / "harpia" / "__init__.py"
+                )
+                payload = {
+                    "origin": None if origin == "missing" else str(package),
+                    "purelib": str(purelib),
+                }
+                return SimpleNamespace(
+                    returncode=0, stdout=json.dumps(payload), stderr=""
+                )
+            return super().run(args, cwd=cwd, env=env)
+
+    root = tmp_path / "managed"
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    runner = OriginRunner()
+    lifecycle = StagingLifecycle(
+        runner=runner, venv_builder=Venv(), progress=lambda _: None
+    )
+
+    with pytest.raises(RealInstallError, match="package origin"):
+        lifecycle.prepare(root=root, repository=repository)
+    assert not any(
+        "import harpia.adapters.mcp.server" in call for call, _ in runner.calls
+    )
+
+
+def test_staging_preparation_builds_unique_runtime_before_continuation(
+    tmp_path: Path,
+) -> None:
+    from harpia.install.staging import StagingLifecycle
+
+    root = tmp_path / "managed"
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    runner = Runner()
+    lifecycle = StagingLifecycle(
+        runner=runner, venv_builder=Venv(), progress=lambda _: None
+    )
+
+    prepared = lifecycle.prepare(root=root, repository=repository)
+
+    assert prepared.staging_root.parent == root.parent
+    assert prepared.staging_root.name.startswith(".managed.staging-")
+    assert prepared.staging_root != root
+    assert (prepared.staging_root / ".venv" / "bin" / "python").is_file()
+    assert not any("harpia.install.continuation" in call for call, _ in runner.calls)
+
+    prepared.abort()
+    assert not prepared.staging_root.exists()
 
 
 def test_staging_commits_deferred_secret_after_final_continuation(

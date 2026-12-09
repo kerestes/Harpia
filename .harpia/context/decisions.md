@@ -205,11 +205,28 @@
   authenticated `/v1/models` and require explicit selection without a default.
   Send the selected model in typed `/v1/systemone` liveness, accept a valid
   different effective model, and persist the selected model. Keep credentials
-  out of continuation state and configuration. Require secure storage and
-  non-echoing entry, validate a new credential before storing it, and require
-  explicit confirmation for replacement. Ollaya and `none` must not access the
-  Jev store. Keep credential persistence separate from filesystem rollback and
-  uninstall; do not remove a stored credential on either path.
+  out of continuation state and configuration. Use Harpia's protected local
+  file store at the platform data path with mode `0700` for its directory and
+  `0600` for its credential file; reject unsafe, incorrectly owned, symlinked,
+  or managed-root-overlapping paths. Require non-echoing entry, validate a new
+  credential before publication, and require explicit confirmation for
+  replacement. Ollaya and `none` must not access the Jev store. Installer
+  enrollment defers new or replacement publication through `SecretCommit` and
+  compensates a published change if the managed lifecycle later fails.
+  Uninstall preserves the durable credential store. Do not use D-Bus, `keyring`,
+  `JEV_API`, or an unprotected environment/file fallback.
+- Reorder the installer so the first mutating installation action, after the
+  host preflight, is preparation of a uniquely named disposable managed
+  runtime. Validate the wheel, dependencies, and managed import before
+  provider onboarding. Execute the onboarding session through that managed
+  runtime, keep only non-secret data in continuation state and inter-process
+  arguments, and promote the prepared staging root only after onboarding and
+  finalization succeed. Preserve the existing staging cleanup, root backup,
+  registration recovery, and deferred `SecretCommit` compensation semantics.
+  This is implemented for the production managed-session path. The legacy
+  injected-collaborator compatibility path retains pre-staging host onboarding
+  and remains outside this corrective scope; it is not the production
+  managed-session flow.
 - Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
   `11435`, and retain an explicitly supplied port. Continue supporting absolute
   HTTP(S) URLs and reject IPv6 as unsupported.
@@ -483,10 +500,11 @@
   reads only the supplied project's fixed `.harpia/tasks/current.md`, performs
   sequential per-finding Ollaya calls across five dimensions, and never writes
   project/task/registry state or enables automatic correction/promotion.
-- Use Harpia's `SecretStore` protocol and explicit Linux Secret Service adapter
-  for runtime credential lookup and installer enrollment; do not read
-  `JEV_API` or fall back to plaintext storage. Keep deterministic credential
-  tests on synthetic values and fake/mocked stores.
+- Use Harpia's `SecretStore` protocol and protected local-file adapter for
+  runtime credential lookup and installer enrollment; do not read `JEV_API`,
+  require D-Bus/keyring, or fall back to unprotected storage. Keep
+  deterministic credential tests on synthetic values and isolated filesystem
+  roots.
 - Keep expected decider failures provider-neutral at the application boundary:
   use typed categories for transport, malformed response, model mismatch, and
   truncated state, translating provider-specific failures in the provider
@@ -507,11 +525,9 @@
   input-validation error) and `REV-007-02` (the full-credential substring
   check can falsely reject a name and does not cover partial credential
   fragments). Neither finding was corrected.
-- `HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-LOW-001` remains unresolved and
-  operator-accepted: the keyring replacement check-before-write sequence is not
-  atomic, so concurrent enrollment can race. The environment-reader correction
-  did not address this separate storage concurrency risk; see the archived
-  Task 005 and its corrective replacement task for evidence.
+- The protected file store uses path validation and temporary-file replacement,
+  but concurrent writers and path-based TOCTOU races are not fully prevented.
+  This residual remains outside the promoted path-collision correction.
 - `HARPIA-SYSTEM-ONE-CONFIG-001-MED-001` remains unresolved and operator-accepted
   for promotion: global Ollaya endpoint validation can accept a missing
   hostname and empty query, fragment, or user-info delimiters. These malformed

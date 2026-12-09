@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import venv
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,6 +33,27 @@ from harpia.install.staging import (
     _print_managed_package_check,
     _run_package_command,
 )
+
+
+def _managed_package_origin_result(args: Sequence[str]) -> CommandResult | None:
+    """Return the synthetic installed-package provenance for staging fakes."""
+
+    if (
+        len(args) >= 3
+        and args[1] == "-c"
+        and "find_spec('harpia')" in args[2]
+    ):
+        purelib = "/managed/site-packages"
+        return CommandResult(
+            0,
+            json.dumps(
+                {
+                    "origin": f"{purelib}/harpia/__init__.py",
+                    "purelib": purelib,
+                }
+            ),
+        )
+    return None
 
 
 def test_compute_target_distinguishes_loopback_remote_and_detection_failure() -> None:
@@ -1006,6 +1028,9 @@ def test_staging_rollback_continues_after_reference_restore_error(
             del cwd, env
             if args == ("opencode", "--version"):
                 return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
+            package_origin = _managed_package_origin_result(args)
+            if package_origin is not None:
+                return package_origin
             if "pip" in args and "wheel" in args:
                 wheel_dir = Path(args[args.index("--wheel-dir") + 1])
                 wheel_dir.mkdir(parents=True, exist_ok=True)
@@ -1257,6 +1282,9 @@ def test_installer_routes_compute_detection_and_persists_target(
             del cwd, env
             if args == ("opencode", "--version"):
                 return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
+            package_origin = _managed_package_origin_result(args)
+            if package_origin is not None:
+                return package_origin
             if "pip" in args and "wheel" in args:
                 wheel_dir = Path(args[args.index("--wheel-dir") + 1])
                 wheel_dir.mkdir(parents=True, exist_ok=True)

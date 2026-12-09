@@ -450,15 +450,17 @@ harness capability declarations remain the adapter boundary.
 
 ## Credential storage boundary
 
-`src/harpia/secret_store.py` owns the `SecretStore` protocol and the Linux
-Secret Service adapter. It validates references, exposes lookup/presence/store
-operations, and provides non-echoing terminal input. Runtime credential lookup
-is approved to use this store boundary; the former `JEV_API` environment reader
-is absent. Credential tests inject a fake backend and synthetic values rather
-than accessing a real keyring. Keyring replacement uses a check followed by a
-write, not an atomic operation; the accepted concurrency residual is recorded in
-`decisions.md`. Installer enrollment is a separate caller of this boundary,
-owned by `install.onboarding`.
+`src/harpia/secret_store.py` owns the `SecretStore` protocol and the protected
+user-owned local-file adapter. It validates references, path ancestry, ownership,
+permissions, managed-root separation, and exposes lookup/presence/store
+operations plus non-echoing terminal input. Runtime credential lookup uses this
+boundary; the former `JEV_API` environment reader and keyring dependency are
+absent. Installer enrollment is a separate caller of this boundary, owned by
+`install.onboarding`. New or replacement installer credentials are represented
+by an in-memory `SecretCommit` and published only at the lifecycle commit point;
+published changes have compensating restoration on lifecycle failure. The
+file-store replacement and path checks do not claim a complete concurrent
+writer or path-based TOCTOU guarantee.
 
 ## Reusable project-file write boundary
 
@@ -506,13 +508,12 @@ remain outside the local Linux MVP guarantee.
 ```text
 install.sh
   -> dependency-light host bootstrap
-  -> explicit Ollaya, Jev, or no-decider onboarding
-  -> provider-specific typed liveness when a provider is selected
   -> disposable/staging managed root
   -> managed .venv creation
-  -> package installation
-  -> managed-interpreter continuation
-  -> configuration and launcher finalization
+  -> clean wheel/package-origin/import validation
+  -> managed-interpreter provider onboarding
+  -> provider-specific typed liveness when a provider is selected
+  -> managed-interpreter continuation/finalization
   -> reserved harness MCP registration
 
 uninstall.sh or harpia uninstall
@@ -558,17 +559,22 @@ confidence, probabilities, or answer quality; transport and malformed-response
 errors fail closed. In the real installer, a selected-model `MODEL_NOT_FOUND` is
 reported specifically as a missing selected model.
 
-For Jev, the host phase calls `install.onboarding.enroll_jev` before staging.
-It uses `SecretStore` for lookup and storage at the fixed reference `jev`,
+For Jev, the production managed-session path prepares and validates the
+disposable runtime before starting onboarding. It executes
+`install.onboarding.enroll_jev_deferred` through the managed interpreter, using
+`SecretStore` for lookup and deferred storage at the fixed reference `jev`,
 non-echoing input for a new or explicitly replaced credential, and `JevClient`
-for authenticated discovery and typed liveness. This path requires `keyring`
-with Linux Secret Service and `httpx` in the host environment; `install.sh`
-does not provision them before enrollment. Neither Ollaya nor `none` enters
-this path. Credential writes follow discovery and liveness but precede the
-filesystem lifecycle; rollback and uninstall do not compensate them. Only
+for authenticated discovery and typed liveness. The protected file-store path
+requires no keyring or D-Bus service; `httpx` is a runtime package dependency.
+Neither Ollaya nor `none` enters the Jev path. The installer passes a deferred
+`SecretCommit` into the disposable lifecycle, publishes it after final
+continuation, and compensates publication on failure. The session does not
+serialize the credential in process arguments, environment, continuation state,
+or logs; durable storage remains the protected local file store. Only
 non-secret provider/model/endpoint/compute data crosses the continuation
-boundary for Jev settings, and managed finalization adds the fixed reference
-to configuration.
+boundary. Uninstall preserves the durable credential store. An injected-
+collaborator compatibility path retains the earlier host onboarding order and
+is outside this corrective scope.
 
 The installer also supports explicit provider `none`. The approved onboarding
 choice is `Install without System One (no decider)`; this branch skips Ollaya
@@ -630,30 +636,30 @@ attempts harness-layer restoration, external-launcher restoration, old-root
 recovery, and staging cleanup, then verifies final state and aggregates errors.
 Concurrent edits and symlink-state ambiguity remain outside the MVP guarantee.
 
-## Stage 1 — Host bootstrap
+## Stage 1 — Host bootstrap and managed runtime preparation
 
-The host Python performs dependency-light bootstrap work, except for the
-Jev-only enrollment dependencies described above:
+The host Python performs dependency-light bootstrap and prepares the managed
+runtime:
 
 - Linux and Python prerequisite checks;
-- explicit provider selection; when Ollaya is selected, endpoint discovery and
-  typed model liveness require an explicit `MODEL_NOT_FOUND` from the
-  nonexistent-model negative control, followed by any typed selected-model
-  response;
-- Ollaya-specific authorization and model selection when that provider is used;
-- Jev-only credential enrollment and explicit model selection when Jev is used;
-- creation of a staging or managed virtual environment;
+- creation of a uniquely named staging virtual environment;
 - clean-source wheel build and installation using the managed interpreter,
   followed by `import harpia.adapters.mcp.server` through that interpreter
   before promotion. Package commands and the managed continuation remove
-  `PYTHONPATH` and `PYTHONHOME` and set `PYTHONNOUSERSITE=1`; temporary
-  checkpoints report whether `harpia` resolves from managed `site-packages` or
-  outside the venv, but are diagnostic rather than an independent import gate.
+  `PYTHONPATH` and `PYTHONHOME` and set `PYTHONNOUSERSITE=1`. Package-origin
+  checks fail closed unless `harpia` resolves from the managed interpreter's
+  `purelib`, and the import smoke test runs from a neutral temporary wheel
+  directory rather than the checkout.
 
-For provider `none`, onboarding skips Ollaya detection/discovery/verification,
-model download/load, and recommendation-only GPU probes, and continuation state
-uses null endpoint/model with unknown compute placement. The host phase must not
-import dependency-heavy configuration modules merely to continue installation.
+After preparation succeeds, the installer starts managed-interpreter provider
+onboarding. Explicit provider selection, Ollaya discovery/liveness and model
+authorization, or Jev credential/model enrollment therefore run through the
+prepared runtime. Jev credentials remain in the managed process and deferred
+`SecretCommit`; only non-secret state is returned to the host. For provider
+`none`, onboarding skips provider calls and recommendation-only GPU probes, and
+continuation state uses null endpoint/model with unknown compute placement.
+The managed host phase must not import dependency-heavy configuration modules
+merely to continue installation.
 Managed package installation also installs the declared runtime dependencies
 for subsequent Harpia operation.
 `config.paths` is a dependency-light owner for canonical managed-root
@@ -663,9 +669,10 @@ validation live in `install.contracts`; `install.flow` owns planning-specific
 behavior and re-exports relocated names for import compatibility. Config and engine
 modules do not depend on `install.flow`.
 
-## Stage 2 — Managed-interpreter continuation
+## Stage 2 — Managed-interpreter continuation and finalization
 
-After package installation, the installer executes:
+After managed onboarding returns validated non-secret facts, the installer
+executes:
 
 ```text
 <managed-root>/.venv/bin/python -m harpia.install.continuation
@@ -703,6 +710,17 @@ has no selected-harness requirement; post-promotion continuation requires
 exactly one completed, owned result for the selected harness. Nonzero
 continuation and pip failures may still display bounded sanitized child
 excerpts.
+
+The managed-onboarding correction's latest architect gate recorded 785 passing
+tests with no warnings, plus passing Ruff, mypy for 87 source files, and
+`git diff --check`. The operator accepted the remaining diagnostic-category
+and startup-read cleanup findings
+(`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-006`,
+`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-007`,
+`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-001`, and
+`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-002`) as residual risk; they
+are not described as fixed. No live provider, real credential, WSL flow, or
+native harness interoperability was exercised.
 
 ## Disposable managed root
 
@@ -857,10 +875,11 @@ not invoked in this environment.
   client, and performs Jev credential lookup only through `SecretStore`; use
   cases and MCP expose their defined unavailable outcomes. Project policy is
   repository-local, not global.
-- `secret_store.py` owns the `SecretStore` protocol, the explicit Linux Secret
-  Service keyring adapter, and non-echoing terminal credential input. Runtime
-  credential lookup uses this boundary rather than a `JEV_API` environment
-  override; it does not implement provider selection or enrollment.
+- `secret_store.py` owns the `SecretStore` protocol, protected local-file
+  credential storage, deferred installer publication, and non-echoing terminal
+  credential input. Runtime credential lookup uses this boundary rather than a
+  `JEV_API` environment override; it does not implement provider selection or
+  enrollment.
 - `install.finalization` owns managed local configuration validation/writing and
   canonical launcher finalization; `install.registration` owns user-local
   launcher handling, supported harness MCP registration, and registration

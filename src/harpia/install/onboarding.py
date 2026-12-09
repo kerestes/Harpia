@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from contextlib import nullcontext
+from typing import Protocol, cast
+
+from harpia.secret_store import SecretCommit
 
 from .contracts import (
     DEFAULT_OLLAYA_ENDPOINT,
@@ -73,8 +76,10 @@ def _validate_jev_model(prompt: EnrollmentPrompt, credential: str) -> str:
         raise RealInstallError("Jev provider unavailable or invalid response") from None
 
 
-def enroll_jev(prompt: EnrollmentPrompt) -> str:
-    """Validate a credential in memory and return only the selected identifier."""
+def _enroll_jev(
+    prompt: EnrollmentPrompt, *, defer: bool
+) -> tuple[str, SecretCommit | None]:
+    """Enroll Jev while optionally retaining a deferred publication handle."""
     from harpia import secret_store
 
     try:
@@ -89,15 +94,35 @@ def enroll_jev(prompt: EnrollmentPrompt) -> str:
         if not credential or not all(32 < ord(char) < 127 for char in credential):
             raise RealInstallError("Invalid Jev authentication credential")
         selected = _validate_jev_model(prompt, credential)
-        if needs_store:
-            store.store(JEV_AUTH_REFERENCE, credential, confirm_replace=replace)
-        return selected
+        context = (
+            secret_store.defer_secret_persistence()
+            if defer
+            else nullcontext(None)
+        )
+        with context as persistence:
+            if needs_store:
+                store.store(JEV_AUTH_REFERENCE, credential, confirm_replace=replace)
+            commit = getattr(persistence, "commit", None)
+        return selected, cast(SecretCommit | None, commit)
     except secret_store.CredentialAlreadyStoredError:
         raise RealInstallError("Credential replacement requires confirmation") from None
     except secret_store.SecretStoreError:
         raise RealInstallError(
             "Secure Jev credential storage or input is unavailable"
         ) from None
+
+
+def enroll_jev(prompt: EnrollmentPrompt) -> str:
+    """Validate a credential and publish it immediately for legacy callers."""
+
+    selected, _ = _enroll_jev(prompt, defer=False)
+    return selected
+
+
+def enroll_jev_deferred(prompt: EnrollmentPrompt) -> tuple[str, SecretCommit | None]:
+    """Validate a credential and retain its publication for lifecycle commit."""
+
+    return _enroll_jev(prompt, defer=True)
 
 
 class OnboardingCollaborators(Protocol):

@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import uuid
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
 
@@ -25,7 +25,6 @@ from .contracts import (
     CONFIG_FILENAME,
     CommandResult,
     CommandRunner,
-    InstallError,
     RealInstallError,
     VenvBuilder,
 )
@@ -230,7 +229,7 @@ def _print_managed_package_check(
     checkpoint: str,
     cwd: Path,
 ) -> None:
-    """Print a temporary package-presence checkpoint for direct debugging."""
+    """Report the legacy package checkpoint for test-facing compatibility."""
 
     result = runner.run(
         (
@@ -261,6 +260,87 @@ def _print_managed_package_check(
         print(f"Harpia: package check {checkpoint}: package is not here: {detail}")
 
 
+@dataclass(frozen=True)
+class PackageOriginCheck:
+    """Result of resolving Harpia through the managed interpreter."""
+
+    origin: Path | None
+    purelib: Path | None
+
+    @property
+    def verified(self) -> bool:
+        return (
+            self.origin is not None
+            and self.purelib is not None
+            and self.origin.is_relative_to(self.purelib)
+        )
+
+
+def _check_managed_package_origin(
+    runner: CommandRunner,
+    interpreter: Path,
+    *,
+    cwd: Path,
+) -> PackageOriginCheck:
+    """Resolve the package without allowing checkout imports to satisfy it."""
+
+    try:
+        result = runner.run(
+            (
+                str(interpreter),
+                "-c",
+                (
+                    "import importlib.util, json, pathlib, sysconfig; "
+                    "spec=importlib.util.find_spec('harpia'); "
+                    "purelib=pathlib.Path("
+                    "sysconfig.get_paths()['purelib']).resolve(); "
+                    "origin=(pathlib.Path(spec.origin).resolve() "
+                    "if spec and spec.origin else None); "
+                    "print(json.dumps({'origin': str(origin) if origin else None, "
+                    "'purelib': str(purelib)}, sort_keys=True))"
+                ),
+            ),
+            cwd=cwd,
+            env=_managed_environment(),
+        )
+        if result.returncode != 0:
+            return PackageOriginCheck(None, None)
+        payload = json.loads(result.stdout.strip())
+        if not isinstance(payload, dict) or set(payload) != {"origin", "purelib"}:
+            return PackageOriginCheck(None, None)
+        raw_origin = payload["origin"]
+        raw_purelib = payload["purelib"]
+        if (
+            (raw_origin is not None and not isinstance(raw_origin, str))
+            or not isinstance(raw_purelib, str)
+        ):
+            return PackageOriginCheck(None, None)
+        origin = Path(raw_origin).resolve() if raw_origin else None
+        purelib = Path(raw_purelib).resolve()
+        if not purelib.is_absolute() or (
+            origin is not None and not origin.is_absolute()
+        ):
+            return PackageOriginCheck(None, None)
+        return PackageOriginCheck(origin, purelib)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return PackageOriginCheck(None, None)
+
+
+def _require_managed_package_origin(
+    runner: CommandRunner,
+    interpreter: Path,
+    *,
+    checkpoint: str,
+    cwd: Path,
+) -> None:
+    check = _check_managed_package_origin(runner, interpreter, cwd=cwd)
+    if not check.verified:
+        raise RealInstallError(
+            "Managed Harpia package origin could not be verified"
+        )
+    print(f"Harpia: package check {checkpoint}: installed package origin verified")
+
+
 def _managed_environment() -> dict[str, str]:
     """Run managed-interpreter commands without checkout import overrides."""
 
@@ -277,6 +357,23 @@ def _verify_selected_harness(harness: str) -> None:
     del harness
 
 
+@dataclass(frozen=True)
+class PreparedStaging:
+    """A validated disposable runtime awaiting lifecycle commit."""
+
+    lifecycle: StagingLifecycle
+    managed_root: Path
+    repository: Path
+    staging_root: Path
+    old_present: bool
+
+    def abort(self) -> None:
+        """Remove only this incomplete staging root."""
+
+        if self.staging_root.exists() and not self.staging_root.is_symlink():
+            shutil.rmtree(self.staging_root)
+
+
 class StagingLifecycle:
     """Build and commit a disposable managed root, recovering failures safely."""
 
@@ -291,63 +388,26 @@ class StagingLifecycle:
         self._venv_builder = venv_builder
         self._progress = progress
 
-    def install(
-        self,
-        *,
-        root: Path,
-        repository: Path,
-        continuation: ContinuationState,
-        restore_references: Callable[[], None],
-        commit_secret: Callable[[], None] | None = None,
-        restore_secret: Callable[[], None] | None = None,
-    ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
-        stage = root.parent / f".{root.name}.staging-{uuid.uuid4().hex}"
-        backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
+    def prepare(self, *, root: Path, repository: Path) -> PreparedStaging:
+        """Create and validate a disposable managed runtime.
+
+        Preparation deliberately stops before continuation/finalization.  This
+        gives provider onboarding a managed interpreter without making the
+        staging root canonical or writing provider configuration.
+        """
+
+        staging_root = root.parent / f".{root.name}.staging-{uuid.uuid4().hex}"
         old_present = root.exists()
-        warnings: list[str] = []
-        registrations: list[RegistrationResult] = []
-        old_root_moved = False
-        swapped = False
-
-        def run_continuation(
-            continuation_root: Path,
-            *,
-            staging: bool,
-            previous_root: Path | None = None,
-        ) -> None:
-            state = replace(continuation, managed_root=continuation_root)
-            args = [
-                str(continuation_root / ".venv" / "bin" / "python"),
-                "-m",
-                "harpia.install.continuation",
-                "--state",
-                state.as_json(),
-            ]
-            if staging:
-                args.append("--staging")
-            elif previous_root is not None:
-                args.extend(("--previous-root", str(previous_root)))
-            result = self._runner.run(
-                tuple(args), cwd=repository, env=_managed_environment()
-            )
-            continuation_warnings, continuation_registrations = _read_continuation(
-                result,
-                continuation_root,
-                staging=staging,
-                selected_harness=None if staging else continuation.harness,
-            )
-            warnings.extend(continuation_warnings)
-            registrations.extend(continuation_registrations)
-
         try:
-            stage.mkdir()
+            staging_root.parent.mkdir(parents=True, exist_ok=True)
+            staging_root.mkdir()
             from harpia.logging import configure_logging
 
-            configure_logging(managed_root=stage)
+            configure_logging(managed_root=staging_root)
             logging.getLogger("harpia").info("Installer staging root created")
             self._progress("Creating managed virtual environment")
-            self._venv_builder.create(stage / ".venv")
-            interpreter = stage / ".venv" / "bin" / "python"
+            self._venv_builder.create(staging_root / ".venv")
+            interpreter = staging_root / ".venv" / "bin" / "python"
             if not interpreter.is_file():
                 raise RealInstallError(
                     f"Managed venv has no interpreter: {interpreter}"
@@ -394,11 +454,11 @@ class StagingLifecycle:
                     cwd=source_copy,
                     failure="Harpia wheel installation failed",
                 )
-                _print_managed_package_check(
+                _require_managed_package_origin(
                     self._runner,
                     interpreter,
                     checkpoint="1 after wheel installation",
-                    cwd=source_copy,
+                    cwd=wheel_directory,
                 )
                 self._progress("Checking the managed MCP import")
                 _run_package_command(
@@ -408,12 +468,77 @@ class StagingLifecycle:
                         "-c",
                         "import harpia.adapters.mcp.server",
                     ),
-                    cwd=source_copy,
+                    cwd=wheel_directory,
                     failure="Managed MCP import smoke test failed",
                 )
+            return PreparedStaging(
+                lifecycle=self,
+                managed_root=root,
+                repository=repository,
+                staging_root=staging_root,
+                old_present=old_present,
+            )
+        except Exception:
+            try:
+                if staging_root.exists() and not staging_root.is_symlink():
+                    shutil.rmtree(staging_root)
+            except OSError:
+                pass
+            raise
+
+    def commit(
+        self,
+        *,
+        prepared: PreparedStaging,
+        continuation: ContinuationState,
+        restore_references: Callable[[], None],
+        commit_secret: Callable[[], None] | None = None,
+        restore_secret: Callable[[], None] | None = None,
+    ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
+        root = prepared.managed_root
+        stage = prepared.staging_root
+        interpreter = stage / ".venv" / "bin" / "python"
+        backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
+        old_present = prepared.old_present
+        warnings: list[str] = []
+        registrations: list[RegistrationResult] = []
+        old_root_moved = False
+        swapped = False
+
+        def run_continuation(
+            continuation_root: Path,
+            *,
+            staging: bool,
+            previous_root: Path | None = None,
+        ) -> None:
+            state = replace(continuation, managed_root=continuation_root)
+            args = [
+                str(continuation_root / ".venv" / "bin" / "python"),
+                "-m",
+                "harpia.install.continuation",
+                "--state",
+                state.as_json(),
+            ]
+            if staging:
+                args.append("--staging")
+            elif previous_root is not None:
+                args.extend(("--previous-root", str(previous_root)))
+            result = self._runner.run(
+                tuple(args), cwd=continuation_root, env=_managed_environment()
+            )
+            continuation_warnings, continuation_registrations = _read_continuation(
+                result,
+                continuation_root,
+                staging=staging,
+                selected_harness=None if staging else continuation.harness,
+            )
+            warnings.extend(continuation_warnings)
+            registrations.extend(continuation_registrations)
+
+        try:
             self._progress("Preparing under the managed interpreter")
             run_continuation(stage, staging=True)
-            _print_managed_package_check(
+            _require_managed_package_origin(
                 self._runner,
                 interpreter,
                 checkpoint="2 after staging continuation",
@@ -425,7 +550,7 @@ class StagingLifecycle:
                 old_root_moved = True
             stage.rename(root)
             swapped = True
-            _print_managed_package_check(
+            _require_managed_package_origin(
                 self._runner,
                 root / ".venv" / "bin" / "python",
                 checkpoint="3 after promotion",
@@ -439,7 +564,7 @@ class StagingLifecycle:
             run_continuation(
                 root, staging=False, previous_root=root if old_present else None
             )
-            _print_managed_package_check(
+            _require_managed_package_origin(
                 self._runner,
                 root / ".venv" / "bin" / "python",
                 checkpoint="4 after final continuation",
@@ -453,7 +578,7 @@ class StagingLifecycle:
                     raise RealInstallError(
                         "Durable Jev credential persistence failed"
                     ) from exc
-        except (InstallError, OSError) as exc:
+        except Exception as exc:
             rollback_errors: list[Exception] = []
             # Every restoration class is attempted independently.  A harness
             # verification error must not strand launchers or the old root.
@@ -511,3 +636,34 @@ class StagingLifecycle:
                     f"{backup}: {cleanup_error}"
                 )
         return tuple(warnings), tuple(registrations)
+
+    def install(
+        self,
+        *,
+        root: Path,
+        repository: Path,
+        continuation: ContinuationState,
+        restore_references: Callable[[], None],
+        commit_secret: Callable[[], None] | None = None,
+        restore_secret: Callable[[], None] | None = None,
+    ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
+        """Retain the original all-in-one lifecycle for callers/tests."""
+
+        prepared = self.prepare(root=root, repository=repository)
+        try:
+            return self.commit(
+                prepared=prepared,
+                continuation=continuation,
+                restore_references=restore_references,
+                commit_secret=commit_secret,
+                restore_secret=restore_secret,
+            )
+        except Exception:
+            # ``commit`` cleans a prepared root on its own failure paths.  This
+            # guard covers failures raised before it owns the lifecycle.
+            if (
+                prepared.staging_root.exists()
+                and not prepared.staging_root.is_symlink()
+            ):
+                shutil.rmtree(prepared.staging_root)
+            raise

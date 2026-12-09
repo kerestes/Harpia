@@ -76,18 +76,26 @@ materialization path are implemented separately from initialization.
   transport and malformed-response errors fail closed. The selected-model
   `MODEL_NOT_FOUND` diagnostic identifies the missing model rather than calling it
   a transport failure.
-- Jev apply skips Ollaya and local GPU probing. It reuses the Linux Secret
-  Service credential at reference `jev`, or uses non-echoing entry when the
-  credential is missing or replacement is explicitly confirmed. It requires a
-  model selection from authenticated `/v1/models` discovery, without a default,
-  and sends that model in a typed `/v1/systemone` liveness check. The response
-  may identify a different effective model; finalization persists the requested
-  model, the fixed TypeSafe endpoint, `compute_target: remote`, and non-secret
+- Jev apply skips Ollaya and local GPU probing. It uses Harpia's protected local
+  file store at `<platformdirs user data path>/harpia/secrets/jev`, or uses
+  non-echoing entry when the credential is missing or replacement is explicitly
+  confirmed. The directory is mode `0700`, the credential file is mode `0600`,
+  and unsafe, symlinked, non-regular, incorrectly owned, or managed-root-
+  overlapping paths fail closed. It requires a model selection from
+  authenticated `/v1/models` discovery, without a default, and sends that model
+  in a typed `/v1/systemone` liveness check. The response may identify a
+  different effective model; finalization persists the requested model, the
+  fixed TypeSafe endpoint, `compute_target: remote`, and non-secret
   `auth_reference: jev`. Continuation carries neither a credential nor an
-  authentication reference. Newly entered credentials are stored only after the
-  checks succeed. Later installation failure and uninstall do not undo that
-  keyring write. Enrollment runs before staging and requires the Jev dependencies
-  and Secret Service to be available to the host process.
+  authentication reference. Installer enrollment defers new or replacement
+  credential publication through `SecretCommit` until the managed lifecycle
+  commits, and compensates a published change if promotion or finalization
+  fails. The production managed-session path prepares and validates the
+  disposable runtime, including installed-package origin and import smoke
+  checks, before onboarding; provider onboarding then runs through that managed
+  interpreter. An injected-collaborator compatibility path remains available
+  for legacy deterministic callers and retains its pre-staging host onboarding;
+  that path is outside the corrective scope.
 - The host phase creates a staging virtual environment and installs the package
   from a disposable clean source copy that excludes `build/`, `dist/`,
   `*.egg-info`, and `.venv`. The managed interpreter builds exactly one wheel,
@@ -95,10 +103,10 @@ materialization path are implemented separately from initialization.
   continuation or promotion. Wheel build, installation, and import failures
   therefore preserve the prior managed root. Managed package commands and the
   managed continuation receive a copied environment with `PYTHONPATH` and
-  `PYTHONHOME` removed and `PYTHONNOUSERSITE=1`. Temporary package-origin
-  checkpoints classify checkout imports as outside the managed virtualenv and
-  installed `site-packages` imports as present; the checkpoints are diagnostic
-  and do not independently gate the import smoke test.
+  `PYTHONHOME` removed and `PYTHONNOUSERSITE=1`. Package-origin checks fail
+  closed unless `harpia` resolves from the managed interpreter's `purelib`;
+  the managed import smoke test runs from a neutral temporary wheel directory
+  rather than the checkout.
   dependency-dependent finalization runs through
   `<managed-root>/.venv/bin/python -m harpia.install.continuation` with typed,
   non-secret state and machine-readable completion validation.
@@ -185,11 +193,12 @@ materialization path are implemented separately from initialization.
   modified, conflicting, or unverifiable external targets. Explicit
   confirmation is required; global configuration, projects, Ollaya, models,
   drivers, and unrelated harness settings are preserved.
-- `src/harpia/secret_store.py` defines the `SecretStore` protocol, explicitly
-  constructs the Linux Secret Service keyring backend, and provides
-  non-echoing terminal credential input. Runtime code does not read `JEV_API`;
-  secret-store tests use synthetic credentials and a fake backend. This is a
-  storage/input boundary; `install.onboarding` owns the enrollment flow.
+- `src/harpia/secret_store.py` defines the `SecretStore` protocol, implements
+   protected user-owned local-file storage, defers installer publication through
+   `SecretCommit`, and provides non-echoing terminal credential input. Runtime
+   code does not read `JEV_API`; secret-store tests use synthetic credentials
+   and isolated filesystem roots. This is a storage/input boundary;
+   `install.onboarding` owns the enrollment flow.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or registry writes. It asks for the repository
@@ -504,13 +513,30 @@ materialization path are implemented separately from initialization.
   The Jev runtime-provider cycle added deterministic adapter/configuration and
   factory coverage: 119 focused tests and 720 full-suite tests passed, with
   Ruff, mypy, `git diff --check`, and the no-`JEV_API` source/test search
-  passing. No live Jev/Ollaya request, real credential/keyring access, or
-  external provider program was used.
-  Jev installer tests use synthetic credentials, mocked HTTP, and a fake store
-  and staging boundary. They exercise explicit selection, readiness before
-  storage, config and continuation serialization, and credential retention on
-  simulated staging failure. They do not execute Jev through real staging,
-  promotion, registration, or uninstall.
+  passing. No live Jev/Ollaya request, real credential, or external provider
+  program was used.
+  Jev installer tests use synthetic credentials, mocked HTTP, and fake local
+  file-store and staging boundaries. They exercise explicit selection,
+  readiness before storage, config and continuation serialization, and
+  credential retention on simulated staging failure. They do not execute Jev
+  through real staging, promotion, registration, or uninstall.
+  The promoted file-secret correction removed the `keyring` dependency,
+  moved durable credentials outside the disposable managed root, added
+  protected-path and ownership checks, deferred credential publication through
+  the staging lifecycle, and recorded 773 passing full-suite tests with no
+  warnings. Verification used synthetic files and credentials; no live Jev
+  service, WSL interactive flow, real credential, or native harness
+  interoperability was exercised.
+  The managed-onboarding correction is verified by 785 passing full-suite tests
+  with no warnings, Ruff, mypy for 87 source files, and `git diff --check`
+  passing. The operator accepted its remaining diagnostic-category and
+  startup-read cleanup findings
+  (`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-006`,
+  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-007`,
+  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-001`, and
+  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-002`) as residual risk; they
+  are not described as fixed. No live provider, real credential, WSL flow, or
+  native harness interoperability was exercised.
   The Task 008 corrective cycle added deterministic provider retry and
   timeout-preservation regressions. Its architect verification recorded 133
   corrective-perimeter tests, 751 full-suite tests, Ruff, mypy for 84 source
@@ -611,11 +637,9 @@ materialization path are implemented separately from initialization.
   substring but does not detect fragments and can falsely reject a name
   (`REV-007-02`). Both limitations remain accepted, not corrected; see
   `decisions.md`.
-- `HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-LOW-001` remains an
-  operator-accepted concurrency risk: the keyring replacement check and write
-  are not atomic, so concurrent enrollment could replace a credential without
-  observing the intervening write. This residual was not changed by the later
-  removal of the `JEV_API` runtime reader.
+- The protected file store uses path validation plus temporary-file replacement;
+  concurrent writers and path-based TOCTOU behavior remain outside the promoted
+  collision correction and are not described as fully atomic.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
   remains unresolved and was outside the symlink-parent corrective scope:
   replacement and rollback are not guarded against concurrent edits. The

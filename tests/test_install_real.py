@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sysconfig
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +23,7 @@ from harpia.install.installer import (
     RealInstallError,
     SubprocessRunner,
 )
+from harpia.install.managed_session import ManagedOnboardingResult
 from harpia.install.paths import launcher_content
 from harpia.install.uninstaller import apply_uninstall
 
@@ -63,6 +65,17 @@ class FakeRunner:
             wheel_dir.mkdir(parents=True, exist_ok=True)
             (wheel_dir / "fixture-py3-none-any.whl").write_bytes(b"wheel")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if len(args) >= 3 and args[1] == "-c" and "find_spec('harpia')" in args[2]:
+            purelib = Path(sysconfig.get_paths()["purelib"]).resolve()
+            return Result(
+                0,
+                json.dumps(
+                    {
+                        "origin": str(purelib / "harpia" / "__init__.py"),
+                        "purelib": str(purelib),
+                    }
+                ),
+            )
         if "harpia.install.continuation" in args:
             if self.continuation_result.returncode == 0:
                 state = json.loads(args[args.index("--state") + 1])
@@ -279,6 +292,51 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
         "authorize_config",
         "provider",
     }
+
+
+def test_managed_onboarding_starts_only_after_runtime_preparation(
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+
+    class Session:
+        def commit(self) -> None:
+            events.append("commit")
+
+        def rollback(self) -> None:
+            events.append("rollback")
+
+    def start(interpreter: Path, request: InstallRequest, *, cwd: Path):
+        del request
+        assert interpreter.is_file()
+        assert cwd.name.startswith(".managed.staging-")
+        events.append("onboarding")
+        return Session(), ManagedOnboardingResult("none", None, None, "unknown")
+
+    repo = make_repo(tmp_path)
+    installer = Installer(
+        runner=FakeRunner([], []),
+        venv_builder=FakeVenv(),
+        prompt=Prompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+        system_name="Linux",
+        managed_session_factory=start,
+    )
+
+    installer.install(
+        InstallRequest(
+            repository_root=repo,
+            managed_root=tmp_path / "managed",
+            harness="Codex",
+            model_preferences=(),
+            authorize_config=True,
+            provider="none",
+        )
+    )
+
+    assert events == ["onboarding", "commit"]
 
 
 @pytest.mark.usefixtures("forbid_jev_credentials")
