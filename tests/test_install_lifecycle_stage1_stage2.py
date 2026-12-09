@@ -301,14 +301,15 @@ def test_install_invokes_real_managed_interpreter_continuation(
     )
     installer.install(
         InstallRequest(
-                repository_root=repo,
-                managed_root=managed,
+            repository_root=repo,
+            managed_root=managed,
             endpoint_url="http://127.0.0.1:11435",
             decider_model="model:one",
             harness="OpenCode",
             model_preferences=(),
             compute_target="cpu",
             authorize_config=True,
+            provider="ollaya",
         )
     )
     assert runner.calls[1][0][3] == "wheel"
@@ -508,6 +509,7 @@ def test_optional_preference_prompt_wording_and_blank_termination(
             model_preferences=None,
             compute_target="cpu",
             authorize_config=True,
+            provider="ollaya",
         )
     )
 

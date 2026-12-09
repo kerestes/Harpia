@@ -476,8 +476,8 @@ harness capability declarations remain the adapter boundary.
 user-owned local-file adapter. It validates references, path ancestry, ownership,
 permissions, managed-root separation, and exposes lookup/presence/store
 operations plus non-echoing terminal input. Runtime credential lookup uses this
-boundary; the former `JEV_API` environment reader and keyring dependency are
-absent. Installer enrollment is a separate caller of this boundary, owned by
+boundary only; there is no environment credential reader or keyring dependency.
+Installer enrollment is a separate caller of this boundary, owned by
 `install.onboarding`. New or replacement installer credentials are represented
 by an in-memory `SecretCommit` and published only at the lifecycle commit point;
 published changes have compensating restoration on lifecycle failure. The
@@ -594,9 +594,14 @@ continuation, and compensates publication on failure. The session does not
 serialize the credential in process arguments, environment, continuation state,
 or logs; durable storage remains the protected local file store. Only
 non-secret provider/model/endpoint/compute data crosses the continuation
-boundary. Uninstall preserves the durable credential store. An injected-
-collaborator compatibility path retains the earlier host onboarding order and
-is outside this corrective scope.
+boundary. Uninstall preserves the durable credential store. The Jev secret
+prompt is not routed through the preserved prompt stream: without a
+controlling terminal, `getpass` writes its prompt to the redirected
+discarding sink, so first-time/replacement enrollment can be blind in that
+mode (`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR002-HIGH-001`, accepted for
+the currently supported interactive scope; see `current_state.md`). An
+injected-collaborator compatibility path retains the earlier host onboarding
+order and is outside this corrective scope.
 
 The installer also supports explicit provider `none`. The approved onboarding
 choice is `Install without System One (no decider)`; this branch skips Ollaya
@@ -677,7 +682,22 @@ After preparation succeeds, the installer starts managed-interpreter provider
 onboarding. Explicit provider selection, Ollaya discovery/liveness and model
 authorization, or Jev credential/model enrollment therefore run through the
 prepared runtime. Jev credentials remain in the managed process and deferred
-`SecretCommit`; only non-secret state is returned to the host. For provider
+`SecretCommit`; only non-secret state is returned to the host.
+`install.managed_session` owns this channel: the child inherits terminal
+stdin/stderr for prompts (no `/dev/tty` prompt access; answers read
+byte-wise from an unbuffered duplicate of stdin), stdout is a pipe carrying
+only protocol JSON, Python-level provider output is redirected to a
+discarding sink with the pre-redirection prompt stderr preserved, and
+commit/abort travel over a dedicated `os.pipe()` control channel passed via
+`pass_fds` with a non-secret `--control-fd` argument. The parent validates
+and canonicalizes any supplied endpoint before spawning, rejects
+credential-bearing endpoints before they enter child argv, and maps fixed
+failure categories to fixed diagnostics, including `terminal`, `selection`,
+`protocol` restricted to protocol-boundary decoding, `control`, and a
+parent-surfaced `commit` diagnostic on commit failure. Provider selection
+is the child's first onboarding operation, before provider-specific imports;
+`InstallRequest.provider` defaults to `None`, so omission asks rather than
+silently selecting Ollaya. For provider
 `none`, onboarding skips provider calls and recommendation-only GPU probes, and
 continuation state uses null endpoint/model with unknown compute placement.
 The managed host phase must not import dependency-heavy configuration modules
@@ -733,16 +753,16 @@ exactly one completed, owned result for the selected harness. Nonzero
 continuation and pip failures may still display bounded sanitized child
 excerpts.
 
-The managed-onboarding correction's latest architect gate recorded 785 passing
-tests with no warnings, plus passing Ruff, mypy for 87 source files, and
-`git diff --check`. The operator accepted the remaining diagnostic-category
-and startup-read cleanup findings
-(`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-006`,
-`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-007`,
-`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-001`, and
-`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-002`) as residual risk; they
-are not described as fixed. No live provider, real credential, WSL flow, or
-native harness interoperability was exercised.
+The managed-onboarding corrective cycle's latest architect gate recorded
+217 focused and 839 full-suite passing tests with no warnings, plus passing
+Ruff, mypy for 89 source files, and `git diff --check`; the operator's manual
+`./install.sh --apply` run registered Jev in an interactive terminal. The
+operator accepted the CORR-002 residuals (`...-CORR002-HIGH-001` and
+`...-LOW-001` through `...-LOW-003`, detailed in `current_state.md`) for the
+currently supported interactive scope; they are not described as fixed.
+Tests added or changed by this cycle used mocked/synthetic boundaries only;
+no live provider, real credential, network, or native harness
+interoperability was exercised by automated verification.
 
 ## Disposable managed root
 
@@ -899,9 +919,8 @@ not invoked in this environment.
   repository-local, not global.
 - `secret_store.py` owns the `SecretStore` protocol, protected local-file
   credential storage, deferred installer publication, and non-echoing terminal
-  credential input. Runtime credential lookup uses this boundary rather than a
-  `JEV_API` environment override; it does not implement provider selection or
-  enrollment.
+  credential input. Runtime credential lookup uses this boundary only; it does
+  not implement provider selection or enrollment.
 - `install.finalization` owns managed local configuration validation/writing and
   canonical launcher finalization; `install.registration` owns user-local
   launcher handling, supported harness MCP registration, and registration
@@ -909,8 +928,11 @@ not invoked in this environment.
   entrypoint and protocol coordinator.
 - `install.contracts` owns shared installer/Ollaya types, the config filename,
   runner/venv protocols, and pure validation; `install.staging` owns disposable-
-  root staging, promotion, and recovery. `install.onboarding` owns explicit
-  provider selection, Jev credential/model enrollment, and Ollaya
+  root staging, promotion, and recovery. `install.managed_session` owns the
+  managed-interpreter onboarding session: the inherited stdin/stderr prompt
+  channel, protocol-only stdout, the dedicated control pipe, parent endpoint
+  pre-validation, and fixed failure diagnostics. `install.onboarding` owns
+  explicit provider selection, Jev credential/model enrollment, and Ollaya
   endpoint/model coordination, with `installer.py` sequencing the branches.
   `install.flow` owns injected-gateway Ollaya planning and no-decider planning,
   which apply no filesystem changes, and retains compatibility

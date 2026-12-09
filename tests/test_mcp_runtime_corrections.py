@@ -145,6 +145,7 @@ def request(repo: Path, managed: Path) -> InstallRequest:
         model_preferences=(),
         compute_target="cpu",
         authorize_config=True,
+        provider="ollaya",
     )
 
 

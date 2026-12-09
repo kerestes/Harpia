@@ -1397,6 +1397,7 @@ def test_installer_routes_compute_detection_and_persists_target(
             harness="OpenCode",
             model_preferences=(),
             authorize_config=True,
+            provider="ollaya",
         )
     )
     assert runner.state is not None

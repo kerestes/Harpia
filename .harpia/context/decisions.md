@@ -214,7 +214,7 @@
   enrollment defers new or replacement publication through `SecretCommit` and
   compensates a published change if the managed lifecycle later fails.
   Uninstall preserves the durable credential store. Do not use D-Bus, `keyring`,
-  `JEV_API`, or an unprotected environment/file fallback.
+  or an unprotected environment/file fallback.
 - Reorder the installer so the first mutating installation action, after the
   host preflight, is preparation of a uniquely named disposable managed
   runtime. Validate the wheel, dependencies, and managed import before
@@ -227,6 +227,25 @@
   injected-collaborator compatibility path retains pre-staging host onboarding
   and remains outside this corrective scope; it is not the production
   managed-session flow.
+- Keep the managed-session interaction channel on the inherited terminal:
+  prompts read inherited stdin and write inherited stderr with no `/dev/tty`
+  prompt access, stdout carries only protocol JSON, and commit/abort travel
+  over a dedicated `os.pipe()` control channel passed with `pass_fds` and a
+  non-secret `--control-fd` argument, never over terminal stdin. Validate
+  and canonicalize any supplied endpoint in the parent before spawning so
+  credential-bearing endpoints never enter child argv. Keep
+  `InstallRequest.provider` defaulting to `None`: omission asks for provider
+  selection (production constructs `provider=None`) and must not silently
+  select Ollaya; the managed child runs provider selection before importing
+  provider-specific collaborators, and legacy fixtures state Ollaya
+  explicitly. Managed-session failures cross the protocol only as fixed
+  non-secret categories (`startup`, `protocol`, `terminal`, `dependency`,
+  `selection`, `authentication`, `authorization`, `provider`, `control`,
+  `commit`, `unknown`) mapped to fixed diagnostics; reserve `protocol` for
+  protocol-boundary decoding, classify unsupported-provider input as
+  `selection`, keep `terminal` as the interactive-terminal safety net, and
+  surface a child commit failure through the parent's fixed `commit`
+  diagnostic. Raw exception text never crosses the boundary.
 - Accept bare IPv4 as an Ollaya endpoint, normalize it to HTTP with default port
   `11435`, and retain an explicitly supplied port. Continue supporting absolute
   HTTP(S) URLs and reject IPv6 as unsupported.
@@ -501,10 +520,10 @@
   sequential per-finding Ollaya calls across five dimensions, and never writes
   project/task/registry state or enables automatic correction/promotion.
 - Use Harpia's `SecretStore` protocol and protected local-file adapter for
-  runtime credential lookup and installer enrollment; do not read `JEV_API`,
-  require D-Bus/keyring, or fall back to unprotected storage. Keep
-  deterministic credential tests on synthetic values and isolated filesystem
-  roots.
+  runtime credential lookup and installer enrollment; do not read credentials
+  from the process environment, require D-Bus/keyring, or fall back to
+  unprotected storage. Keep deterministic credential tests on synthetic
+  values and isolated filesystem roots.
 - Keep expected decider failures provider-neutral at the application boundary:
   use typed categories for transport, malformed response, model mismatch, and
   truncated state, translating provider-specific failures in the provider
@@ -537,6 +556,19 @@
   input-validation error) and `REV-007-02` (the full-credential substring
   check can falsely reject a name and does not cover partial credential
   fragments). Neither finding was corrected.
+- The operator promoted `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-002`
+  with accepted residuals for the currently supported interactive scope,
+  none described as fixed and no CORR-003 opened:
+  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR002-HIGH-001` (Jev `getpass`
+  prompt is discarded by the onboarding redirection when no controlling
+  terminal is present; reopen when harness-launched installs without a
+  controlling terminal become supported), `...-LOW-001` (grandchildren from
+  non-streaming runner calls can inherit terminal stdin; deferred
+  hardening), `...-LOW-002` (first protocol `readline()` failure bypasses
+  bounded child cleanup; opportunistic next managed-session touch), and
+  `...-LOW-003` (duplicate/adjacent fixed diagnostics from child and parent
+  on inherited stderr; cosmetic, opportunistic). Informational items remain
+  deferred.
 - The protected file store uses path validation and temporary-file replacement,
   but concurrent writers and path-based TOCTOU races are not fully prevented.
   This residual remains outside the promoted path-collision correction.

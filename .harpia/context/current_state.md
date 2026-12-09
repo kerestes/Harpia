@@ -56,7 +56,11 @@ materialization path are implemented separately from initialization.
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
   bounded launcher handling, and supported global MCP registration adapters.
-  Installation supports explicit `ollaya`, `jev`, and `none` choices. The
+  Installation supports explicit `ollaya`, `jev`, and `none` choices;
+  `InstallRequest.provider` defaults to `None`, so omitting it asks for
+  provider selection instead of silently selecting Ollaya, and the managed
+  child runs provider selection before importing provider-specific
+  collaborators. The
   no-decider branch skips Ollaya detection, discovery and verification, model
   download/load, and recommendation-only GPU detection while retaining staging,
   launcher and harness registration, continuation validation, and finalization.
@@ -93,9 +97,23 @@ materialization path are implemented separately from initialization.
   fails. The production managed-session path prepares and validates the
   disposable runtime, including installed-package origin and import smoke
   checks, before onboarding; provider onboarding then runs through that managed
-  interpreter. An injected-collaborator compatibility path remains available
-  for legacy deterministic callers and retains its pre-staging host onboarding;
-  that path is outside the corrective scope.
+  interpreter. Managed onboarding prompts use the inherited terminal stdin
+  and stderr with no `/dev/tty` prompt access in `managed_session.py`; prompt
+  answers are read byte-wise from an unbuffered duplicate of stdin so
+  type-ahead for later parent prompts is not prefetched. Stdout is a pipe
+  carrying only protocol JSON, provider progress is redirected at Python
+  level to a discarding sink while the captured prompt stderr is preserved,
+  and commit/abort travel over a dedicated `os.pipe()` control channel
+  passed with `pass_fds` and a non-secret `--control-fd` argument, never over
+  terminal stdin. The parent validates/canonicalizes any supplied endpoint
+  before spawning, so a credential-bearing endpoint is rejected before it
+  can enter child argv. Failures cross the protocol only as fixed
+  non-secret categories and map to fixed diagnostics, including `terminal`,
+  `selection`, `protocol` (protocol-boundary decoding only), `control`, and
+  a parent-surfaced `commit` diagnostic. An injected-collaborator
+  compatibility path remains available for legacy deterministic callers and
+  retains its pre-staging host onboarding; that path is outside the
+  corrective scope.
 - The host phase creates a staging virtual environment and installs the package
   from a disposable clean source copy that excludes `build/`, `dist/`,
   `*.egg-info`, and `.venv`. The managed interpreter builds exactly one wheel,
@@ -196,8 +214,8 @@ materialization path are implemented separately from initialization.
 - `src/harpia/secret_store.py` defines the `SecretStore` protocol, implements
    protected user-owned local-file storage, defers installer publication through
    `SecretCommit`, and provides non-echoing terminal credential input. Runtime
-   code does not read `JEV_API`; secret-store tests use synthetic credentials
-   and isolated filesystem roots. This is a storage/input boundary;
+   credential lookup uses only this boundary; secret-store tests use synthetic
+   credentials and isolated filesystem roots. This is a storage/input boundary;
    `install.onboarding` owns the enrollment flow.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
@@ -514,9 +532,8 @@ materialization path are implemented separately from initialization.
   remain outside the narrowed materialization scope.
   The Jev runtime-provider cycle added deterministic adapter/configuration and
   factory coverage: 119 focused tests and 720 full-suite tests passed, with
-  Ruff, mypy, `git diff --check`, and the no-`JEV_API` source/test search
-  passing. No live Jev/Ollaya request, real credential, or external provider
-  program was used.
+  Ruff, mypy, and `git diff --check` passing. No live Jev/Ollaya request,
+  real credential, or external provider program was used.
   Jev installer tests use synthetic credentials, mocked HTTP, and fake local
   file-store and staging boundaries. They exercise explicit selection,
   readiness before storage, config and continuation serialization, and
@@ -529,16 +546,16 @@ materialization path are implemented separately from initialization.
   warnings. Verification used synthetic files and credentials; no live Jev
   service, WSL interactive flow, real credential, or native harness
   interoperability was exercised.
-  The managed-onboarding correction is verified by 785 passing full-suite tests
-  with no warnings, Ruff, mypy for 87 source files, and `git diff --check`
-  passing. The operator accepted its remaining diagnostic-category and
-  startup-read cleanup findings
-  (`HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-006`,
-  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-MED-007`,
-  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-001`, and
-  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-LOW-002`) as residual risk; they
-  are not described as fixed. No live provider, real credential, WSL flow, or
-  native harness interoperability was exercised.
+  The managed-onboarding corrective cycle is verified by 217 focused and
+  839 full-suite passing tests with no warnings, Ruff, mypy for 89 source
+  files, and `git diff --check` passing; the operator's manual
+  `./install.sh --apply` run registered Jev successfully in an interactive
+  terminal. The operator accepted the residuals listed under Accepted
+  residual risks below for the currently supported interactive scope; they
+  are not described as fixed. Tests added or changed by this cycle used
+  mocked/synthetic boundaries only; no live provider, real credential,
+  network, or native harness interoperability was exercised by automated
+  verification.
   The Task 008 corrective cycle added deterministic provider retry and
   timeout-preservation regressions. Its architect verification recorded 133
   corrective-perimeter tests, 751 full-suite tests, Ruff, mypy for 84 source
@@ -639,6 +656,22 @@ materialization path are implemented separately from initialization.
   substring but does not detect fragments and can falsely reject a name
   (`REV-007-02`). Both limitations remain accepted, not corrected; see
   `decisions.md`.
+- Managed-onboarding accepted residuals for the currently supported
+  interactive scope (not fixed, no follow-up corrective task opened):
+  `HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR002-HIGH-001` — in a session
+  without a controlling terminal, the Jev secret prompt written by
+  `getpass` goes to the redirected discarding sink instead of the preserved
+  prompt stream, so first-time/replacement enrollment is blind (stored
+  reuse, `none`, and Ollaya unaffected; reopen when harness-launched
+  installs without a controlling terminal become supported);
+  `...-LOW-001` — grandchildren from non-streaming runner calls can inherit
+  terminal stdin and consume type-ahead between prompts (deferred
+  hardening); `...-LOW-002` — a failure of the parent's first protocol
+  `readline()` bypasses bounded terminate/reap/close cleanup, leaving the
+  child to control-pipe EOF until parent exit; `...-LOW-003` — child and
+  parent can both emit fixed diagnostics on inherited stderr, producing
+  duplicate or adjacent-category terminal lines (fixed/non-secret text
+  only). See `decisions.md`.
 - The protected file store uses path validation plus temporary-file replacement;
   concurrent writers and path-based TOCTOU behavior remain outside the promoted
   collision correction and are not described as fully atomic.
