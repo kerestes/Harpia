@@ -51,6 +51,7 @@ out of optional context files.
 | `operations.md` | Deployment, runtime operation, recovery, and maintenance procedures | When operational practice is substantial and stable | Not created |
 | `security.md` | Security boundaries, controls, threats, and trust assumptions | When security facts need focused treatment | Not created |
 | `observability.md` | Logging behavior, diagnostic boundaries, and verified limitations (owner: application maintainers) | When logging and diagnostics have a stable cross-module contract | Created |
+| `architectural_migration.md` | Temporary record of the in-progress architectural migration: identity model, best-effort central coordination, MCP function classification, findings/promotion/search design, and recreated execution sequence (owner: operator/architect) | While the architectural migration sequence is active; delete this entry with the document when the migration closes and durable facts move to permanent context | Created (temporary) |
 | `testing.md` | Test strategy, test boundaries, and verified coverage | When testing facts exceed concise current state | Not created |
 | `design.md` | Product or interaction design principles and decisions | When design guidance is substantial and maintained | Not created |
 | `configuration.md` | Configuration sources, defaults, and ownership | When configuration behavior needs focused documentation | Not created |
@@ -69,6 +70,10 @@ implementation and are not substitutes for current state.
 
 Read `observability.md` for the shared logging contract, setup boundaries, and
 accepted logging-specific limitations.
+
+Read `architectural_migration.md` only while the architectural migration
+sequence is active; it is temporary and is deleted with its catalog entry when
+that migration closes.
 
 ## Source precedence and ownership
 

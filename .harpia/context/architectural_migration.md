@@ -1,0 +1,286 @@
+# Architectural migration (temporary)
+
+- Status: Temporary context document; owner: operator/architect.
+- Lifetime: This document lives only while the architectural migration recorded
+  here is in progress. When the migration sequence closes, transfer durable
+  decisions to `decisions.md`, `architecture.md`, `current_state.md`, and
+  `modules.md`, then delete this file together with its catalog entry in
+  `index.md`. It is not a permanent source of current-state facts.
+- Scope of the migration: replace path-bound project authorization with local
+  project/family/instance identity and discovery, keep a lightweight
+  best-effort central coordination index in the Kernel, revise every MCP
+  function against that model, standardize task creation/promotion and review
+  findings persistence, and sequence the work as recreated below.
+- Card 000 (architecture decisions) is closed by the decisions in this file.
+  Behavior changes still require their own activated tasks, TDD, review, and
+  operator disposition per card.
+
+## Governing principles decided
+
+1. Harpia identity is independent of Git. Git remains authoritative only for
+   Git facts (branches and worktrees) inside Git operations; it never defines
+   Harpia identity, and Harpia operations must work with no Git repository.
+2. There is no branch field in local identity and no branch fact in the central
+   coordination index. Switching branches in a folder changes nothing for
+   Harpia.
+3. Local metadata in `.harpia/project.yml` is the primary identity source.
+   The central registry is a reconstructible coordination index, never the
+   sole identity authority and never an authorization gate for local work.
+4. Central coordination is best-effort and lightweight: register when possible,
+   degrade to an explicit `pending` coordination state when not, and never
+   block a local operation because the index is absent, stale, or corrupt.
+5. Paths are locators and may change. Moving a folder changes only its
+   locator, never its `family_id` or `instance_id`.
+6. Display names are non-unique and mutable. Identity keys are opaque IDs,
+   never derived from a display name or a path.
+7. Local resolution is localization/validation inside a same-user local trust
+   boundary, not cryptographic authentication. Declared participants and local
+   metadata must never be described as authenticated caller identity.
+
+## Local identity model
+
+Local identity lives in `.harpia/project.yml` (schema version 2 in the target
+design) and carries at least:
+
+- `family_id`: stable opaque identifier of the project family.
+- `family_name`: display name, non-unique.
+- `instance_id`: stable opaque identifier of this concrete instance.
+- `instance_role`: `master` or `worktree`.
+- `derived_from_instance_id`: for worktree instances, the instance this one
+  was derived from; absent for the master.
+
+Rules:
+
+- The first instance created for a family is its `master`. Master status is a
+  local identity fact recorded at creation; central registration records that
+  fact and never promotes an instance to master by registration order.
+- A copied folder containing local metadata presents a duplicate
+  `instance_id`. Duplicate detection happens during central reconciliation;
+  identities are never silently rewritten.
+- A clone or manually created Git worktree normally carries no local Harpia
+  identity (in this repository `.harpia/project.yml` is Git-ignored); it
+  becomes an instance only through `harpia init`, `harpia dev setup`
+  derivation, or Harpia-prepared worktree creation.
+- `schema_version` is an exact integer (`2`); numeric forms such as `2.0` are
+  invalid in the loader, and the `dev setup` replacement peek recognizes only
+  integer `1`. There is no second, unvalidated discovery helper: local
+  resolution always goes through `resolve_local_instance`.
+
+## Discovery and resolution
+
+`resolve_local_instance(directory)` is the single local resolution logic:
+
+1. Normalize the supplied directory.
+2. Climb ancestors to the nearest `.harpia/project.yml` (a reviewer or gate
+   running in a subfolder resolves to its owning instance, and all derived
+   paths are anchored at that resolved instance root). Presence is lexical:
+   a nearest marker that exists but is not a regular file (directory, broken
+   or dir-pointing symlink, unreadable entry), or a `.harpia` path that is
+   not a directory, counts as invalid metadata at that ancestor.
+3. If the nearest metadata is invalid, fail with a typed error at that
+   instance; do not climb past it and do not fall back to path/name matching.
+4. If no ancestor has metadata, the directory is not a Harpia instance for
+   project-bound operations. Functions that need no project ignore the
+   directory entirely.
+5. Return the resolved root plus `family_id`, `instance_id`, and role; receipts
+   disclose the resolved identity. Sibling instances (including a family
+   master) are never substituted implicitly.
+
+Fixed derived paths under the resolved root include
+`.harpia/tasks/current.md` and `.harpia/tasks/findings/<task_id>/`. No
+project-bound operation accepts a caller-supplied task/finding path.
+
+## Central coordination index (Kernel, best-effort)
+
+The index stores only the coordination map, in a durable user-data location
+outside the disposable managed root (following the existing secret-store
+precedent), schema version 2, strict fields:
+
+- per family: `family_id`, display-name snapshot, `master_instance_id`
+  (possibly unknown/pending when only derived instances are known);
+- per instance: `instance_id`, `instance_role`, current known `locator`.
+
+It does not store branches, policies, agent snapshots, task bodies, or finding
+contents. Writes use a uniquely named temporary file plus replace. Registration
+or locator healing is attempted at creation/derivation and opportunistically
+during later local resolution:
+
+- old locator missing when the same `instance_id` resolves elsewhere:
+  treat as moved and update the locator;
+- old locator still present with the same `instance_id`: report a duplicate
+  copy conflict, do not silently choose a winner;
+- index unavailable or corrupt: local operations continue, coordination
+  features report `pending`/unavailable explicitly, and the next operation
+  retries because pending is derivable (valid local identity, no index entry).
+
+## Creation and derivation flows
+
+### `harpia init`
+
+- New project name with no known family of that display name: existing init
+  flow, additionally minting family + master identity locally, then registering
+  best-effort (local success remains `pending` if registration fails).
+- Project name matching a known family: ask explicitly whether this new
+  instance is a worktree (derived instance) of the existing project.
+  - Yes: follow the derived-instance flow — inherit `family_id`, mint a new
+    `instance_id` with `instance_role: worktree`, write the normal init
+    artifacts, and register best-effort.
+  - No: fail before writes for now; alternative same-name semantics are future
+    work, not invented here.
+- Multiple known families sharing the display name are an ambiguity to resolve
+  explicitly in the implementing card, not a silent pick.
+
+### `harpia dev setup` (Harpia contributor checkouts only)
+
+- Specialized to the Harpia repository family (display name `harpia`).
+- First setup for the family on this machine: no family is known to the
+  coordination index, so this checkout creates the family and is registered
+  as its `master`.
+- Subsequent setup in another checkout/worktree: the family is already known,
+  so this checkout is registered as a derived `worktree` instance of that
+  family (inheriting `family_id`, minting or preserving its own
+  `instance_id`). Rerunning setup in the same checkout preserves its instance.
+- Bootstrap hints may locate the existing family (coordination index first;
+  Git common-dir only as an optional locator hint when Git exists), but local
+  identity remains authoritative and no Git is required for the model.
+- Manual derivation is supported by running `dev setup` (or the init
+  derivation flow) in the new folder; Harpia-prepared worktree creation derives
+  automatically (below).
+
+### Worktree creation
+
+- Generic Git worktree creation needs neither local identity nor central
+  registration and remains usable for non-Harpia repositories.
+- Harpia preparation (`recreate` or `copy`) requires a valid source instance,
+  inherits its `family_id`, mints a distinct `instance_id`
+  (`instance_role: worktree`), never copies path-bound local identity files
+  into the destination, and registers the relationship best-effort.
+
+## MCP function classification
+
+Layers: **A** = Kernel global config/resources (catalog, decider, canonical
+agents/skills); **B** = valid local instance identity; **C** = central
+coordination index. “Central needed” below means layer C.
+
+| Function | A | B | C | Target contract |
+|---|---|---|---|---|
+| `harpia_status` | — | — | — | Unchanged; version/status only. |
+| `list_stack_catalog` | ● | — | — | Unchanged; already project-independent. |
+| `check_stack_compatibility` | ● | — | — | Unchanged; already project-independent. |
+| `search_skills` / `load_skill` | ● | — | — | Unchanged; canonical skill registry is layer A, not the project registry. |
+| `decide_stack` | ● | — | — | Remove `directory` and result `origin`; description + catalog + global decider only. Works for any project description, registered or not. |
+| `implement_stack` | ● | ● | ○ | Validate the resolved local instance before any write; central only opportunistically updates the locator / reports pending. |
+| `create_worktree` | ○ prep only | ○ prep only | ○ | Default generic mode as today; explicit Harpia preparation mode derives identity as above. |
+| `sign_task` | ● writer | ● | ○ | Evolve from pure signing to Kernel-controlled creation of `.harpia/tasks/current.md` (signed header plus bounded skeleton) in the resolved instance via the bounded writer; refuse to overwrite an active task; return a compact receipt. The task body is still authored locally and never sent to the tool. |
+| `select_gates` | ● agent registry | ● | — | Resolve the local instance/task; validate gate IDs against the canonical agent registry. Family registration is not required. |
+| `harpia_review_findings` | ● decider | ● | ○ | One combined operation: declared participant submits findings; Harpia analyzes them and persists the detailed participant report (below) in the resolved instance/task, returning a compact receipt. Architect advisory use must remain distinguishable from participant submission. |
+| `resume_findings` (new) | — | ● | ○ | Reads only finding metadata/front matter and returns the summarized list plus each full report path; the architect reads full reports on demand. Finds sibling instances via the index only when available. |
+| `promote_task` (new) | ● writer/move | ● | ○ | Validates the signed current task and recorded disposition evidence, moves it to the standardized `past/` name derived from IDs/date, and moves/links the findings bundle under `past/findings/<task_id>/`. Never automatic promotion or approval. |
+| `search_past_tasks` (future) | ● decider ranking | ● | ○ | Keyword candidates from archived task metadata, top candidates ranked by the configured decider against the architect's question, ordered results. Cross-instance search uses index locators when available and otherwise scopes to the resolved instance. |
+
+Notes on individual evolutions:
+
+- `sign_task` writing the file removes per-agent header emission variance and
+  mechanical write tokens; content tokens for the task body itself remain the
+  author's local work by design.
+- Gate availability is two predicates: *registered* (canonical registry;
+  used by `select_gates`) and *launchable* (registered + materialized +
+  available in the harness; checked by the architect before delegation).
+- Participant identity for findings is declared (`participant_id`, validated
+  against the canonical registry and the session's expected participants). It
+  is recorded as declared, without claiming authentication. Idempotency key is
+  derived from `(family_id, instance_id, task_id, participant_id)` plus a
+  content hash: identical retry returns the existing receipt, divergent
+  resubmission is rejected for the same session/participant.
+
+## Findings, summary, promotion, and search (Markdown-first)
+
+- Detailed reports are Markdown files, one per participant per review session,
+  written by Harpia (not by reviewer/gate filesystem writes) under
+  `.harpia/tasks/findings/<task_id>/<participant_id>.md` in the session's
+  instance. Reviewers and gates remain read-only for project files; the MCP
+  operation is the controlled write boundary.
+- Each report carries structured YAML front matter (participant, task/family/
+  instance identity, summarized finding entries) followed by the complete
+  detailed finding list in the body. Front matter is what `resume_findings`
+  consumes; bodies are fetched on demand. This Markdown-first shape can be
+  indexed by a future database without adopting one now.
+- Sessions are anchored in one instance (where the current task lives):
+  expected participants are recorded for that `family/instance/task`; session
+  completeness is derived from the participant report files present, avoiding
+  a mutable manifest under concurrent submissions.
+- `promote_task` standardizes the archived name in `past/` and preserves the
+  full findings bundle under `past/findings/<task_id>/`, linked by `task_id`,
+  so the complete review history remains traceable. Collisions and partial
+  moves are reported; promotion never deletes detail.
+- `search_past_tasks` exists so the architect does not open dozens of archived
+  files: keywords retrieve candidates, the decider ranks the best matches for
+  the architect's actual question, and only the ordered shortlist (with paths)
+  returns. A future database may replace file scanning behind the same
+  contracts.
+
+## Recreated execution sequence (proposal, pending operator approval)
+
+Card 000 is closed. Every following card is serial, TDD-first, with the
+architect-owned full-suite run before isolated reviewer review, relevant
+specialized gates, a final context-reviewer handoff, and operator disposition
+between cards. No card authorizes the next by itself.
+
+1. **001 — Local identity and discovery (config only).** Identity v2 model in
+   `project_config.py` (no branch), `resolve_local_instance` with
+   climb-to-nearest-valid-ancestor semantics, typed errors, explicit legacy-v1
+   migration helper; legacy registry untouched. Old→new: split of old 001.
+2. **002 — Best-effort central coordination index.** Durable user-data v2
+   index, register/reconcile/self-heal, master anchoring from local role,
+   duplicate/moved/stale reporting, pending derivation, legacy flat-registry
+   migration read, exclusive-temp write. Old→new: split of old 001.
+3. **003 — Creation and manual derivation flows.** `harpia init` (new master;
+   same-name prompt: worktree → derived flow, no → fail) and `harpia dev
+   setup` (first Harpia checkout registers master; later checkouts register
+   derived worktrees; reruns idempotent), local success independent of index
+   availability. Old→new: rest of old 001.
+4. **004 — Instance metadata and reconciliation without Git dependency.**
+   Master/derived instances, locators, stale/duplicate/missing reporting;
+   Git facts informational only when Git happens to be present. Old→new:
+   old 002, minus branch-as-fact.
+5. **005 — Harpia worktree preparation (automatic derivation).** Extend the
+   existing generic `create_worktree` with `none|recreate|copy` preparation,
+   minting derived identity and registering best-effort. Old→new: old 003.
+6. **006 — Local MCP contracts.** `decide_stack` project-independent;
+   `select_gates` on local identity + canonical registry; `implement_stack`
+   identity-validated before writes; `sign_task` creates `current.md` through
+   the bounded writer. Old→new: old 004.
+7. **007 — Review findings submission and `resume_findings`.** Session anchored
+   in the task's instance; combined `harpia_review_findings` analyzes and
+   persists one detailed Markdown report per declared participant;
+   `resume_findings` returns front-matter summaries plus paths. Old→new:
+   old 005, plus the new resume function.
+8. **008 — Reviewer/gate permissions and agent contracts.** Canonical
+   architect/reviewer/gate instructions and narrowest representable MCP access
+   for the submission/resume flow; unsupported harness restrictions disclosed,
+   never silently broadened. Old→new: old 006.
+9. **009 — Consolidation check, `promote_task`, and archive.** Completeness
+   derived from expected participants; standardized `past/` naming; findings
+   bundle preserved under `past/findings/<task_id>/`; idempotent, collision-
+   and partial-move-aware. Old→new: old 007.
+10. **010 — `search_past_tasks` (future function).** Keyword candidates over
+    archived metadata, decider-ranked ordered shortlist with paths;
+    cross-instance via index locators when available. New.
+11. **011 — End-to-end verification, adoption, and migration closure.**
+    Deterministic integration across all flows; adopt the model on this
+    machine's Harpia checkouts (main checkout registers master first, then the
+    existing worktrees derive); transfer durable facts to permanent context;
+    delete this temporary document and its index entry. Old→new: old 008
+    plus adoption/closure.
+
+## Decisions still to close inside their cards
+
+- Exact promoted-name date source and final `promote_task` name.
+- Same-display-name `init` when several families match (selection UX).
+- Whether a participant may amend its own report within a session, or
+  first-submission-wins with corrections only via a new cycle.
+- What creates a review session and records expected participants (trigger and
+  operation boundary), and how the current task reaches reviewers running in a
+  derived instance.
+- Whether `select_gates` keeps caller-supplied `available_gate_ids` or derives
+  the canonical set itself.
