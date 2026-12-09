@@ -53,6 +53,28 @@ instructions are agent-contract behavior, not automatically orchestrated MCP
 steps. Finding analysis remains advisory and cannot correct, reprioritize, or
 promote a task.
 
+## Implemented generic Git worktree flow
+
+```text
+CLI worktree / MCP create_worktree
+  -> typed CreateWorktreeRequest
+  -> shared engine create_worktree use case
+  -> Git subprocess boundary
+  -> CLI/MCP result presentation
+```
+
+The use case validates the source repository, branch mode/state, and destination
+before creation. CLI confirms the resolved destination interactively; MCP requires
+an explicit target path and relies on caller-side confirmation, which Harpia cannot
+verify. Git commands use argv and the requested source repository, suppress hooks
+for this operation, and receive no inherited stdin. The subprocess boundary removes
+a named set of Git repository/discovery environment overrides, but does not remove
+Git configuration injection variables (`GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`,
+`GIT_CONFIG_COUNT`, and indexed config variables); the operator accepted this
+coverage uncertainty as a Low residual. Destination validation and Git's later
+path-based creation are not atomic; the local parent/symlink race remains an
+accepted Informational residual.
+
 ## Implemented skill planning and materialization flow
 
 ```text
@@ -821,8 +843,8 @@ not invoked in this environment.
 
 ## Target responsibilities
 
-- `adapters/cli` handles terminal syntax, translates `init` into a typed request,
-  and presents terminal output.
+- `adapters/cli` handles terminal syntax, translates `init` and `worktree` into
+  typed requests, and presents terminal output.
 - `adapters/mcp` handles MCP tool schemas and presents MCP results; it exposes
   status, the thin read-only `decide_stack` adapter, the project-independent
   `check_stack_compatibility` adapter, the compact `sign_task` adapter, optional
@@ -834,8 +856,8 @@ not invoked in this environment.
   `decide_stack`, the individual support lookup, pure task-signature
   signing/finalization, optional `select_gates`, contextual-skill
   search/loading, read-only `review_findings`, and approved-plan
-  `implement_stack` are implemented; complete compatibility
-  approval/evaluation and application source generation are not.
+  `implement_stack` and generic Git worktree creation are implemented; complete
+  compatibility approval/evaluation and application source generation are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
   completion metadata, bounded header serialization, local current-task header
   parsing and validation for gate selection, and the fixed-path task-context

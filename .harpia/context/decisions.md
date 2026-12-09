@@ -519,6 +519,18 @@
   Do not add a global findings-count limit or registry authentication to this
   advisory tool.
 
+- Keep generic Git worktree creation in one typed engine use case shared by CLI
+  and MCP. Require explicit `new` or `existing` local-branch mode, validate
+  before side effects, show and confirm the exact resolved target in CLI, and
+  require MCP callers to pass the exact target without claiming Harpia verifies
+  prior confirmation. Use structured Git argv, scope hook suppression and
+  `DEVNULL` stdin to this operation, and normalize Git inspection/path failures
+  at the CLI boundary. The operator approved promotion on 2026-12-08 while
+  accepting incomplete coverage of Git config-injection environment variables as
+  a Low residual; a concrete redirect was not reproduced in isolated probes. The
+  separate destination parent/symlink race remains an accepted Informational
+  residual, with no atomic-creation guarantee. Exact evidence is in
+  `.harpia/tasks/current.md`.
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low
   risks: `REV-007-01` (some malformed discovery identifiers surface as a model

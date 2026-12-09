@@ -8,6 +8,7 @@ from harpia.decider.service import DecisionService
 
 from .requests import (
     CheckStackCompatibilityRequest,
+    CreateWorktreeRequest,
     DecideStackRequest,
     DevSetupRequest,
     FinalizeTaskRequest,
@@ -22,6 +23,7 @@ from .requests import (
 )
 from .use_cases.check_stack_compatibility import check_stack_compatibility
 from .use_cases.contextual_skills import load_skill, search_skills
+from .use_cases.create_worktree import create_worktree
 from .use_cases.decide_stack import decide_stack
 from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.implement_stack import implement_stack
@@ -37,6 +39,8 @@ def dispatch(
 ) -> Any:
     """Dispatch one explicit shared request to its application use case."""
 
+    if isinstance(request, CreateWorktreeRequest):
+        return create_worktree(request)
     if isinstance(request, ListStackCatalogRequest):
         return list_stack_catalog(request)
     if isinstance(request, SearchSkillsRequest):

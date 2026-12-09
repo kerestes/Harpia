@@ -10,6 +10,7 @@ from typing import Any, cast
 
 from harpia.engine.requests import (
     CheckStackCompatibilityRequest,
+    CreateWorktreeRequest,
     DecideStackRequest,
     ImplementStackRequest,
     LoadSkillRequest,
@@ -30,6 +31,7 @@ from harpia.skills.models import ApprovedStackPlan
 
 from .contracts import (
     CheckStackCompatibilityInput,
+    CreateWorktreeInput,
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
@@ -449,3 +451,42 @@ def list_stack_catalog_payload(result: ListStackCatalogResult) -> dict[str, Any]
             for category, entries in result.categories.items()
         }
     }
+
+
+def to_create_worktree_request(
+    arguments: CreateWorktreeInput,
+) -> CreateWorktreeRequest:
+    """Translate the caller-confirmed MCP target to the shared request."""
+    if (
+        not isinstance(arguments.source_directory, str)
+        or not arguments.source_directory.strip()
+    ):
+        raise ValueError("source_directory must not be blank")
+    if not isinstance(arguments.branch_name, str) or not arguments.branch_name:
+        raise ValueError("branch_name must not be blank")
+    if arguments.branch_mode not in {"new", "existing"}:
+        raise ValueError("branch_mode must be new or existing")
+    if not isinstance(arguments.target_path, str) or not arguments.target_path.strip():
+        raise ValueError("target_path must not be blank")
+    try:
+        source = Path(arguments.source_directory).expanduser()
+        target = Path(arguments.target_path)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("worktree path is invalid") from None
+    if not target.is_absolute():
+        raise ValueError("target_path must be absolute")
+    return CreateWorktreeRequest(
+        source_path=source,
+        branch_name=arguments.branch_name,
+        branch_mode=arguments.branch_mode,
+        target_path=target,
+    )
+
+
+def create_worktree_payload(result: object) -> dict[str, str]:
+    """Present only the resulting path and branch."""
+    from harpia.engine.use_cases.create_worktree import WorktreeResult
+
+    if not isinstance(result, WorktreeResult):
+        raise ValueError("unexpected worktree result")
+    return {"target_path": str(result.target_path), "branch_name": result.branch_name}

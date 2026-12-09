@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -79,3 +80,13 @@ class ReviewFindingsInput:
 
     directory: str
     findings: list[object]
+
+
+@dataclass(frozen=True)
+class CreateWorktreeInput:
+    """Explicit MCP request for creating one worktree."""
+
+    source_directory: str
+    branch_name: str
+    branch_mode: Literal["new", "existing"]
+    target_path: str

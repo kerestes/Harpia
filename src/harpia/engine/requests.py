@@ -203,3 +203,20 @@ class ReviewFindingsRequest:
 
     project_directory: Path
     findings: tuple[ReviewFinding, ...]
+
+
+class WorktreeInteraction(Protocol):
+    """Terminal confirmation boundary for a resolved worktree target."""
+
+    def confirm_target(self, target: Path) -> bool: ...
+
+
+@dataclass(frozen=True)
+class CreateWorktreeRequest:
+    """Create a worktree from a new branch or an existing local branch."""
+
+    source_path: Path
+    branch_name: str
+    branch_mode: Literal["new", "existing"]
+    target_path: Path | None = None
+    interaction: WorktreeInteraction | None = None

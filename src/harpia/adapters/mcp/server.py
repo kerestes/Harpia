@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -22,10 +22,12 @@ from harpia.decider.factory import DecisionUnavailableError
 from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
+from harpia.engine.use_cases.create_worktree import WorktreeError
 from harpia.logging import log_process_start
 
 from .contracts import (
     CheckStackCompatibilityInput,
+    CreateWorktreeInput,
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
@@ -36,6 +38,7 @@ from .contracts import (
 )
 from .translator import (
     compatibility_result_payload,
+    create_worktree_payload,
     gate_selection_payload,
     implement_stack_payload,
     list_stack_catalog_payload,
@@ -45,6 +48,7 @@ from .translator import (
     search_skills_payload,
     task_signature_payload,
     to_check_stack_compatibility_request,
+    to_create_worktree_request,
     to_implement_stack_request,
     to_load_skill_request,
     to_request,
@@ -71,6 +75,7 @@ class _ValidationErrorBoundary(Middleware):
         name = getattr(getattr(context, "message", None), "name", "")
         if name not in {
             "harpia_status",
+            "create_worktree",
             "decide_stack",
             "implement_stack",
             "check_stack_compatibility",
@@ -451,6 +456,41 @@ def implement_stack(
         raise ToolError("Unable to implement the supplied stack") from None
     except Exception:
         raise ToolError("Stack implementation is temporarily unavailable") from None
+
+
+_WORKTREE_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "target_path": {"type": "string"},
+        "branch_name": {"type": "string"},
+    },
+    "required": ["target_path", "branch_name"],
+    "additionalProperties": False,
+}
+
+
+@mcp.tool(output_schema=_WORKTREE_OUTPUT_SCHEMA)
+def create_worktree(
+    source_directory: str,
+    branch_name: str,
+    branch_mode: Literal["new", "existing"],
+    target_path: str,
+) -> dict[str, str]:
+    """Create a Git worktree at the caller-confirmed explicit target path."""
+    try:
+        request = to_create_worktree_request(
+            CreateWorktreeInput(source_directory, branch_name, branch_mode, target_path)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid create_worktree arguments") from None
+    try:
+        return create_worktree_payload(dispatcher.dispatch(request))
+    except WorktreeError as exc:
+        raise ToolError(str(exc)) from None
+    except ValueError:
+        raise ToolError("Unable to create the requested worktree") from None
+    except Exception:
+        raise ToolError("Worktree creation is temporarily unavailable") from None
 
 
 def main() -> None:

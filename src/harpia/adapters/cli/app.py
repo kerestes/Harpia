@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import typer
 
@@ -375,3 +375,47 @@ def main() -> None:
 
     configure_logging()
     app()
+
+
+class TerminalWorktreeInteraction:
+    """CLI confirmation for the exact resolved worktree target."""
+
+    def confirm_target(self, target: Path) -> bool:
+        typer.echo(f"Worktree target: {target}")
+        return typer.confirm("Create this Git worktree?", default=False)
+
+
+@app.command("worktree")
+def create_worktree_cli(
+    branch: Annotated[str, typer.Option(..., "--branch", help="Local branch name.")],
+    mode: Annotated[
+        Literal["new", "existing"],
+        typer.Option(..., "--mode", help="Branch mode: new or existing."),
+    ],
+    source: Annotated[
+        Path, typer.Option("--source", help="Source Git worktree.")
+    ] = Path("."),
+    path: Annotated[
+        Path | None, typer.Option("--path", help="Optional worktree destination.")
+    ] = None,
+) -> None:
+    """Create a Git worktree after confirming the resolved destination."""
+    from harpia.engine.requests import CreateWorktreeRequest
+    from harpia.engine.use_cases.create_worktree import WorktreeError
+
+    try:
+        result = dispatch(
+            CreateWorktreeRequest(
+                source_path=source,
+                branch_name=branch,
+                branch_mode=mode,
+                target_path=path,
+                interaction=TerminalWorktreeInteraction(),
+            )
+        )
+    except WorktreeError as exc:
+        typer.echo(f"Worktree creation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Created worktree at {result.target_path} on branch {result.branch_name}"
+    )
