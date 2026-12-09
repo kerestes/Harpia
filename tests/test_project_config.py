@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -20,15 +21,16 @@ from harpia.config.resources import resource_root
 FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
 INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
 DERIVED_FROM_ID = "inst_fedcba9876543210fedcba9876543210"
+CREATED_AT = "2026-01-01T12:00:00Z"
 
 
-def _identity_yaml(role: str = "master", derived: str = "null") -> str:
+def _identity_yaml(derived: str = "null", created_at: str = CREATED_AT) -> str:
     return (
         "identity:\n"
         f"  family_id: {FAMILY_ID}\n"
         "  family_name: synthetic-project\n"
         f"  instance_id: {INSTANCE_ID}\n"
-        f"  instance_role: {role}\n"
+        f'  created_at: "{created_at}"\n'
         f"  derived_from_instance_id: {derived}\n"
     )
 
@@ -60,8 +62,10 @@ libraries:
     assert config.identity.family_id == FAMILY_ID
     assert config.identity.family_name == "synthetic-project"
     assert config.identity.instance_id == INSTANCE_ID
-    assert config.identity.instance_role == "master"
+    assert config.identity.created_at == CREATED_AT
     assert config.identity.derived_from_instance_id is None
+    assert not hasattr(config.identity, "instance_role")
+    assert "instance_role" not in config.identity.model_dump()
     assert config.project.name == "synthetic-project"
     assert config.stack.id is None
     assert not hasattr(config.project, "invocation_address")
@@ -612,7 +616,7 @@ def test_policy_accepts_delegation_and_defaults_secrets_to_allow() -> None:
                 "family_id": FAMILY_ID,
                 "family_name": "fixture",
                 "instance_id": INSTANCE_ID,
-                "instance_role": "master",
+                "created_at": CREATED_AT,
                 "derived_from_instance_id": None,
             },
             "project": {"name": "fixture"},
@@ -641,7 +645,7 @@ def _project_document(**overrides: object) -> dict[str, object]:
             "family_id": FAMILY_ID,
             "family_name": "synthetic-project",
             "instance_id": INSTANCE_ID,
-            "instance_role": "master",
+            "created_at": CREATED_AT,
             "derived_from_instance_id": None,
         },
         "project": {"name": "synthetic-project"},
@@ -693,19 +697,106 @@ def test_project_config_requires_identity(tmp_path: Path) -> None:
         load_project_config(_write_document(tmp_path, document))
 
 
-def test_project_config_loads_valid_worktree_identity(tmp_path: Path) -> None:
+def test_project_config_loads_derived_identity_with_parent(tmp_path: Path) -> None:
     path = _write_document(
         tmp_path,
         _project_document(
-            identity_instance_role="worktree",
             identity_derived_from_instance_id=DERIVED_FROM_ID,
         ),
     )
 
     config = load_project_config(path)
 
-    assert config.identity.instance_role == "worktree"
+    assert config.identity.created_at == CREATED_AT
     assert config.identity.derived_from_instance_id == DERIVED_FROM_ID
+    assert not hasattr(config.identity, "instance_role")
+    assert "instance_role" not in config.identity.model_dump()
+
+
+def test_project_config_rejects_instance_role_field(tmp_path: Path) -> None:
+    path = _write_document(
+        tmp_path,
+        _project_document(identity_instance_role="master"),
+    )
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
+
+
+def test_project_config_requires_created_at(tmp_path: Path) -> None:
+    document = _project_document()
+    identity = document["identity"]
+    assert isinstance(identity, dict)
+    del identity["created_at"]
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(_write_document(tmp_path, document))
+
+
+@pytest.mark.parametrize(
+    "created_at",
+    [
+        CREATED_AT,
+        "2024-02-29T23:59:59Z",
+        "2026-12-31T00:00:00Z",
+    ],
+)
+def test_project_config_accepts_valid_created_at(
+    tmp_path: Path, created_at: str
+) -> None:
+    path = _write_document(
+        tmp_path,
+        _project_document(identity_created_at=created_at),
+    )
+
+    config = load_project_config(path)
+
+    assert config.identity.created_at == created_at
+
+
+@pytest.mark.parametrize(
+    "created_at",
+    [
+        "",
+        "not-a-timestamp",
+        "2026-01-01",
+        "2026-01-01T12:00:00",
+        "2026-01-01T12:00:00+00:00",
+        "2026-01-01T12:00:00.123Z",
+        "2026-01-01 12:00:00Z",
+        "2026-01-01T12:00:00z",
+        "2026-1-01T12:00:00Z",
+        "2026-01-01T1:00:00Z",
+        " 2026-01-01T12:00:00Z",
+        "2026-01-01T12:00:00Z ",
+        "2026-02-30T12:00:00Z",
+        "2025-02-29T12:00:00Z",
+        "2026-13-01T12:00:00Z",
+        "2026-00-10T12:00:00Z",
+        "2026-01-32T12:00:00Z",
+        "2026-01-01T24:00:00Z",
+        "2026-01-01T12:60:00Z",
+        "2026-01-01T12:00:60Z",
+        # Non-ASCII decimal digits must not satisfy the strict format,
+        # even where strptime/int parsing would otherwise accept them.
+        "२०२६-01-01T12:00:00Z",
+        "202٦-01-01T12:00:00Z",
+        "2026-01-01T12:00:0٠Z",
+        "２０２６-01-01T12:00:00Z",
+        "𝟐𝟎𝟐𝟔-01-01T12:00:00Z",
+        "٢٠٢٦-٠١-٠١T١٢:٠٠:٠٠Z",
+    ],
+)
+def test_project_config_rejects_invalid_created_at(
+    tmp_path: Path, created_at: str
+) -> None:
+    path = _write_document(
+        tmp_path,
+        _project_document(identity_created_at=created_at),
+    )
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
 
 
 @pytest.mark.parametrize(
@@ -720,17 +811,8 @@ def test_project_config_loads_valid_worktree_identity(tmp_path: Path) -> None:
         {"identity_instance_id": "fam_0123456789abcdef0123456789abcdef"},
         {"identity_family_name": "   "},
         {"identity_family_name": ""},
-        {"identity_instance_role": "branch"},
-        {"identity_derived_from_instance_id": DERIVED_FROM_ID},
-        {"identity_instance_role": "worktree"},
-        {
-            "identity_instance_role": "worktree",
-            "identity_derived_from_instance_id": INSTANCE_ID,
-        },
-        {
-            "identity_instance_role": "worktree",
-            "identity_derived_from_instance_id": "not-an-instance",
-        },
+        {"identity_derived_from_instance_id": INSTANCE_ID},
+        {"identity_derived_from_instance_id": "not-an-instance"},
         {"identity_unexpected": True},
         {"project": {"name": "x", "invocation_address": "/somewhere"}},
     ],
@@ -742,16 +824,24 @@ def test_project_config_rejects_invalid_identity(
         load_project_config(_write_document(tmp_path, _project_document(**overrides)))
 
 
-def test_create_project_identity_mints_master_ids() -> None:
+def test_create_project_identity_mints_root_identity() -> None:
+    before = datetime.now(UTC).replace(microsecond=0)
     identity = create_project_identity("demo")
+    after = datetime.now(UTC).replace(microsecond=0)
 
     assert identity.family_id.startswith("fam_")
     assert len(identity.family_id) == len("fam_") + 32
     assert identity.instance_id.startswith("inst_")
     assert len(identity.instance_id) == len("inst_") + 32
     assert identity.family_name == "demo"
-    assert identity.instance_role == "master"
     assert identity.derived_from_instance_id is None
+    assert not hasattr(identity, "instance_role")
+    assert "instance_role" not in identity.model_dump()
+    minted = datetime.strptime(identity.created_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=UTC
+    )
+    assert minted.strftime("%Y-%m-%dT%H:%M:%SZ") == identity.created_at
+    assert before <= minted <= after
     other = create_project_identity("demo")
     assert other.family_id != identity.family_id
     assert other.instance_id != identity.instance_id
@@ -762,11 +852,36 @@ def test_create_project_identity_accepts_injected_ids_for_tests() -> None:
         "demo",
         family_id=FAMILY_ID,
         instance_id=INSTANCE_ID,
-        instance_role="worktree",
         derived_from_instance_id=DERIVED_FROM_ID,
+        created_at=CREATED_AT,
     )
 
     assert identity.family_id == FAMILY_ID
     assert identity.instance_id == INSTANCE_ID
-    assert identity.instance_role == "worktree"
     assert identity.derived_from_instance_id == DERIVED_FROM_ID
+    assert identity.created_at == CREATED_AT
+
+
+def test_create_project_identity_rejects_self_derivation() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        create_project_identity(
+            "demo",
+            family_id=FAMILY_ID,
+            instance_id=INSTANCE_ID,
+            derived_from_instance_id=INSTANCE_ID,
+            created_at=CREATED_AT,
+        )
+
+
+def test_create_project_identity_rejects_invalid_injected_created_at() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        create_project_identity(
+            "demo",
+            family_id=FAMILY_ID,
+            instance_id=INSTANCE_ID,
+            created_at="2026-02-30T12:00:00Z",
+        )

@@ -65,10 +65,10 @@ class Interaction(InitInteraction):
         return self.name
 
     def confirm_derived_instance(
-        self, family_name: str, master_locator: str | None, known_instances: int
+        self, family_name: str, parent_locator: str | None, known_instances: int
     ) -> bool:
         self.events.append("derived-confirmation")
-        self.derived_questions.append((family_name, master_locator, known_instances))
+        self.derived_questions.append((family_name, parent_locator, known_instances))
         return self.derived
 
     def choose_filesystem_outside_read_policy(
@@ -179,8 +179,10 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(
     assert result.address == str(target.resolve())
     config = load_project_config(target / ".harpia" / "project.yml")
     assert config.schema_version == 2
-    assert config.identity.instance_role == "master"
     assert config.identity.derived_from_instance_id is None
+    assert not hasattr(config.identity, "instance_role")
+    assert len(config.identity.created_at) == len("2026-01-01T12:00:00Z")
+    assert config.identity.created_at.endswith("Z")
     assert config.identity.family_name == "demo"
     assert config.identity.family_id.startswith("fam_")
     assert config.identity.instance_id.startswith("inst_")
@@ -224,8 +226,10 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(
     family = loaded.index.families[0]
     assert family.family_id == config.identity.family_id
     assert family.family_name == "demo"
-    assert family.master_instance_id == config.identity.instance_id
+    assert not hasattr(family, "master_instance_id")
     assert family.instances[0].locator == str(target.resolve())
+    assert family.instances[0].created_at == config.identity.created_at
+    assert family.instances[0].derived_from_instance_id is None
     assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
@@ -423,7 +427,7 @@ def test_init_rejects_existing_harpia_project_before_policy_questions(
                 "  family_id: fam_0123456789abcdef0123456789abcdef",
                 "  family_name: old",
                 "  instance_id: inst_0123456789abcdef0123456789abcdef",
-                "  instance_role: master",
+                '  created_at: "2026-01-01T12:00:00Z"',
                 "  derived_from_instance_id: null",
                 "project:",
                 "  name: old",
@@ -484,7 +488,7 @@ def test_project_config_round_trips_claude_code_declaration(tmp_path: Path) -> N
         "  family_id: fam_0123456789abcdef0123456789abcdef\n"
         "  family_name: Example\n"
         "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
-        "  instance_role: master\n"
+        '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\n"
@@ -577,7 +581,8 @@ def test_corrupt_coordination_index_still_succeeds_locally_as_unavailable(
     assert result.coordination_diagnostic == "index_corrupt"
     config = load_project_config(target / ".harpia/project.yml")
     assert config.schema_version == 2
-    assert config.identity.instance_role == "master"
+    assert config.identity.derived_from_instance_id is None
+    assert not hasattr(config.identity, "instance_role")
     assert (target / "AGENTS.md").is_file()
     assert isolated_coordination_index.read_bytes() == corrupt
     assert not (tmp_path / "managed/runtime/projects.yml").exists()
@@ -612,7 +617,8 @@ def test_coordination_write_failure_is_pending_without_rollback(
     assert result.coordination == "pending"
     assert result.coordination_diagnostic == "index_write_failed"
     config = load_project_config(target / ".harpia/project.yml")
-    assert config.identity.instance_role == "master"
+    assert config.identity.derived_from_instance_id is None
+    assert not hasattr(config.identity, "instance_role")
     assert (target / "AGENTS.md").is_file()
     assert isolated_coordination_index.read_text(encoding="utf-8") == (
         "schema_version: 2\nfamilies: []\n"
@@ -899,7 +905,8 @@ def test_coordination_failure_keeps_confirmed_replacements_and_modes(
     assert unrelated.read_bytes() == b'{"keep": true}'
     assert (target / "main.py").read_text(encoding="utf-8") == "owned source"
     config = load_project_config(target / ".harpia/project.yml")
-    assert config.identity.instance_role == "master"
+    assert config.identity.derived_from_instance_id is None
+    assert not hasattr(config.identity, "instance_role")
     assert isolated_coordination_index.read_bytes() == corrupt
 
 
@@ -981,7 +988,7 @@ def test_init_inventory_survives_later_stack_implementation(
     assert "python" in inventory["reviewer"].required_skill_ids
 
 
-def test_init_derives_worktree_instance_when_known_family_confirmed(
+def test_init_derives_instance_when_known_family_confirmed(
     tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     first = tmp_path / "first"
@@ -991,7 +998,7 @@ def test_init_derives_worktree_instance_when_known_family_confirmed(
         (target / ".gitignore").write_text("", encoding="utf-8")
 
     first_result = initialize_project(request(tmp_path, first, Interaction("demo")))
-    master = first_result.project.identity
+    first_identity = first_result.project.identity
 
     interaction = Interaction("demo", derived=True)
     result = initialize_project(request(tmp_path, second, interaction))
@@ -1001,10 +1008,10 @@ def test_init_derives_worktree_instance_when_known_family_confirmed(
         ("demo", str(first.resolve()), 1)
     ]
     identity = result.project.identity
-    assert identity.family_id == master.family_id
-    assert identity.instance_id != master.instance_id
-    assert identity.instance_role == "worktree"
-    assert identity.derived_from_instance_id == master.instance_id
+    assert identity.family_id == first_identity.family_id
+    assert identity.instance_id != first_identity.instance_id
+    assert not hasattr(identity, "instance_role")
+    assert identity.derived_from_instance_id == first_identity.instance_id
     assert identity.family_name == "demo"
     config = load_project_config(second / ".harpia/project.yml")
     assert config.identity == identity
@@ -1014,11 +1021,18 @@ def test_init_derives_worktree_instance_when_known_family_confirmed(
     loaded = load_coordination_index(isolated_coordination_index)
     assert len(loaded.index.families) == 1
     family = loaded.index.families[0]
-    assert family.master_instance_id == master.instance_id
+    assert not hasattr(family, "master_instance_id")
     assert {entry.instance_id for entry in family.instances} == {
-        master.instance_id,
+        first_identity.instance_id,
         identity.instance_id,
     }
+    derived_entry = next(
+        entry
+        for entry in family.instances
+        if entry.instance_id == identity.instance_id
+    )
+    assert derived_entry.derived_from_instance_id == first_identity.instance_id
+    assert derived_entry.created_at == identity.created_at
 
 
 def test_init_declined_derivation_fails_before_writes_and_keeps_index(
@@ -1056,11 +1070,11 @@ def test_init_multiple_same_name_families_fails_before_writes(
             CoordinationFamily(
                 family_id="fam_" + "a" * 32,
                 family_name="demo",
-                master_instance_id="inst_" + "a" * 32,
                 instances=[
                     CoordinationInstance(
                         instance_id="inst_" + "a" * 32,
-                        instance_role="master",
+                        created_at="2026-01-01T12:00:00Z",
+                        derived_from_instance_id=None,
                         locator=str((tmp_path / "a").resolve()),
                     )
                 ],
@@ -1068,11 +1082,11 @@ def test_init_multiple_same_name_families_fails_before_writes(
             CoordinationFamily(
                 family_id="fam_" + "b" * 32,
                 family_name="demo",
-                master_instance_id="inst_" + "b" * 32,
                 instances=[
                     CoordinationInstance(
                         instance_id="inst_" + "b" * 32,
-                        instance_role="master",
+                        created_at="2026-01-01T12:00:00Z",
+                        derived_from_instance_id=None,
                         locator=str((tmp_path / "b").resolve()),
                     )
                 ],
@@ -1113,7 +1127,8 @@ def test_init_name_differing_only_by_case_creates_new_family(
 
     assert "derived-confirmation" not in interaction.events
     assert result.project.identity.family_id != first_result.project.identity.family_id
-    assert result.project.identity.instance_role == "master"
+    assert result.project.identity.derived_from_instance_id is None
+    assert not hasattr(result.project.identity, "instance_role")
     assert result.project.identity.family_name == "Demo"
     loaded = load_coordination_index(isolated_coordination_index)
     assert {family.family_name for family in loaded.index.families} == {
@@ -1133,12 +1148,12 @@ def test_init_without_interaction_fails_before_writes_when_derivation_required(
         CoordinationFamily(
             family_id="fam_" + "a" * 32,
             family_name="demo",
-            master_instance_id="inst_" + "a" * 32,
             instances=[
                 CoordinationInstance(
                     instance_id="inst_" + "a" * 32,
-                    instance_role="master",
-                    locator=str((tmp_path / "master").resolve()),
+                    created_at="2026-01-01T12:00:00Z",
+                    derived_from_instance_id=None,
+                    locator=str((tmp_path / "root").resolve()),
                 )
             ],
         ),
@@ -1162,7 +1177,7 @@ def test_init_without_interaction_fails_before_writes_when_derivation_required(
     assert isolated_coordination_index.read_bytes() == before
 
 
-def test_init_derived_from_falls_back_to_smallest_known_instance(
+def test_init_derived_from_picks_newest_known_instance(
     tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     target = tmp_path / "project"
@@ -1175,31 +1190,76 @@ def test_init_derived_from_falls_back_to_smallest_known_instance(
         CoordinationFamily(
             family_id="fam_" + "a" * 32,
             family_name="demo",
-            master_instance_id=None,
             instances=[
                 CoordinationInstance(
                     instance_id=larger,
-                    instance_role="worktree",
+                    created_at="2026-01-02T12:00:00Z",
+                    derived_from_instance_id=smallest,
                     locator=str((tmp_path / "larger").resolve()),
                 ),
                 CoordinationInstance(
                     instance_id=smallest,
-                    instance_role="worktree",
+                    created_at="2026-01-01T12:00:00Z",
+                    derived_from_instance_id=None,
                     locator=str((tmp_path / "smaller").resolve()),
                 ),
             ],
         ),
     )
 
-    # Seed a second family entry through a fresh dump so the index holds
-    # exactly the seeded family above (helper writes one family).
     interaction = Interaction("demo", derived=True)
     result = initialize_project(request(tmp_path, target, interaction))
 
-    assert interaction.derived_questions == [("demo", None, 2)]
+    # The newest known instance (largest created_at) is the parent, and
+    # its locator is the one named in the derivation question.
+    assert interaction.derived_questions == [
+        ("demo", str((tmp_path / "larger").resolve()), 2)
+    ]
     assert result.project.identity.family_id == "fam_" + "a" * 32
-    assert result.project.identity.instance_role == "worktree"
-    assert result.project.identity.derived_from_instance_id == smallest
+    assert not hasattr(result.project.identity, "instance_role")
+    assert result.project.identity.derived_from_instance_id == larger
+
+
+def test_init_derived_from_tie_breaks_to_greatest_instance_id(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    smaller = "inst_" + "a" * 32
+    greater = "inst_" + "b" * 32
+    tied_created_at = "2026-01-01T12:00:00Z"
+    _seed_family(
+        isolated_coordination_index,
+        CoordinationFamily(
+            family_id="fam_" + "a" * 32,
+            family_name="demo",
+            instances=[
+                CoordinationInstance(
+                    instance_id=greater,
+                    created_at=tied_created_at,
+                    derived_from_instance_id=smaller,
+                    locator=str((tmp_path / "greater").resolve()),
+                ),
+                CoordinationInstance(
+                    instance_id=smaller,
+                    created_at=tied_created_at,
+                    derived_from_instance_id=None,
+                    locator=str((tmp_path / "smaller").resolve()),
+                ),
+            ],
+        ),
+    )
+
+    interaction = Interaction("demo", derived=True)
+    result = initialize_project(request(tmp_path, target, interaction))
+
+    # Equal created_at: the greatest instance_id is the parent, and its
+    # locator is the one named in the derivation question.
+    assert interaction.derived_questions == [
+        ("demo", str((tmp_path / "greater").resolve()), 2)
+    ]
+    assert result.project.identity.derived_from_instance_id == greater
 
 
 def test_init_empty_family_fails_before_writes_without_asking(
@@ -1213,7 +1273,6 @@ def test_init_empty_family_fails_before_writes_without_asking(
         CoordinationFamily(
             family_id="fam_" + "a" * 32,
             family_name="demo",
-            master_instance_id=None,
             instances=[],
         ),
     )

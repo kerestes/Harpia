@@ -14,6 +14,16 @@
 - Card 000 (architecture decisions) is closed by the decisions in this file.
   Behavior changes still require their own activated tasks, TDD, review, and
   operator disposition per card.
+- Update (2026-12-10): the 004-equivalent instance-reconciliation work is
+  implemented under the superseding rootless derivation-graph model (no
+  stored role, required `created_at`, nullable `derived_from` edges,
+  newest-instance parent, index edge/snapshot healing, `harpia reconcile`).
+  Where the identity/index/creation target descriptions below describe a
+  stored role model, the former smallest-instance fallback, or a
+  schema-v1 `dev setup` peek, they are superseded by that model; durable
+  current facts live in `current_state.md`, `architecture.md`,
+  `decisions.md`, and `modules.md`. The sequence now stands before card
+  005; cards 005–011 remain and this document is not deleted until card 011.
 
 ## Governing principles decided
 
@@ -239,17 +249,22 @@ between cards. No card authorizes the next by itself.
    setup` (first Harpia checkout registers master; later checkouts register
    derived worktrees; reruns idempotent), local success independent of index
    availability. Old→new: rest of old 001. Implemented with Q1 (multiple
-   same-name families fail explicitly before writes), Q2 (unavailable index
-   proceeds locally and reports `coordination: unavailable`), and Q3
-   (`derived_from_instance_id` falls back to the smallest known
-   `instance_id` when the master is unknown); Q4 (Git common-dir hint)
-   deferred. Opportunistic re-registration on later operations is not yet
-   wired: rerunning `dev setup` retries coordination, while `init` cannot
-   re-register an initialized folder.
-4. **004 — Instance metadata and reconciliation without Git dependency.**
-   Master/derived instances, locators, stale/duplicate/missing reporting;
-   Git facts informational only when Git happens to be present. Old→new:
-   old 002, minus branch-as-fact.
+   same-name families fail explicitly before writes) and Q2 (unavailable
+   index proceeds locally and reports `coordination: unavailable`); the
+   former Q3 smallest-known-instance fallback is superseded by the
+   newest-instance parent under the graph model, and Q4 (Git common-dir
+   hint) remains deferred. Explicit generic healing is now
+   `harpia reconcile` for presented instances: rerunning `dev setup`
+   retries its own checkout coordination, while `init` cannot re-register
+   an initialized folder.
+4. **004 — Instance metadata and reconciliation without Git dependency
+   (implemented equivalent under the graph model).**
+   `HARPIA-INSTANCE-GRAPH-RECONCILIATION-001` replaced stored-role identity
+   with a rootless derivation graph and implemented the pure reconciliation
+   report plus CLI `harpia reconcile` (family-scoped, heal-only
+   moved/edge, no Git authority); locators/edges and
+   stale/duplicate/pending reporting. Old→new: old 002, minus
+   branch-as-fact. Next in sequence is 005.
 5. **005 — Harpia worktree preparation (automatic derivation).** Extend the
    existing generic `create_worktree` with `none|recreate|copy` preparation,
    minting derived identity and registering best-effort. Old→new: old 003.

@@ -346,8 +346,10 @@ root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
 inference. Both modes write local schema-version-2 `.harpia/project.yml` with the
-lookup-decided identity (new family master, or derived worktree when the
-operator confirms a known same-name family), the five core context documents
+lookup-decided identity (new family root, or a derived instance whose
+`derived_from_instance_id` is `newest_instance_id(family)` when the operator
+confirms a known same-name family; a root is a `None` parent, never a stored
+role), the five core context documents
 (including `objectives.md`, scaffolded from template and later
 bootstrapped/maintained by the context-reviewer) and task files,
 context-reviewer and reviewer-pair artifacts, and only the mode-selected
@@ -401,18 +403,26 @@ secrets remain separate groups. `allow` means executable, `approve` means
 confirmation is required, and `deny` means not executable.
 
 The legacy project registry module (schema-version-1 YAML at
-`<managed-root>/runtime/projects.yml`) remains in tree, but `harpia init` and
-`harpia dev setup` no longer read or write it; its deletion/migration is
-migration card 011. Instead, both flows decide identity pre-write from the
-strict schema-version-2 central coordination index in `config` (exact
-display-name lookup; multiple same-name families fail explicitly; an
-unavailable index proceeds locally per Q2) and register best-effort after the
-local transaction commits, reporting `coordination`/`coordination_diagnostic`
-with no rollback on registration outcomes. No MCP function consumes the index
-yet, and local resolution remains independent of it — no opportunistic
-re-registration caller is wired (rerunning `dev setup` retries; `init` cannot
-re-register an initialized folder). `decide_stack` and `select_gates` resolve
-through `resolve_local_instance`.
+`<managed-root>/runtime/projects.yml`) remains in tree dormant, but
+`harpia init`, `harpia dev setup`, and `harpia reconcile` no longer read or
+write it; its deletion is migration card 011. Instead, the creation flows
+decide identity pre-write from the strict schema-version-2 central
+coordination index in `config` (exact display-name lookup; multiple
+same-name families and a known empty family fail explicitly; an unavailable
+index proceeds locally per Q2; manual derivation parents to
+`newest_instance_id(family)`, maximum `(created_at, instance_id)`) and
+register best-effort after the local transaction commits, reporting
+`coordination`/`coordination_diagnostic` with no rollback on registration
+outcomes. The index stores derivation edges and `created_at` snapshots:
+locator, `family_name`/`created_at` snapshot, and edge divergence heal from
+local identity (edge healing carries an `edge_updated` diagnostic with
+previous/new parents), duplicate presented copies are reported without a
+write, and a family mismatch freezes as a zero-write conflict. No MCP
+function consumes the index yet, and local resolution remains independent of
+it; generic healing for presented instances is the explicit CLI-only
+`harpia reconcile` flow below (rerunning `dev setup` retries its own
+checkout; `init` cannot re-register an initialized folder).
+`decide_stack` and `select_gates` resolve through `resolve_local_instance`.
 
 After a successful `implement_stack` operation, the selected onboarding agent
 explicitly calls context-reviewer with a bootstrap/refresh prompt. The
@@ -440,16 +450,19 @@ harpia dev setup
 `dev setup` is separate from `harpia init`. It validates repository and
 canonical-library markers before writes, decides identity pre-write from the
 existing local metadata plus a coordination-index lookup for family `harpia`
-(first checkout master; later checkout in another folder a derived worktree
-with `derived_from_instance_id` per Q3; unavailable index proceeds locally;
-multiple same-name families or a known empty family fail before writes), and
-creates or normalizes schema-version-2 `.harpia/project.yml` (preserving a
-valid existing v2 identity exactly, replacing only a recognized integer-`1`
-file wholesale into the lookup-decided role, and failing closed without
-overwriting on a symlinked, invalid/non-mapping, or future/non-integer file;
-preserved-v2 family/role/second-master/duplicate-copy conflicts also fail
-before writes). It materializes the eleven-agent contributor profile—including
-user-facing `architect` and `concept-tester`, all five optional gates, and
+(a valid existing identity is preserved exactly; the first checkout is a new
+root; a later checkout in another folder joins the family with
+`derived_from_instance_id` set to `newest_instance_id(family)`; an
+unavailable index proceeds locally; multiple same-name families or a known
+empty family fail before writes), and creates or normalizes
+schema-version-2 `.harpia/project.yml` (preserving a valid existing v2
+identity exactly, and failing closed without overwriting on a symlinked
+file or any existing file invalid under the current model — there is no
+schema-v1 replacement peek; preserved-identity family-mismatch and
+duplicate-copy conflicts also fail before writes). `dev setup` is
+checkout-only and never a generic healing trigger. It materializes the
+eleven-agent contributor profile—including user-facing `architect` and
+`concept-tester`, all five optional gates, and
 excluding `adopter` and `planner`—and its registered skills for the configured
 OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a model, from installation preferences sliced `[:2]` through the shared assignment (one shared when only one exists, omitted when none). It then registers best-effort in the
 central coordination index. The profile uses one explicit fixed Harpia
@@ -472,6 +485,45 @@ artifacts render effective edit/shell and command-specific Git rules. These are
 native artifact boundaries, not a claim of real OpenCode runtime enforcement;
 accepted Git command-table gaps and incomplete native enforcement are recorded
 in `decisions.md`.
+
+## Implemented instance reconciliation flow
+
+```text
+CLI harpia reconcile [DIRECTORY] [--check]
+  -> typed ReconcileInstancesRequest(directory, apply)
+  -> engine dispatcher / reconcile_instances use case
+      -> resolve_local_instance(directory)
+      -> load_coordination_index (family-scoped evidence)
+      -> pure reconcile_instances report in config
+         (presented locals + verified indexed locators)
+      -> if apply and index ok: heal only moved locators and divergent
+         edges for presented matching-family instances via
+         register_or_reconcile_local_instance
+      -> recomputed post-heal report, applied/failed healings
+  -> CLI presenter; exit 1 if non-matched/divergent remains
+```
+
+The pure report in `config/instance_reconciliation.py` is read-only and
+consults no Git state. It classifies each node as `matched`, `moved`,
+`stale`, `duplicate`, or `pending` (precedence `duplicate > moved >
+stale`), reports edge divergence separately (`matched`/`divergent`/
+`not_indexed`) with indexed versus per-locator local parents, derives
+family roots and children adjacency from the edges, and surfaces orphan and
+cycle anomalies informationally without failing on presented data. A
+`missing` index yields `pending` presented locals, and an `unavailable`
+index surfaces its diagnostic with zero writes. The engine use case scopes
+the report to the presented instance's family (preserving a cross-family
+indexed entry for a presented `instance_id` so a mismatch exposes both
+family IDs), heals only `moved` locators and divergent edges of locally
+presented matching-family instances, surfaces failed heal attempts with
+their typed outcome/diagnostic, and reports the recomputed post-heal state.
+`pending` instances are never auto-registered, `stale` entries are never
+deleted, and `duplicate` or family-mismatch entries are never rewritten.
+`--check` writes nothing; apply and check both exit 1 while any
+non-`matched` or edge-divergent entry remains. Snapshot-only divergence
+(`created_at`/`family_name`) is not surfaced by this report, so `matched`
+does not claim snapshot equality. There is no MCP `reconcile` tool; the
+command is CLI-only over the shared typed request.
 
 ## Repository policy and permission boundary
 

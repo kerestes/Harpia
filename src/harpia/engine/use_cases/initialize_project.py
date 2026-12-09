@@ -21,9 +21,9 @@ from harpia.config.coordination_index import (
     CoordinationState,
     RegistrationDiagnostic,
     coordination_outcome,
-    derived_from_instance_id,
     families_by_display_name,
     load_coordination_index,
+    newest_instance_id,
     register_or_reconcile_local_instance,
 )
 from harpia.config.global_config import (
@@ -58,6 +58,8 @@ from harpia.scaffolding.writer import (
     write_project_files,
 )
 
+CoordinationDiagnostic = RegistrationDiagnostic | Literal["locator_healed"]
+
 SUPPORTED_HARNESS_DIRECTORIES = frozenset({".opencode", ".claude", ".codex"})
 APPROVED_STARTER_FILES = frozenset({".gitignore", "AGENTS.md"})
 
@@ -67,10 +69,13 @@ class InitializeProjectResult:
     project: ProjectConfig
     address: str
     coordination: CoordinationState
-    coordination_diagnostic: RegistrationDiagnostic | None
+    coordination_diagnostic: CoordinationDiagnostic | None
     created_files: tuple[Path, ...]
     preserved_files: tuple[Path, ...] = ()
     adoption_mode: bool = False
+    locator_healed: bool = False
+    previous_derived_from_instance_id: str | None = None
+    new_derived_from_instance_id: str | None = None
 
 
 class InitializationError(ValueError):
@@ -119,9 +124,9 @@ class _MissingInteraction:
         return False
 
     def confirm_derived_instance(
-        self, family_name: str, master_locator: str | None, known_instances: int
+        self, family_name: str, parent_locator: str | None, known_instances: int
     ) -> bool:
-        del family_name, master_locator, known_instances
+        del family_name, parent_locator, known_instances
         raise InitializationError(
             "Initialization interaction is required: the derivation "
             "confirmation (confirm_derived_instance) is not available."
@@ -407,35 +412,31 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         )
     if len(known_families) == 1:
         family = known_families[0]
-        if family.master_instance_id is None and not family.instances:
+        if not family.instances:
             raise InitializationError(
                 f"Known family '{name}' has no known instance to derive from "
                 f"(1 matching family). Nothing was written. Remove or repair "
                 "the empty family in the coordination index, or choose a "
                 "different repository name, then retry."
             )
-        master_locator: str | None = None
-        if family.master_instance_id is not None:
-            master_locator = next(
-                (
-                    entry.locator
-                    for entry in family.instances
-                    if entry.instance_id == family.master_instance_id
-                ),
-                None,
-            )
+        parent_id = newest_instance_id(family)
+        parent_locator = next(
+            entry.locator
+            for entry in family.instances
+            if entry.instance_id == parent_id
+        )
         confirm_derived = getattr(interaction, "confirm_derived_instance", None)
         if not callable(confirm_derived):
             raise InitializationError(
                 "Initialization interaction is required: the derivation "
                 "confirmation (confirm_derived_instance) is not available."
             )
-        if not confirm_derived(name, master_locator, len(family.instances)):
+        if not confirm_derived(name, parent_locator, len(family.instances)):
             raise InitializationError(
                 f"Derived instance of family '{name}' was declined; the "
                 "derived instance was not created and nothing was written."
             )
-        derived_identity = (family.family_id, derived_from_instance_id(family))
+        derived_identity = (family.family_id, parent_id)
 
     try:
         global_config = load_global_config(request.global_config_path)
@@ -474,7 +475,6 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         identity = create_project_identity(
             name,
             family_id=derived_family_id,
-            instance_role="worktree",
             derived_from_instance_id=derived_from,
         )
     else:
@@ -577,7 +577,11 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     registration = register_or_reconcile_local_instance(
         index_path, LocalInstance(root, config)
     )
-    coordination, coordination_diagnostic = coordination_outcome(registration)
+    coordination, mapped_diagnostic = coordination_outcome(registration)
+    coordination_diagnostic: CoordinationDiagnostic | None = mapped_diagnostic
+    locator_healed = registration.outcome == "locator_healed"
+    if locator_healed and coordination_diagnostic is None:
+        coordination_diagnostic = "locator_healed"
     return InitializeProjectResult(
         project=config,
         address=address,
@@ -586,6 +590,11 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         created_files=created,
         preserved_files=preserved,
         adoption_mode=adoption_mode,
+        locator_healed=locator_healed,
+        previous_derived_from_instance_id=(
+            registration.previous_derived_from_instance_id
+        ),
+        new_derived_from_instance_id=registration.new_derived_from_instance_id,
     )
 
 

@@ -224,9 +224,14 @@ materialization path are implemented separately from initialization.
   must be the exact integer `2` (`2.0`, `true`, and `"2"` are rejected), and a
   required `identity` carries opaque `family_id` (`fam_` plus 32 lowercase hex),
   non-blank `family_name`, `instance_id` (`inst_` plus 32 lowercase hex),
-  `instance_role` (`master`/`worktree`), and `derived_from_instance_id` under
-  master/worktree cross-field rules. There is no `invocation_address` and no
-  branch field; the legacy path-bound origin resolver is gone.
+  required `created_at` (strict ASCII `YYYY-MM-DDTHH:MM:SSZ`, real calendar
+  date/time; `create_project_identity` mints UTC now when not injected), and
+  nullable `derived_from_instance_id` (format-validated, never equal to its own
+  `instance_id`; may be `None` for any node, so a root is derived from a `None`
+  parent rather than a stored role and multiple roots per family are legal).
+  There is no role field, no `invocation_address`, and no branch field;
+  pre-graph project/index files are unsupported (fresh application, no backward
+  compatibility). The legacy path-bound origin resolver is gone.
   `resolve_local_instance` in `src/harpia/config/project_origin.py` is the
   single local discovery path: it climbs from the supplied path (a file
   contributes its parent) to the nearest ancestor `.harpia/project.yml` and
@@ -245,33 +250,40 @@ materialization path are implemented separately from initialization.
   schema-version-2 best-effort central coordination index primitives, with
   its durable path `coordination_index_path()` in `paths.py` returning
   `user_data_path() / "coordination-index.yml"` outside the disposable
-  managed root. The index stores only per-family `family_id`,
-  `family_name` snapshot, and `master_instance_id` (`null` when no master
-  is known) and per-instance `instance_id`, `instance_role`, and current
-  `locator`; it stores no branch, policy, agent, task, or finding content
-  and does not read, migrate, or import the legacy schema-version-1
-  registry. `load_coordination_index` returns typed
-  `ok`/`missing`/`unavailable` results, preserves corrupt or unsupported
-  files untouched with zero writes, and does not raise on exotic corrupt
-  YAML (including oversized-integer and deeply nested inputs);
-  `schema_version` must be exact integer `2`, and stored locators are
-  canonicalized on load (NUL rejected, resolved absolute form, in memory
-  until a legitimate write). `register_or_reconcile_local_instance`
-  matches by `instance_id` only: it registers and anchors a master from
-  the validated local role, updates only the `family_name` snapshot on an
-  otherwise idempotent re-registration, heals a moved locator when the
-  old locator no longer presents the same identity via
-  `resolve_local_instance`, reports `duplicate_copy` when the old locator
-  still does, and freezes immutable `family_id`/role/second-master
-  divergence as a zero-write `conflict`. `coordination_state_for` derives
-  `registered`/`pending`/`unavailable` by `instance_id` presence only; it
-  does not by itself prove family/role/locator agreement. Writes use an
-  exclusive no-follow temporary file (`0600`) plus atomic replace with
-  temp cleanup. Shared helpers support both creation flows:
-  `families_by_display_name` (exact stripped-name match),
-  `find_family_and_instance_by_instance_id`, `derived_from_instance_id`
-  (the known master, otherwise the smallest known `instance_id`), and
-  `coordination_outcome` (registered/already/healed → `registered`;
+  managed root. The index is a projection of local identity: it stores only
+  per-family `family_id` and `family_name` snapshot, and per-instance
+  `instance_id`, `created_at` snapshot, `derived_from_instance_id` edge
+  (required-but-nullable in the index), and current `locator`; it stores no
+  branch, policy, agent, task, or finding content and does not read,
+  migrate, or import the legacy schema-version-1 registry.
+  `load_coordination_index` returns typed `ok`/`missing`/`unavailable`
+  results, preserves corrupt or unsupported files untouched with zero
+  writes, and does not raise on exotic corrupt YAML (including
+  oversized-integer and deeply nested inputs); `schema_version` must be
+  exact integer `2`, stored locators are canonicalized on load (NUL
+  rejected, resolved absolute form, in memory until a legitimate write),
+  and duplicate family/instance IDs or derivation cycles in the stored
+  file fail strict load as unavailable. `register_or_reconcile_local_instance`
+  matches by `instance_id` only: healable-from-local fields (`locator`,
+  `family_name` and `created_at` snapshots, and the `derived_from_instance_id`
+  edge) heal from local identity — a moved locator when the old locator no
+  longer presents the same identity via `resolve_local_instance`, and a
+  divergent edge with outcome `edge_healed` (or `locator_healed` when both
+  changed) and typed diagnostic `edge_updated` carrying previous/new parent
+  values, never silent. A still-live old locator takes precedence as
+  `duplicate_copy` (reported, zero write), and the same `instance_id`
+  indexed under a different `family_id` freezes as a zero-write `conflict`
+  (`identity_family_mismatch`); a heal that would form a cycle fails at the
+  validated write boundary without persisting. `coordination_state_for`
+  derives `registered`/`pending`/`unavailable` by `instance_id` presence
+  only; it does not by itself prove family/edge/locator agreement. Writes
+  use an exclusive no-follow temporary file (`0600`) plus atomic replace
+  with temp cleanup. Shared helpers support the creation and reconcile
+  flows: `families_by_display_name` (exact stripped-name match),
+  `find_family_and_instance_by_instance_id`, `newest_instance_id` (maximum
+  by `(created_at, instance_id)`), `presented_identity_at` (exact-locator
+  presentation via `resolve_local_instance`), and `coordination_outcome`
+  (registered/already/locator-healed/edge-healed → `registered`;
   unavailable with a corrupt/unsupported diagnostic → `unavailable`;
   write-failed/conflict/duplicate → `pending`, diagnostic preserved).
   `harpia init` and `harpia dev setup` consume the index: identity is
@@ -279,35 +291,40 @@ materialization path are implemented separately from initialization.
   transaction commits, registration is best-effort with no rollback,
   reporting `coordination: registered|pending|unavailable` plus the
   diagnostic (see the `init`/`dev setup` entries below). No MCP function
-  consumes the index, and `coordination_state_for` has no production
-  caller, so there is no automatic re-registration path today for an
-  initialized folder whose coordination is `pending`/`unavailable`;
-  rerunning `dev setup` retries registration, while `init` in an
-  initialized folder fails pre-write. The legacy installation-local
-  registry module remains in tree but is no longer used by these flows;
-  its deletion/migration belongs to migration card 011. The model
-  remains best-effort: there is no locking (last-writer-wins can lose a
-  concurrent update until the next reconciliation heals from local
-  truth), and recovery from a corrupt, unsupported, or conflicted index
-  is manual (delete and re-register from local identities). Verification
-  of these flows used isolated temporary roots only; no live run against
-  a real user coordination index or checkout was performed.
+  consumes the index and `coordination_state_for` has no production caller;
+  generic healing for presented instances is the explicit CLI-only
+  `harpia reconcile` command (below), rerunning `dev setup` retries its
+  own checkout registration, and `init` in an initialized folder fails
+  pre-write. The legacy installation-local registry module remains in tree
+  dormant and unused by these flows; its deletion belongs to migration
+  card 011. The model remains best-effort: there is no locking
+  (last-writer-wins can lose a concurrent update until the next
+  reconciliation heals from local truth), and recovery from a corrupt,
+  unsupported, or conflicted index is manual (delete and re-register from
+  local identities). Verification of these flows used isolated temporary
+  roots only; no live run against a real user coordination index or
+  checkout was performed.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or index writes. It asks for the repository
   name first, then decides identity from the coordination index: no known
-  family (or an unavailable index) mints a new family master; exactly one
-  known same-name family asks whether this folder is a derived worktree
-  instance (default No; the prompt states Yes creates the derived instance
-  and No cancels writing nothing) — Yes inherits `family_id` as a `worktree`
-  with `derived_from_instance_id` per Q3, No fails before writes. Multiple
-  same-name families, a known empty family (no master and no instances), and
-  a missing interaction when the question is required all fail explicitly
-  before writes. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
-  supported harness directories are starter entries; any other root content
-  selects adoption mode without inferring a stack. Both modes write validated
-  schema-version-2 `.harpia/project.yml` with the decided master or derived
-  identity (`create_project_identity`) and the five-core context/task skeleton
+  family (or an unavailable index) mints a new family root
+  (`derived_from_instance_id` is `None`); exactly one known same-name family
+  with instances asks whether this folder derives from the newest known
+  instance (default No; the prompt names that parent's locator, states Yes
+  creates the derived instance from the newest known instance at that
+  locator, and No cancels writing nothing) — Yes inherits `family_id` with
+  `derived_from_instance_id` set to `newest_instance_id(family)` (maximum
+  `created_at`, tie-break greatest `instance_id`), No or a missing
+  interaction fails before writes. Multiple same-name families, a known
+  empty family (no instances), and a missing interaction when the question
+  is required all fail explicitly before writes. `.git`, README/license
+  files, `.gitignore`, `AGENTS.md`, and supported harness directories are
+  starter entries; any other root content selects adoption mode without
+  inferring a stack. Both modes write validated schema-version-2
+  `.harpia/project.yml` with the decided root or derived identity
+  (`create_project_identity`, which mints `created_at`) and the five-core
+  context/task skeleton
   (including scaffolded `objectives.md`, packaged as a template and
   bootstrapped/maintained by the context-reviewer), plus the
   context-reviewer and independent reviewer pair. Starter-only projects
@@ -331,16 +348,18 @@ materialization path are implemented separately from initialization.
   It validates repository and canonical-library markers, requires the
   configured global harness, and decides identity before any
   project-file writes from the existing local metadata plus a coordination-index
-  lookup for family `harpia`: the first checkout becomes master and a later
-  checkout in another folder becomes a derived `worktree` instance (no prompt;
-  `derived_from_instance_id` per Q3), an unavailable index proceeds locally
-  (new master for absent/legacy metadata, preserved identity for a valid v2),
-  and multiple same-name families or a known empty family fail before writes.
-  It writes normalized schema-version-2 local `.harpia/project.yml` (a valid
-  existing v2 identity is preserved exactly, a recognized integer-`1`
-  `schema_version` mapping is replaced wholesale into the lookup-decided role,
-  while a symlinked, invalid/non-mapping, or future/non-integer
-  `schema_version` file fails closed without overwriting), materializes the
+  lookup for family `harpia`: a valid existing identity is preserved
+  exactly; the first checkout (no known family, or an unavailable index
+  with no existing identity) becomes a new root, and a later checkout in
+  another folder joins the known family as a derived instance (no prompt;
+  `derived_from_instance_id` is `newest_instance_id(family)`), an
+  unavailable index otherwise proceeds locally with the preserved
+  identity, and multiple same-name families or a known empty family fail
+  before writes. It writes normalized schema-version-2 local
+  `.harpia/project.yml` (a valid existing v2 identity is preserved exactly,
+  while any existing file invalid under the current model — including
+  pre-graph shapes, with no schema-v1 replacement peek — or a symlinked
+  file fails closed without overwriting), materializes the
   curated eleven-agent contributor profile—including user-facing `architect`
   and `concept-tester`, delegated implementation/reviewer roles, all five
   optional gates, and excluding `adopter`/`planner`—and its registry-backed
@@ -348,11 +367,12 @@ materialization path are implemented separately from initialization.
   preferences sliced `[:2]` (one model shared when only one exists, omitted
   when none), and no other agent receives a model. It then registers best-effort in the central
   coordination index, reporting `coordination`/`coordination_diagnostic`; no
-  registration outcome rolls back local files. Preserved-v2 conflicts fail
-  before writes: the same `instance_id` indexed under a different family or
-  role, a second-master claim against a different indexed master, and a
-  duplicate copy presenting the same `instance_id` from a different resolved
-  root (an indexed locator inside the current root heals instead). It applies
+  registration outcome rolls back local files. Preserved-identity conflicts
+  fail before writes only for a family mismatch (the same `instance_id`
+  indexed under a different family) and a duplicate copy presenting the
+  same `instance_id` from a different resolved root. `dev setup` is
+  Harpia-checkout-only and is never a healing trigger for generic projects.
+  It applies
   the explicit Harpia development policy through the shared `ProjectPolicy`
   and effective resolver; this policy sets `git.worktree` to `approve` while
   retaining the other fixed policy values. Exact generated targets are
@@ -363,6 +383,42 @@ materialization path are implemented separately from initialization.
   context/task scaffolding or change normal `harpia init`. Focused
   dev-setup tests repeat the operation with models to assert reviewer-file
   byte stability and no reconfirmation.
+- `src/harpia/config/instance_reconciliation.py` provides a pure, read-only,
+  Git-free reconciliation report: `reconcile_instances(load_result,
+  presented_locals)` compares presented locals (resolved through
+  `resolve_local_instance`, with a verified live indexed locator counting
+  as local evidence and an invalid nearest marker at an indexed locator
+  counting as not presenting) against the loaded index. Per-node categories
+  are `matched`/`moved`/`stale`/`duplicate`/`pending` (precedence
+  `duplicate > moved > stale`), with a separate `edge_status`
+  (`matched`/`divergent`/`not_indexed`) carrying indexed versus per-locator
+  local parents, family views with derived roots and children adjacency,
+  and informational orphan/cycle anomalies, in deterministic order; it
+  never raises on presented data. A `missing` index makes presented locals
+  `pending` (unless multiple live copies make one `duplicate`); an
+  `unavailable` index surfaces its state and diagnostic with zero writes
+  and no stale/moved/matched claims. The engine use case
+  (`ReconcileInstancesRequest(directory, apply)` in
+  `engine/use_cases/reconcile_instances.py`, dispatched by the shared
+  dispatcher) is family-scoped: the presented set is the resolved local
+  plus successfully resolved indexed locators in its evidence set (its
+  family in full, plus any cross-family indexed entry matching the
+  presented `instance_id` so a mismatch exposes both family IDs intact).
+  When applying against an `ok` index it heals only `moved` locators and
+  divergent edges for locally presented instances of the matching family
+  via `register_or_reconcile_local_instance`, records applied healings
+  (locator/parent before → after) and failed healings (typed outcome and
+  diagnostic), and recomputes the post-heal report; it never
+  auto-registers `pending`, never deletes `stale`, and never rewrites
+  `duplicate` or family-mismatch entries. CLI `harpia reconcile
+  [DIRECTORY]` applies by default; `--check` is read-only and writes
+  nothing. The presenter distinguishes check from applied output, gives
+  unresolved categories outcome/next-step clauses, and labels anomalies
+  plainly as informational; exit code is 1 when any entry remains
+  non-`matched` or edge-divergent (after healing in apply mode, or in
+  `--check` mode), and 0 when only `matched` entries remain (informational
+  anomalies alone do not fail), with resolution failure also exiting 1.
+  There is no MCP `reconcile` tool.
 - Mode-selected planner/adopter, reviewer-pair, and context-reviewer
   materialization validates agent resources and resolves role skills through the
   strict registries. It renders native agent formats and portable skill sources
@@ -458,10 +514,13 @@ materialization path are implemented separately from initialization.
   runtime enforcement was exercised.
 - The legacy installation-local registry module
   (`src/harpia/config/project_registry.py`, schema-version-1 YAML at
-  `<managed-root>/runtime/projects.yml`) remains in tree but is no longer read
-  or written by `harpia init` or `harpia dev setup`, which now use the central
-  coordination index; its deletion/migration belongs to migration card 011. A
-  pre-seeded legacy `projects.yml` is left byte-untouched by both flows.
+  `<managed-root>/runtime/projects.yml`) remains in tree dormant but is no
+  longer read or written by `harpia init`, `harpia dev setup`, or
+  `harpia reconcile`, which use local identities plus the central
+  coordination index instead; the reconcile report has no legacy category.
+  Its deletion belongs to migration card 011 after the operator's fresh
+  reinstall. A pre-seeded legacy `projects.yml` is left byte-untouched by
+  the creation flows.
 - `src/harpia/scaffolding/writer.py` provides a reusable bounded project-file
   writer. It validates resolved targets remain under the project root, preserves
   pre-existing user files, records each file and directory immediately after
@@ -629,17 +688,19 @@ materialization path are implemented separately from initialization.
   `git diff --check` verification passed. No live Ollaya call or external MCP
   interoperability run was performed.
 - The gate-selection/objectives and reviewer-model corrections, including
-  the CORR-002 `C-01` fix, are architect-verified on the final repository
-  state by 928 passed full-suite tests, with Ruff, mypy, and
-  `git diff --check` clean in the task record. CORR-002 reviews: `reviewer`
-  Approve, `reviewer-2` Accept, `qa-engineer` PASS; finding analysis was
+  the CORR-002 `C-01` fix, and the instance derivation-graph/reconciliation
+  waves on the merged tree are architect-verified by 1138 passed full-suite
+  tests (merged tree, 2026-12-10), with Ruff, mypy, and `git diff --check`
+  clean in the task record. CORR-002 reviews: `reviewer` Approve,
+  `reviewer-2` Accept, `qa-engineer` PASS; finding analysis was
   `human_review_required` / unavailable (`review_context_unavailable`),
   recorded in the task as unavailable advisory evidence, not a clearance.
   Verification was deterministic with synthetic/fake boundaries only; no live
   provider or native-harness runtime verification was performed. Focused
   coverage includes the 4096-char cap and fallback matrix (including symlink
   loops), the separator guard, harness-filtered snapshot precedence/fallback,
-  and dev-setup/stack reviewer-model matrices.
+  dev-setup/stack reviewer-model matrices, and the Git-free
+  `test_instance_reconciliation.py` / `test_cli_reconcile.py` matrices.
 
 - Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Git subprocesses use argv with an explicit repository directory, remove a named set of repository/discovery environment variables, disable hooks for the operation, and use `DEVNULL` stdin. Git inspection and path-resolution errors are normalized to the CLI worktree error presentation. The sanitizer does not remove `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, or indexed Git config variables; inherited Git config injection is a documented residual, and the destination path check/create race is not atomic.
 - The 2026-12-08 corrective worktree verification recorded 36 focused tests and 703 full-suite tests passing, plus Ruff, mypy (28 source files), and `git diff --check`. The operator accepted the unverified breadth of inherited Git config environment coverage as Low residual; isolated probes did not reproduce a redirect using `GIT_CONFIG_COUNT` with `core.worktree`. The destination parent/symlink race remains an accepted Informational residual.
@@ -652,8 +713,10 @@ materialization path are implemented separately from initialization.
   disposable uninstall behavior, focused support-lookup regressions,
   reviewer/governance-resource contracts, skill loading, composition, catalog
   references, materialization, packaging, task-signature/MCP-signing behavior,
-  and gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
-  `test_mcp_gate_selection.py`). The canonical agent-governance materialization
+  gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
+  `test_mcp_gate_selection.py`), and Git-free instance reconciliation /
+  reconcile CLI behavior (`test_instance_reconciliation.py` and
+  `test_cli_reconcile.py`). The canonical agent-governance materialization
   verification recorded 101 focused tests and 626 full-suite tests, with Ruff,
   mypy for 80 source files, and `git diff --check` passing. No live Ollaya/MCP
   interoperability, native harness CLI, runtime permission enforcement, or
@@ -808,6 +871,13 @@ materialization path are implemented separately from initialization.
 - The protected file store uses path validation plus temporary-file replacement;
   concurrent writers and path-based TOCTOU behavior remain outside the promoted
   collision correction and are not described as fully atomic.
+- Snapshot-only divergence is invisible to `harpia reconcile`: when only the
+  indexed `created_at` or `family_name` snapshot differs while locator,
+  family, instance, and edge agree, the report can be `matched` and does not
+  claim snapshot equality. The register primitive heals those snapshots from
+  local identity when it writes for another healable divergence, but
+  reconcile alone does not surface or trigger on snapshot-only divergence.
+  Accepted scope limitation.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
   remains unresolved and was outside the symlink-parent corrective scope:
   replacement and rollback are not guarded against concurrent edits. The

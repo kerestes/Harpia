@@ -37,7 +37,7 @@ class InitInteraction(Protocol):
     def confirm_policy(self, policy: ProjectPolicy) -> bool: ...
 
     def confirm_derived_instance(
-        self, family_name: str, master_locator: str | None, known_instances: int
+        self, family_name: str, parent_locator: str | None, known_instances: int
     ) -> bool: ...
 
     def inform(self, message: str) -> None: ...
@@ -225,3 +225,17 @@ class CreateWorktreeRequest:
     branch_mode: Literal["new", "existing"]
     target_path: Path | None = None
     interaction: WorktreeInteraction | None = None
+
+
+@dataclass(frozen=True)
+class ReconcileInstancesRequest:
+    """Reconcile one presented local instance's family with the index.
+
+    ``directory`` is resolved to the nearest local instance (a
+    subfolder resolves to its instance root). ``apply`` heals moved
+    locators and divergent edges for presented instances; when false
+    the request is read-only.
+    """
+
+    directory: Path
+    apply: bool = True

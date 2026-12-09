@@ -15,6 +15,7 @@ import re
 import stat
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -37,6 +38,7 @@ from .project_origin import (
 
 _FAMILY_ID = re.compile(r"fam_[0-9a-f]{32}\Z")
 _INSTANCE_ID = re.compile(r"inst_[0-9a-f]{32}\Z")
+_CREATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
 
 LoadState = Literal["ok", "missing", "unavailable"]
 LoadDiagnostic = Literal["index_corrupt", "unsupported_schema_version"]
@@ -45,14 +47,14 @@ RegistrationOutcome = Literal[
     "registered",
     "already_registered",
     "locator_healed",
+    "edge_healed",
     "duplicate_copy",
     "conflict",
     "coordination_unavailable",
 ]
 RegistrationDiagnostic = Literal[
     "identity_family_mismatch",
-    "identity_role_mismatch",
-    "second_master_for_family",
+    "edge_updated",
     "index_corrupt",
     "unsupported_schema_version",
     "index_write_failed",
@@ -65,7 +67,8 @@ class CoordinationInstance(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     instance_id: str
-    instance_role: Literal["master", "worktree"]
+    created_at: str
+    derived_from_instance_id: str | None
     locator: str = Field(min_length=1)
 
     @field_validator("instance_id")
@@ -76,6 +79,35 @@ class CoordinationInstance(BaseModel):
                 "instance_id must be inst_ followed by 32 lowercase hex characters."
             )
         return value
+
+    @field_validator("created_at")
+    @classmethod
+    def validate_created_at(cls, value: str) -> str:
+        if not _CREATED_AT.fullmatch(value):
+            raise ValueError("created_at must be YYYY-MM-DDTHH:MM:SSZ in UTC.")
+        try:
+            datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError as exc:
+            raise ValueError(
+                "created_at must be a real calendar date and time in UTC."
+            ) from exc
+        return value
+
+    @field_validator("derived_from_instance_id")
+    @classmethod
+    def validate_derived_from_instance_id(cls, value: str | None) -> str | None:
+        if value is not None and not _INSTANCE_ID.fullmatch(value):
+            raise ValueError(
+                "derived_from_instance_id must be inst_ followed by "
+                "32 lowercase hex characters."
+            )
+        return value
+
+    @model_validator(mode="after")
+    def validate_derivation(self) -> CoordinationInstance:
+        if self.derived_from_instance_id == self.instance_id:
+            raise ValueError("An instance must not derive from itself.")
+        return self
 
     @field_validator("locator")
     @classmethod
@@ -99,7 +131,6 @@ class CoordinationFamily(BaseModel):
 
     family_id: str
     family_name: str = Field(min_length=1)
-    master_instance_id: str | None
     instances: list[CoordinationInstance]
 
     @field_validator("family_id")
@@ -119,34 +150,11 @@ class CoordinationFamily(BaseModel):
             raise ValueError("Family name must not be blank.")
         return normalized
 
-    @field_validator("master_instance_id")
-    @classmethod
-    def validate_master_instance_id(cls, value: str | None) -> str | None:
-        if value is not None and not _INSTANCE_ID.fullmatch(value):
-            raise ValueError(
-                "master_instance_id must be inst_ followed by "
-                "32 lowercase hex characters."
-            )
-        return value
-
     @model_validator(mode="after")
     def validate_family_contract(self) -> CoordinationFamily:
         instance_ids = [entry.instance_id for entry in self.instances]
         if len(instance_ids) != len(set(instance_ids)):
             raise ValueError("A family must not contain duplicate instance IDs.")
-        masters = [
-            entry.instance_id
-            for entry in self.instances
-            if entry.instance_role == "master"
-        ]
-        if len(masters) > 1:
-            raise ValueError("A family may contain at most one master instance.")
-        expected_master = masters[0] if masters else None
-        if self.master_instance_id != expected_master:
-            raise ValueError(
-                "master_instance_id must name the sole master instance, "
-                "or be null when the family has no known master."
-            )
         return self
 
 
@@ -179,6 +187,21 @@ class CoordinationIndex(BaseModel):
         ]
         if len(instance_ids) != len(set(instance_ids)):
             raise ValueError("Coordination index contains duplicate instance IDs.")
+        parent_by_instance: dict[str, str | None] = {
+            entry.instance_id: entry.derived_from_instance_id
+            for family in self.families
+            for entry in family.instances
+        }
+        for start in parent_by_instance:
+            seen: set[str] = set()
+            node: str | None = start
+            while node is not None and node in parent_by_instance:
+                if node in seen:
+                    raise ValueError(
+                        "Coordination index contains a derivation cycle."
+                    )
+                seen.add(node)
+                node = parent_by_instance[node]
         return self
 
 
@@ -193,12 +216,20 @@ class CoordinationIndexLoadResult:
 
 @dataclass(frozen=True, slots=True)
 class CoordinationRegistrationResult:
-    """Result of a register/reconcile attempt for one local instance."""
+    """Result of a register/reconcile attempt for one local instance.
+
+    ``previous_derived_from_instance_id`` and
+    ``new_derived_from_instance_id`` carry the indexed and local
+    derivation edges when the diagnostic is ``edge_updated``; either
+    value may legitimately be ``None`` (a root edge).
+    """
 
     outcome: RegistrationOutcome
     diagnostic: RegistrationDiagnostic | None = None
     indexed_locator: str | None = None
     attempted_locator: str | None = None
+    previous_derived_from_instance_id: str | None = None
+    new_derived_from_instance_id: str | None = None
 
 
 def _empty_index() -> CoordinationIndex:
@@ -305,12 +336,17 @@ def find_family_and_instance_by_instance_id(
     return None
 
 
-def derived_from_instance_id(family: CoordinationFamily) -> str:
-    """Return the Q3 derivation source for a family with known instances."""
+def newest_instance_id(family: CoordinationFamily) -> str:
+    """Return the newest known instance of a family with known instances.
 
-    if family.master_instance_id is not None:
-        return family.master_instance_id
-    return min(entry.instance_id for entry in family.instances)
+    Newest means maximum ``created_at`` (the strict fixed-width format
+    sorts chronologically), tie-broken by the greatest ``instance_id``.
+    """
+
+    return max(
+        family.instances,
+        key=lambda entry: (entry.created_at, entry.instance_id),
+    ).instance_id
 
 
 def coordination_outcome(
@@ -322,6 +358,7 @@ def coordination_outcome(
         "registered",
         "already_registered",
         "locator_healed",
+        "edge_healed",
     ):
         return "registered", registration.diagnostic
     if (
@@ -336,21 +373,35 @@ def coordination_outcome(
     return "pending", registration.diagnostic
 
 
-def _still_presents_identity(entry: CoordinationInstance) -> bool:
+def presented_identity_at(locator: str, instance_id: str) -> LocalInstance | None:
+    """Return the local instance presented exactly at ``locator``, if any.
+
+    The locator must resolve (through ``resolve_local_instance``, so an
+    invalid nearest marker counts as not presenting and never climbs to
+    a valid ancestor) to a root equal to the locator itself carrying
+    ``instance_id``. Any other outcome returns ``None``.
+    """
+
     try:
-        resolved = resolve_local_instance(Path(entry.locator))
-        indexed_root = Path(entry.locator).resolve(strict=False)
+        resolved = resolve_local_instance(Path(locator))
+        indexed_root = Path(locator).resolve(strict=False)
     except (
         LocalInstanceNotFoundError,
         LocalInstanceInvalidError,
         OSError,
         RuntimeError,
     ):
-        return False
-    return (
+        return None
+    if (
         resolved.directory == indexed_root
-        and resolved.identity.instance_id == entry.instance_id
-    )
+        and resolved.identity.instance_id == instance_id
+    ):
+        return resolved
+    return None
+
+
+def _still_presents_identity(entry: CoordinationInstance) -> bool:
+    return presented_identity_at(entry.locator, entry.instance_id) is not None
 
 
 def register_or_reconcile_local_instance(
@@ -390,39 +441,53 @@ def register_or_reconcile_local_instance(
             return CoordinationRegistrationResult(
                 outcome="conflict", diagnostic="identity_family_mismatch"
             )
-        if found_entry.instance_role != identity.instance_role:
-            return CoordinationRegistrationResult(
-                outcome="conflict", diagnostic="identity_role_mismatch"
-            )
-        if found_entry.locator == attempted_locator:
-            if found_family.family_name != identity.family_name:
-                found_family.family_name = identity.family_name
-                if not _write_coordination_index(path, index):
-                    return CoordinationRegistrationResult(
-                        outcome="coordination_unavailable",
-                        diagnostic="index_write_failed",
-                    )
-            return CoordinationRegistrationResult(outcome="already_registered")
-        # Same identity at a new locator: a live old copy wins (reported,
-        # never adopted); otherwise the instance has moved and heals.
-        if _still_presents_identity(found_entry):
+        edge_diverged = (
+            found_entry.derived_from_instance_id
+            != identity.derived_from_instance_id
+        )
+        snapshot_diverged = (
+            found_family.family_name != identity.family_name
+            or found_entry.created_at != identity.created_at
+        )
+        locator_same = found_entry.locator == attempted_locator
+        if not locator_same and _still_presents_identity(found_entry):
+            # Same identity at a new locator: a live old copy wins
+            # (reported, never adopted); otherwise the instance has
+            # moved and heals from local identity below.
             return CoordinationRegistrationResult(
                 outcome="duplicate_copy",
                 indexed_locator=found_entry.locator,
                 attempted_locator=attempted_locator,
             )
-        found_entry.locator = attempted_locator
+        if locator_same and not edge_diverged and not snapshot_diverged:
+            return CoordinationRegistrationResult(outcome="already_registered")
+
+        previous_derived_from = found_entry.derived_from_instance_id
+        found_entry.derived_from_instance_id = identity.derived_from_instance_id
+        found_entry.created_at = identity.created_at
         found_family.family_name = identity.family_name
+        if not locator_same:
+            found_entry.locator = attempted_locator
         if not _write_coordination_index(path, index):
             return CoordinationRegistrationResult(
                 outcome="coordination_unavailable",
                 diagnostic="index_write_failed",
             )
-        return CoordinationRegistrationResult(outcome="locator_healed")
+        if edge_diverged:
+            return CoordinationRegistrationResult(
+                outcome="locator_healed" if not locator_same else "edge_healed",
+                diagnostic="edge_updated",
+                previous_derived_from_instance_id=previous_derived_from,
+                new_derived_from_instance_id=identity.derived_from_instance_id,
+            )
+        if not locator_same:
+            return CoordinationRegistrationResult(outcome="locator_healed")
+        return CoordinationRegistrationResult(outcome="already_registered")
 
     entry = CoordinationInstance(
         instance_id=identity.instance_id,
-        instance_role=identity.instance_role,
+        created_at=identity.created_at,
+        derived_from_instance_id=identity.derived_from_instance_id,
         locator=attempted_locator,
     )
     known_family: CoordinationFamily | None = None
@@ -436,21 +501,10 @@ def register_or_reconcile_local_instance(
             CoordinationFamily(
                 family_id=identity.family_id,
                 family_name=identity.family_name,
-                master_instance_id=(
-                    identity.instance_id
-                    if identity.instance_role == "master"
-                    else None
-                ),
                 instances=[entry],
             )
         )
     else:
-        if identity.instance_role == "master":
-            if known_family.master_instance_id is not None:
-                return CoordinationRegistrationResult(
-                    outcome="conflict", diagnostic="second_master_for_family"
-                )
-            known_family.master_instance_id = identity.instance_id
         known_family.family_name = identity.family_name
         known_family.instances.append(entry)
 

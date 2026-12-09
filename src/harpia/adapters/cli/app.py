@@ -26,9 +26,14 @@ from harpia.engine.requests import (
     DevSetupRequest,
     InitializeProjectRequest,
     InitInteraction,
+    ReconcileInstancesRequest,
 )
 from harpia.engine.use_cases.dev_setup import DeveloperSetupError
 from harpia.engine.use_cases.initialize_project import InitializationError
+from harpia.engine.use_cases.reconcile_instances import (
+    ReconcileInstancesError,
+    ReconcileInstancesResult,
+)
 from harpia.logging import log_process_start
 
 app = typer.Typer(
@@ -157,26 +162,26 @@ class TerminalInitInteraction(InitInteraction):
         return "allow"
 
     def confirm_derived_instance(
-        self, family_name: str, master_locator: str | None, known_instances: int
+        self, family_name: str, parent_locator: str | None, known_instances: int
     ) -> bool:
-        if master_locator is not None:
+        if parent_locator is not None:
             typer.echo(
                 f"A project family named '{family_name}' is already known "
-                f"(master at {master_locator}, {known_instances} known "
-                "instance(s))."
+                f"({known_instances} known instance(s)). This folder would "
+                f"be derived from the newest known instance at {parent_locator}."
             )
         else:
             typer.echo(
                 f"A project family named '{family_name}' is already known "
-                f"({known_instances} known instance(s); master location is "
-                "not known)."
+                f"({known_instances} known instance(s); newest instance "
+                "location is not known)."
             )
         typer.echo(
-            "Yes creates this folder as a derived worktree instance of that family."
+            "Yes creates this folder as a derived instance of that family."
         )
         typer.echo("No cancels initialization and writes nothing.")
         return typer.confirm(
-            "Is this folder a derived worktree instance of that family?",
+            "Is this folder a derived instance of that family?",
             default=False,
         )
 
@@ -309,19 +314,17 @@ _DIAGNOSTIC_PHRASES = {
     "identity_family_mismatch": (
         "the index already records this instance under a different family"
     ),
-    "identity_role_mismatch": (
-        "the index already records this instance with a different role"
+    "edge_updated": (
+        "the coordination index recorded a different parent instance; "
+        "it was updated from the local identity"
     ),
-    "second_master_for_family": (
-        "the family already has a different master instance"
+    "locator_healed": (
+        "the coordination index pointed at this instance's previous "
+        "location; it was updated to the current location"
     ),
 }
 
-_CONFLICT_DIAGNOSTICS = (
-    "identity_family_mismatch",
-    "identity_role_mismatch",
-    "second_master_for_family",
-)
+_CONFLICT_DIAGNOSTICS = ("identity_family_mismatch",)
 
 
 def _echo_coordination_state(
@@ -330,9 +333,22 @@ def _echo_coordination_state(
     diagnostic: str | None,
     *,
     retry_on_rerun: bool = False,
+    locator_healed: bool = False,
+    previous_derived_from_instance_id: str | None = None,
+    new_derived_from_instance_id: str | None = None,
 ) -> None:
     if coordination == "registered":
         typer.echo(registered_message)
+        if locator_healed or diagnostic == "locator_healed":
+            phrase = _DIAGNOSTIC_PHRASES["locator_healed"]
+            typer.echo(f"Coordination healing: {phrase} [locator_healed].")
+        if diagnostic == "edge_updated":
+            phrase = _DIAGNOSTIC_PHRASES["edge_updated"]
+            typer.echo(
+                f"Coordination healing: {phrase} "
+                f"(parent {previous_derived_from_instance_id or 'none'} -> "
+                f"{new_derived_from_instance_id or 'none'}) [edge_updated]."
+            )
         return
     phrase = _DIAGNOSTIC_PHRASES.get(
         diagnostic or "", "coordination registration did not complete"
@@ -367,6 +383,142 @@ def _echo_coordination_state(
     typer.echo(
         f"The local result is valid and usable; central coordination is "
         f"{coordination}: {phrase}{detail}. Next step: {next_step}."
+    )
+
+
+def _short_id(value: str) -> str:
+    return f"{value[:12]}..." if len(value) > 12 else value
+
+
+def _parent_label(value: str | None) -> str:
+    return value or "none"
+
+
+def _echo_reconcile_result(
+    result: ReconcileInstancesResult, *, check: bool
+) -> bool:
+    """Print one line per entry; return True when divergence remains."""
+
+    report = result.report
+    healings_by_instance = {
+        healing.instance_id: healing for healing in result.applied_healings
+    }
+    failures_by_instance = {
+        failure.instance_id: failure for failure in result.failed_healings
+    }
+    typer.echo(
+        "Reconcile check (no changes written)" if check else "Reconcile applied"
+    )
+    if report.state == "ok":
+        typer.echo("Coordination index: ok")
+    elif report.state == "missing":
+        typer.echo(
+            "Coordination index: missing (no instances are registered yet)"
+        )
+    else:
+        phrase = _DIAGNOSTIC_PHRASES.get(
+            report.diagnostic or "",
+            "coordination registration did not complete",
+        )
+        detail = f" [{report.diagnostic}]" if report.diagnostic else ""
+        typer.echo(
+            f"Coordination index unavailable{detail}: {phrase}; "
+            "nothing can be healed while the index is unavailable. "
+            "Next step: repair or remove the coordination index."
+        )
+    for entry in report.entries:
+        typer.echo(
+            f"- {_short_id(entry.family_id)}/{_short_id(entry.instance_id)}:"
+            f" {entry.category}"
+        )
+        healing = healings_by_instance.get(entry.instance_id)
+        if healing is not None:
+            if healing.locator_healed:
+                typer.echo(
+                    f"  locator healed: {healing.previous_locator} -> "
+                    f"{healing.new_locator}"
+                )
+            if healing.edge_healed:
+                typer.echo(
+                    f"  parent healed: "
+                    f"{_parent_label(healing.previous_derived_from_instance_id)}"
+                    f" -> {_parent_label(healing.new_derived_from_instance_id)}"
+                )
+        failure = failures_by_instance.get(entry.instance_id)
+        if failure is not None:
+            typer.echo(
+                f"  healing failed [{failure.diagnostic or failure.outcome}]"
+            )
+        if (
+            entry.indexed_family_id is not None
+            and entry.local_family_ids
+            and set(entry.local_family_ids) != {entry.indexed_family_id}
+        ):
+            typer.echo(
+                f"  family mismatch: indexed family "
+                f"{entry.indexed_family_id}; local family "
+                f"{', '.join(entry.local_family_ids)} (left unchanged)"
+            )
+        if entry.edge_status == "divergent":
+            suffix = "" if check else " (not healed)"
+            indexed_parent = _parent_label(
+                entry.indexed_derived_from_instance_id
+            )
+            if len(entry.local_locators) > 1:
+                for locator, local_parent in zip(
+                    entry.local_locators,
+                    entry.local_derived_from_instance_ids,
+                    strict=True,
+                ):
+                    typer.echo(
+                        f"  edge divergent: {locator} local parent "
+                        f"{_parent_label(local_parent)} "
+                        f"(indexed parent {indexed_parent}){suffix}"
+                    )
+            else:
+                typer.echo(
+                    f"  edge divergent: indexed parent "
+                    f"{indexed_parent}"
+                    f" -> local parent "
+                    f"{_parent_label(entry.local_derived_from_instance_id)}"
+                    f"{suffix}"
+                )
+        if entry.category == "duplicate":
+            typer.echo(
+                f"  live locators: {', '.join(entry.local_locators)}; "
+                f"indexed locator: {entry.indexed_locator}; "
+                f"left unchanged — resolve copies manually"
+            )
+        elif entry.category == "moved":
+            typer.echo(
+                f"  indexed locator: {entry.indexed_locator}; "
+                f"local locator: {', '.join(entry.local_locators)}"
+            )
+        elif entry.category == "stale":
+            typer.echo(
+                f"  indexed locator: {entry.indexed_locator}; "
+                f"entry retained, not deleted"
+            )
+        elif entry.category == "pending" and entry.local_locators:
+            typer.echo(
+                f"  local locator: {', '.join(entry.local_locators)}; "
+                f"not registered automatically"
+            )
+    for anomaly in report.anomalies:
+        if anomaly.kind == "cycle":
+            members = ", ".join(
+                _short_id(member) for member in anomaly.cycle_instance_ids
+            )
+            typer.echo(f"- anomaly cycle (informational): {members}")
+        else:
+            typer.echo(
+                f"- anomaly orphan (informational): "
+                f"{_short_id(anomaly.instance_id)} "
+                f"parent {_parent_label(anomaly.parent_instance_id)}"
+            )
+    return any(
+        entry.category != "matched" or entry.edge_status == "divergent"
+        for entry in report.entries
     )
 
 
@@ -412,6 +564,11 @@ def dev_setup() -> None:
         result.coordination,
         result.coordination_diagnostic,
         retry_on_rerun=True,
+        locator_healed=result.locator_healed,
+        previous_derived_from_instance_id=(
+            result.previous_derived_from_instance_id
+        ),
+        new_derived_from_instance_id=result.new_derived_from_instance_id,
     )
     for path in result.preserved_files:
         typer.echo(f"Preserved existing Harpia target: {path}")
@@ -436,6 +593,11 @@ def init() -> None:
         result.coordination,
         result.coordination_diagnostic,
         retry_on_rerun=False,
+        locator_healed=result.locator_healed,
+        previous_derived_from_instance_id=(
+            result.previous_derived_from_instance_id
+        ),
+        new_derived_from_instance_id=result.new_derived_from_instance_id,
     )
     if result.adoption_mode:
         typer.echo(
@@ -522,3 +684,38 @@ def create_worktree_cli(
     typer.echo(
         f"Created worktree at {result.target_path} on branch {result.branch_name}"
     )
+
+
+@app.command("reconcile")
+def reconcile_cli(
+    directory: Annotated[
+        Path,
+        typer.Argument(
+            help="Project directory or subfolder to reconcile (default: current "
+            "directory)."
+        ),
+    ] = Path("."),
+    check: Annotated[
+        bool,
+        typer.Option(
+            "--check",
+            help="Read-only check: report divergence and exit 1 if any remains.",
+        ),
+    ] = False,
+) -> None:
+    """Reconcile the presented instance's family with the coordination index.
+
+    By default, moved locators and divergent derivation edges of
+    presented instances are healed from local identity. Pending,
+    stale, and duplicate instances are only reported.
+    """
+
+    try:
+        result = dispatch(
+            ReconcileInstancesRequest(directory=directory, apply=not check)
+        )
+    except ReconcileInstancesError as exc:
+        typer.echo(f"Reconciliation failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if _echo_reconcile_result(result, check=check):
+        raise typer.Exit(code=1)

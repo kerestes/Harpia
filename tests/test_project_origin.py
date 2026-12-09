@@ -10,6 +10,7 @@ from harpia.config.project_origin import (
 
 FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
 INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
+CREATED_AT = "2026-01-01T12:00:00Z"
 
 
 def _write_project(
@@ -17,7 +18,7 @@ def _write_project(
     *,
     family_id: str = FAMILY_ID,
     instance_id: str = INSTANCE_ID,
-    role: str = "master",
+    created_at: str = CREATED_AT,
     derived: str = "null",
 ) -> Path:
     marker = root / ".harpia" / "project.yml"
@@ -28,7 +29,7 @@ identity:
   family_id: {family_id}
   family_name: Example
   instance_id: {instance_id}
-  instance_role: {role}
+  created_at: "{created_at}"
   derived_from_instance_id: {derived}
 project:
   name: Example
@@ -58,7 +59,8 @@ def test_resolves_root_deep_subfolder_and_file_path(tmp_path: Path) -> None:
         assert resolved.metadata.project.name == "Example"
         assert resolved.identity.family_id == FAMILY_ID
         assert resolved.identity.instance_id == INSTANCE_ID
-        assert resolved.identity.instance_role == "master"
+        assert resolved.identity.created_at == CREATED_AT
+        assert not hasattr(resolved.identity, "instance_role")
         assert resolved.identity.derived_from_instance_id is None
 
 
@@ -69,7 +71,6 @@ def test_resolves_nearest_valid_ancestor_without_registry(tmp_path: Path) -> Non
     _write_project(
         child,
         instance_id="inst_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        role="worktree",
         derived="inst_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     )
 
@@ -79,7 +80,7 @@ def test_resolves_nearest_valid_ancestor_without_registry(tmp_path: Path) -> Non
 
     assert resolved.directory == child.resolve()
     assert resolved.identity.instance_id == "inst_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-    assert resolved.identity.instance_role == "worktree"
+    assert resolved.identity.created_at == CREATED_AT
     assert (
         resolved.identity.derived_from_instance_id
         == "inst_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

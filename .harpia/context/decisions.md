@@ -52,21 +52,27 @@
   existing `AGENTS.md` or exact Harpia agent/skill targets, while preserving
   unrelated native files. Decide derivation from the coordination index after
   the repository name: no known family (or an unavailable index, Q2) mints a
-  new family master; exactly one known same-name family asks whether this
-  folder is a derived worktree instance (default No; No fails before writes);
-  multiple same-name families fail explicitly (Q1); `derived_from_instance_id`
-  follows Q3. Registration after local commit is best-effort with no rollback.
+  new family root (`derived_from_instance_id` is `None`); exactly one known
+  same-name family with instances asks whether this folder derives from the
+  newest known instance, naming that parent's locator (default No; No or a
+  missing interaction fails before writes); multiple same-name families fail
+  explicitly (Q1) and a known empty family fails before writes. The parent
+  is `newest_instance_id(family)` — maximum `created_at`, tie-break greatest
+  `instance_id` — superseding the former smallest-instance fallback.
+  Registration after local commit is best-effort with no rollback.
   Write local project metadata/context without
   creating `.harpia/agents/` or `.harpia/skills/`.
 - Keep `harpia dev setup` separate from normal `harpia init`: validate the Harpia
   checkout before writes, decide identity pre-write from the central
   coordination index (Q1: multiple same-name families fail explicitly before
   writes; Q2: an unavailable index proceeds locally and reports
-  `coordination: unavailable`; Q3: `derived_from_instance_id` is the known
-  master, otherwise the smallest known `instance_id`; Q4: Git common-dir
-  bootstrap hint deferred, index lookup only), create normalized local
-  `.harpia/project.yml` (preserved valid v2 exactly; exact-integer-1 legacy
-  metadata migrates into the lookup-decided role), materialize the curated
+  `coordination: unavailable`; a known empty family fails before writes; a
+  later Harpia checkout joins family `harpia` with parent =
+  `newest_instance_id(family)` by `(created_at, instance_id)`, superseding
+  the former smallest-instance fallback; no Git common-dir bootstrap hint,
+  index lookup only), create normalized local `.harpia/project.yml`
+  (preserved valid new-model v2 identity exactly; any existing file invalid
+  under the current model fails closed without overwriting), materialize the curated
   eleven-agent contributor profile (including user-facing `architect` and
   `concept-tester`, delegated roles, reviewers, context handoff, and all five
   optional gates) and registry-backed skills for the configured harness, and
@@ -76,17 +82,25 @@
   context/task scaffolding or an MCP adapter for this CLI workflow.
 - Make project configuration a clean break at schema version 2 with no backward
   compatibility: only schema v2 loads, `identity` is required (opaque family and
-  instance IDs, display name, `master`/`worktree` role with its cross-field
-  rules, and no branch field), and `invocation_address` plus the legacy
-  path-bound origin resolver are removed. Generic projects get no upgrade path.
-- Keep the sole v1 exception in `harpia dev setup`: its peek replaces a
-  recognized integer-`1` `schema_version` mapping wholesale with fresh v2
-  metadata through that command's normal bounded rewrite. This is not loader
-  compatibility and not a migration helper. A symlinked, invalid/non-mapping, or
-  future/non-integer `schema_version` file fails closed without overwriting.
-- Use one strict-int `schema_version` policy: the loader accepts only integer
-  `2` (`2.0`, `true`, and `"2"` are rejected), and the `dev setup` peek
-  recognizes only integer `1` for replacement (`1.0` fails closed).
+  instance IDs, display name, strict `created_at`
+  (`YYYY-MM-DDTHH:MM:SSZ` UTC, real calendar date/time), and nullable
+  `derived_from_instance_id` with self-derivation forbidden; a root is
+  derived from `derived_from_instance_id` being `None`, never stored as a
+  role, and multiple roots in one family are legal), and no branch field.
+  There is no role field (`instance_role`) and no stored root/master field;
+  `invocation_address` plus the legacy path-bound origin resolver are
+  removed. Generic projects get no upgrade path, and pre-graph
+  project/index files are unsupported.
+- Superseded: there is no schema-v1 exception in `harpia dev setup`. The
+  command no longer peeks for or replaces recognized integer-`1` metadata;
+  any existing file invalid under the current graph model fails closed in
+  `dev setup` without overwriting (the operator regenerates checkout
+  metadata manually during a fresh reinstall). This is a fresh application
+  with no backward compatibility, not loader compatibility or a migration
+  helper. A symlinked existing file also fails closed.
+- Use one strict-int `schema_version` policy for project config and the
+  coordination index: loaders accept only integer `2` (`2.0`, `true`, and
+  `"2"` are rejected); no legacy-schema peek remains in any flow.
 - Resolve local instances by lexical marker presence: the nearest ancestor's
   `.harpia/project.yml` governs, and a lexically present non-regular, dangling,
   dir-pointing, or unreadable marker — or a non-directory `.harpia` — fails
@@ -118,7 +132,9 @@
   fixed-value prompts show only their permitted value. The accepted `R2-001`
   residual remains unresolved: focused tests do not assert all permission
   descriptions or prompt/summary spacing.
-- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init` or `harpia dev setup`; those flows decide identity from the coordination index and register best-effort with no rollback, and `decide_stack`/`select_gates` resolve through `resolve_local_instance`. Deletion/migration of the legacy registry belongs to migration card 011.
+- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree dormant (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init`, `harpia dev setup`, or `harpia reconcile`; the creation flows decide identity from the coordination index and register best-effort with no rollback, reconcile reads local identities plus the index projection (with no legacy category in its report), and `decide_stack`/`select_gates` resolve through `resolve_local_instance`. Deletion of the legacy registry is deferred to migration card 011 after the operator's fresh reinstall.
+- Replace the stored-role identity model with a rootless local derivation graph: identity carries `created_at` and a nullable `derived_from_instance_id` edge (self-derivation forbidden; `None` may occur for any node, and multiple roots per family are legal and informational, never a conflict — no second-root conflict class). Prepared-worktree derivation with an explicit source instance remains future card 005; manual derivation parents to the newest known instance. The coordination index is a projection of local identity storing edges and `created_at` snapshots (schema version stays literal `2` for project config and index). Healable-from-local fields are `locator`, `family_name` snapshot, `derived_from_instance_id` edge, and `created_at` snapshot; the immutable/conflict case is the same `instance_id` indexed under a different `family_id` (zero-write conflict). Edge divergence heals from local but is never silent: typed `edge_updated` diagnostic with previous/new values, surfaced by the creation flows and the reconcile report. A duplicate presented copy takes precedence over locator/edge healing and is reported, not rewritten. The stored index rejects duplicate instance IDs and derivation cycles on strict load (`unavailable`).
+- Add CLI-only `harpia reconcile [DIRECTORY]` (apply by default, `--check` read-only) over the pure `config` reconciliation report and the shared engine use case; do not add an MCP `reconcile` tool. Reconciliation is family-scoped to the presented instance (preserving cross-family mismatch evidence for a presented `instance_id`, with both family IDs exposed and never healed). Apply heals only `moved` locators and divergent edges for locally presented matching-family instances, surfaces failed healings with typed outcome/diagnostic, and recomputes the post-heal report; it never auto-registers `pending`, deletes `stale`, or rewrites `duplicate` entries. Exit 1 while any non-`matched` or edge-divergent entry remains, otherwise 0 (informational orphan/cycle anomalies alone do not fail). Snapshot-only divergence is invisible to reconcile and `matched` does not claim snapshot equality. `dev setup` is Harpia-checkout-only and never a generic healing trigger; `harpia reconcile` is the generic trigger. Distributed/multi-machine sync remains a non-goal, and the graph model must not preclude revisiting it later. No Git authority is consulted.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
   write boundary. It validates root-contained paths, rejects symlinked lexical
   parents before resolving planned targets, preserves pre-existing files unless
@@ -898,12 +914,17 @@
 ## Open
 
 - The architectural migration remains in progress under the temporary
-  `architectural_migration.md` until its card-011 closure. Cards 001–003
-  implement local identity, the schema-version-2 central coordination index
-  in `config`, and derivation-aware `harpia init`/`dev setup` creation flows
-  (best-effort registration; no automatic re-registration path for an
-  initialized folder yet — rerunning `dev setup` retries). MCP index
-  consumption, opportunistic reconciliation, automatic worktree derivation,
+  `architectural_migration.md` until its card-011 closure. Cards 001–003 and
+  the 004-equivalent work implement local identity under the rootless
+  derivation-graph model, the schema-version-2 central coordination index
+  in `config` (edges and `created_at` snapshots), derivation-aware
+  `harpia init`/`dev setup` creation flows (newest-instance parent;
+  best-effort registration), and the pure reconciliation report plus
+  CLI-only `harpia reconcile` (family-scoped, heal-only moved/edge for
+  presented instances; `pending` is never auto-registered, so there is
+  still no automatic re-registration of an unpresented or pending instance
+  — rerunning `dev setup` retries its own checkout). MCP index consumption
+  (and any MCP `reconcile` tool), automatic worktree derivation (card 005),
   removal of `decide_stack`'s directory binding, `sign_task` file writing,
   findings persistence/`resume_findings`, `promote_task`, and past-task
   search remain future work. Decisions still listed there as open inside

@@ -17,10 +17,10 @@ from harpia.config.coordination_index import (
     CoordinationRegistrationResult,
     coordination_outcome,
     coordination_state_for,
-    derived_from_instance_id,
     families_by_display_name,
     find_family_and_instance_by_instance_id,
     load_coordination_index,
+    newest_instance_id,
     register_or_reconcile_local_instance,
 )
 from harpia.config.paths import (
@@ -35,12 +35,14 @@ from harpia.config.project_origin import (
 
 FAMILY_A = "fam_" + "a" * 32
 FAMILY_B = "fam_" + "b" * 32
-MASTER_A = "inst_" + "a" * 32
-WORKTREE_A = "inst_" + "b" * 32
-WORKTREE_A2 = "inst_" + "c" * 32
-MASTER_A2 = "inst_" + "d" * 32
-MASTER_B = "inst_" + "e" * 32
+ROOT_A = "inst_" + "a" * 32
+DERIVED_A = "inst_" + "b" * 32
+DERIVED_A2 = "inst_" + "c" * 32
+ROOT_A2 = "inst_" + "d" * 32
+ROOT_B = "inst_" + "e" * 32
 OTHER_INSTANCE = "inst_" + "f" * 32
+CREATED_AT = "2026-01-01T12:00:00Z"
+CREATED_AT_2 = "2026-01-02T12:00:00Z"
 
 
 def _write_project(
@@ -48,8 +50,8 @@ def _write_project(
     *,
     family_id: str = FAMILY_A,
     family_name: str = "Example",
-    instance_id: str = MASTER_A,
-    role: str = "master",
+    instance_id: str = ROOT_A,
+    created_at: str = CREATED_AT,
     derived: str = "null",
 ) -> Path:
     marker = root / ".harpia" / "project.yml"
@@ -60,7 +62,7 @@ identity:
   family_id: {family_id}
   family_name: {family_name}
   instance_id: {instance_id}
-  instance_role: {role}
+  created_at: "{created_at}"
   derived_from_instance_id: {derived}
 project:
   name: Example
@@ -77,25 +79,26 @@ def _local(root: Path) -> LocalInstance:
     return resolve_local_instance(root)
 
 
-def _master(root: Path, **kwargs: Any) -> LocalInstance:
+def _root(root: Path, **kwargs: Any) -> LocalInstance:
     _write_project(root, **kwargs)
     return _local(root)
 
 
-def _worktree(
+def _derived(
     root: Path,
     *,
-    instance_id: str = WORKTREE_A,
-    derived: str = MASTER_A,
+    instance_id: str = DERIVED_A,
+    derived: str = ROOT_A,
     family_id: str = FAMILY_A,
     family_name: str = "Example",
+    created_at: str = CREATED_AT,
 ) -> LocalInstance:
     _write_project(
         root,
         family_id=family_id,
         family_name=family_name,
         instance_id=instance_id,
-        role="worktree",
+        created_at=created_at,
         derived=derived,
     )
     return _local(root)
@@ -118,11 +121,11 @@ def _valid_raw(locator: str) -> dict[str, Any]:
             {
                 "family_id": FAMILY_A,
                 "family_name": "Example",
-                "master_instance_id": MASTER_A,
                 "instances": [
                     {
-                        "instance_id": MASTER_A,
-                        "instance_role": "master",
+                        "instance_id": ROOT_A,
+                        "created_at": CREATED_AT,
+                        "derived_from_instance_id": None,
                         "locator": locator,
                     }
                 ],
@@ -147,7 +150,7 @@ def test_missing_index_loads_empty_pending_and_local_resolution_unaffected(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     result = load_coordination_index(path)
 
@@ -156,14 +159,14 @@ def test_missing_index_loads_empty_pending_and_local_resolution_unaffected(
     assert result.index == CoordinationIndex(schema_version=2, families=[])
     assert coordination_state_for(local, result) == "pending"
     # Local resolution is unaffected by a missing index.
-    assert _local(tmp_path / "project").identity.instance_id == MASTER_A
+    assert _local(tmp_path / "project").identity.instance_id == ROOT_A
 
 
-def test_register_master_creates_durable_file_and_derives_registered(
+def test_register_root_creates_durable_file_and_derives_registered(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     result = register_or_reconcile_local_instance(path, local)
 
@@ -183,7 +186,7 @@ def test_registering_same_instance_twice_is_idempotent_without_rewrite(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
     assert (
         register_or_reconcile_local_instance(path, local).outcome == "registered"
     )
@@ -201,12 +204,12 @@ def test_registering_same_instance_twice_is_idempotent_without_rewrite(
 def test_name_snapshot_change_is_the_only_noop_path_write(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     register_or_reconcile_local_instance(path, local)
     before_bytes = path.read_bytes()
     before_inode = path.stat().st_ino
 
-    renamed = _master(root, family_name="Renamed")
+    renamed = _root(root, family_name="Renamed")
     result = register_or_reconcile_local_instance(path, renamed)
 
     assert result.outcome == "already_registered"
@@ -220,57 +223,68 @@ def test_name_snapshot_change_is_the_only_noop_path_write(tmp_path: Path) -> Non
     assert path.stat().st_ino == stable_inode
 
 
-def test_worktree_first_registers_null_pointer_then_master_anchors(
+def test_derived_first_registers_then_root_joins_family(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    worktree = _worktree(tmp_path / "wt1")
+    derived = _derived(tmp_path / "wt1")
 
-    result = register_or_reconcile_local_instance(path, worktree)
+    result = register_or_reconcile_local_instance(path, derived)
 
     assert result.outcome == "registered"
     family = _raw_index(path)["families"][0]
-    assert family["master_instance_id"] is None
-    assert [i["instance_id"] for i in family["instances"]] == [WORKTREE_A]
+    assert "master_instance_id" not in family
+    assert family["instances"] == [
+        {
+            "instance_id": DERIVED_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": ROOT_A,
+            "locator": str((tmp_path / "wt1").resolve()),
+        }
+    ]
 
-    # A second worktree never sets the pointer.
-    worktree2 = _worktree(tmp_path / "wt2", instance_id=WORKTREE_A2)
-    assert register_or_reconcile_local_instance(path, worktree2).outcome == "registered"
+    derived2 = _derived(tmp_path / "wt2", instance_id=DERIVED_A2)
+    assert register_or_reconcile_local_instance(path, derived2).outcome == "registered"
     family = _raw_index(path)["families"][0]
-    assert family["master_instance_id"] is None
     assert len(family["instances"]) == 2
 
-    # A later master anchors the known family.
-    master = _master(tmp_path / "master")
-    assert register_or_reconcile_local_instance(path, master).outcome == "registered"
+    # A later root joins the known family like any other instance.
+    root = _root(tmp_path / "root")
+    assert register_or_reconcile_local_instance(path, root).outcome == "registered"
     family = _raw_index(path)["families"][0]
-    assert family["master_instance_id"] == MASTER_A
-    assert len(family["instances"]) == 3
+    assert "master_instance_id" not in family
+    assert [i["instance_id"] for i in family["instances"]] == [
+        DERIVED_A,
+        DERIVED_A2,
+        ROOT_A,
+    ]
+    assert load_coordination_index(path).state == "ok"
 
 
-def test_new_worktree_in_known_family_keeps_existing_master_pointer(
+def test_new_derived_in_known_family_registers_alongside_root(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    master = _master(tmp_path / "master")
-    register_or_reconcile_local_instance(path, master)
+    root = _root(tmp_path / "root")
+    register_or_reconcile_local_instance(path, root)
 
-    worktree = _worktree(tmp_path / "wt")
-    result = register_or_reconcile_local_instance(path, worktree)
+    derived = _derived(tmp_path / "wt")
+    result = register_or_reconcile_local_instance(path, derived)
 
     assert result.outcome == "registered"
     family = _raw_index(path)["families"][0]
-    assert family["master_instance_id"] == MASTER_A
+    assert "master_instance_id" not in family
     assert [i["instance_id"] for i in family["instances"]] == [
-        MASTER_A,
-        WORKTREE_A,
+        ROOT_A,
+        DERIVED_A,
     ]
+    assert family["instances"][1]["derived_from_instance_id"] == ROOT_A
 
 
 def test_moved_instance_heals_locator_preserving_identity(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
     old_root = tmp_path / "old"
-    local = _master(old_root)
+    local = _root(old_root)
     register_or_reconcile_local_instance(path, local)
 
     new_root = tmp_path / "new"
@@ -282,11 +296,12 @@ def test_moved_instance_heals_locator_preserving_identity(tmp_path: Path) -> Non
     assert result.diagnostic is None
     family = _raw_index(path)["families"][0]
     assert family["family_id"] == FAMILY_A
-    assert family["master_instance_id"] == MASTER_A
+    assert "master_instance_id" not in family
     assert family["instances"] == [
         {
-            "instance_id": MASTER_A,
-            "instance_role": "master",
+            "instance_id": ROOT_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": None,
             "locator": str(new_root.resolve()),
         }
     ]
@@ -297,25 +312,25 @@ def test_moved_instance_heals_when_old_locator_is_different_identity(
 ) -> None:
     path = _index_path(tmp_path)
     old_root = tmp_path / "old"
-    register_or_reconcile_local_instance(path, _master(old_root))
+    register_or_reconcile_local_instance(path, _root(old_root))
     new_root = tmp_path / "new"
     shutil.move(str(old_root), str(new_root))
 
     # A different instance now occupies the old locator.
-    _master(old_root, instance_id=OTHER_INSTANCE)
+    _root(old_root, instance_id=OTHER_INSTANCE)
 
     result = register_or_reconcile_local_instance(path, _local(new_root))
 
     assert result.outcome == "locator_healed"
     family = _raw_index(path)["families"][0]
     assert family["instances"][0]["locator"] == str(new_root.resolve())
-    assert family["instances"][0]["instance_id"] == MASTER_A
+    assert family["instances"][0]["instance_id"] == ROOT_A
 
 
 def test_moved_instance_heals_when_old_locator_is_invalid(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
     old_root = tmp_path / "old"
-    register_or_reconcile_local_instance(path, _master(old_root))
+    register_or_reconcile_local_instance(path, _root(old_root))
     new_root = tmp_path / "new"
     shutil.move(str(old_root), str(new_root))
 
@@ -340,14 +355,14 @@ def test_duplicate_live_copy_is_reported_and_indexed_locator_preserved(
 ) -> None:
     path = _index_path(tmp_path)
     original = tmp_path / "original"
-    register_or_reconcile_local_instance(path, _master(original))
+    register_or_reconcile_local_instance(path, _root(original))
     before = path.read_bytes()
     before_inode = path.stat().st_ino
 
     copy_root = tmp_path / "copy"
     shutil.copytree(original, copy_root)
     copy_local = _local(copy_root)
-    assert copy_local.identity.instance_id == MASTER_A
+    assert copy_local.identity.instance_id == ROOT_A
 
     result = register_or_reconcile_local_instance(path, copy_local)
 
@@ -361,14 +376,106 @@ def test_duplicate_live_copy_is_reported_and_indexed_locator_preserved(
     assert len(_raw_index(path)["families"][0]["instances"]) == 1
 
 
-def test_family_mismatch_conflict_writes_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("derived", "created_at"),
+    [
+        (OTHER_INSTANCE, CREATED_AT),
+        ("null", CREATED_AT_2),
+        (OTHER_INSTANCE, CREATED_AT_2),
+    ],
+)
+def test_duplicate_copy_precedence_over_edge_and_snapshot_divergence(
+    tmp_path: Path, derived: str, created_at: str
+) -> None:
     path = _index_path(tmp_path)
-    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
+    original = tmp_path / "original"
+    register_or_reconcile_local_instance(path, _root(original))
     before = path.read_bytes()
     before_inode = path.stat().st_ino
 
-    divergent = _master(
-        tmp_path / "second", family_id=FAMILY_B, instance_id=MASTER_A
+    copy_root = tmp_path / "copy"
+    shutil.copytree(original, copy_root)
+    # The live copy additionally diverges in its derivation edge and/or
+    # created_at snapshot; duplicate detection still wins, zero writes.
+    _write_project(
+        copy_root,
+        instance_id=ROOT_A,
+        derived=derived,
+        created_at=created_at,
+    )
+
+    result = register_or_reconcile_local_instance(path, _local(copy_root))
+
+    assert result.outcome == "duplicate_copy"
+    assert result.diagnostic is None
+    assert result.previous_derived_from_instance_id is None
+    assert result.new_derived_from_instance_id is None
+    assert result.indexed_locator == str(original.resolve())
+    assert result.attempted_locator == str(copy_root.resolve())
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_heal_to_cycle_is_rejected_without_writing(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    register_or_reconcile_local_instance(path, _root(root_a))
+    register_or_reconcile_local_instance(path, _derived(root_b))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    # Healing ROOT_A's edge to DERIVED_A would close A -> B -> A.
+    _write_project(root_a, instance_id=ROOT_A, derived=DERIVED_A)
+    result = register_or_reconcile_local_instance(path, _local(root_a))
+
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_write_failed"
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+    loaded = load_coordination_index(path)
+    assert loaded.state == "ok"
+    entries = {e.instance_id: e for e in loaded.index.families[0].instances}
+    assert entries[ROOT_A].derived_from_instance_id is None
+    assert entries[DERIVED_A].derived_from_instance_id == ROOT_A
+
+
+def test_registration_completing_forward_reference_cycle_is_rejected(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    root_b = tmp_path / "b"
+    # DERIVED_A derives from ROOT_A, which is not indexed yet (forward
+    # reference); storing that orphan edge alone loads fine.
+    register_or_reconcile_local_instance(path, _derived(root_b))
+    assert load_coordination_index(path).state == "ok"
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    # Registering ROOT_A derived from DERIVED_A would close the cycle.
+    root_a = tmp_path / "a"
+    _write_project(root_a, instance_id=ROOT_A, derived=DERIVED_A)
+    result = register_or_reconcile_local_instance(path, _local(root_a))
+
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_write_failed"
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+    loaded = load_coordination_index(path)
+    assert loaded.state == "ok"
+    assert [e.instance_id for e in loaded.index.families[0].instances] == [
+        DERIVED_A
+    ]
+
+
+def test_family_mismatch_conflict_writes_nothing(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _root(tmp_path / "first"))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    divergent = _root(
+        tmp_path / "second", family_id=FAMILY_B, instance_id=ROOT_A
     )
     result = register_or_reconcile_local_instance(path, divergent)
 
@@ -378,50 +485,119 @@ def test_family_mismatch_conflict_writes_nothing(tmp_path: Path) -> None:
     assert path.stat().st_ino == before_inode
 
 
-def test_role_mismatch_conflict_writes_nothing(tmp_path: Path) -> None:
+def test_two_roots_same_family_both_register_ok(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
-    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
-    before = path.read_bytes()
+    register_or_reconcile_local_instance(path, _root(tmp_path / "first"))
+
+    second_root = _root(tmp_path / "second", instance_id=ROOT_A2)
+    result = register_or_reconcile_local_instance(path, second_root)
+
+    assert result.outcome == "registered"
+    assert result.diagnostic is None
+    family = _raw_index(path)["families"][0]
+    assert "master_instance_id" not in family
+    assert [i["instance_id"] for i in family["instances"]] == [ROOT_A, ROOT_A2]
+    assert all(
+        i["derived_from_instance_id"] is None for i in family["instances"]
+    )
+    loaded = load_coordination_index(path)
+    assert loaded.state == "ok"
+    assert coordination_state_for(second_root, loaded) == "registered"
+
+
+@pytest.mark.parametrize(
+    ("previous_yaml", "updated_yaml", "previous_id", "updated_id"),
+    [
+        (ROOT_A, OTHER_INSTANCE, ROOT_A, OTHER_INSTANCE),
+        ("null", ROOT_A, None, ROOT_A),
+        (ROOT_A, "null", ROOT_A, None),
+    ],
+)
+def test_edge_divergence_heals_from_local_at_same_locator(
+    tmp_path: Path,
+    previous_yaml: str,
+    updated_yaml: str,
+    previous_id: str | None,
+    updated_id: str | None,
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    _write_project(root, instance_id=DERIVED_A, derived=previous_yaml)
+    register_or_reconcile_local_instance(path, _local(root))
     before_inode = path.stat().st_ino
 
-    divergent = _worktree(
-        tmp_path / "second", instance_id=MASTER_A, derived=OTHER_INSTANCE
-    )
-    result = register_or_reconcile_local_instance(path, divergent)
+    _write_project(root, instance_id=DERIVED_A, derived=updated_yaml)
+    result = register_or_reconcile_local_instance(path, _local(root))
 
-    assert result.outcome == "conflict"
-    assert result.diagnostic == "identity_role_mismatch"
-    assert path.read_bytes() == before
-    assert path.stat().st_ino == before_inode
+    assert result.outcome == "edge_healed"
+    assert result.diagnostic == "edge_updated"
+    assert result.previous_derived_from_instance_id == previous_id
+    assert result.new_derived_from_instance_id == updated_id
+    assert path.stat().st_ino != before_inode
+    family = _raw_index(path)["families"][0]
+    assert family["instances"][0]["derived_from_instance_id"] == updated_id
+    assert family["instances"][0]["locator"] == str(root.resolve())
+
+    stable_inode = path.stat().st_ino
+    again = register_or_reconcile_local_instance(path, _local(root))
+    assert again.outcome == "already_registered"
+    assert again.diagnostic is None
+    assert path.stat().st_ino == stable_inode
 
 
-def test_second_master_conflict_writes_nothing_and_is_not_added(
+def test_edge_and_locator_divergence_heals_locator_with_edge_diagnostic(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
-    before = path.read_bytes()
+    old_root = tmp_path / "old"
+    register_or_reconcile_local_instance(path, _derived(old_root))
+
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+    _write_project(new_root, instance_id=DERIVED_A, derived=OTHER_INSTANCE)
+
+    result = register_or_reconcile_local_instance(path, _local(new_root))
+
+    assert result.outcome == "locator_healed"
+    assert result.diagnostic == "edge_updated"
+    assert result.previous_derived_from_instance_id == ROOT_A
+    assert result.new_derived_from_instance_id == OTHER_INSTANCE
+    instance = _raw_index(path)["families"][0]["instances"][0]
+    assert instance["locator"] == str(new_root.resolve())
+    assert instance["derived_from_instance_id"] == OTHER_INSTANCE
+
+
+def test_created_at_snapshot_mismatch_heals_silently(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    register_or_reconcile_local_instance(path, _root(root))
+    before_bytes = path.read_bytes()
     before_inode = path.stat().st_ino
 
-    second_master = _master(tmp_path / "second", instance_id=MASTER_A2)
-    result = register_or_reconcile_local_instance(path, second_master)
+    updated = _root(root, created_at=CREATED_AT_2)
+    result = register_or_reconcile_local_instance(path, updated)
 
-    assert result.outcome == "conflict"
-    assert result.diagnostic == "second_master_for_family"
-    assert path.read_bytes() == before
-    assert path.stat().st_ino == before_inode
-    family = _raw_index(path)["families"][0]
-    assert family["master_instance_id"] == MASTER_A
-    assert [i["instance_id"] for i in family["instances"]] == [MASTER_A]
+    assert result.outcome == "already_registered"
+    assert result.diagnostic is None
+    assert path.read_bytes() != before_bytes
+    assert path.stat().st_ino != before_inode
+    assert _raw_index(path)["families"][0]["instances"][0]["created_at"] == (
+        CREATED_AT_2
+    )
+
+    stable_inode = path.stat().st_ino
+    again = register_or_reconcile_local_instance(path, updated)
+    assert again.outcome == "already_registered"
+    assert path.stat().st_ino == stable_inode
 
 
 def test_same_display_name_different_families_coexist(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
-    first = _master(tmp_path / "first")
-    second = _master(
+    first = _root(tmp_path / "first")
+    second = _root(
         tmp_path / "second",
         family_id=FAMILY_B,
-        instance_id=MASTER_B,
+        instance_id=ROOT_B,
         family_name="Example",
     )
 
@@ -440,9 +616,9 @@ def test_coordination_pending_for_unknown_instance_in_ok_index(
     tmp_path: Path,
 ) -> None:
     path = _index_path(tmp_path)
-    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
+    register_or_reconcile_local_instance(path, _root(tmp_path / "first"))
     loaded = load_coordination_index(path)
-    absent = _worktree(tmp_path / "absent")
+    absent = _derived(tmp_path / "absent")
 
     assert loaded.state == "ok"
     assert coordination_state_for(absent, loaded) == "pending"
@@ -455,7 +631,7 @@ def test_corrupt_yaml_is_unavailable_preserved_and_register_writes_nothing(
     path.parent.mkdir(parents=True)
     content = "schema_version: 2\nfamilies: [broken\n"
     path.write_text(content, encoding="utf-8")
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -469,7 +645,7 @@ def test_corrupt_yaml_is_unavailable_preserved_and_register_writes_nothing(
     assert result.diagnostic == "index_corrupt"
     assert path.read_text(encoding="utf-8") == content
     # Local resolution remains unaffected.
-    assert _local(tmp_path / "project").identity.instance_id == MASTER_A
+    assert _local(tmp_path / "project").identity.instance_id == ROOT_A
 
 
 def test_undecodable_index_is_unavailable_and_preserved(tmp_path: Path) -> None:
@@ -477,7 +653,7 @@ def test_undecodable_index_is_unavailable_and_preserved(tmp_path: Path) -> None:
     path.parent.mkdir(parents=True)
     content = b"schema_version: 2\nfamilies: \xff\n"
     path.write_bytes(content)
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -492,7 +668,7 @@ def test_undecodable_index_is_unavailable_and_preserved(tmp_path: Path) -> None:
 def test_non_regular_index_path_is_unavailable_and_preserved(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
     path.mkdir(parents=True)
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -502,7 +678,7 @@ def test_non_regular_index_path_is_unavailable_and_preserved(tmp_path: Path) -> 
     assert result.outcome == "coordination_unavailable"
     assert result.diagnostic == "index_corrupt"
     assert path.is_dir()
-    assert _local(tmp_path / "project").identity.instance_id == MASTER_A
+    assert _local(tmp_path / "project").identity.instance_id == ROOT_A
 
 
 @pytest.mark.parametrize(
@@ -516,7 +692,7 @@ def test_non_integer_2_schema_version_is_unsupported_and_preserved(
     path.parent.mkdir(parents=True)
     content = f"schema_version: {schema_line}\nfamilies: []\n"
     path.write_text(content, encoding="utf-8")
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -541,7 +717,7 @@ def test_schema_1_legacy_content_is_never_migrated_or_overwritten(
         "    harness: OpenCode\n"
     )
     path.write_text(content, encoding="utf-8")
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -577,12 +753,12 @@ def _corrupt_variants(locator: str) -> dict[str, dict[str, Any]]:
     second_family = deepcopy(base["families"][0])
     second_family["instances"] = [
         {
-            "instance_id": WORKTREE_A,
-            "instance_role": "worktree",
+            "instance_id": DERIVED_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": ROOT_A,
             "locator": locator,
         }
     ]
-    second_family["master_instance_id"] = None
     duplicate_family["families"].append(second_family)
 
     duplicate_instance = deepcopy(base)
@@ -590,30 +766,53 @@ def _corrupt_variants(locator: str) -> dict[str, dict[str, Any]]:
     other_family["family_id"] = FAMILY_B
     duplicate_instance["families"].append(other_family)
 
-    pointer_to_missing = deepcopy(base)
-    pointer_to_missing["families"][0]["master_instance_id"] = OTHER_INSTANCE
+    removed_master_pointer = deepcopy(base)
+    removed_master_pointer["families"][0]["master_instance_id"] = ROOT_A
 
-    pointer_null_with_master = deepcopy(base)
-    pointer_null_with_master["families"][0]["master_instance_id"] = None
+    removed_instance_role = deepcopy(base)
+    removed_instance_role["families"][0]["instances"][0]["instance_role"] = "master"
 
-    pointer_names_worktree = deepcopy(base)
-    pointer_names_worktree["families"][0]["instances"].append(
-        {
-            "instance_id": WORKTREE_A,
-            "instance_role": "worktree",
-            "locator": locator,
-        }
+    missing_derived = deepcopy(base)
+    del missing_derived["families"][0]["instances"][0]["derived_from_instance_id"]
+
+    missing_created_at = deepcopy(base)
+    del missing_created_at["families"][0]["instances"][0]["created_at"]
+
+    malformed_created_at = deepcopy(base)
+    malformed_created_at["families"][0]["instances"][0]["created_at"] = (
+        "2026-02-30T12:00:00Z"
     )
-    pointer_names_worktree["families"][0]["master_instance_id"] = WORKTREE_A
 
-    two_masters = deepcopy(base)
-    two_masters["families"][0]["instances"].append(
-        {
-            "instance_id": MASTER_A2,
-            "instance_role": "master",
-            "locator": locator,
-        }
+    non_ascii_created_at = deepcopy(base)
+    non_ascii_created_at["families"][0]["instances"][0]["created_at"] = (
+        "२०२६-01-01T12:00:00Z"
     )
+
+    malformed_derived = deepcopy(base)
+    malformed_derived["families"][0]["instances"][0][
+        "derived_from_instance_id"
+    ] = "not-an-instance"
+
+    self_derived = deepcopy(base)
+    self_derived["families"][0]["instances"][0][
+        "derived_from_instance_id"
+    ] = ROOT_A
+
+    derivation_cycle = deepcopy(base)
+    derivation_cycle["families"][0]["instances"] = [
+        {
+            "instance_id": ROOT_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": DERIVED_A,
+            "locator": locator,
+        },
+        {
+            "instance_id": DERIVED_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": ROOT_A,
+            "locator": locator,
+        },
+    ]
 
     relative_locator = deepcopy(base)
     relative_locator["families"][0]["instances"][0]["locator"] = "relative/path"
@@ -629,9 +828,6 @@ def _corrupt_variants(locator: str) -> dict[str, dict[str, Any]]:
     missing_instances = deepcopy(base)
     del missing_instances["families"][0]["instances"]
 
-    missing_master_pointer = deepcopy(base)
-    del missing_master_pointer["families"][0]["master_instance_id"]
-
     return {
         "extra_instance_field": extra_instance,
         "extra_top_level_field": extra_policy,
@@ -640,16 +836,20 @@ def _corrupt_variants(locator: str) -> dict[str, dict[str, Any]]:
         "malformed_instance_id": bad_instance_id,
         "duplicate_family_id": duplicate_family,
         "duplicate_instance_id": duplicate_instance,
-        "pointer_to_missing_instance": pointer_to_missing,
-        "null_pointer_with_master": pointer_null_with_master,
-        "pointer_names_worktree": pointer_names_worktree,
-        "two_master_instances": two_masters,
+        "removed_master_pointer_field": removed_master_pointer,
+        "removed_instance_role_field": removed_instance_role,
+        "missing_derived_from_instance_id": missing_derived,
+        "missing_created_at": missing_created_at,
+        "malformed_created_at": malformed_created_at,
+        "malformed_created_at_non_ascii_digits": non_ascii_created_at,
+        "malformed_derived_from_instance_id": malformed_derived,
+        "self_derived_instance": self_derived,
+        "derivation_cycle": derivation_cycle,
         "relative_locator": relative_locator,
         "blank_locator": blank_locator,
         "blank_family_name": blank_name,
         "missing_families": missing_families,
         "missing_instances": missing_instances,
-        "missing_master_pointer": missing_master_pointer,
     }
 
 
@@ -673,10 +873,31 @@ def test_strict_v2_invariant_violations_are_corrupt(
     assert path.read_text(encoding="utf-8") == content
 
 
+def test_derivation_cycle_in_stored_index_is_unavailable_and_preserved(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    locator = str((tmp_path / "project").resolve())
+    raw = _corrupt_variants(locator)["derivation_cycle"]
+    content = yaml.safe_dump(raw, sort_keys=False)
+    path.write_text(content, encoding="utf-8")
+    local = _root(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.read_text(encoding="utf-8") == content
+
+
 def test_serialized_keys_are_exactly_the_model_fields(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
-    register_or_reconcile_local_instance(path, _master(tmp_path / "master"))
-    register_or_reconcile_local_instance(path, _worktree(tmp_path / "wt"))
+    register_or_reconcile_local_instance(path, _root(tmp_path / "root"))
+    register_or_reconcile_local_instance(path, _derived(tmp_path / "wt"))
 
     raw = _raw_index(path)
 
@@ -685,14 +906,21 @@ def test_serialized_keys_are_exactly_the_model_fields(tmp_path: Path) -> None:
         "families",
         "family_id",
         "family_name",
-        "master_instance_id",
         "instances",
         "instance_id",
-        "instance_role",
+        "created_at",
+        "derived_from_instance_id",
         "locator",
     }
     text = path.read_text(encoding="utf-8")
-    for forbidden in ("branch", "policy", "derived_from", "agent", "finding"):
+    for forbidden in (
+        "branch",
+        "policy",
+        "agent",
+        "finding",
+        "master",
+        "instance_role",
+    ):
         assert forbidden not in text
 
 
@@ -700,9 +928,9 @@ def test_replace_failure_cleans_temp_and_preserves_original(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = _index_path(tmp_path)
-    register_or_reconcile_local_instance(path, _master(tmp_path / "master"))
+    register_or_reconcile_local_instance(path, _root(tmp_path / "root"))
     before = path.read_bytes()
-    worktree = _worktree(tmp_path / "wt")
+    derived = _derived(tmp_path / "wt")
 
     original_replace = Path.replace
 
@@ -712,7 +940,7 @@ def test_replace_failure_cleans_temp_and_preserves_original(
         return original_replace(self, target)
 
     monkeypatch.setattr(Path, "replace", failing_replace)
-    result = register_or_reconcile_local_instance(path, worktree)
+    result = register_or_reconcile_local_instance(path, derived)
 
     assert result.outcome == "coordination_unavailable"
     assert result.diagnostic == "index_write_failed"
@@ -724,7 +952,7 @@ def test_replace_failure_on_first_create_leaves_no_file_or_temp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = _index_path(tmp_path)
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
     original_replace = Path.replace
 
     def failing_replace(self: Path, target: Path) -> Path:
@@ -785,7 +1013,7 @@ def test_deeply_nested_families_yaml_loads_unavailable_index_corrupt_without_rai
     content = "schema_version: 2\nfamilies: " + "[" * 2000 + "]" * 2000 + "\n"
     path.write_text(content, encoding="utf-8")
     before_inode = path.stat().st_ino
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -807,7 +1035,7 @@ def test_oversized_integer_schema_version_loads_index_corrupt(
     content = "schema_version: " + "9" * 5000 + "\nfamilies: []\n"
     path.write_text(content, encoding="utf-8")
     before_inode = path.stat().st_ino
-    local = _master(tmp_path / "project")
+    local = _root(tmp_path / "project")
 
     loaded = load_coordination_index(path)
 
@@ -830,7 +1058,7 @@ def test_noncanonical_locator_loads_canonicalized_reregisters_already_registered
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     canonical = str(root.resolve())
     variants = {
         "trailing_slash": canonical + "/",
@@ -863,7 +1091,7 @@ def test_symlink_alias_locator_loads_canonicalized_reregisters_already_registere
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     canonical = str(root.resolve())
     alias = tmp_path / "alias"
     alias.symlink_to(Path(canonical), target_is_directory=True)
@@ -890,7 +1118,7 @@ def test_symlink_alias_locator_loads_canonicalized_reregisters_already_registere
 def test_move_plus_symlink_at_old_path_is_not_duplicate_copy(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
     old_root = tmp_path / "old"
-    register_or_reconcile_local_instance(path, _master(old_root))
+    register_or_reconcile_local_instance(path, _root(old_root))
     before = path.read_bytes()
     before_inode = path.stat().st_ino
 
@@ -917,7 +1145,7 @@ def test_nul_containing_locator_loads_unavailable_index_corrupt(
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     nul_locator = str(root.resolve()) + "\x00extra"
     path.parent.mkdir(parents=True)
     path.write_text(
@@ -944,7 +1172,7 @@ def test_ancestor_climb_heals_subdirectory_locator_to_instance_root(
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     subdirectory = root / "sub" / "deep"
     subdirectory.mkdir(parents=True)
     path.parent.mkdir(parents=True)
@@ -959,11 +1187,12 @@ def test_ancestor_climb_heals_subdirectory_locator_to_instance_root(
     assert result.diagnostic is None
     family = _raw_index(path)["families"][0]
     assert family["family_id"] == FAMILY_A
-    assert family["master_instance_id"] == MASTER_A
+    assert "master_instance_id" not in family
     assert family["instances"] == [
         {
-            "instance_id": MASTER_A,
-            "instance_role": "master",
+            "instance_id": ROOT_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": None,
             "locator": str(root.resolve()),
         }
     ]
@@ -974,7 +1203,7 @@ def test_replace_failure_on_heal_branch_preserves_original_and_leaves_no_temp(
 ) -> None:
     path = _index_path(tmp_path)
     old_root = tmp_path / "old"
-    register_or_reconcile_local_instance(path, _master(old_root))
+    register_or_reconcile_local_instance(path, _root(old_root))
     before = path.read_bytes()
 
     new_root = tmp_path / "new"
@@ -993,10 +1222,10 @@ def test_replace_failure_on_name_change_branch_preserves_original_and_leaves_no_
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    register_or_reconcile_local_instance(path, _master(root))
+    register_or_reconcile_local_instance(path, _root(root))
     before = path.read_bytes()
 
-    renamed = _master(root, family_name="Renamed")
+    renamed = _root(root, family_name="Renamed")
     _inject_failing_replace(monkeypatch, path)
     result = register_or_reconcile_local_instance(path, renamed)
 
@@ -1009,11 +1238,11 @@ def test_replace_failure_on_name_change_branch_preserves_original_and_leaves_no_
 def test_heal_also_updates_family_name_snapshot(tmp_path: Path) -> None:
     path = _index_path(tmp_path)
     old_root = tmp_path / "old"
-    register_or_reconcile_local_instance(path, _master(old_root))
+    register_or_reconcile_local_instance(path, _root(old_root))
 
     new_root = tmp_path / "new"
     shutil.move(str(old_root), str(new_root))
-    renamed = _master(new_root, family_name="Renamed")
+    renamed = _root(new_root, family_name="Renamed")
     result = register_or_reconcile_local_instance(path, renamed)
 
     assert result.outcome == "locator_healed"
@@ -1021,11 +1250,12 @@ def test_heal_also_updates_family_name_snapshot(tmp_path: Path) -> None:
     family = _raw_index(path)["families"][0]
     assert family["family_id"] == FAMILY_A
     assert family["family_name"] == "Renamed"
-    assert family["master_instance_id"] == MASTER_A
+    assert "master_instance_id" not in family
     assert family["instances"] == [
         {
-            "instance_id": MASTER_A,
-            "instance_role": "master",
+            "instance_id": ROOT_A,
+            "created_at": CREATED_AT,
+            "derived_from_instance_id": None,
             "locator": str(new_root.resolve()),
         }
     ]
@@ -1036,7 +1266,7 @@ def test_exclusive_temp_skips_preplanted_colliding_regular_file(
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     colliding = uuid.UUID(int=111111)
     fresh = uuid.UUID(int=222222)
     sequence = iter([colliding, fresh])
@@ -1064,7 +1294,7 @@ def test_exclusive_temp_skips_preplanted_symlinked_candidate(
 ) -> None:
     path = _index_path(tmp_path)
     root = tmp_path / "project"
-    local = _master(root)
+    local = _root(root)
     colliding = uuid.UUID(int=333333)
     fresh = uuid.UUID(int=444444)
     sequence = iter([colliding, fresh])
@@ -1098,16 +1328,17 @@ def _lookup_index() -> CoordinationIndex:
             CoordinationFamily(
                 family_id=FAMILY_A,
                 family_name="Example",
-                master_instance_id=MASTER_A,
                 instances=[
                     CoordinationInstance(
-                        instance_id=MASTER_A,
-                        instance_role="master",
-                        locator="/tmp/example-master",
+                        instance_id=ROOT_A,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
+                        locator="/tmp/example-root",
                     ),
                     CoordinationInstance(
-                        instance_id=WORKTREE_A,
-                        instance_role="worktree",
+                        instance_id=DERIVED_A,
+                        created_at=CREATED_AT_2,
+                        derived_from_instance_id=ROOT_A,
                         locator="/tmp/example-wt",
                     ),
                 ],
@@ -1115,11 +1346,11 @@ def _lookup_index() -> CoordinationIndex:
             CoordinationFamily(
                 family_id=FAMILY_B,
                 family_name="Example",
-                master_instance_id=MASTER_B,
                 instances=[
                     CoordinationInstance(
-                        instance_id=MASTER_B,
-                        instance_role="master",
+                        instance_id=ROOT_B,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
                         locator="/tmp/example-other",
                     )
                 ],
@@ -1127,11 +1358,11 @@ def _lookup_index() -> CoordinationIndex:
             CoordinationFamily(
                 family_id="fam_" + "c" * 32,
                 family_name="example",
-                master_instance_id=None,
                 instances=[
                     CoordinationInstance(
                         instance_id=OTHER_INSTANCE,
-                        instance_role="worktree",
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
                         locator="/tmp/example-lower",
                     )
                 ],
@@ -1157,59 +1388,74 @@ def test_families_by_display_name_is_exact_after_stripping() -> None:
 def test_find_family_and_instance_by_instance_id_returns_owning_pair() -> None:
     index = _lookup_index()
 
-    found = find_family_and_instance_by_instance_id(index, WORKTREE_A)
+    found = find_family_and_instance_by_instance_id(index, DERIVED_A)
     assert found is not None
     family, entry = found
     assert family.family_id == FAMILY_A
-    assert entry.instance_id == WORKTREE_A
+    assert entry.instance_id == DERIVED_A
     assert entry.locator == "/tmp/example-wt"
 
     assert find_family_and_instance_by_instance_id(index, "inst_" + "0" * 32) is None
 
 
-def test_derived_from_instance_id_prefers_known_master() -> None:
+def test_newest_instance_id_picks_latest_created_at() -> None:
     family = CoordinationFamily(
         family_id=FAMILY_A,
         family_name="Example",
-        master_instance_id=WORKTREE_A2,
         instances=[
             CoordinationInstance(
-                instance_id=MASTER_A,
-                instance_role="worktree",
-                locator="/tmp/smaller-instance",
+                instance_id=ROOT_A,
+                created_at=CREATED_AT,
+                derived_from_instance_id=None,
+                locator="/tmp/oldest",
             ),
             CoordinationInstance(
-                instance_id=WORKTREE_A2,
-                instance_role="master",
-                locator="/tmp/master",
+                instance_id=DERIVED_A2,
+                created_at="2026-01-03T12:00:00Z",
+                derived_from_instance_id=DERIVED_A,
+                locator="/tmp/newest",
+            ),
+            CoordinationInstance(
+                instance_id=DERIVED_A,
+                created_at=CREATED_AT_2,
+                derived_from_instance_id=ROOT_A,
+                locator="/tmp/middle",
             ),
         ],
     )
 
-    # The known master wins even though a smaller instance_id exists.
-    assert derived_from_instance_id(family) == WORKTREE_A2
+    assert newest_instance_id(family) == DERIVED_A2
 
 
-def test_derived_from_instance_id_falls_back_to_smallest_known_instance() -> None:
+def test_newest_instance_id_tie_breaks_by_greatest_instance_id() -> None:
     family = CoordinationFamily(
         family_id=FAMILY_A,
         family_name="Example",
-        master_instance_id=None,
         instances=[
             CoordinationInstance(
-                instance_id=WORKTREE_A2,
-                instance_role="worktree",
-                locator="/tmp/larger",
+                instance_id=ROOT_A,
+                created_at=CREATED_AT_2,
+                derived_from_instance_id=None,
+                locator="/tmp/tied-smaller",
             ),
             CoordinationInstance(
-                instance_id=MASTER_A,
-                instance_role="worktree",
-                locator="/tmp/smaller",
+                instance_id=DERIVED_A2,
+                created_at=CREATED_AT,
+                derived_from_instance_id=ROOT_A,
+                locator="/tmp/earlier-but-larger-id",
+            ),
+            CoordinationInstance(
+                instance_id=DERIVED_A,
+                created_at=CREATED_AT_2,
+                derived_from_instance_id=ROOT_A,
+                locator="/tmp/tied-larger",
             ),
         ],
     )
 
-    assert derived_from_instance_id(family) == MASTER_A
+    # DERIVED_A and ROOT_A tie on created_at; the greatest instance_id
+    # wins. DERIVED_A2 has a greater instance_id but an earlier created_at.
+    assert newest_instance_id(family) == DERIVED_A
 
 
 @pytest.mark.parametrize(
@@ -1218,12 +1464,12 @@ def test_derived_from_instance_id_falls_back_to_smallest_known_instance() -> Non
         ("registered", None, "registered"),
         ("already_registered", None, "registered"),
         ("locator_healed", None, "registered"),
+        ("locator_healed", "edge_updated", "registered"),
+        ("edge_healed", "edge_updated", "registered"),
         ("coordination_unavailable", "index_corrupt", "unavailable"),
         ("coordination_unavailable", "unsupported_schema_version", "unavailable"),
         ("coordination_unavailable", "index_write_failed", "pending"),
         ("conflict", "identity_family_mismatch", "pending"),
-        ("conflict", "identity_role_mismatch", "pending"),
-        ("conflict", "second_master_for_family", "pending"),
         ("duplicate_copy", None, "pending"),
     ],
 )

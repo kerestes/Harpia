@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import yaml
 
@@ -18,10 +19,10 @@ from harpia.config.coordination_index import (
     CoordinationState,
     RegistrationDiagnostic,
     coordination_outcome,
-    derived_from_instance_id,
     families_by_display_name,
     find_family_and_instance_by_instance_id,
     load_coordination_index,
+    newest_instance_id,
     register_or_reconcile_local_instance,
 )
 from harpia.config.global_config import GlobalConfigError, load_global_config
@@ -51,6 +52,8 @@ from harpia.scaffolding.writer import (
     write_project_files,
 )
 
+CoordinationDiagnostic = RegistrationDiagnostic | Literal["locator_healed"]
+
 
 @dataclass(frozen=True)
 class DevSetupResult:
@@ -59,11 +62,14 @@ class DevSetupResult:
     project: ProjectConfig
     address: str
     coordination: CoordinationState
-    coordination_diagnostic: RegistrationDiagnostic | None
+    coordination_diagnostic: CoordinationDiagnostic | None
     agent_ids: tuple[str, ...]
     skill_ids: tuple[str, ...]
     created_files: tuple[Path, ...]
     preserved_files: tuple[Path, ...] = ()
+    locator_healed: bool = False
+    previous_derived_from_instance_id: str | None = None
+    new_derived_from_instance_id: str | None = None
 
 
 DeveloperSetupResult = DevSetupResult
@@ -89,12 +95,11 @@ def _is_harpia_checkout(root: Path) -> bool:
 
 
 def _existing_identity(config_path: Path) -> ProjectConfig | None:
-    """Return a valid existing v2 config, treating recognized v1 as absent.
+    """Return a valid existing config, or ``None`` when no file exists.
 
-    Returns ``None`` when no file exists or when the file is a recognized
-    schema-version-1 mapping (replaced wholesale by generated v2 metadata).
-    Any other unreadable, non-mapping, unrecognized-version, or symlinked
-    metadata fails closed without overwriting.
+    Any existing file that is invalid under the current model fails
+    closed without overwriting; no legacy shape is migrated or
+    replaced (fresh application, no backward compatibility).
     """
 
     if config_path.is_symlink():
@@ -103,23 +108,6 @@ def _existing_identity(config_path: Path) -> ProjectConfig | None:
         )
     if not config_path.exists():
         return None
-    try:
-        raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        raise DeveloperSetupError(
-            f"Existing Harpia project metadata is invalid: {config_path}"
-        ) from exc
-    if not isinstance(raw, dict):
-        raise DeveloperSetupError(
-            f"Existing Harpia project metadata is invalid: {config_path}"
-        )
-    schema_version = raw.get("schema_version")
-    if type(schema_version) is int and schema_version == 1:
-        return None
-    if type(schema_version) is not int or schema_version != 2:
-        raise DeveloperSetupError(
-            f"Existing Harpia project metadata is invalid: {config_path}"
-        )
     try:
         return load_project_config(config_path)
     except ValueError as exc:
@@ -190,11 +178,6 @@ def _decide_identity(
                     "Existing Harpia instance is indexed under a different "
                     f"family: {root}"
                 )
-            if entry.instance_role != identity.instance_role:
-                raise DeveloperSetupError(
-                    "Existing Harpia instance is indexed with a different "
-                    f"role: {root}"
-                )
             if entry.locator != str(root) and _still_presents_same_instance(
                 entry, identity.instance_id, root
             ):
@@ -203,17 +186,6 @@ def _decide_identity(
                     f"instance indexed at {entry.locator}: {root}"
                 )
             return identity
-        if identity.instance_role == "master":
-            for family in loaded.index.families:
-                if (
-                    family.family_id == identity.family_id
-                    and family.master_instance_id is not None
-                    and family.master_instance_id != identity.instance_id
-                ):
-                    raise DeveloperSetupError(
-                        "Existing Harpia instance claims master for a family "
-                        f"that already has a different master: {root}"
-                    )
         return identity
 
     if loaded.state == "unavailable":
@@ -228,7 +200,7 @@ def _decide_identity(
         )
     if len(matches) == 1:
         family = matches[0]
-        if family.master_instance_id is None and not family.instances:
+        if not family.instances:
             raise DeveloperSetupError(
                 "Known Harpia family has no known instance to derive from "
                 "(1 matching family). Nothing was written. Repair the "
@@ -238,8 +210,7 @@ def _decide_identity(
         return create_project_identity(
             "harpia",
             family_id=family.family_id,
-            instance_role="worktree",
-            derived_from_instance_id=derived_from_instance_id(family),
+            derived_from_instance_id=newest_instance_id(family),
         )
     return create_project_identity("harpia")
 
@@ -381,7 +352,11 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
     registration = register_or_reconcile_local_instance(
         index_path, LocalInstance(root, config)
     )
-    coordination, coordination_diagnostic = coordination_outcome(registration)
+    coordination, mapped_diagnostic = coordination_outcome(registration)
+    coordination_diagnostic: CoordinationDiagnostic | None = mapped_diagnostic
+    locator_healed = registration.outcome == "locator_healed"
+    if locator_healed and coordination_diagnostic is None:
+        coordination_diagnostic = "locator_healed"
 
     preserved = tuple(
         dict.fromkeys((*materialization.preserved, *final_materialization.preserved))
@@ -402,6 +377,11 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
         skill_ids=skill_ids,
         created_files=transaction.created_files,
         preserved_files=preserved,
+        locator_healed=locator_healed,
+        previous_derived_from_instance_id=(
+            registration.previous_derived_from_instance_id
+        ),
+        new_derived_from_instance_id=registration.new_derived_from_instance_id,
     )
 
 

@@ -303,7 +303,7 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
         "  family_id: fam_0123456789abcdef0123456789abcdef\n"
         "  family_name: Example\n"
         "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
-        "  instance_role: master\n"
+        '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: [OpenCode]\n"
@@ -403,7 +403,7 @@ def test_implement_stack_rejects_unavailable_global_config_before_writes(
         "  family_id: fam_0123456789abcdef0123456789abcdef\n"
         "  family_name: Example\n"
         "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
-        "  instance_role: master\n"
+        '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
@@ -454,7 +454,7 @@ def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
         "  family_id: fam_0123456789abcdef0123456789abcdef\n"
         "  family_name: Example\n"
         "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
-        "  instance_role: master\n"
+        '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
@@ -503,7 +503,7 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
         "  family_id: fam_0123456789abcdef0123456789abcdef\n"
         "  family_name: Example\n"
         "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
-        "  instance_role: master\n"
+        '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
@@ -992,7 +992,9 @@ def _native_model(content: str, harness: str):  # type: ignore[no-untyped-def]
 
 
 def _files_by_stem(files) -> dict[str, object]:  # type: ignore[no-untyped-def]
-    return {item.path.stem: item for item in files if "/agents/" in item.path.as_posix()}
+    return {
+        item.path.stem: item for item in files if "/agents/" in item.path.as_posix()
+    }
 
 
 REVIEWER_MODEL_CASES = (
@@ -1000,7 +1002,11 @@ REVIEWER_MODEL_CASES = (
     ((), ("model-a",), ("model-a", "model-a")),
     ((), ("model-a", "model-b"), ("model-a", "model-b")),
     ((), ("model-a", "model-b", "model-c")[:2], ("model-a", "model-b")),
-    (("project-a", "project-b"), ("install-a", "install-b"), ("project-a", "project-b")),
+    (
+        ("project-a", "project-b"),
+        ("install-a", "install-b"),
+        ("project-a", "project-b"),
+    ),
     (("project-a",), ("install-a", "install-b"), ("project-a", "project-a")),
 )
 
@@ -1098,7 +1104,7 @@ def _write_stack_project(
         "  family_id: fam_0123456789abcdef0123456789abcdef\n"
         "  family_name: Example\n"
         "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
-        "  instance_role: master\n"
+        '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\n"

@@ -22,7 +22,7 @@ def _instance(tmp_path: Path) -> LocalInstance:
                 "family_id": "fam_0123456789abcdef0123456789abcdef",
                 "family_name": "synthetic",
                 "instance_id": "inst_0123456789abcdef0123456789abcdef",
-                "instance_role": "master",
+                "created_at": "2026-01-01T12:00:00Z",
                 "derived_from_instance_id": None,
             },
             "project": {"name": "synthetic"},
@@ -61,7 +61,9 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
         service=DecisionService(fake),
     )
     assert result.instance is instance
-    assert result.instance.identity.instance_role == "master"
+    assert result.instance.identity.created_at == "2026-01-01T12:00:00Z"
+    assert result.instance.identity.derived_from_instance_id is None
+    assert not hasattr(result.instance.identity, "instance_role")
     assert len(result.backend_languages) > 1
     score_calls = [call for call in fake.calls if call["response_type"] == "score"]
     assert len(score_calls) >= len(result.backend_languages)

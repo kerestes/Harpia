@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -23,6 +24,7 @@ Permission = Literal["allow", "approve", "deny"]
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _FAMILY_ID = re.compile(r"fam_[0-9a-f]{32}\Z")
 _INSTANCE_ID = re.compile(r"inst_[0-9a-f]{32}\Z")
+_CREATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
 
 
 class GitPolicy(BaseModel):
@@ -125,7 +127,7 @@ class ProjectIdentity(BaseModel):
     family_id: str
     family_name: str = Field(min_length=1)
     instance_id: str
-    instance_role: Literal["master", "worktree"]
+    created_at: str
     derived_from_instance_id: str | None = None
 
     @field_validator("family_id")
@@ -156,6 +158,19 @@ class ProjectIdentity(BaseModel):
             )
         return value
 
+    @field_validator("created_at")
+    @classmethod
+    def validate_created_at(cls, value: str) -> str:
+        if not _CREATED_AT.fullmatch(value):
+            raise ValueError("created_at must be YYYY-MM-DDTHH:MM:SSZ in UTC.")
+        try:
+            datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError as exc:
+            raise ValueError(
+                "created_at must be a real calendar date and time in UTC."
+            ) from exc
+        return value
+
     @field_validator("family_name")
     @classmethod
     def normalize_family_name(cls, value: str) -> str:
@@ -165,22 +180,21 @@ class ProjectIdentity(BaseModel):
         return normalized
 
     @model_validator(mode="after")
-    def validate_role_contract(self) -> ProjectIdentity:
-        if self.instance_role == "master":
-            if self.derived_from_instance_id is not None:
-                raise ValueError(
-                    "A master instance must not declare derived_from_instance_id."
-                )
-        else:
-            if self.derived_from_instance_id is None:
-                raise ValueError(
-                    "A worktree instance must declare derived_from_instance_id."
-                )
-            if self.derived_from_instance_id == self.instance_id:
-                raise ValueError(
-                    "A worktree instance must not derive from itself."
-                )
+    def validate_derivation(self) -> ProjectIdentity:
+        if (
+            self.derived_from_instance_id is not None
+            and self.derived_from_instance_id == self.instance_id
+        ):
+            raise ValueError("An instance must not derive from itself.")
         return self
+
+
+def _utc_now_created_at() -> str:
+    now = datetime.now(UTC)
+    return (
+        f"{now.year:04d}-{now.month:02d}-{now.day:02d}"
+        f"T{now.hour:02d}:{now.minute:02d}:{now.second:02d}Z"
+    )
 
 
 def create_project_identity(
@@ -188,8 +202,8 @@ def create_project_identity(
     *,
     family_id: str | None = None,
     instance_id: str | None = None,
-    instance_role: Literal["master", "worktree"] = "master",
     derived_from_instance_id: str | None = None,
+    created_at: str | None = None,
 ) -> ProjectIdentity:
     """Mint a fresh local identity, or use injected IDs (tests/factories)."""
 
@@ -197,7 +211,7 @@ def create_project_identity(
         family_id=family_id or f"fam_{uuid.uuid4().hex}",
         family_name=family_name,
         instance_id=instance_id or f"inst_{uuid.uuid4().hex}",
-        instance_role=instance_role,
+        created_at=created_at if created_at is not None else _utc_now_created_at(),
         derived_from_instance_id=derived_from_instance_id,
     )
 

@@ -255,27 +255,28 @@ def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
     def confirm(text: str, *, default: bool) -> bool:
         confirmations.append((text, default))
         assert any("writes nothing" in message for message in messages)
-        assert any(
-            "derived worktree instance" in message for message in messages
-        )
+        assert any("derived instance" in message for message in messages)
         return False
 
     monkeypatch.setattr("harpia.adapters.cli.app.typer.confirm", confirm)
     monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
 
     interaction = TerminalInitInteraction()
-    answer = interaction.confirm_derived_instance("demo", "/tmp/master", 3)
+    answer = interaction.confirm_derived_instance("demo", "/tmp/parent", 3)
 
     assert answer is False
     assert confirmations and confirmations[0][1] is False
     assert "derived" in confirmations[0][0].lower()
     rendered = "\n".join(messages)
     assert "demo" in rendered
-    assert "/tmp/master" in rendered
+    assert "/tmp/parent" in rendered
+    assert (
+        "derived from the newest known instance at /tmp/parent" in rendered
+    )
     assert "3" in rendered
     assert "No cancels initialization" in rendered
     assert "writes nothing" in rendered
-    assert "Yes creates this folder as a derived worktree instance" in rendered
+    assert "Yes creates this folder as a derived instance" in rendered
 
     messages.clear()
     confirmations.clear()
@@ -284,6 +285,7 @@ def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
     rendered = "\n".join(messages)
     assert "demo" in rendered
     assert "1" in rendered
+    assert "newest instance location is not known" in rendered
     assert "None" not in rendered
 
 
@@ -357,16 +359,6 @@ def test_init_cli_success_output_reflects_unavailable_coordination(
             "will not be adopted automatically",
         ),
         (
-            "identity_role_mismatch",
-            "different role",
-            "will not be adopted automatically",
-        ),
-        (
-            "second_master_for_family",
-            "different master",
-            "will not be adopted automatically",
-        ),
-        (
             None,
             "did not complete",
             "will not be adopted automatically",
@@ -399,6 +391,64 @@ def test_coordination_state_output_is_plain_language_with_next_step(
     assert "Next step" in rendered
     assert next_step_fragment in rendered
     assert "Registered project" not in rendered
+
+
+_PREVIOUS_PARENT = "inst_" + "a" * 32
+_NEW_PARENT = "inst_" + "b" * 32
+
+
+@pytest.mark.parametrize(
+    ("diagnostic", "locator_healed", "previous_parent", "new_parent"),
+    [
+        ("locator_healed", False, None, None),
+        ("locator_healed", True, None, None),
+        ("edge_updated", False, _PREVIOUS_PARENT, _NEW_PARENT),
+        ("edge_updated", True, _PREVIOUS_PARENT, _NEW_PARENT),
+        (None, False, None, None),
+    ],
+)
+def test_coordination_healing_is_surfaced_when_registered(
+    monkeypatch: pytest.MonkeyPatch,
+    diagnostic: str | None,
+    locator_healed: bool,
+    previous_parent: str | None,
+    new_parent: str | None,
+) -> None:
+    from harpia.adapters.cli.app import _echo_coordination_state
+
+    messages: list[str] = []
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+
+    _echo_coordination_state(
+        "registered message",
+        "registered",
+        diagnostic,
+        locator_healed=locator_healed,
+        previous_derived_from_instance_id=previous_parent,
+        new_derived_from_instance_id=new_parent,
+    )
+
+    rendered = "\n".join(messages)
+    assert "registered message" in rendered
+    expect_locator_line = locator_healed or diagnostic == "locator_healed"
+    expect_edge_line = diagnostic == "edge_updated"
+    if not expect_locator_line and not expect_edge_line:
+        assert "Coordination healing" not in rendered
+        return
+    assert "Coordination healing" in rendered
+    if expect_locator_line:
+        assert "locator_healed" in rendered
+        assert "previous location" in rendered
+    else:
+        assert "locator_healed" not in rendered
+    if expect_edge_line:
+        assert "edge_updated" in rendered
+        assert "different parent instance" in rendered
+        assert previous_parent in rendered
+        assert new_parent in rendered
+        assert f"{previous_parent} -> {new_parent}" in rendered
+    else:
+        assert "edge_updated" not in rendered
 
 
 @pytest.mark.parametrize(
