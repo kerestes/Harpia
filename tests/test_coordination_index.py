@@ -1,0 +1,1084 @@
+import os
+import shutil
+import stat
+import uuid
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from harpia.config import coordination_index as coordination_module
+from harpia.config.coordination_index import (
+    CoordinationIndex,
+    coordination_state_for,
+    load_coordination_index,
+    register_or_reconcile_local_instance,
+)
+from harpia.config.paths import (
+    coordination_index_path,
+    managed_installation_path,
+    user_data_path,
+)
+from harpia.config.project_origin import (
+    LocalInstance,
+    resolve_local_instance,
+)
+
+FAMILY_A = "fam_" + "a" * 32
+FAMILY_B = "fam_" + "b" * 32
+MASTER_A = "inst_" + "a" * 32
+WORKTREE_A = "inst_" + "b" * 32
+WORKTREE_A2 = "inst_" + "c" * 32
+MASTER_A2 = "inst_" + "d" * 32
+MASTER_B = "inst_" + "e" * 32
+OTHER_INSTANCE = "inst_" + "f" * 32
+
+
+def _write_project(
+    root: Path,
+    *,
+    family_id: str = FAMILY_A,
+    family_name: str = "Example",
+    instance_id: str = MASTER_A,
+    role: str = "master",
+    derived: str = "null",
+) -> Path:
+    marker = root / ".harpia" / "project.yml"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(
+        f"""schema_version: 2
+identity:
+  family_id: {family_id}
+  family_name: {family_name}
+  instance_id: {instance_id}
+  instance_role: {role}
+  derived_from_instance_id: {derived}
+project:
+  name: Example
+stack: {{id: null, catalog_version: null}}
+harnesses: [Codex]
+libraries: {{agents_version: null, skills_version: null}}
+""",
+        encoding="utf-8",
+    )
+    return marker
+
+
+def _local(root: Path) -> LocalInstance:
+    return resolve_local_instance(root)
+
+
+def _master(root: Path, **kwargs: Any) -> LocalInstance:
+    _write_project(root, **kwargs)
+    return _local(root)
+
+
+def _worktree(
+    root: Path,
+    *,
+    instance_id: str = WORKTREE_A,
+    derived: str = MASTER_A,
+    family_id: str = FAMILY_A,
+    family_name: str = "Example",
+) -> LocalInstance:
+    _write_project(
+        root,
+        family_id=family_id,
+        family_name=family_name,
+        instance_id=instance_id,
+        role="worktree",
+        derived=derived,
+    )
+    return _local(root)
+
+
+def _index_path(tmp_path: Path) -> Path:
+    return tmp_path / "durable" / "coordination-index.yml"
+
+
+def _raw_index(path: Path) -> dict[str, Any]:
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def _valid_raw(locator: str) -> dict[str, Any]:
+    return {
+        "schema_version": 2,
+        "families": [
+            {
+                "family_id": FAMILY_A,
+                "family_name": "Example",
+                "master_instance_id": MASTER_A,
+                "instances": [
+                    {
+                        "instance_id": MASTER_A,
+                        "instance_role": "master",
+                        "locator": locator,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def _all_keys(value: Any) -> set[str]:
+    keys: set[str] = set()
+    if isinstance(value, dict):
+        for key, item in value.items():
+            keys.add(str(key))
+            keys |= _all_keys(item)
+    elif isinstance(value, list):
+        for item in value:
+            keys |= _all_keys(item)
+    return keys
+
+
+def test_missing_index_loads_empty_pending_and_local_resolution_unaffected(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    local = _master(tmp_path / "project")
+
+    result = load_coordination_index(path)
+
+    assert result.state == "missing"
+    assert result.diagnostic is None
+    assert result.index == CoordinationIndex(schema_version=2, families=[])
+    assert coordination_state_for(local, result) == "pending"
+    # Local resolution is unaffected by a missing index.
+    assert _local(tmp_path / "project").identity.instance_id == MASTER_A
+
+
+def test_register_master_creates_durable_file_and_derives_registered(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    local = _master(tmp_path / "project")
+
+    result = register_or_reconcile_local_instance(path, local)
+
+    assert result.outcome == "registered"
+    assert result.diagnostic is None
+    assert path.is_file()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    loaded = load_coordination_index(path)
+    assert loaded.state == "ok"
+    assert coordination_state_for(local, loaded) == "registered"
+    raw = _raw_index(path)
+    assert raw == _valid_raw(str((tmp_path / "project").resolve()))
+    assert set(raw) == {"schema_version", "families"}
+
+
+def test_registering_same_instance_twice_is_idempotent_without_rewrite(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    local = _master(tmp_path / "project")
+    assert (
+        register_or_reconcile_local_instance(path, local).outcome == "registered"
+    )
+    before_bytes = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    second = register_or_reconcile_local_instance(path, local)
+
+    assert second.outcome == "already_registered"
+    assert second.diagnostic is None
+    assert path.read_bytes() == before_bytes
+    assert path.stat().st_ino == before_inode
+
+
+def test_name_snapshot_change_is_the_only_noop_path_write(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    register_or_reconcile_local_instance(path, local)
+    before_bytes = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    renamed = _master(root, family_name="Renamed")
+    result = register_or_reconcile_local_instance(path, renamed)
+
+    assert result.outcome == "already_registered"
+    assert path.read_bytes() != before_bytes
+    assert path.stat().st_ino != before_inode
+    assert _raw_index(path)["families"][0]["family_name"] == "Renamed"
+
+    stable_inode = path.stat().st_ino
+    again = register_or_reconcile_local_instance(path, renamed)
+    assert again.outcome == "already_registered"
+    assert path.stat().st_ino == stable_inode
+
+
+def test_worktree_first_registers_null_pointer_then_master_anchors(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    worktree = _worktree(tmp_path / "wt1")
+
+    result = register_or_reconcile_local_instance(path, worktree)
+
+    assert result.outcome == "registered"
+    family = _raw_index(path)["families"][0]
+    assert family["master_instance_id"] is None
+    assert [i["instance_id"] for i in family["instances"]] == [WORKTREE_A]
+
+    # A second worktree never sets the pointer.
+    worktree2 = _worktree(tmp_path / "wt2", instance_id=WORKTREE_A2)
+    assert register_or_reconcile_local_instance(path, worktree2).outcome == "registered"
+    family = _raw_index(path)["families"][0]
+    assert family["master_instance_id"] is None
+    assert len(family["instances"]) == 2
+
+    # A later master anchors the known family.
+    master = _master(tmp_path / "master")
+    assert register_or_reconcile_local_instance(path, master).outcome == "registered"
+    family = _raw_index(path)["families"][0]
+    assert family["master_instance_id"] == MASTER_A
+    assert len(family["instances"]) == 3
+
+
+def test_new_worktree_in_known_family_keeps_existing_master_pointer(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    master = _master(tmp_path / "master")
+    register_or_reconcile_local_instance(path, master)
+
+    worktree = _worktree(tmp_path / "wt")
+    result = register_or_reconcile_local_instance(path, worktree)
+
+    assert result.outcome == "registered"
+    family = _raw_index(path)["families"][0]
+    assert family["master_instance_id"] == MASTER_A
+    assert [i["instance_id"] for i in family["instances"]] == [
+        MASTER_A,
+        WORKTREE_A,
+    ]
+
+
+def test_moved_instance_heals_locator_preserving_identity(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    old_root = tmp_path / "old"
+    local = _master(old_root)
+    register_or_reconcile_local_instance(path, local)
+
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+    moved = _local(new_root)
+    result = register_or_reconcile_local_instance(path, moved)
+
+    assert result.outcome == "locator_healed"
+    assert result.diagnostic is None
+    family = _raw_index(path)["families"][0]
+    assert family["family_id"] == FAMILY_A
+    assert family["master_instance_id"] == MASTER_A
+    assert family["instances"] == [
+        {
+            "instance_id": MASTER_A,
+            "instance_role": "master",
+            "locator": str(new_root.resolve()),
+        }
+    ]
+
+
+def test_moved_instance_heals_when_old_locator_is_different_identity(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    old_root = tmp_path / "old"
+    register_or_reconcile_local_instance(path, _master(old_root))
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+
+    # A different instance now occupies the old locator.
+    _master(old_root, instance_id=OTHER_INSTANCE)
+
+    result = register_or_reconcile_local_instance(path, _local(new_root))
+
+    assert result.outcome == "locator_healed"
+    family = _raw_index(path)["families"][0]
+    assert family["instances"][0]["locator"] == str(new_root.resolve())
+    assert family["instances"][0]["instance_id"] == MASTER_A
+
+
+def test_moved_instance_heals_when_old_locator_is_invalid(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    old_root = tmp_path / "old"
+    register_or_reconcile_local_instance(path, _master(old_root))
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+
+    invalid_marker = old_root / ".harpia" / "project.yml"
+    invalid_marker.parent.mkdir(parents=True, exist_ok=True)
+    invalid_marker.write_text(
+        "schema_version: 2\nidentity: [broken\n", encoding="utf-8"
+    )
+
+    result = register_or_reconcile_local_instance(path, _local(new_root))
+
+    assert result.outcome == "locator_healed"
+    assert _load_locator(path) == str(new_root.resolve())
+
+
+def _load_locator(path: Path) -> str:
+    return str(_raw_index(path)["families"][0]["instances"][0]["locator"])
+
+
+def test_duplicate_live_copy_is_reported_and_indexed_locator_preserved(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    original = tmp_path / "original"
+    register_or_reconcile_local_instance(path, _master(original))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    copy_root = tmp_path / "copy"
+    shutil.copytree(original, copy_root)
+    copy_local = _local(copy_root)
+    assert copy_local.identity.instance_id == MASTER_A
+
+    result = register_or_reconcile_local_instance(path, copy_local)
+
+    assert result.outcome == "duplicate_copy"
+    assert result.indexed_locator == str(original.resolve())
+    assert result.attempted_locator == str(copy_root.resolve())
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+    assert _load_locator(path) == str(original.resolve())
+    # The copy is never adopted as a second entry.
+    assert len(_raw_index(path)["families"][0]["instances"]) == 1
+
+
+def test_family_mismatch_conflict_writes_nothing(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    divergent = _master(
+        tmp_path / "second", family_id=FAMILY_B, instance_id=MASTER_A
+    )
+    result = register_or_reconcile_local_instance(path, divergent)
+
+    assert result.outcome == "conflict"
+    assert result.diagnostic == "identity_family_mismatch"
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_role_mismatch_conflict_writes_nothing(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    divergent = _worktree(
+        tmp_path / "second", instance_id=MASTER_A, derived=OTHER_INSTANCE
+    )
+    result = register_or_reconcile_local_instance(path, divergent)
+
+    assert result.outcome == "conflict"
+    assert result.diagnostic == "identity_role_mismatch"
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_second_master_conflict_writes_nothing_and_is_not_added(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    second_master = _master(tmp_path / "second", instance_id=MASTER_A2)
+    result = register_or_reconcile_local_instance(path, second_master)
+
+    assert result.outcome == "conflict"
+    assert result.diagnostic == "second_master_for_family"
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+    family = _raw_index(path)["families"][0]
+    assert family["master_instance_id"] == MASTER_A
+    assert [i["instance_id"] for i in family["instances"]] == [MASTER_A]
+
+
+def test_same_display_name_different_families_coexist(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    first = _master(tmp_path / "first")
+    second = _master(
+        tmp_path / "second",
+        family_id=FAMILY_B,
+        instance_id=MASTER_B,
+        family_name="Example",
+    )
+
+    assert register_or_reconcile_local_instance(path, first).outcome == "registered"
+    assert register_or_reconcile_local_instance(path, second).outcome == "registered"
+
+    loaded = load_coordination_index(path)
+    assert loaded.state == "ok"
+    assert {f.family_id for f in loaded.index.families} == {FAMILY_A, FAMILY_B}
+    assert {f.family_name for f in loaded.index.families} == {"Example"}
+    assert coordination_state_for(first, loaded) == "registered"
+    assert coordination_state_for(second, loaded) == "registered"
+
+
+def test_coordination_pending_for_unknown_instance_in_ok_index(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _master(tmp_path / "first"))
+    loaded = load_coordination_index(path)
+    absent = _worktree(tmp_path / "absent")
+
+    assert loaded.state == "ok"
+    assert coordination_state_for(absent, loaded) == "pending"
+
+
+def test_corrupt_yaml_is_unavailable_preserved_and_register_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    content = "schema_version: 2\nfamilies: [broken\n"
+    path.write_text(content, encoding="utf-8")
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    assert loaded.index == CoordinationIndex(schema_version=2, families=[])
+    assert coordination_state_for(local, loaded) == "unavailable"
+
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.read_text(encoding="utf-8") == content
+    # Local resolution remains unaffected.
+    assert _local(tmp_path / "project").identity.instance_id == MASTER_A
+
+
+def test_undecodable_index_is_unavailable_and_preserved(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    content = b"schema_version: 2\nfamilies: \xff\n"
+    path.write_bytes(content)
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.read_bytes() == content
+
+
+def test_non_regular_index_path_is_unavailable_and_preserved(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    path.mkdir(parents=True)
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.is_dir()
+    assert _local(tmp_path / "project").identity.instance_id == MASTER_A
+
+
+@pytest.mark.parametrize(
+    "schema_line",
+    ["1", "3", "2.0", '"2"', "true"],
+)
+def test_non_integer_2_schema_version_is_unsupported_and_preserved(
+    tmp_path: Path, schema_line: str
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    content = f"schema_version: {schema_line}\nfamilies: []\n"
+    path.write_text(content, encoding="utf-8")
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "unsupported_schema_version"
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "unsupported_schema_version"
+    assert path.read_text(encoding="utf-8") == content
+
+
+def test_schema_1_legacy_content_is_never_migrated_or_overwritten(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    content = (
+        "schema_version: 1\n"
+        "projects:\n"
+        "  - name: legacy\n"
+        "    address: /somewhere/legacy\n"
+        "    harness: OpenCode\n"
+    )
+    path.write_text(content, encoding="utf-8")
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "unsupported_schema_version"
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "unsupported_schema_version"
+    assert path.read_text(encoding="utf-8") == content
+
+
+def _corrupt_variants(locator: str) -> dict[str, dict[str, Any]]:
+    base = _valid_raw(locator)
+
+    extra_instance = deepcopy(base)
+    extra_instance["families"][0]["instances"][0]["branch"] = "main"
+
+    extra_policy = deepcopy(base)
+    extra_policy["policy"] = {"preset": "free"}
+
+    extra_family = deepcopy(base)
+    extra_family["families"][0]["policy"] = {}
+
+    bad_family_id = deepcopy(base)
+    bad_family_id["families"][0]["family_id"] = "fam_short"
+
+    bad_instance_id = deepcopy(base)
+    bad_instance_id["families"][0]["instances"][0]["instance_id"] = (
+        "inst_" + "A" * 32
+    )
+
+    duplicate_family = deepcopy(base)
+    second_family = deepcopy(base["families"][0])
+    second_family["instances"] = [
+        {
+            "instance_id": WORKTREE_A,
+            "instance_role": "worktree",
+            "locator": locator,
+        }
+    ]
+    second_family["master_instance_id"] = None
+    duplicate_family["families"].append(second_family)
+
+    duplicate_instance = deepcopy(base)
+    other_family = deepcopy(base["families"][0])
+    other_family["family_id"] = FAMILY_B
+    duplicate_instance["families"].append(other_family)
+
+    pointer_to_missing = deepcopy(base)
+    pointer_to_missing["families"][0]["master_instance_id"] = OTHER_INSTANCE
+
+    pointer_null_with_master = deepcopy(base)
+    pointer_null_with_master["families"][0]["master_instance_id"] = None
+
+    pointer_names_worktree = deepcopy(base)
+    pointer_names_worktree["families"][0]["instances"].append(
+        {
+            "instance_id": WORKTREE_A,
+            "instance_role": "worktree",
+            "locator": locator,
+        }
+    )
+    pointer_names_worktree["families"][0]["master_instance_id"] = WORKTREE_A
+
+    two_masters = deepcopy(base)
+    two_masters["families"][0]["instances"].append(
+        {
+            "instance_id": MASTER_A2,
+            "instance_role": "master",
+            "locator": locator,
+        }
+    )
+
+    relative_locator = deepcopy(base)
+    relative_locator["families"][0]["instances"][0]["locator"] = "relative/path"
+
+    blank_locator = deepcopy(base)
+    blank_locator["families"][0]["instances"][0]["locator"] = "   "
+
+    blank_name = deepcopy(base)
+    blank_name["families"][0]["family_name"] = "   "
+
+    missing_families = {"schema_version": 2}
+
+    missing_instances = deepcopy(base)
+    del missing_instances["families"][0]["instances"]
+
+    missing_master_pointer = deepcopy(base)
+    del missing_master_pointer["families"][0]["master_instance_id"]
+
+    return {
+        "extra_instance_field": extra_instance,
+        "extra_top_level_field": extra_policy,
+        "extra_family_field": extra_family,
+        "malformed_family_id": bad_family_id,
+        "malformed_instance_id": bad_instance_id,
+        "duplicate_family_id": duplicate_family,
+        "duplicate_instance_id": duplicate_instance,
+        "pointer_to_missing_instance": pointer_to_missing,
+        "null_pointer_with_master": pointer_null_with_master,
+        "pointer_names_worktree": pointer_names_worktree,
+        "two_master_instances": two_masters,
+        "relative_locator": relative_locator,
+        "blank_locator": blank_locator,
+        "blank_family_name": blank_name,
+        "missing_families": missing_families,
+        "missing_instances": missing_instances,
+        "missing_master_pointer": missing_master_pointer,
+    }
+
+
+@pytest.mark.parametrize(
+    "variant_name",
+    sorted(_corrupt_variants("/tmp/example").keys()),
+)
+def test_strict_v2_invariant_violations_are_corrupt(
+    tmp_path: Path, variant_name: str
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    raw = _corrupt_variants(str((tmp_path / "project").resolve()))[variant_name]
+    content = yaml.safe_dump(raw, sort_keys=False)
+    path.write_text(content, encoding="utf-8")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    assert path.read_text(encoding="utf-8") == content
+
+
+def test_serialized_keys_are_exactly_the_model_fields(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _master(tmp_path / "master"))
+    register_or_reconcile_local_instance(path, _worktree(tmp_path / "wt"))
+
+    raw = _raw_index(path)
+
+    assert _all_keys(raw) == {
+        "schema_version",
+        "families",
+        "family_id",
+        "family_name",
+        "master_instance_id",
+        "instances",
+        "instance_id",
+        "instance_role",
+        "locator",
+    }
+    text = path.read_text(encoding="utf-8")
+    for forbidden in ("branch", "policy", "derived_from", "agent", "finding"):
+        assert forbidden not in text
+
+
+def test_replace_failure_cleans_temp_and_preserves_original(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _index_path(tmp_path)
+    register_or_reconcile_local_instance(path, _master(tmp_path / "master"))
+    before = path.read_bytes()
+    worktree = _worktree(tmp_path / "wt")
+
+    original_replace = Path.replace
+
+    def failing_replace(self: Path, target: Path) -> Path:
+        if self.parent == path.parent and self.name.startswith("."):
+            raise OSError("injected replace failure")
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", failing_replace)
+    result = register_or_reconcile_local_instance(path, worktree)
+
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_write_failed"
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in path.parent.iterdir()) == [path.name]
+
+
+def test_replace_failure_on_first_create_leaves_no_file_or_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _index_path(tmp_path)
+    local = _master(tmp_path / "project")
+    original_replace = Path.replace
+
+    def failing_replace(self: Path, target: Path) -> Path:
+        if self.parent == path.parent and self.name.startswith("."):
+            raise OSError("injected replace failure")
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", failing_replace)
+    result = register_or_reconcile_local_instance(path, local)
+
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_write_failed"
+    assert not path.exists()
+    assert list(path.parent.iterdir()) == []
+
+
+def test_coordination_index_path_is_under_user_data_not_managed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.config.paths as paths_module
+
+    durable = tmp_path / "xdg-data" / "harpia"
+    monkeypatch.setattr(paths_module, "user_data_path", lambda: durable)
+
+    assert coordination_index_path() == durable / "coordination-index.yml"
+    assert not coordination_index_path().is_relative_to(managed_installation_path())
+    # The unpatched helper also follows user_data_path() exactly.
+    monkeypatch.undo()
+    assert coordination_index_path() == user_data_path() / "coordination-index.yml"
+    assert coordination_index_path().name == "coordination-index.yml"
+
+
+def test_coordination_module_does_not_import_legacy_registry_models() -> None:
+    source = Path(coordination_module.__file__).read_text(encoding="utf-8")
+    assert "project_registry" not in source
+    assert "RegisteredProject" not in source
+    assert "ProjectRegistry" not in source
+
+
+def _inject_failing_replace(
+    monkeypatch: pytest.MonkeyPatch, index_path: Path
+) -> None:
+    original_replace = Path.replace
+
+    def failing_replace(self: Path, target: Path) -> Path:
+        if self.parent == index_path.parent and self.name.startswith("."):
+            raise OSError("injected replace failure")
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", failing_replace)
+
+
+def test_deeply_nested_families_yaml_loads_unavailable_index_corrupt_without_raising(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    content = "schema_version: 2\nfamilies: " + "[" * 2000 + "]" * 2000 + "\n"
+    path.write_text(content, encoding="utf-8")
+    before_inode = path.stat().st_ino
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    assert loaded.index == CoordinationIndex(schema_version=2, families=[])
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.read_bytes() == content.encode("utf-8")
+    assert path.stat().st_ino == before_inode
+
+
+def test_oversized_integer_schema_version_loads_index_corrupt(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    content = "schema_version: " + "9" * 5000 + "\nfamilies: []\n"
+    path.write_text(content, encoding="utf-8")
+    before_inode = path.stat().st_ino
+    local = _master(tmp_path / "project")
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    assert loaded.index == CoordinationIndex(schema_version=2, families=[])
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.read_bytes() == content.encode("utf-8")
+    assert path.stat().st_ino == before_inode
+
+
+@pytest.mark.parametrize(
+    "locator_form",
+    ["trailing_slash", "dot_segment", "double_slash_prefix"],
+)
+def test_noncanonical_locator_loads_canonicalized_reregisters_already_registered(
+    tmp_path: Path, locator_form: str
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    canonical = str(root.resolve())
+    variants = {
+        "trailing_slash": canonical + "/",
+        "dot_segment": canonical + "/.",
+        "double_slash_prefix": "/" + canonical,
+    }
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        yaml.safe_dump(_valid_raw(variants[locator_form]), sort_keys=False),
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "ok"
+    assert loaded.diagnostic is None
+    assert loaded.index.families[0].instances[0].locator == canonical
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "already_registered"
+    assert result.outcome != "duplicate_copy"
+    assert result.diagnostic is None
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_symlink_alias_locator_loads_canonicalized_reregisters_already_registered(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    canonical = str(root.resolve())
+    alias = tmp_path / "alias"
+    alias.symlink_to(Path(canonical), target_is_directory=True)
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        yaml.safe_dump(_valid_raw(str(alias)), sort_keys=False),
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "ok"
+    assert loaded.index.families[0].instances[0].locator == canonical
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "already_registered"
+    assert result.outcome != "duplicate_copy"
+    assert result.diagnostic is None
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_move_plus_symlink_at_old_path_is_not_duplicate_copy(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    old_root = tmp_path / "old"
+    register_or_reconcile_local_instance(path, _master(old_root))
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+    old_root.symlink_to(new_root.resolve(), target_is_directory=True)
+    canonical_new = str(new_root.resolve())
+
+    loaded = load_coordination_index(path)
+    assert loaded.state == "ok"
+    assert loaded.index.families[0].instances[0].locator == canonical_new
+
+    result = register_or_reconcile_local_instance(path, _local(new_root))
+
+    assert result.outcome == "already_registered"
+    assert result.outcome != "duplicate_copy"
+    assert result.diagnostic is None
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_nul_containing_locator_loads_unavailable_index_corrupt(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    nul_locator = str(root.resolve()) + "\x00extra"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        yaml.safe_dump(_valid_raw(nul_locator), sort_keys=False),
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    before_inode = path.stat().st_ino
+
+    loaded = load_coordination_index(path)
+
+    assert loaded.state == "unavailable"
+    assert loaded.diagnostic == "index_corrupt"
+    assert loaded.index == CoordinationIndex(schema_version=2, families=[])
+    result = register_or_reconcile_local_instance(path, local)
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_corrupt"
+    assert path.read_bytes() == before
+    assert path.stat().st_ino == before_inode
+
+
+def test_ancestor_climb_heals_subdirectory_locator_to_instance_root(
+    tmp_path: Path,
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    subdirectory = root / "sub" / "deep"
+    subdirectory.mkdir(parents=True)
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        yaml.safe_dump(_valid_raw(str(subdirectory.resolve())), sort_keys=False),
+        encoding="utf-8",
+    )
+
+    result = register_or_reconcile_local_instance(path, local)
+
+    assert result.outcome == "locator_healed"
+    assert result.diagnostic is None
+    family = _raw_index(path)["families"][0]
+    assert family["family_id"] == FAMILY_A
+    assert family["master_instance_id"] == MASTER_A
+    assert family["instances"] == [
+        {
+            "instance_id": MASTER_A,
+            "instance_role": "master",
+            "locator": str(root.resolve()),
+        }
+    ]
+
+
+def test_replace_failure_on_heal_branch_preserves_original_and_leaves_no_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _index_path(tmp_path)
+    old_root = tmp_path / "old"
+    register_or_reconcile_local_instance(path, _master(old_root))
+    before = path.read_bytes()
+
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+    _inject_failing_replace(monkeypatch, path)
+    result = register_or_reconcile_local_instance(path, _local(new_root))
+
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_write_failed"
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in path.parent.iterdir()) == [path.name]
+
+
+def test_replace_failure_on_name_change_branch_preserves_original_and_leaves_no_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    register_or_reconcile_local_instance(path, _master(root))
+    before = path.read_bytes()
+
+    renamed = _master(root, family_name="Renamed")
+    _inject_failing_replace(monkeypatch, path)
+    result = register_or_reconcile_local_instance(path, renamed)
+
+    assert result.outcome == "coordination_unavailable"
+    assert result.diagnostic == "index_write_failed"
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in path.parent.iterdir()) == [path.name]
+
+
+def test_heal_also_updates_family_name_snapshot(tmp_path: Path) -> None:
+    path = _index_path(tmp_path)
+    old_root = tmp_path / "old"
+    register_or_reconcile_local_instance(path, _master(old_root))
+
+    new_root = tmp_path / "new"
+    shutil.move(str(old_root), str(new_root))
+    renamed = _master(new_root, family_name="Renamed")
+    result = register_or_reconcile_local_instance(path, renamed)
+
+    assert result.outcome == "locator_healed"
+    assert result.diagnostic is None
+    family = _raw_index(path)["families"][0]
+    assert family["family_id"] == FAMILY_A
+    assert family["family_name"] == "Renamed"
+    assert family["master_instance_id"] == MASTER_A
+    assert family["instances"] == [
+        {
+            "instance_id": MASTER_A,
+            "instance_role": "master",
+            "locator": str(new_root.resolve()),
+        }
+    ]
+
+
+def test_exclusive_temp_skips_preplanted_colliding_regular_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    colliding = uuid.UUID(int=111111)
+    fresh = uuid.UUID(int=222222)
+    sequence = iter([colliding, fresh])
+    monkeypatch.setattr(
+        coordination_module.uuid, "uuid4", lambda: next(sequence)
+    )
+    path.parent.mkdir(parents=True)
+    candidate_name = f".coordination-index.{os.getpid()}-0-{colliding.hex}.tmp"
+    candidate = path.parent / candidate_name
+    candidate.write_bytes(b"pre-planted regular sentinel")
+
+    result = register_or_reconcile_local_instance(path, local)
+
+    assert result.outcome == "registered"
+    assert result.diagnostic is None
+    assert candidate.read_bytes() == b"pre-planted regular sentinel"
+    assert _load_locator(path) == str(root.resolve())
+    assert sorted(p.name for p in path.parent.iterdir()) == sorted(
+        [path.name, candidate_name]
+    )
+
+
+def test_exclusive_temp_skips_preplanted_symlinked_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _index_path(tmp_path)
+    root = tmp_path / "project"
+    local = _master(root)
+    colliding = uuid.UUID(int=333333)
+    fresh = uuid.UUID(int=444444)
+    sequence = iter([colliding, fresh])
+    monkeypatch.setattr(
+        coordination_module.uuid, "uuid4", lambda: next(sequence)
+    )
+    path.parent.mkdir(parents=True)
+    victim = tmp_path / "victim.txt"
+    victim.write_bytes(b"symlink victim sentinel")
+    candidate_name = f".coordination-index.{os.getpid()}-0-{colliding.hex}.tmp"
+    candidate = path.parent / candidate_name
+    candidate.symlink_to(victim)
+
+    result = register_or_reconcile_local_instance(path, local)
+
+    assert result.outcome == "registered"
+    assert result.diagnostic is None
+    assert victim.read_bytes() == b"symlink victim sentinel"
+    assert candidate.is_symlink()
+    assert candidate.readlink() == victim
+    assert _load_locator(path) == str(root.resolve())
+    assert sorted(p.name for p in path.parent.iterdir()) == sorted(
+        [path.name, candidate_name]
+    )

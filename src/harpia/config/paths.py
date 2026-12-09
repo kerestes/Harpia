@@ -49,6 +49,12 @@ def secret_directory_path() -> Path:
     return user_data_path() / "secrets"
 
 
+def coordination_index_path() -> Path:
+    """Return the durable central coordination index path."""
+
+    return user_data_path() / "coordination-index.yml"
+
+
 def paths_overlap(first: Path, second: Path) -> bool:
     """Return whether two resolved paths share either storage domain."""
 

@@ -389,8 +389,11 @@ from the canonical installation path helper rather than from a caller-provided
 registry path. Conflicting or duplicate records stop initialization. This
 legacy registry remains creation-time registration only (with its existing
 rollback semantics); it is not consulted by `decide_stack` or `select_gates`,
-which resolve through `resolve_local_instance`. No central coordination index
-exists yet.
+which resolve through `resolve_local_instance`. A strict schema-version-2
+central coordination index module exists in `config` (see Target
+responsibilities), but neither initialization nor any MCP function consumes
+it yet: creation flows still register in the legacy registry, and local
+resolution remains independent of the index.
 
 After a successful `implement_stack` operation, the selected onboarding agent
 explicitly calls context-reviewer with a bootstrap/refresh prompt. The
@@ -929,7 +932,17 @@ not invoked in this environment.
   (required opaque identity, exact-integer `schema_version`); `project_origin`
   owns `resolve_local_instance`, the single nearest-ancestor local resolution
   whose lexical marker-presence rule fails closed on a non-regular nearest
-  marker instead of climbing. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
+  marker instead of climbing. `coordination_index` owns the best-effort
+  schema-version-2 central coordination index primitives at the durable
+  user-data path from `coordination_index_path()` (outside the managed
+  root): strict load (exact-integer `2`, typed unavailable for
+  missing/corrupt/unsupported content, canonicalized locators),
+  register/reconcile by `instance_id` with conflict freeze,
+  duplicate-copy versus moved-heal via `resolve_local_instance`, and
+  derived pending state. It is a reconstructible projection of validated
+  local identity, never an authorization gate; it does not read or
+  migrate the legacy registry, and creation-flow and MCP consumer wiring
+  remain future migration cards. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
   `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
   credential reference, while `none` requires a null endpoint and model and
   allows an omitted or null reference. The shared decider factory turns explicit
@@ -1052,9 +1065,10 @@ There is no database. Canonical planner sources remain in `libraries/agents/`,
 and the 73-resource portable skill library and registry remain in
 `libraries/skills/`; native copies are project-local and are not
 ownership-tracked. Resolved skill materialization is separate from
-`harpia init`. Project/global configuration and
-the installation-local
-project registry remain file-based YAML. Human-readable context and task
+`harpia init`. Project/global configuration, the installation-local
+legacy project registry, and the schema-version-2 central coordination
+index (durable user-data YAML outside the managed root, not yet consumed
+by creation flows or MCP) remain file-based YAML. Human-readable context and task
 records are Markdown. Harness configuration remains owned by each harness and
 is edited only at the reserved `harpia` entry boundary. The active
 installer/uninstaller lifecycle does not depend on an ownership manifest or

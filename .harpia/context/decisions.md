@@ -839,13 +839,14 @@
 ## Open
 
 - The architectural migration remains in progress under the temporary
-  `architectural_migration.md` until its card-011 closure; the central
-  coordination index, same-name derivation prompts/flows, automatic worktree
-  derivation, removal of `decide_stack`'s directory binding, `sign_task` file
-  writing, findings persistence/`resume_findings`, `promote_task`, and
-  past-task search are future work, not implemented by cards 001 and its
-  correction. Decisions still listed there as open inside their cards remain
-  unresolved.
+  `architectural_migration.md` until its card-011 closure. Card 002 and its
+  correction implement only the schema-version-2 central coordination
+  index primitives in `config`; consumer wiring in creation flows and MCP,
+  same-name derivation prompts/flows, automatic worktree derivation,
+  removal of `decide_stack`'s directory binding, `sign_task` file writing,
+  findings persistence/`resume_findings`, `promote_task`, and past-task
+  search remain future work. Decisions still listed there as open inside
+  their cards remain unresolved.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation

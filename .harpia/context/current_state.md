@@ -235,10 +235,44 @@ materialization path are implemented separately from initialization.
   Git, path, or name fallback is used. The duplicated hand-maintained
   `templates/project/.harpia/project.yml` and its data-files entry are removed;
   the `ProjectConfig` model and the producers are the sole source of the v2
-  format. No central coordination index, derivation prompt/flow, `sign_task`
-  file writing, findings persistence, or promote/resume/search operation is
-  implemented; creation flows still use the legacy installation-local registry
-  registration and rollback unchanged.
+  format. No derivation prompt/flow, `sign_task` file writing, findings
+  persistence, or promote/resume/search operation is implemented; creation
+  flows still use the legacy installation-local registry registration and
+  rollback unchanged (see the coordination-index module below).
+- `src/harpia/config/coordination_index.py` implements the strict
+  schema-version-2 best-effort central coordination index primitives, with
+  its durable path `coordination_index_path()` in `paths.py` returning
+  `user_data_path() / "coordination-index.yml"` outside the disposable
+  managed root. The index stores only per-family `family_id`,
+  `family_name` snapshot, and `master_instance_id` (`null` when no master
+  is known) and per-instance `instance_id`, `instance_role`, and current
+  `locator`; it stores no branch, policy, agent, task, or finding content
+  and does not read, migrate, or import the legacy schema-version-1
+  registry. `load_coordination_index` returns typed
+  `ok`/`missing`/`unavailable` results, preserves corrupt or unsupported
+  files untouched with zero writes, and does not raise on exotic corrupt
+  YAML (including oversized-integer and deeply nested inputs);
+  `schema_version` must be exact integer `2`, and stored locators are
+  canonicalized on load (NUL rejected, resolved absolute form, in memory
+  until a legitimate write). `register_or_reconcile_local_instance`
+  matches by `instance_id` only: it registers and anchors a master from
+  the validated local role, updates only the `family_name` snapshot on an
+  otherwise idempotent re-registration, heals a moved locator when the
+  old locator no longer presents the same identity via
+  `resolve_local_instance`, reports `duplicate_copy` when the old locator
+  still does, and freezes immutable `family_id`/role/second-master
+  divergence as a zero-write `conflict`. `coordination_state_for` derives
+  `registered`/`pending`/`unavailable` by `instance_id` presence only; it
+  does not by itself prove family/role/locator agreement. Writes use an
+  exclusive no-follow temporary file (`0600`) plus atomic replace with
+  temp cleanup. No production consumer is wired yet: `harpia init` and
+  `harpia dev setup` still register in the legacy installation-local
+  registry, and no MCP function consumes the index; the legacy registry
+  code is not deleted. The model remains best-effort: there is no locking
+  (last-writer-wins can lose a concurrent update until the next
+  reconciliation heals from local truth), and recovery from a corrupt,
+  unsupported, or conflicted index is manual (delete and re-register from
+  local identities).
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or registry writes. It asks for the repository
