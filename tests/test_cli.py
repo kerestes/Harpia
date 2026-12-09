@@ -58,6 +58,7 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
     (target / ".gitignore").write_text("", encoding="utf-8")
     managed = tmp_path / "managed"
     managed.mkdir()
+    index_path = tmp_path / "durable" / "coordination-index.yml"
     global_config = tmp_path / "global.yml"
     global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
 
@@ -72,7 +73,7 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
 
     monkeypatch.setattr(cli_module, "dispatch", dispatch_with_test_config)
     monkeypatch.setattr(
-        initialization_module, "managed_installation_path", lambda: managed
+        initialization_module, "coordination_index_path", lambda: index_path
     )
     monkeypatch.chdir(target)
 
@@ -112,6 +113,7 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
         in result.stdout
     )
     assert not (target / ".harpia").exists()
+    assert not index_path.exists()
     assert not (managed / "runtime" / "projects.yml").exists()
 
 
@@ -240,3 +242,191 @@ def test_update_failure_is_presented_on_stderr(
     assert result.exit_code == 1
     assert "Harpia update failed: synthetic update failure" in result.stderr
     assert "Harpia update failed: synthetic update failure" not in result.stdout
+
+
+def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from harpia.adapters.cli.app import TerminalInitInteraction
+
+    confirmations: list[tuple[str, bool]] = []
+    messages: list[str] = []
+
+    def confirm(text: str, *, default: bool) -> bool:
+        confirmations.append((text, default))
+        assert any("writes nothing" in message for message in messages)
+        assert any(
+            "derived worktree instance" in message for message in messages
+        )
+        return False
+
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.confirm", confirm)
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+
+    interaction = TerminalInitInteraction()
+    answer = interaction.confirm_derived_instance("demo", "/tmp/master", 3)
+
+    assert answer is False
+    assert confirmations and confirmations[0][1] is False
+    assert "derived" in confirmations[0][0].lower()
+    rendered = "\n".join(messages)
+    assert "demo" in rendered
+    assert "/tmp/master" in rendered
+    assert "3" in rendered
+    assert "No cancels initialization" in rendered
+    assert "writes nothing" in rendered
+    assert "Yes creates this folder as a derived worktree instance" in rendered
+
+    messages.clear()
+    confirmations.clear()
+    answer = interaction.confirm_derived_instance("demo", None, 1)
+    assert answer is False
+    rendered = "\n".join(messages)
+    assert "demo" in rendered
+    assert "1" in rendered
+    assert "None" not in rendered
+
+
+def test_init_cli_success_output_reflects_unavailable_coordination(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    index_path = tmp_path / "durable" / "coordination-index.yml"
+    index_path.parent.mkdir(parents=True)
+    corrupt = b"schema_version: 2\nfamilies: [broken\n"
+    index_path.write_bytes(corrupt)
+    global_config = tmp_path / "global.yml"
+    global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
+
+    cli_module = importlib.import_module("harpia.adapters.cli.app")
+    initialization_module = importlib.import_module(
+        "harpia.engine.use_cases.initialize_project"
+    )
+    dispatch = cli_module.dispatch
+
+    def dispatch_with_test_config(request):
+        return dispatch(replace(request, global_config_path=global_config))
+
+    monkeypatch.setattr(cli_module, "dispatch", dispatch_with_test_config)
+    monkeypatch.setattr(
+        initialization_module, "coordination_index_path", lambda: index_path
+    )
+    monkeypatch.chdir(target)
+
+    result = CliRunner().invoke(
+        app,
+        ["init"],
+        input="demo\napprove\napprove\napprove\ndeny\napprove\nallow\napprove\ny\nn\n",
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert "unavailable" in result.stdout
+    assert "index_corrupt" in result.stdout
+    assert "could not be read" in result.stdout
+    assert "valid" in result.stdout
+    assert "Next step" in result.stdout
+    assert "Registered project" not in result.stdout
+    assert (target / ".harpia/project.yml").is_file()
+    assert index_path.read_bytes() == corrupt
+
+
+@pytest.mark.parametrize(
+    ("diagnostic", "phrase", "next_step_fragment"),
+    [
+        (
+            "index_corrupt",
+            "could not be read",
+            "repair or remove the coordination index",
+        ),
+        (
+            "unsupported_schema_version",
+            "unsupported schema version",
+            "repair or remove the coordination index",
+        ),
+        (
+            "index_write_failed",
+            "could not be written",
+            "will not be registered automatically",
+        ),
+        (
+            "identity_family_mismatch",
+            "different family",
+            "will not be adopted automatically",
+        ),
+        (
+            "identity_role_mismatch",
+            "different role",
+            "will not be adopted automatically",
+        ),
+        (
+            "second_master_for_family",
+            "different master",
+            "will not be adopted automatically",
+        ),
+        (
+            None,
+            "did not complete",
+            "will not be adopted automatically",
+        ),
+    ],
+)
+def test_coordination_state_output_is_plain_language_with_next_step(
+    monkeypatch: pytest.MonkeyPatch,
+    diagnostic: str | None,
+    phrase: str,
+    next_step_fragment: str,
+) -> None:
+    from harpia.adapters.cli.app import _echo_coordination_state
+
+    messages: list[str] = []
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    coordination = "unavailable" if diagnostic in (
+        "index_corrupt",
+        "unsupported_schema_version",
+    ) else "pending"
+
+    _echo_coordination_state("registered message", coordination, diagnostic)
+
+    rendered = "\n".join(messages)
+    assert coordination in rendered
+    if diagnostic is not None:
+        assert diagnostic in rendered
+    assert phrase in rendered
+    assert "valid" in rendered
+    assert "Next step" in rendered
+    assert next_step_fragment in rendered
+    assert "Registered project" not in rendered
+
+
+@pytest.mark.parametrize(
+    ("coordination", "diagnostic"),
+    [
+        ("unavailable", "index_corrupt"),
+        ("unavailable", "unsupported_schema_version"),
+        ("pending", "index_write_failed"),
+    ],
+)
+def test_coordination_retry_promise_is_dev_setup_only(
+    monkeypatch: pytest.MonkeyPatch,
+    coordination: str,
+    diagnostic: str,
+) -> None:
+    from harpia.adapters.cli.app import _echo_coordination_state
+
+    messages: list[str] = []
+    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+
+    _echo_coordination_state(
+        "registered message", coordination, diagnostic, retry_on_rerun=True
+    )
+    rendered_dev_setup = "\n".join(messages)
+    assert "rerunning dev setup will retry coordination" in rendered_dev_setup
+
+    messages.clear()
+    _echo_coordination_state("registered message", coordination, diagnostic)
+    rendered_init = "\n".join(messages)
+    assert "will retry coordination" not in rendered_init
+    assert "will not be registered automatically" in rendered_init

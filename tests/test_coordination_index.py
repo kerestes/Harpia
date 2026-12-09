@@ -11,8 +11,15 @@ import yaml
 
 from harpia.config import coordination_index as coordination_module
 from harpia.config.coordination_index import (
+    CoordinationFamily,
     CoordinationIndex,
+    CoordinationInstance,
+    CoordinationRegistrationResult,
+    coordination_outcome,
     coordination_state_for,
+    derived_from_instance_id,
+    families_by_display_name,
+    find_family_and_instance_by_instance_id,
     load_coordination_index,
     register_or_reconcile_local_instance,
 )
@@ -1082,3 +1089,152 @@ def test_exclusive_temp_skips_preplanted_symlinked_candidate(
     assert sorted(p.name for p in path.parent.iterdir()) == sorted(
         [path.name, candidate_name]
     )
+
+
+def _lookup_index() -> CoordinationIndex:
+    return CoordinationIndex(
+        schema_version=2,
+        families=[
+            CoordinationFamily(
+                family_id=FAMILY_A,
+                family_name="Example",
+                master_instance_id=MASTER_A,
+                instances=[
+                    CoordinationInstance(
+                        instance_id=MASTER_A,
+                        instance_role="master",
+                        locator="/tmp/example-master",
+                    ),
+                    CoordinationInstance(
+                        instance_id=WORKTREE_A,
+                        instance_role="worktree",
+                        locator="/tmp/example-wt",
+                    ),
+                ],
+            ),
+            CoordinationFamily(
+                family_id=FAMILY_B,
+                family_name="Example",
+                master_instance_id=MASTER_B,
+                instances=[
+                    CoordinationInstance(
+                        instance_id=MASTER_B,
+                        instance_role="master",
+                        locator="/tmp/example-other",
+                    )
+                ],
+            ),
+            CoordinationFamily(
+                family_id="fam_" + "c" * 32,
+                family_name="example",
+                master_instance_id=None,
+                instances=[
+                    CoordinationInstance(
+                        instance_id=OTHER_INSTANCE,
+                        instance_role="worktree",
+                        locator="/tmp/example-lower",
+                    )
+                ],
+            ),
+        ],
+    )
+
+
+def test_families_by_display_name_is_exact_after_stripping() -> None:
+    index = _lookup_index()
+
+    matches = families_by_display_name(index, "  Example\n")
+
+    assert [family.family_id for family in matches] == [FAMILY_A, FAMILY_B]
+    # Case differs -> no match for the capitalized families.
+    assert [
+        family.family_id for family in families_by_display_name(index, "example")
+    ] == ["fam_" + "c" * 32]
+    assert families_by_display_name(index, "missing") == ()
+    assert families_by_display_name(index, "   ") == ()
+
+
+def test_find_family_and_instance_by_instance_id_returns_owning_pair() -> None:
+    index = _lookup_index()
+
+    found = find_family_and_instance_by_instance_id(index, WORKTREE_A)
+    assert found is not None
+    family, entry = found
+    assert family.family_id == FAMILY_A
+    assert entry.instance_id == WORKTREE_A
+    assert entry.locator == "/tmp/example-wt"
+
+    assert find_family_and_instance_by_instance_id(index, "inst_" + "0" * 32) is None
+
+
+def test_derived_from_instance_id_prefers_known_master() -> None:
+    family = CoordinationFamily(
+        family_id=FAMILY_A,
+        family_name="Example",
+        master_instance_id=WORKTREE_A2,
+        instances=[
+            CoordinationInstance(
+                instance_id=MASTER_A,
+                instance_role="worktree",
+                locator="/tmp/smaller-instance",
+            ),
+            CoordinationInstance(
+                instance_id=WORKTREE_A2,
+                instance_role="master",
+                locator="/tmp/master",
+            ),
+        ],
+    )
+
+    # The known master wins even though a smaller instance_id exists.
+    assert derived_from_instance_id(family) == WORKTREE_A2
+
+
+def test_derived_from_instance_id_falls_back_to_smallest_known_instance() -> None:
+    family = CoordinationFamily(
+        family_id=FAMILY_A,
+        family_name="Example",
+        master_instance_id=None,
+        instances=[
+            CoordinationInstance(
+                instance_id=WORKTREE_A2,
+                instance_role="worktree",
+                locator="/tmp/larger",
+            ),
+            CoordinationInstance(
+                instance_id=MASTER_A,
+                instance_role="worktree",
+                locator="/tmp/smaller",
+            ),
+        ],
+    )
+
+    assert derived_from_instance_id(family) == MASTER_A
+
+
+@pytest.mark.parametrize(
+    ("outcome", "diagnostic", "expected_state"),
+    [
+        ("registered", None, "registered"),
+        ("already_registered", None, "registered"),
+        ("locator_healed", None, "registered"),
+        ("coordination_unavailable", "index_corrupt", "unavailable"),
+        ("coordination_unavailable", "unsupported_schema_version", "unavailable"),
+        ("coordination_unavailable", "index_write_failed", "pending"),
+        ("conflict", "identity_family_mismatch", "pending"),
+        ("conflict", "identity_role_mismatch", "pending"),
+        ("conflict", "second_master_for_family", "pending"),
+        ("duplicate_copy", None, "pending"),
+    ],
+)
+def test_coordination_outcome_mapping_table_preserves_diagnostic(
+    outcome, diagnostic, expected_state
+) -> None:
+    registration = CoordinationRegistrationResult(
+        outcome=outcome, diagnostic=diagnostic
+    )
+
+    state, mapped_diagnostic = coordination_outcome(registration)
+
+    assert state == expected_state
+    assert mapped_diagnostic == diagnostic

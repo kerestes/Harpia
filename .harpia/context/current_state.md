@@ -235,10 +235,9 @@ materialization path are implemented separately from initialization.
   Git, path, or name fallback is used. The duplicated hand-maintained
   `templates/project/.harpia/project.yml` and its data-files entry are removed;
   the `ProjectConfig` model and the producers are the sole source of the v2
-  format. No derivation prompt/flow, `sign_task` file writing, findings
-  persistence, or promote/resume/search operation is implemented; creation
-  flows still use the legacy installation-local registry registration and
-  rollback unchanged (see the coordination-index module below).
+  format. Creation flows are derivation-aware (see below); `sign_task` file
+  writing, findings persistence, and promote/resume/search operations are
+  not implemented.
 - `src/harpia/config/coordination_index.py` implements the strict
   schema-version-2 best-effort central coordination index primitives, with
   its durable path `coordination_index_path()` in `paths.py` returning
@@ -265,22 +264,47 @@ materialization path are implemented separately from initialization.
   `registered`/`pending`/`unavailable` by `instance_id` presence only; it
   does not by itself prove family/role/locator agreement. Writes use an
   exclusive no-follow temporary file (`0600`) plus atomic replace with
-  temp cleanup. No production consumer is wired yet: `harpia init` and
-  `harpia dev setup` still register in the legacy installation-local
-  registry, and no MCP function consumes the index; the legacy registry
-  code is not deleted. The model remains best-effort: there is no locking
-  (last-writer-wins can lose a concurrent update until the next
-  reconciliation heals from local truth), and recovery from a corrupt,
-  unsupported, or conflicted index is manual (delete and re-register from
-  local identities).
+  temp cleanup. Shared helpers support both creation flows:
+  `families_by_display_name` (exact stripped-name match),
+  `find_family_and_instance_by_instance_id`, `derived_from_instance_id`
+  (the known master, otherwise the smallest known `instance_id`), and
+  `coordination_outcome` (registered/already/healed → `registered`;
+  unavailable with a corrupt/unsupported diagnostic → `unavailable`;
+  write-failed/conflict/duplicate → `pending`, diagnostic preserved).
+  `harpia init` and `harpia dev setup` consume the index: identity is
+  decided pre-write by family lookup and, after the local bounded
+  transaction commits, registration is best-effort with no rollback,
+  reporting `coordination: registered|pending|unavailable` plus the
+  diagnostic (see the `init`/`dev setup` entries below). No MCP function
+  consumes the index, and `coordination_state_for` has no production
+  caller, so there is no automatic re-registration path today for an
+  initialized folder whose coordination is `pending`/`unavailable`;
+  rerunning `dev setup` retries registration, while `init` in an
+  initialized folder fails pre-write. The legacy installation-local
+  registry module remains in tree but is no longer used by these flows;
+  its deletion/migration belongs to migration card 011. The model
+  remains best-effort: there is no locking (last-writer-wins can lose a
+  concurrent update until the next reconciliation heals from local
+  truth), and recovery from a corrupt, unsupported, or conflicted index
+  is manual (delete and re-register from local identities). Verification
+  of these flows used isolated temporary roots only; no live run against
+  a real user coordination index or checkout was performed.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
-  initialization without project or registry writes. It asks for the repository
-  name first. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
+  initialization without project or index writes. It asks for the repository
+  name first, then decides identity from the coordination index: no known
+  family (or an unavailable index) mints a new family master; exactly one
+  known same-name family asks whether this folder is a derived worktree
+  instance (default No; the prompt states Yes creates the derived instance
+  and No cancels writing nothing) — Yes inherits `family_id` as a `worktree`
+  with `derived_from_instance_id` per Q3, No fails before writes. Multiple
+  same-name families, a known empty family (no master and no instances), and
+  a missing interaction when the question is required all fail explicitly
+  before writes. `.git`, README/license files, `.gitignore`, `AGENTS.md`, and
   supported harness directories are starter entries; any other root content
   selects adoption mode without inferring a stack. Both modes write validated
-  schema-version-2 `.harpia/project.yml` with a freshly minted master identity
-  (`create_project_identity`) and the context/task skeleton, plus the
+  schema-version-2 `.harpia/project.yml` with the decided master or derived
+  identity (`create_project_identity`) and the context/task skeleton, plus the
   context-reviewer and independent reviewer pair. Starter-only projects
   materialize planner as the primary onboarding agent; projects with existing
   code materialize adopter as primary. `harpia init` does not materialize
@@ -299,26 +323,37 @@ materialization path are implemented separately from initialization.
   require explicit confirmation before replacement; unrelated native files
   are preserved. Init does not create `.harpia/agents/` or `.harpia/skills/`.
 - `harpia dev setup` is a separate typed CLI workflow for the Harpia checkout.
-  It validates repository and canonical-library markers, requires the installed
-  managed core and configured global harness, writes normalized schema-version-2
-  local `.harpia/project.yml` (a valid existing v2 identity is preserved, a
-  missing file mints a fresh identity, and a recognized integer-`1`
-  `schema_version` mapping is replaced wholesale by fresh v2 metadata, while a
-  symlinked, invalid/non-mapping, or future/non-integer `schema_version` file
-  fails closed without overwriting), materializes the curated eleven-agent
-  contributor profile—including user-facing `architect` and `concept-tester`,
-  delegated implementation/reviewer roles, all five optional gates, and excluding
-  `adopter`/`planner`—and its registry-backed skills for the selected harness,
-  and registers the checkout in the installation-local project registry. It applies the explicit Harpia
-  development policy through the shared `ProjectPolicy` and effective resolver;
-  this policy sets `git.worktree` to `approve` while retaining the other fixed
-  policy values. Exact generated targets are preserved or replaced only after
-  explicit confirmation; bounded project writes roll back when registry
-  registration fails. It does not create context/task scaffolding or change
-  normal `harpia init`. Focused dev-setup tests do not repeat the operation to
-  assert stable metadata, registry cardinality, and generated artifacts; this
-  is an operator-accepted informational coverage gap, not a confirmed behavior
-  failure.
+  It validates repository and canonical-library markers, requires the
+  configured global harness, and decides identity before any
+  project-file writes from the existing local metadata plus a coordination-index
+  lookup for family `harpia`: the first checkout becomes master and a later
+  checkout in another folder becomes a derived `worktree` instance (no prompt;
+  `derived_from_instance_id` per Q3), an unavailable index proceeds locally
+  (new master for absent/legacy metadata, preserved identity for a valid v2),
+  and multiple same-name families or a known empty family fail before writes.
+  It writes normalized schema-version-2 local `.harpia/project.yml` (a valid
+  existing v2 identity is preserved exactly, a recognized integer-`1`
+  `schema_version` mapping is replaced wholesale into the lookup-decided role,
+  while a symlinked, invalid/non-mapping, or future/non-integer
+  `schema_version` file fails closed without overwriting), materializes the
+  curated eleven-agent contributor profile—including user-facing `architect`
+  and `concept-tester`, delegated implementation/reviewer roles, all five
+  optional gates, and excluding `adopter`/`planner`—and its registry-backed
+  skills for the selected harness, then registers best-effort in the central
+  coordination index, reporting `coordination`/`coordination_diagnostic`; no
+  registration outcome rolls back local files. Preserved-v2 conflicts fail
+  before writes: the same `instance_id` indexed under a different family or
+  role, a second-master claim against a different indexed master, and a
+  duplicate copy presenting the same `instance_id` from a different resolved
+  root (an indexed locator inside the current root heals instead). It applies
+  the explicit Harpia development policy through the shared `ProjectPolicy`
+  and effective resolver; this policy sets `git.worktree` to `approve` while
+  retaining the other fixed policy values. Exact generated targets are
+  preserved or replaced only after explicit confirmation; bounded writer
+  rollback remains only for write/materialization failures inside the
+  transaction. Rerunning `dev setup` in the same checkout preserves its
+  identity and retries coordination registration. It does not create
+  context/task scaffolding or change normal `harpia init`.
 - Mode-selected planner/adopter, reviewer-pair, and context-reviewer
   materialization validates agent resources and resolves role skills through the
   strict registries. It renders native agent formats and portable skill sources
@@ -365,7 +400,7 @@ materialization path are implemented separately from initialization.
   `allow`. These semantic permissions do not remove systemic secret/credential
   path guards or imply native harness enforcement. `harpia init` presents the
   complete selected policy and requires explicit confirmation before any project
-  or registry write. Configurable permission prompts list full values and matching
+  write. Configurable permission prompts list full values and matching
   letter shortcuts, accept case-insensitive values/shortcuts, retain defaults on
   empty input, and retry invalid answers; fixed-value prompts list only their
   permitted value. The confirmation summary describes each policy field. Focused
@@ -373,8 +408,8 @@ materialization path are implemented separately from initialization.
   unresolved residual). The project schema retains its fail-closed
   `unknown_operations` field, while effective permission resolution keeps
   omitted/unrepresented operations permissive; policy choices are stored in
-  project metadata and the installation-local registry snapshot, never in global
-  configuration. The selected global harness and one or two validated
+  project metadata, never in global configuration, and `init` no longer writes
+  a legacy installation-local registry snapshot. The selected global harness and one or two validated
   project-scoped agent/model declarations are copied into local metadata.
 - The typed permission resolver starts each effective plan from a permissive
   capability baseline, then applies systemic denials, project policy,
@@ -412,13 +447,12 @@ materialization path are implemented separately from initialization.
   developer artifacts render effective edit/shell rules and command-specific
   Git rules; the artifact contract is deterministic, but no real OpenCode
   runtime enforcement was exercised.
-- The installed core registry is a schema-version-1 YAML file at
-  `<managed-root>/runtime/projects.yml`. Initialization registers the normalized
-  project address, name, selected harness, policy, and agent/model snapshot,
-  detects conflicting or duplicate registrations, and normalizes registry read
-  failures into the CLI-handled initialization error boundary. The production
-  initialization path resolves the canonical managed root and exposes no
-  arbitrary registry-root override.
+- The legacy installation-local registry module
+  (`src/harpia/config/project_registry.py`, schema-version-1 YAML at
+  `<managed-root>/runtime/projects.yml`) remains in tree but is no longer read
+  or written by `harpia init` or `harpia dev setup`, which now use the central
+  coordination index; its deletion/migration belongs to migration card 011. A
+  pre-seeded legacy `projects.yml` is left byte-untouched by both flows.
 - `src/harpia/scaffolding/writer.py` provides a reusable bounded project-file
   writer. It validates resolved targets remain under the project root, preserves
   pre-existing user files, records each file and directory immediately after

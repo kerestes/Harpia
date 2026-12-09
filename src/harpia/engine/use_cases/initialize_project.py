@@ -17,12 +17,21 @@ from harpia.agents.materialization import (
     plan_planner_materialization,
     plan_reviewer_materialization,
 )
+from harpia.config.coordination_index import (
+    CoordinationState,
+    RegistrationDiagnostic,
+    coordination_outcome,
+    derived_from_instance_id,
+    families_by_display_name,
+    load_coordination_index,
+    register_or_reconcile_local_instance,
+)
 from harpia.config.global_config import (
     GlobalConfig,
     GlobalConfigError,
     load_global_config,
 )
-from harpia.config.paths import managed_installation_path
+from harpia.config.paths import coordination_index_path
 from harpia.config.project_config import (
     AgentModelDeclaration,
     AgentSkillInventory,
@@ -37,13 +46,7 @@ from harpia.config.project_config import (
     create_project_identity,
     load_project_config,
 )
-from harpia.config.project_registry import (
-    ProjectRegistryError,
-    RegisteredProject,
-    load_registry,
-    register_project,
-    registry_path,
-)
+from harpia.config.project_origin import LocalInstance
 from harpia.config.resources import resource_root
 from harpia.engine.requests import InitializeProjectRequest, InitInteraction
 from harpia.scaffolding.writer import (
@@ -62,7 +65,8 @@ APPROVED_STARTER_FILES = frozenset({".gitignore", "AGENTS.md"})
 class InitializeProjectResult:
     project: ProjectConfig
     address: str
-    registered: bool
+    coordination: CoordinationState
+    coordination_diagnostic: RegistrationDiagnostic | None
     created_files: tuple[Path, ...]
     preserved_files: tuple[Path, ...] = ()
     adoption_mode: bool = False
@@ -111,6 +115,16 @@ class _MissingInteraction:
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
         del policy
         self._fail()
+        return False
+
+    def confirm_derived_instance(
+        self, family_name: str, master_locator: str | None, known_instances: int
+    ) -> bool:
+        del family_name, master_locator, known_instances
+        raise InitializationError(
+            "Initialization interaction is required: the derivation "
+            "confirmation (confirm_derived_instance) is not available."
+        )
         return False
 
     def inform(self, message: str) -> None:
@@ -374,6 +388,53 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     if not name:
         raise InitializationError("Repository name must not be blank.")
 
+    index_path = coordination_index_path()
+    loaded = load_coordination_index(index_path)
+    known_families = (
+        ()
+        if loaded.state == "unavailable"
+        else families_by_display_name(loaded.index, name)
+    )
+    derived_identity: tuple[str, str] | None = None
+    if len(known_families) > 1:
+        raise InitializationError(
+            f"Refusing to pick silently among multiple project families named "
+            f"'{name}': {len(known_families)} matching families. Nothing was "
+            "written. Choose a different repository name, or repair the "
+            "coordination index so only one family uses this name, then retry."
+        )
+    if len(known_families) == 1:
+        family = known_families[0]
+        if family.master_instance_id is None and not family.instances:
+            raise InitializationError(
+                f"Known family '{name}' has no known instance to derive from "
+                f"(1 matching family). Nothing was written. Remove or repair "
+                "the empty family in the coordination index, or choose a "
+                "different repository name, then retry."
+            )
+        master_locator: str | None = None
+        if family.master_instance_id is not None:
+            master_locator = next(
+                (
+                    entry.locator
+                    for entry in family.instances
+                    if entry.instance_id == family.master_instance_id
+                ),
+                None,
+            )
+        confirm_derived = getattr(interaction, "confirm_derived_instance", None)
+        if not callable(confirm_derived):
+            raise InitializationError(
+                "Initialization interaction is required: the derivation "
+                "confirmation (confirm_derived_instance) is not available."
+            )
+        if not confirm_derived(name, master_locator, len(family.instances)):
+            raise InitializationError(
+                f"Derived instance of family '{name}' was declined; the "
+                "derived instance was not created and nothing was written."
+            )
+        derived_identity = (family.family_id, derived_from_instance_id(family))
+
     try:
         global_config = load_global_config(request.global_config_path)
     except GlobalConfigError as exc:
@@ -406,9 +467,19 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         )
         for agent_id in initial_agent_ids
     ]
+    if derived_identity is not None:
+        derived_family_id, derived_from = derived_identity
+        identity = create_project_identity(
+            name,
+            family_id=derived_family_id,
+            instance_role="worktree",
+            derived_from_instance_id=derived_from,
+        )
+    else:
+        identity = create_project_identity(name)
     config = ProjectConfig(
         schema_version=2,
-        identity=create_project_identity(name),
+        identity=identity,
         project=ProjectInfo(name=name),
         stack=StackSelection(id=None, catalog_version=None),
         harnesses=[global_config.harness.name],
@@ -417,34 +488,6 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         agents=selected_agents,
         agent_inventory=initial_inventory,
     )
-    managed_root = managed_installation_path().expanduser().resolve()
-    if not managed_root.is_dir():
-        raise InitializationError(
-            f"Installed Harpia core was not found: {managed_root}"
-        )
-    target_registry = registry_path(managed_root)
-    registered_project = RegisteredProject(
-        name=name,
-        address=address,
-        harness=global_config.harness.name,
-        policy=preset,
-        agents=selected_agents,
-    )
-    try:
-        registry = load_registry(target_registry)
-        for existing in registry.projects:
-            if existing.address == address or existing.name == name:
-                if existing == registered_project:
-                    raise InitializationConflict(
-                        "Project is already registered without local metadata: "
-                        f"{address}"
-                    )
-                raise InitializationConflict(
-                    f"A different project is already registered at {existing.address}."
-                )
-    except ProjectRegistryError as exc:
-        raise InitializationError(str(exc)) from exc
-
     try:
         if adoption_mode:
             onboarding_plan: PlannerMaterialization | ReviewerMaterialization = (
@@ -527,22 +570,20 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     except (ProjectWriteError, ValueError) as exc:
         raise InitializationError(str(exc)) from exc
     created = transaction.created_files
-    try:
-        registered = register_project(target_registry, registered_project)
-    except ProjectRegistryError as exc:
-        rollback_failures = transaction.rollback()
-        if rollback_failures:
-            recovery = (
-                " Generated project files could not all be rolled back; recovery "
-                f"paths: {', '.join(str(path) for path in rollback_failures)}."
-            )
-        else:
-            recovery = " Generated project files were rolled back."
-        raise InitializationError(
-            f"Core registration failed: {exc}.{recovery}"
-        ) from exc
+    # Best-effort central coordination: the local transaction has committed,
+    # so no registration outcome may roll back the generated project files.
+    registration = register_or_reconcile_local_instance(
+        index_path, LocalInstance(root, config)
+    )
+    coordination, coordination_diagnostic = coordination_outcome(registration)
     return InitializeProjectResult(
-        config, address, registered, created, preserved, adoption_mode
+        project=config,
+        address=address,
+        coordination=coordination,
+        coordination_diagnostic=coordination_diagnostic,
+        created_files=created,
+        preserved_files=preserved,
+        adoption_mode=adoption_mode,
     )
 
 

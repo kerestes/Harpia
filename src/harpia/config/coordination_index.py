@@ -282,6 +282,60 @@ def coordination_state_for(
     return "pending"
 
 
+def families_by_display_name(
+    index: CoordinationIndex, family_name: str
+) -> tuple[CoordinationFamily, ...]:
+    """Return every family whose stored name exactly matches the stripped name."""
+
+    stripped = family_name.strip()
+    return tuple(
+        family for family in index.families if family.family_name == stripped
+    )
+
+
+def find_family_and_instance_by_instance_id(
+    index: CoordinationIndex, instance_id: str
+) -> tuple[CoordinationFamily, CoordinationInstance] | None:
+    """Return the owning family and instance entry for ``instance_id``, if any."""
+
+    for family in index.families:
+        for entry in family.instances:
+            if entry.instance_id == instance_id:
+                return family, entry
+    return None
+
+
+def derived_from_instance_id(family: CoordinationFamily) -> str:
+    """Return the Q3 derivation source for a family with known instances."""
+
+    if family.master_instance_id is not None:
+        return family.master_instance_id
+    return min(entry.instance_id for entry in family.instances)
+
+
+def coordination_outcome(
+    registration: CoordinationRegistrationResult,
+) -> tuple[CoordinationState, RegistrationDiagnostic | None]:
+    """Map one registration result to the reported coordination state."""
+
+    if registration.outcome in (
+        "registered",
+        "already_registered",
+        "locator_healed",
+    ):
+        return "registered", registration.diagnostic
+    if (
+        registration.outcome == "coordination_unavailable"
+        and registration.diagnostic
+        in (
+            "index_corrupt",
+            "unsupported_schema_version",
+        )
+    ):
+        return "unavailable", registration.diagnostic
+    return "pending", registration.diagnostic
+
+
 def _still_presents_identity(entry: CoordinationInstance) -> bool:
     try:
         resolved = resolve_local_instance(Path(entry.locator))

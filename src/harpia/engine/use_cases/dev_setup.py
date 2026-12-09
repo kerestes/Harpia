@@ -12,8 +12,20 @@ from harpia.agents.materialization import (
     DeveloperProfileMaterialization,
     plan_developer_profile_materialization,
 )
+from harpia.config.coordination_index import (
+    CoordinationIndexLoadResult,
+    CoordinationInstance,
+    CoordinationState,
+    RegistrationDiagnostic,
+    coordination_outcome,
+    derived_from_instance_id,
+    families_by_display_name,
+    find_family_and_instance_by_instance_id,
+    load_coordination_index,
+    register_or_reconcile_local_instance,
+)
 from harpia.config.global_config import GlobalConfigError, load_global_config
-from harpia.config.paths import managed_installation_path
+from harpia.config.paths import coordination_index_path
 from harpia.config.project_config import (
     AgentSkillInventory,
     LibraryVersions,
@@ -25,12 +37,11 @@ from harpia.config.project_config import (
     create_project_identity,
     load_project_config,
 )
-from harpia.config.project_registry import (
-    ProjectRegistryError,
-    RegisteredProject,
-    load_registry,
-    register_project,
-    registry_path,
+from harpia.config.project_origin import (
+    LocalInstance,
+    LocalInstanceInvalidError,
+    LocalInstanceNotFoundError,
+    resolve_local_instance,
 )
 from harpia.engine.requests import DevSetupInteraction, DevSetupRequest
 from harpia.scaffolding.writer import (
@@ -47,7 +58,8 @@ class DevSetupResult:
 
     project: ProjectConfig
     address: str
-    registered: bool
+    coordination: CoordinationState
+    coordination_diagnostic: RegistrationDiagnostic | None
     agent_ids: tuple[str, ...]
     skill_ids: tuple[str, ...]
     created_files: tuple[Path, ...]
@@ -117,17 +129,12 @@ def _existing_identity(config_path: Path) -> ProjectConfig | None:
 
 
 def _project_config(
-    root: Path,
+    existing: ProjectConfig | None,
+    identity: ProjectIdentity,
     harness: str,
     policy: ProjectPolicy,
     inventory: list[AgentSkillInventory],
 ) -> ProjectConfig:
-    config_path = root / ".harpia" / "project.yml"
-    existing = _existing_identity(config_path)
-    identity: ProjectIdentity = (
-        existing.identity if existing else create_project_identity("harpia")
-    )
-
     return ProjectConfig(
         schema_version=2,
         identity=identity,
@@ -144,30 +151,97 @@ def _project_config(
     )
 
 
-def _registered_project(config: ProjectConfig, address: str) -> RegisteredProject:
-    if config.policy is None:
-        raise DeveloperSetupError("Developer setup requires a repository policy.")
-    return RegisteredProject(
-        name=config.project.name,
-        address=address,
-        harness=config.harnesses[0],
-        policy=config.policy,
-        agents=config.agents,
+def _still_presents_same_instance(
+    entry: CoordinationInstance, instance_id: str, root: Path
+) -> bool:
+    try:
+        resolved = resolve_local_instance(Path(entry.locator))
+    except (
+        LocalInstanceNotFoundError,
+        LocalInstanceInvalidError,
+        OSError,
+        RuntimeError,
+    ):
+        return False
+    return (
+        resolved.directory != root
+        and resolved.identity.instance_id == instance_id
     )
 
 
-def _check_registration(path: Path, project: RegisteredProject) -> None:
-    try:
-        registry = load_registry(path)
-    except ProjectRegistryError as exc:
-        raise DeveloperSetupError(str(exc)) from exc
-    for existing in registry.projects:
-        if existing.address == project.address or existing.name == project.name:
-            if existing == project:
-                return
+def _decide_identity(
+    root: Path,
+    existing: ProjectConfig | None,
+    loaded: CoordinationIndexLoadResult,
+) -> ProjectIdentity:
+    """Decide the checkout identity before any project-file writes."""
+
+    if existing is not None:
+        identity = existing.identity
+        if loaded.state == "unavailable":
+            return identity
+        found = find_family_and_instance_by_instance_id(
+            loaded.index, identity.instance_id
+        )
+        if found is not None:
+            family, entry = found
+            if family.family_id != identity.family_id:
+                raise DeveloperSetupError(
+                    "Existing Harpia instance is indexed under a different "
+                    f"family: {root}"
+                )
+            if entry.instance_role != identity.instance_role:
+                raise DeveloperSetupError(
+                    "Existing Harpia instance is indexed with a different "
+                    f"role: {root}"
+                )
+            if entry.locator != str(root) and _still_presents_same_instance(
+                entry, identity.instance_id, root
+            ):
+                raise DeveloperSetupError(
+                    "Existing Harpia instance is a duplicate copy of the "
+                    f"instance indexed at {entry.locator}: {root}"
+                )
+            return identity
+        if identity.instance_role == "master":
+            for family in loaded.index.families:
+                if (
+                    family.family_id == identity.family_id
+                    and family.master_instance_id is not None
+                    and family.master_instance_id != identity.instance_id
+                ):
+                    raise DeveloperSetupError(
+                        "Existing Harpia instance claims master for a family "
+                        f"that already has a different master: {root}"
+                    )
+        return identity
+
+    if loaded.state == "unavailable":
+        return create_project_identity("harpia")
+    matches = families_by_display_name(loaded.index, "harpia")
+    if len(matches) > 1:
+        raise DeveloperSetupError(
+            "Multiple project families named 'harpia' are known "
+            f"({len(matches)} matching families); refusing to pick one "
+            "silently. Nothing was written. Repair the coordination index "
+            "so only one family is named 'harpia', then rerun dev setup."
+        )
+    if len(matches) == 1:
+        family = matches[0]
+        if family.master_instance_id is None and not family.instances:
             raise DeveloperSetupError(
-                f"A different project is already registered at {existing.address}."
+                "Known Harpia family has no known instance to derive from "
+                "(1 matching family). Nothing was written. Repair the "
+                "coordination index (remove the empty family), then rerun "
+                "dev setup."
             )
+        return create_project_identity(
+            "harpia",
+            family_id=family.family_id,
+            instance_role="worktree",
+            derived_from_instance_id=derived_from_instance_id(family),
+        )
+    return create_project_identity("harpia")
 
 
 def _changed_targets(
@@ -222,13 +296,12 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
     except GlobalConfigError as exc:
         raise DeveloperSetupError(str(exc)) from exc
 
-    managed_root = managed_installation_path().expanduser().resolve()
-    if not managed_root.is_dir():
-        raise DeveloperSetupError(
-            f"Installed Harpia core was not found: {managed_root}"
-        )
-
     policy = ProjectPolicy.free_with_git_restrictions()
+    config_path = root / ".harpia" / "project.yml"
+    index_path = coordination_index_path()
+    existing = _existing_identity(config_path)
+    loaded = load_coordination_index(index_path)
+    identity = _decide_identity(root, existing, loaded)
     try:
         materialization = plan_developer_profile_materialization(
             root, global_config.harness.name, policy
@@ -240,17 +313,14 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
             )
             for plan in materialization.plans
         ]
-        config = _project_config(root, global_config.harness.name, policy, inventory)
+        config = _project_config(
+            existing, identity, global_config.harness.name, policy, inventory
+        )
     except DeveloperSetupError:
         raise
     except (OSError, ValueError) as exc:
         raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc
     address = str(root)
-    registered_project = _registered_project(config, address)
-    target_registry = registry_path(managed_root)
-    _check_registration(target_registry, registered_project)
-
-    config_path = root / ".harpia" / "project.yml"
     config_content = yaml.safe_dump(config.model_dump(mode="json"), sort_keys=False)
     files: list[ProjectFile] = []
     if not config_path.exists() or config_path.read_bytes() != config_content.encode():
@@ -300,20 +370,12 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
     except ProjectWriteError as exc:
         raise DeveloperSetupError(str(exc)) from exc
 
-    try:
-        registered = register_project(target_registry, registered_project)
-    except ProjectRegistryError as exc:
-        rollback_failures = transaction.rollback()
-        recovery = (
-            " Generated project files could not all be rolled back; recovery paths: "
-            + ", ".join(str(path) for path in rollback_failures)
-            + "."
-            if rollback_failures
-            else " Generated project files were rolled back."
-        )
-        raise DeveloperSetupError(
-            f"Core registration failed: {exc}.{recovery}"
-        ) from exc
+    # Best-effort central coordination: the local transaction has committed,
+    # so no registration outcome may roll back the generated project files.
+    registration = register_or_reconcile_local_instance(
+        index_path, LocalInstance(root, config)
+    )
+    coordination, coordination_diagnostic = coordination_outcome(registration)
 
     preserved = tuple(
         dict.fromkeys((*materialization.preserved, *final_materialization.preserved))
@@ -328,7 +390,8 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
     return DevSetupResult(
         project=config,
         address=address,
-        registered=registered,
+        coordination=coordination,
+        coordination_diagnostic=coordination_diagnostic,
         agent_ids=DEVELOPER_PROFILE_AGENTS,
         skill_ids=skill_ids,
         created_files=transaction.created_files,

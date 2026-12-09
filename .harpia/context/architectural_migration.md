@@ -238,7 +238,14 @@ between cards. No card authorizes the next by itself.
    same-name prompt: worktree → derived flow, no → fail) and `harpia dev
    setup` (first Harpia checkout registers master; later checkouts register
    derived worktrees; reruns idempotent), local success independent of index
-   availability. Old→new: rest of old 001.
+   availability. Old→new: rest of old 001. Implemented with Q1 (multiple
+   same-name families fail explicitly before writes), Q2 (unavailable index
+   proceeds locally and reports `coordination: unavailable`), and Q3
+   (`derived_from_instance_id` falls back to the smallest known
+   `instance_id` when the master is unknown); Q4 (Git common-dir hint)
+   deferred. Opportunistic re-registration on later operations is not yet
+   wired: rerunning `dev setup` retries coordination, while `init` cannot
+   re-register an initialized folder.
 4. **004 — Instance metadata and reconciliation without Git dependency.**
    Master/derived instances, locators, stale/duplicate/missing reporting;
    Git facts informational only when Git happens to be present. Old→new:

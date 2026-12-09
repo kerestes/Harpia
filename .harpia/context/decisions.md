@@ -50,18 +50,30 @@
   independently review that context read-only. Require explicit confirmation
   before replacing an
   existing `AGENTS.md` or exact Harpia agent/skill targets, while preserving
-  unrelated native files. Write local project metadata/context without
+  unrelated native files. Decide derivation from the coordination index after
+  the repository name: no known family (or an unavailable index, Q2) mints a
+  new family master; exactly one known same-name family asks whether this
+  folder is a derived worktree instance (default No; No fails before writes);
+  multiple same-name families fail explicitly (Q1); `derived_from_instance_id`
+  follows Q3. Registration after local commit is best-effort with no rollback.
+  Write local project metadata/context without
   creating `.harpia/agents/` or `.harpia/skills/`.
 - Keep `harpia dev setup` separate from normal `harpia init`: validate the Harpia
-  checkout and installed core before writes, create normalized local
-  `.harpia/project.yml`, materialize the curated eleven-agent contributor
-  profile (including user-facing `architect` and `concept-tester`, delegated
-  roles, reviewers, context handoff, and all five optional gates) and
-  registry-backed skills for the configured harness, and register the checkout
-  in the installation-local registry. Use bounded writes, preserve
-  unrelated native files, require explicit replacement confirmation, and roll back
-  generated project files when registration fails. Do not create context/task
-  scaffolding or an MCP adapter for this CLI workflow.
+  checkout before writes, decide identity pre-write from the central
+  coordination index (Q1: multiple same-name families fail explicitly before
+  writes; Q2: an unavailable index proceeds locally and reports
+  `coordination: unavailable`; Q3: `derived_from_instance_id` is the known
+  master, otherwise the smallest known `instance_id`; Q4: Git common-dir
+  bootstrap hint deferred, index lookup only), create normalized local
+  `.harpia/project.yml` (preserved valid v2 exactly; exact-integer-1 legacy
+  metadata migrates into the lookup-decided role), materialize the curated
+  eleven-agent contributor profile (including user-facing `architect` and
+  `concept-tester`, delegated roles, reviewers, context handoff, and all five
+  optional gates) and registry-backed skills for the configured harness, and
+  register best-effort in the central coordination index. Use bounded writes,
+  preserve unrelated native files, require explicit replacement confirmation;
+  no coordination registration outcome rolls back local files. Do not create
+  context/task scaffolding or an MCP adapter for this CLI workflow.
 - Make project configuration a clean break at schema version 2 with no backward
   compatibility: only schema v2 loads, `identity` is required (opaque family and
   instance IDs, display name, `master`/`worktree` role with its cross-field
@@ -85,8 +97,9 @@
 - Resolve `decide_stack` and `select_gates` through local instance resolution
   without consulting the installation registry; `decide_stack` remains
   directory-bound until card 006.
-- Keep project policy local to project metadata and the installation-local core
-  registry; `harpia init` must not modify installation-wide configuration.
+- Keep project policy local to project metadata (not the legacy
+  installation-local registry, which creation flows no longer write);
+  `harpia init` must not modify installation-wide configuration.
   Represent the approved `free-with-git-restrictions` policy by semantic
   filesystem, shell, refined Git (`inspection`, `local_mutations`,
   `remote_writes`, `destructive`, and `worktree`), Docker (`inspection`,
@@ -99,13 +112,13 @@
   `deny` narrows it except where a protected minimum mission applies; systemic
   operation/path guards and hard execution scopes remain outside that override.
   Present the complete policy with concise field descriptions and require
-  explicit confirmation before project or registry writes. Permission prompts
+  explicit confirmation before project writes. Permission prompts
   list allowed full values and matching letter shortcuts, accept case-insensitive
   values/shortcuts, preserve defaults on empty input, and retry invalid answers;
   fixed-value prompts show only their permitted value. The accepted `R2-001`
   residual remains unresolved: focused tests do not assert all permission
   descriptions or prompt/summary spacing.
-- Store initialized projects in schema-version-1 YAML at `<managed-root>/runtime/projects.yml`, recording normalized address, name, selected harness, policy, and one or two project-scoped agent/model declarations. This installation-local registry schema is distinct from the schema-version-2 project config and remains creation-time registration (with existing rollback semantics) only; `decide_stack` and `select_gates` no longer consult it. Production initialization resolves the canonical managed root and does not expose an arbitrary registry-root override; duplicate or conflicting records stop initialization.
+- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init` or `harpia dev setup`; those flows decide identity from the coordination index and register best-effort with no rollback, and `decide_stack`/`select_gates` resolve through `resolve_local_instance`. Deletion/migration of the legacy registry belongs to migration card 011.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
   write boundary. It validates root-contained paths, rejects symlinked lexical
   parents before resolving planned targets, preserves pre-existing files unless
@@ -459,7 +472,7 @@
   be reported as best-effort degradation without manufacturing semantic denies;
   the resolver and materializers do not claim complete native enforcement.
 - Keep direct Typer CLI coverage for the complete repository-policy summary and
-  rejection before project or registry writes. This confirms presentation and
+  rejection before project writes. This confirms presentation and
   ordering without adding policy flags or changing policy semantics.
 - Continue to omit global/personal policy; the approved-plan `implement_stack`
   use case and MCP adapter remain available, while repository policy stays local
@@ -839,10 +852,12 @@
 ## Open
 
 - The architectural migration remains in progress under the temporary
-  `architectural_migration.md` until its card-011 closure. Card 002 and its
-  correction implement only the schema-version-2 central coordination
-  index primitives in `config`; consumer wiring in creation flows and MCP,
-  same-name derivation prompts/flows, automatic worktree derivation,
+  `architectural_migration.md` until its card-011 closure. Cards 001–003
+  implement local identity, the schema-version-2 central coordination index
+  in `config`, and derivation-aware `harpia init`/`dev setup` creation flows
+  (best-effort registration; no automatic re-registration path for an
+  initialized folder yet — rerunning `dev setup` retries). MCP index
+  consumption, opportunistic reconciliation, automatic worktree derivation,
   removal of `decide_stack`'s directory binding, `sign_task` file writing,
   findings persistence/`resume_findings`, `promote_task`, and past-task
   search remain future work. Decisions still listed there as open inside

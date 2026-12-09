@@ -321,16 +321,18 @@ harpia init
       -> global harness/model snapshot
       -> repository-local ProjectPolicy construction and confirmation
       -> mode-specific planner/adopter, context-reviewer, and reviewer plans
-      -> reusable bounded scaffolding writer
-      -> canonical managed-root project registry
+      -> coordination-index lookup (identity decision) and reusable
+         bounded scaffolding writer
+      -> best-effort coordination registration (no rollback)
 ```
 
 Initialization stops before interaction or writes if any `.harpia` path or a
 root `CLAUDE.md` exists. It asks for the repository name first. Starter entries
 are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
-inference. Both modes write local schema-version-2 `.harpia/project.yml` with a
-freshly minted master identity, context/task files,
+inference. Both modes write local schema-version-2 `.harpia/project.yml` with the
+lookup-decided identity (new family master, or derived worktree when the
+operator confirms a known same-name family), context/task files,
 context-reviewer and reviewer-pair artifacts, and only the mode-selected
 onboarding agent for the selected harness. Starter-only projects materialize
 planner as the primary onboarding agent; adoption-mode projects materialize
@@ -368,7 +370,7 @@ OpenCode and Claude Code preserve model identifiers as YAML strings, and Codex
 uses `developer_instructions`. Project policy is local
 metadata; initialization does not modify installation-wide configuration. The
 CLI presents all current policy fields with concise descriptions and
-requires explicit confirmation before project files or the registry are written.
+requires explicit confirmation before project files are written.
 Configurable prompts list full values and matching letter shortcuts, accept
 case-insensitive values/shortcuts, retain defaults on empty input, and retry
 invalid answers; fixed-value prompts list only their permitted value. Focused
@@ -381,19 +383,19 @@ refined Git groups are `inspection`, `local_mutations`, `remote_writes`,
 secrets remain separate groups. `allow` means executable, `approve` means
 confirmation is required, and `deny` means not executable.
 
-The project registry is a schema-version-1 YAML document at
-`<managed-root>/runtime/projects.yml`. It records the normalized project
-address, name, selected harness, semantic policy, and one or two project-scoped
-agent/model declarations. Production initialization obtains the managed root
-from the canonical installation path helper rather than from a caller-provided
-registry path. Conflicting or duplicate records stop initialization. This
-legacy registry remains creation-time registration only (with its existing
-rollback semantics); it is not consulted by `decide_stack` or `select_gates`,
-which resolve through `resolve_local_instance`. A strict schema-version-2
-central coordination index module exists in `config` (see Target
-responsibilities), but neither initialization nor any MCP function consumes
-it yet: creation flows still register in the legacy registry, and local
-resolution remains independent of the index.
+The legacy project registry module (schema-version-1 YAML at
+`<managed-root>/runtime/projects.yml`) remains in tree, but `harpia init` and
+`harpia dev setup` no longer read or write it; its deletion/migration is
+migration card 011. Instead, both flows decide identity pre-write from the
+strict schema-version-2 central coordination index in `config` (exact
+display-name lookup; multiple same-name families fail explicitly; an
+unavailable index proceeds locally per Q2) and register best-effort after the
+local transaction commits, reporting `coordination`/`coordination_diagnostic`
+with no rollback on registration outcomes. No MCP function consumes the index
+yet, and local resolution remains independent of it — no opportunistic
+re-registration caller is wired (rerunning `dev setup` retries; `init` cannot
+re-register an initialized folder). `decide_stack` and `select_gates` resolve
+through `resolve_local_instance`.
 
 After a successful `implement_stack` operation, the selected onboarding agent
 explicitly calls context-reviewer with a bootstrap/refresh prompt. The
@@ -415,25 +417,31 @@ harpia dev setup
   -> typed DevSetupRequest / engine dispatcher
   -> global harness load and curated developer-profile planning
   -> bounded local metadata/native agent and skill writes
-  -> installation-local project registration
+  -> best-effort coordination registration (no rollback)
 ```
 
 `dev setup` is separate from `harpia init`. It validates repository and
-canonical-library markers before writes, creates or normalizes
-schema-version-2 `.harpia/project.yml` (preserving a valid existing v2 identity,
-minting a fresh one when absent, replacing only a recognized integer-`1`
-file wholesale, and failing closed without overwriting on a symlinked,
-invalid/non-mapping, or future/non-integer file), materializes the eleven-agent
-contributor profile—including user-facing `architect` and `concept-tester`, all
-five optional gates,
-and excluding `adopter` and `planner`—and its registered
-skills for the configured OpenCode, Codex, or Claude Code harness, and registers
-the checkout in `<managed-root>/runtime/projects.yml`. The profile uses one
-explicit fixed Harpia development `ProjectPolicy`, including
-`git.worktree: approve`, through the shared effective resolver; it does not ask
-for policy choices. Existing exact generated targets are preserved unless
-explicitly confirmed for replacement; registration failure rolls back generated
-project files. It does not create context/task scaffolding or expose an MCP
+canonical-library markers before writes, decides identity pre-write from the
+existing local metadata plus a coordination-index lookup for family `harpia`
+(first checkout master; later checkout in another folder a derived worktree
+with `derived_from_instance_id` per Q3; unavailable index proceeds locally;
+multiple same-name families or a known empty family fail before writes), and
+creates or normalizes schema-version-2 `.harpia/project.yml` (preserving a
+valid existing v2 identity exactly, replacing only a recognized integer-`1`
+file wholesale into the lookup-decided role, and failing closed without
+overwriting on a symlinked, invalid/non-mapping, or future/non-integer file;
+preserved-v2 family/role/second-master/duplicate-copy conflicts also fail
+before writes). It materializes the eleven-agent contributor profile—including
+user-facing `architect` and `concept-tester`, all five optional gates, and
+excluding `adopter` and `planner`—and its registered skills for the configured
+OpenCode, Codex, or Claude Code harness, then registers best-effort in the
+central coordination index. The profile uses one explicit fixed Harpia
+development `ProjectPolicy`, including `git.worktree: approve`, through the
+shared effective resolver; it does not ask for policy choices. Existing exact
+generated targets are preserved unless explicitly confirmed for replacement;
+no coordination registration outcome rolls back generated project files (the
+bounded writer still rolls back its own transaction on write/materialization
+failure). It does not create context/task scaffolding or expose an MCP
 adapter.
 
 The developer profile gives `backend-developer` a repository-bounded edit scope
@@ -941,8 +949,9 @@ not invoked in this environment.
   duplicate-copy versus moved-heal via `resolve_local_instance`, and
   derived pending state. It is a reconstructible projection of validated
   local identity, never an authorization gate; it does not read or
-  migrate the legacy registry, and creation-flow and MCP consumer wiring
-  remain future migration cards. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
+  migrate the legacy registry. `harpia init` and `harpia dev setup` consume it
+  for identity decisions and best-effort registration; MCP consumer wiring and
+  opportunistic reconciliation remain future migration cards. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
   `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
   credential reference, while `none` requires a null endpoint and model and
   allows an omitted or null reference. The shared decider factory turns explicit
@@ -1066,9 +1075,10 @@ and the 73-resource portable skill library and registry remain in
 `libraries/skills/`; native copies are project-local and are not
 ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration, the installation-local
-legacy project registry, and the schema-version-2 central coordination
-index (durable user-data YAML outside the managed root, not yet consumed
-by creation flows or MCP) remain file-based YAML. Human-readable context and task
+legacy project registry (module retained, unused by creation flows), and the
+schema-version-2 central coordination index (durable user-data YAML outside
+the managed root; consumed by `harpia init`/`dev setup`, not yet by MCP)
+remain file-based YAML. Human-readable context and task
 records are Markdown. Harness configuration remains owned by each harness and
 is edited only at the reserved `harpia` entry boundary. The active
 installer/uninstaller lifecycle does not depend on an ownership manifest or

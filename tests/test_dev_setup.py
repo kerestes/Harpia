@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from harpia.adapters.cli.app import app
+from harpia.config.coordination_index import (
+    CoordinationFamily,
+    CoordinationIndex,
+    CoordinationInstance,
+    load_coordination_index,
+)
 from harpia.config.project_config import load_project_config
-from harpia.config.project_registry import load_registry
 
 GLOBAL_CONFIG = SimpleNamespace(
     harness=SimpleNamespace(name="OpenCode", model_preferences=[])
@@ -33,11 +40,30 @@ def _checkout(root: Path) -> Path:
     return root
 
 
+def _index_path_for(target: Path) -> Path:
+    return target.parent / "coordination-index.yml"
+
+
+def _seed_index(index_path: Path, families: list[CoordinationFamily]) -> None:
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index = CoordinationIndex(schema_version=2, families=families)
+    index_path.write_text(
+        yaml.safe_dump(index.model_dump(mode="json"), sort_keys=False),
+        encoding="utf-8",
+    )
+
+
 def test_dev_setup_rejects_non_harpia_checkout_before_writes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target = tmp_path / "not-harpia"
     target.mkdir()
+    import importlib
+
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: _index_path_for(target)
+    )
     monkeypatch.chdir(target)
 
     result = CliRunner().invoke(app, ["dev", "setup"], catch_exceptions=False)
@@ -52,14 +78,8 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
     target = _checkout(tmp_path / "harpia")
     managed = tmp_path / "managed"
     managed.mkdir()
-    monkeypatch.chdir(target)
-    import importlib
 
-    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
-    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
-    monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
-
-    result = CliRunner().invoke(app, ["dev", "setup"])
+    result = _invoke_dev_setup(target, managed, monkeypatch)
 
     assert result.exit_code == 0, result.stdout
     config = load_project_config(target / ".harpia/project.yml")
@@ -96,10 +116,18 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
         ).read_text()
     assert not (target / ".opencode/agents/planner.md").exists()
     assert not (target / ".harpia/context/current_state.md").exists()
-    registry = load_registry(managed / "runtime/projects.yml")
-    assert len(registry.projects) == 1
-    assert registry.projects[0].policy == config.policy
-    assert config.policy.git.worktree == "approve"
+    assert "Registered" in result.stdout  # type: ignore[attr-defined]
+    loaded = load_coordination_index(_index_path_for(target))
+    assert loaded.state == "ok"
+    assert len(loaded.index.families) == 1
+    family = loaded.index.families[0]
+    assert family.family_id == config.identity.family_id
+    assert family.family_name == "harpia"
+    assert family.master_instance_id == config.identity.instance_id
+    assert family.instances[0].locator == str(target.resolve())
+    assert family.instances[0].instance_role == "master"
+    assert config.policy is not None and config.policy.git.worktree == "approve"
+    assert not (managed / "runtime/projects.yml").exists()
     assert "adopter" not in config.agent_inventory
     assert "planner" not in config.agent_inventory
 
@@ -135,23 +163,20 @@ def test_dev_setup_architect_permission_restrictions_survive_broad_scopes() -> N
             assert plan.can_execute(operation)
 
 
-def test_dev_setup_missing_core_does_not_create_local_metadata(
+def test_dev_setup_missing_managed_core_still_succeeds_without_legacy_registry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target = _checkout(tmp_path / "harpia")
-    monkeypatch.chdir(target)
-    import importlib
+    missing_managed = tmp_path / "missing"
 
-    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
-    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
-    monkeypatch.setattr(
-        module, "managed_installation_path", lambda: tmp_path / "missing"
-    )
+    result = _invoke_dev_setup(target, missing_managed, monkeypatch)
 
-    result = CliRunner().invoke(app, ["dev", "setup"])
-
-    assert result.exit_code != 0
-    assert not (target / ".harpia/project.yml").exists()
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.instance_role == "master"
+    loaded = load_coordination_index(_index_path_for(target))
+    assert loaded.state == "ok"
+    assert not missing_managed.exists()
 
 
 def test_dev_setup_generated_policy_permits_architect_delegation_and_secrets(
@@ -160,14 +185,8 @@ def test_dev_setup_generated_policy_permits_architect_delegation_and_secrets(
     target = _checkout(tmp_path / "harpia")
     managed = tmp_path / "managed"
     managed.mkdir()
-    monkeypatch.chdir(target)
-    import importlib
 
-    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
-    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
-    monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
-
-    result = CliRunner().invoke(app, ["dev", "setup"])
+    result = _invoke_dev_setup(target, managed, monkeypatch)
 
     assert result.exit_code == 0, result.stdout
     config = load_project_config(target / ".harpia/project.yml")
@@ -182,13 +201,22 @@ def test_dev_setup_generated_policy_permits_architect_delegation_and_secrets(
 
 
 def _invoke_dev_setup(
-    target: Path, managed: Path, monkeypatch: pytest.MonkeyPatch
+    target: Path,
+    managed: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    index_path: Path | None = None,
 ) -> object:
     import importlib
 
+    # ``managed`` is retained as an isolated root that must stay untouched by
+    # the legacy registry; the coordination index is the live seam now.
+    _ = managed
+    resolved_index = index_path or _index_path_for(target)
     module = importlib.import_module("harpia.engine.use_cases.dev_setup")
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
-    monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: resolved_index
+    )
     monkeypatch.chdir(target)
     return CliRunner().invoke(app, ["dev", "setup"])
 
@@ -236,6 +264,11 @@ def test_dev_setup_preserves_existing_v2_identity_exactly(
     assert config.identity.instance_role == "master"
     assert config.identity.derived_from_instance_id is None
     assert config.project.description == "keep me"
+    loaded = load_coordination_index(_index_path_for(target))
+    assert loaded.state == "ok"
+    assert loaded.index.families[0].family_id == config.identity.family_id
+    assert loaded.index.families[0].master_instance_id == config.identity.instance_id
+    assert not (managed / "runtime/projects.yml").exists()
 
 
 def test_dev_setup_rerun_preserves_generated_identity_and_bytes(
@@ -256,6 +289,13 @@ def test_dev_setup_rerun_preserves_generated_identity_and_bytes(
     assert second.exit_code == 0, second.stdout  # type: ignore[attr-defined]
     assert config_path.read_bytes() == first_bytes
     assert load_project_config(config_path).identity == first_config.identity
+    loaded = load_coordination_index(_index_path_for(target))
+    assert loaded.state == "ok"
+    assert len(loaded.index.families) == 1
+    assert len(loaded.index.families[0].instances) == 1
+    assert loaded.index.families[0].instances[0].instance_id == (
+        first_config.identity.instance_id
+    )
 
 
 def test_dev_setup_replaces_recognized_v1_with_fresh_v2(
@@ -373,3 +413,507 @@ def test_dev_setup_rejects_symlinked_project_yml_without_writing_through(
     assert result.exit_code != 0  # type: ignore[attr-defined]
     assert config_path.is_symlink()
     assert outside.read_bytes() == before
+
+
+def _legacy_v1_document(target: Path) -> str:
+    return (
+        "schema_version: 1\n"
+        "project:\n"
+        "  name: harpia\n"
+        "  description: legacy description\n"
+        f"  invocation_address: {target.resolve()}\n"
+        "stack:\n  id: null\n  catalog_version: null\n"
+        "harnesses: [OpenCode]\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n"
+    )
+
+
+def test_dev_setup_second_checkout_registers_derived_instance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    first_checkout = _checkout(tmp_path / "first")
+    second_checkout = _checkout(tmp_path / "second")
+
+    first = _invoke_dev_setup(first_checkout, managed, monkeypatch, index_path)
+    assert first.exit_code == 0, first.stdout  # type: ignore[attr-defined]
+    first_config = load_project_config(first_checkout / ".harpia/project.yml")
+
+    second = _invoke_dev_setup(second_checkout, managed, monkeypatch, index_path)
+    assert second.exit_code == 0, second.stdout  # type: ignore[attr-defined]
+    second_config = load_project_config(second_checkout / ".harpia/project.yml")
+
+    assert second_config.project.name == "harpia"
+    assert second_config.identity.family_name == "harpia"
+    assert second_config.identity.family_id == first_config.identity.family_id
+    assert second_config.identity.instance_id != first_config.identity.instance_id
+    assert second_config.identity.instance_role == "worktree"
+    assert (
+        second_config.identity.derived_from_instance_id
+        == first_config.identity.instance_id
+    )
+    loaded = load_coordination_index(index_path)
+    assert loaded.state == "ok"
+    assert len(loaded.index.families) == 1
+    family = loaded.index.families[0]
+    assert family.master_instance_id == first_config.identity.instance_id
+    assert {entry.instance_id for entry in family.instances} == {
+        first_config.identity.instance_id,
+        second_config.identity.instance_id,
+    }
+    assert not (managed / "runtime/projects.yml").exists()
+
+
+def test_dev_setup_legacy_v1_migrates_to_derived_when_family_known(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    first_checkout = _checkout(tmp_path / "first")
+    second_checkout = _checkout(tmp_path / "second")
+    first = _invoke_dev_setup(first_checkout, managed, monkeypatch, index_path)
+    assert first.exit_code == 0, first.stdout  # type: ignore[attr-defined]
+    first_config = load_project_config(first_checkout / ".harpia/project.yml")
+
+    config_path = second_checkout / ".harpia/project.yml"
+    config_path.parent.mkdir()
+    config_path.write_text(_legacy_v1_document(second_checkout), encoding="utf-8")
+
+    second = _invoke_dev_setup(second_checkout, managed, monkeypatch, index_path)
+
+    assert second.exit_code == 0, second.stdout  # type: ignore[attr-defined]
+    config = load_project_config(config_path)
+    assert config.identity.family_id == first_config.identity.family_id
+    assert config.identity.instance_role == "worktree"
+    assert config.identity.derived_from_instance_id == (
+        first_config.identity.instance_id
+    )
+    assert config.project.description == ""
+
+
+def test_dev_setup_multiple_harpia_families_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                master_instance_id="inst_" + "a" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        instance_role="master",
+                        locator=str((tmp_path / "a").resolve()),
+                    )
+                ],
+            ),
+            CoordinationFamily(
+                family_id="fam_" + "b" * 32,
+                family_name="harpia",
+                master_instance_id="inst_" + "b" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "b" * 32,
+                        instance_role="master",
+                        locator=str((tmp_path / "b").resolve()),
+                    )
+                ],
+            ),
+        ],
+    )
+    before = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code != 0  # type: ignore[attr-defined]
+    assert "multiple" in result.output.lower()  # type: ignore[attr-defined]
+    assert "2" in result.output  # type: ignore[attr-defined]
+    assert "nothing was written" in result.output.lower()  # type: ignore[attr-defined]
+    assert "rerun" in result.output.lower()  # type: ignore[attr-defined]
+    assert not (target / ".harpia/project.yml").exists()
+    assert index_path.read_bytes() == before
+
+
+def test_dev_setup_corrupt_index_proceeds_locally_and_preserves_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    index_path.write_text("schema_version: 2\nfamilies: [broken\n", encoding="utf-8")
+    before = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    assert "unavailable" in result.stdout  # type: ignore[attr-defined]
+    assert "index_corrupt" in result.stdout  # type: ignore[attr-defined]
+    assert "could not be read" in result.stdout  # type: ignore[attr-defined]
+    assert "valid" in result.stdout  # type: ignore[attr-defined]
+    assert "Next step" in result.stdout  # type: ignore[attr-defined]
+    assert "Registered" not in result.stdout  # type: ignore[attr-defined]
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.instance_role == "master"
+    assert index_path.read_bytes() == before
+
+
+def test_dev_setup_corrupt_index_preserves_existing_v2_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    index_path.write_text("schema_version: 99\nfamilies: []\n", encoding="utf-8")
+    before = index_path.read_bytes()
+    config_path = target / ".harpia/project.yml"
+    config_path.parent.mkdir()
+    config_path.write_text(_v2_document(), encoding="utf-8")
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    config = load_project_config(config_path)
+    assert config.identity.instance_id == "inst_" + "a" * 32
+    assert config.identity.family_id == "fam_" + "a" * 32
+    assert config.project.description == "keep me"
+    assert index_path.read_bytes() == before
+
+
+def _preserved_checkout(
+    tmp_path: Path,
+) -> tuple[Path, Path]:
+    target = _checkout(tmp_path / "harpia")
+    config_path = target / ".harpia/project.yml"
+    config_path.parent.mkdir()
+    config_path.write_text(_v2_document(), encoding="utf-8")
+    return target, config_path
+
+
+def test_dev_setup_preserved_v2_family_mismatch_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, config_path = _preserved_checkout(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "b" * 32,
+                family_name="harpia",
+                master_instance_id="inst_" + "a" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        instance_role="master",
+                        locator=str(target.resolve()),
+                    )
+                ],
+            )
+        ],
+    )
+    before_config = config_path.read_bytes()
+    before_index = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code != 0  # type: ignore[attr-defined]
+    assert config_path.read_bytes() == before_config
+    assert not (target / ".opencode/agents/architect.md").exists()
+    assert index_path.read_bytes() == before_index
+
+
+def test_dev_setup_preserved_v2_role_mismatch_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, config_path = _preserved_checkout(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                master_instance_id=None,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        instance_role="worktree",
+                        locator=str(target.resolve()),
+                    )
+                ],
+            )
+        ],
+    )
+    before_config = config_path.read_bytes()
+    before_index = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code != 0  # type: ignore[attr-defined]
+    assert config_path.read_bytes() == before_config
+    assert not (target / ".opencode/agents/architect.md").exists()
+    assert index_path.read_bytes() == before_index
+
+
+def test_dev_setup_preserved_v2_second_master_claim_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, config_path = _preserved_checkout(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                master_instance_id="inst_" + "b" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "b" * 32,
+                        instance_role="master",
+                        locator=str((tmp_path / "other").resolve()),
+                    )
+                ],
+            )
+        ],
+    )
+    before_config = config_path.read_bytes()
+    before_index = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code != 0  # type: ignore[attr-defined]
+    assert config_path.read_bytes() == before_config
+    assert not (target / ".opencode/agents/architect.md").exists()
+    assert index_path.read_bytes() == before_index
+
+
+def test_dev_setup_preserved_v2_duplicate_copy_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    original = _checkout(tmp_path / "original")
+
+    first = _invoke_dev_setup(original, managed, monkeypatch, index_path)
+    assert first.exit_code == 0, first.stdout  # type: ignore[attr-defined]
+
+    copy_root = tmp_path / "copy"
+    shutil.copytree(original, copy_root)
+    config_path = copy_root / ".harpia/project.yml"
+    before_config = config_path.read_bytes()
+    before_index = index_path.read_bytes()
+    architect = copy_root / ".opencode/agents/architect.md"
+    before_architect = architect.read_bytes() if architect.exists() else None
+
+    result = _invoke_dev_setup(copy_root, managed, monkeypatch, index_path)
+
+    assert result.exit_code != 0  # type: ignore[attr-defined]
+    assert config_path.read_bytes() == before_config
+    if before_architect is not None:
+        assert architect.read_bytes() == before_architect
+    assert index_path.read_bytes() == before_index
+
+
+def test_dev_setup_empty_family_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                master_instance_id=None,
+                instances=[],
+            )
+        ],
+    )
+    before = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code != 0  # type: ignore[attr-defined]
+    output = result.output.lower()  # type: ignore[attr-defined]
+    assert "no known instance" in output
+    assert "nothing was written" in output
+    assert "1" in result.output  # type: ignore[attr-defined]
+    assert "rerun" in output
+    assert not (target / ".harpia/project.yml").exists()
+    assert not (target / ".opencode/agents/architect.md").exists()
+    assert index_path.read_bytes() == before
+
+
+def test_dev_setup_subdir_locator_inside_current_root_heals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target, config_path = _preserved_checkout(tmp_path)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    subdir = target / "sub" / "deep"
+    subdir.mkdir(parents=True)
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                master_instance_id="inst_" + "a" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        instance_role="master",
+                        locator=str(subdir.resolve()),
+                    )
+                ],
+            )
+        ],
+    )
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    config = load_project_config(config_path)
+    assert config.identity.instance_id == "inst_" + "a" * 32
+    assert config.identity.family_id == "fam_" + "a" * 32
+    assert config.identity.instance_role == "master"
+    assert config.project.description == "keep me"
+    loaded = load_coordination_index(index_path)
+    assert loaded.state == "ok"
+    assert loaded.index.families[0].instances[0].locator == str(target.resolve())
+
+
+def test_dev_setup_leaves_pre_seeded_legacy_registry_byte_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    legacy = managed / "runtime" / "projects.yml"
+    legacy.parent.mkdir(parents=True)
+    seeded = b"projects:\n  - name: legacy-seed\n    address: /somewhere/legacy\n"
+    legacy.write_bytes(seeded)
+
+    result = _invoke_dev_setup(target, managed, monkeypatch)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    assert legacy.read_bytes() == seeded
+
+
+def test_dev_setup_q3_fallback_derives_from_smallest_known_instance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    smallest = "inst_" + "1" * 32
+    larger = "inst_" + "9" * 32
+    _seed_index(
+        index_path,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                master_instance_id=None,
+                instances=[
+                    CoordinationInstance(
+                        instance_id=larger,
+                        instance_role="worktree",
+                        locator=str((tmp_path / "larger").resolve()),
+                    ),
+                    CoordinationInstance(
+                        instance_id=smallest,
+                        instance_role="worktree",
+                        locator=str((tmp_path / "smaller").resolve()),
+                    ),
+                ],
+            )
+        ],
+    )
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.family_id == "fam_" + "a" * 32
+    assert config.identity.instance_role == "worktree"
+    assert config.identity.derived_from_instance_id == smallest
+    assert config.identity.instance_id not in {smallest, larger}
+
+
+def test_dev_setup_write_failure_reports_pending_without_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    index_path.write_text("schema_version: 2\nfamilies: []\n", encoding="utf-8")
+    original_replace = Path.replace
+
+    def failing_replace(self: Path, target_path: Path) -> Path:
+        if self.parent == index_path.parent and self.name.startswith("."):
+            raise OSError("injected coordination replace failure")
+        return original_replace(self, target_path)
+
+    monkeypatch.setattr(Path, "replace", failing_replace)
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    assert "pending" in result.stdout  # type: ignore[attr-defined]
+    assert "index_write_failed" in result.stdout  # type: ignore[attr-defined]
+    assert "could not be written" in result.stdout  # type: ignore[attr-defined]
+    assert "valid" in result.stdout  # type: ignore[attr-defined]
+    assert "Next step" in result.stdout  # type: ignore[attr-defined]
+    assert "Registered" not in result.stdout  # type: ignore[attr-defined]
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.instance_role == "master"
+    assert (target / ".opencode/agents/architect.md").is_file()
+    assert index_path.read_text(encoding="utf-8") == (
+        "schema_version: 2\nfamilies: []\n"
+    )
+
+
+def test_dev_setup_unsupported_schema_reports_unavailable_and_preserves_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    index_path = tmp_path / "coordination-index.yml"
+    index_path.write_text("schema_version: 3\nfamilies: []\n", encoding="utf-8")
+    before = index_path.read_bytes()
+
+    result = _invoke_dev_setup(target, managed, monkeypatch, index_path)
+
+    assert result.exit_code == 0, result.stdout  # type: ignore[attr-defined]
+    assert "unavailable" in result.stdout  # type: ignore[attr-defined]
+    assert "unsupported_schema_version" in result.stdout  # type: ignore[attr-defined]
+    assert "unsupported schema version" in result.stdout  # type: ignore[attr-defined]
+    assert index_path.read_bytes() == before
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.instance_role == "master"

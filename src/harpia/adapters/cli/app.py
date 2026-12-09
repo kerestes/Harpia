@@ -155,6 +155,30 @@ class TerminalInitInteraction(InitInteraction):
         # Secrets access follows the permissive project-policy default.
         return "allow"
 
+    def confirm_derived_instance(
+        self, family_name: str, master_locator: str | None, known_instances: int
+    ) -> bool:
+        if master_locator is not None:
+            typer.echo(
+                f"A project family named '{family_name}' is already known "
+                f"(master at {master_locator}, {known_instances} known "
+                "instance(s))."
+            )
+        else:
+            typer.echo(
+                f"A project family named '{family_name}' is already known "
+                f"({known_instances} known instance(s); master location is "
+                "not known)."
+            )
+        typer.echo(
+            "Yes creates this folder as a derived worktree instance of that family."
+        )
+        typer.echo("No cancels initialization and writes nothing.")
+        return typer.confirm(
+            "Is this folder a derived worktree instance of that family?",
+            default=False,
+        )
+
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
         typer.echo("\nSelected repository policy:")
 
@@ -273,6 +297,78 @@ class TerminalInitInteraction(InitInteraction):
         return [AgentModelDeclaration(agent=harness, model=model)]
 
 
+_DIAGNOSTIC_PHRASES = {
+    "index_corrupt": (
+        "the coordination index could not be read (it is corrupt or invalid)"
+    ),
+    "unsupported_schema_version": (
+        "the coordination index uses an unsupported schema version"
+    ),
+    "index_write_failed": "the coordination index could not be written",
+    "identity_family_mismatch": (
+        "the index already records this instance under a different family"
+    ),
+    "identity_role_mismatch": (
+        "the index already records this instance with a different role"
+    ),
+    "second_master_for_family": (
+        "the family already has a different master instance"
+    ),
+}
+
+_CONFLICT_DIAGNOSTICS = (
+    "identity_family_mismatch",
+    "identity_role_mismatch",
+    "second_master_for_family",
+)
+
+
+def _echo_coordination_state(
+    registered_message: str,
+    coordination: str,
+    diagnostic: str | None,
+    *,
+    retry_on_rerun: bool = False,
+) -> None:
+    if coordination == "registered":
+        typer.echo(registered_message)
+        return
+    phrase = _DIAGNOSTIC_PHRASES.get(
+        diagnostic or "", "coordination registration did not complete"
+    )
+    if coordination == "unavailable":
+        next_step = (
+            "repair or remove the coordination index; rerunning dev setup "
+            "will retry coordination"
+            if retry_on_rerun
+            else "repair or remove the coordination index; this instance "
+            "will not be registered automatically"
+        )
+    elif diagnostic == "index_write_failed":
+        next_step = (
+            "make the coordination index location writable; rerunning dev "
+            "setup will retry coordination"
+            if retry_on_rerun
+            else "make the coordination index location writable; this "
+            "instance will not be registered automatically"
+        )
+    elif diagnostic in _CONFLICT_DIAGNOSTICS:
+        next_step = (
+            "reconcile this instance with the coordination index manually; "
+            "the instance will not be adopted automatically"
+        )
+    else:
+        next_step = (
+            "reconcile the instance copies manually; the instance will not "
+            "be adopted automatically"
+        )
+    detail = f" [{diagnostic}]" if diagnostic else ""
+    typer.echo(
+        f"The local result is valid and usable; central coordination is "
+        f"{coordination}: {phrase}{detail}. Next step: {next_step}."
+    )
+
+
 @app.callback(invoke_without_command=True)
 def command_group(
     context: typer.Context,
@@ -309,9 +405,12 @@ def dev_setup() -> None:
         typer.echo(f"Developer setup failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"Prepared Harpia contributor checkout at {result.address}")
-    typer.echo(
+    _echo_coordination_state(
         f"Registered project with Harpia core ({len(result.agent_ids)} curated agents, "
-        f"{len(result.skill_ids)} skills)."
+        f"{len(result.skill_ids)} skills).",
+        result.coordination,
+        result.coordination_diagnostic,
+        retry_on_rerun=True,
     )
     for path in result.preserved_files:
         typer.echo(f"Preserved existing Harpia target: {path}")
@@ -331,8 +430,11 @@ def init() -> None:
         typer.echo(f"Initialization failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"Initialized {result.project.project.name} at {result.address}")
-    typer.echo(
-        f"Registered project with Harpia core ({len(result.project.agents)} agent(s))."
+    _echo_coordination_state(
+        f"Registered project with Harpia core ({len(result.project.agents)} agent(s)).",
+        result.coordination,
+        result.coordination_diagnostic,
+        retry_on_rerun=False,
     )
     if result.adoption_mode:
         typer.echo(

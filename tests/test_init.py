@@ -6,6 +6,12 @@ from typing import Literal
 import pytest
 import yaml
 
+from harpia.config.coordination_index import (
+    CoordinationFamily,
+    CoordinationIndex,
+    CoordinationInstance,
+    load_coordination_index,
+)
 from harpia.config.project_config import (
     AgentModelDeclaration,
     DockerPolicy,
@@ -13,7 +19,6 @@ from harpia.config.project_config import (
     Permission,
     load_project_config,
 )
-from harpia.config.project_registry import load_registry, registry_path
 from harpia.engine.use_cases.initialize_project import (
     InitializationConflict,
     InitializationError,
@@ -45,16 +50,26 @@ class Interaction(InitInteraction):
         name: str = "demo",
         confirm: bool = True,
         confirm_degradations: bool = True,
+        derived: bool = True,
     ) -> None:
         self.name = name
         self.confirm = confirm
         self.degradation_confirmation = confirm_degradations
+        self.derived = derived
+        self.derived_questions: list[tuple[str, str | None, int]] = []
         self.events: list[str] = []
         self.messages: list[str] = []
 
     def ask_repository_name(self) -> str:
         self.events.append("name")
         return self.name
+
+    def confirm_derived_instance(
+        self, family_name: str, master_locator: str | None, known_instances: int
+    ) -> bool:
+        self.events.append("derived-confirmation")
+        self.derived_questions.append((family_name, master_locator, known_instances))
+        return self.derived
 
     def choose_filesystem_outside_read_policy(
         self,
@@ -108,12 +123,27 @@ class Interaction(InitInteraction):
 
 
 @pytest.fixture(autouse=True)
-def canonical_managed_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+def isolated_coordination_index(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Path:
+    # An isolated managed root still exists so tests can prove the legacy
+    # registry under it stays absent; the coordination index is the seam
+    # init actually uses now.
     managed = tmp_path / "managed"
     managed.mkdir()
+    index_path = tmp_path / "durable" / "coordination-index.yml"
     module = importlib.import_module("harpia.engine.use_cases.initialize_project")
-    monkeypatch.setattr(module, "managed_installation_path", lambda: managed)
-    return managed
+    monkeypatch.setattr(module, "coordination_index_path", lambda: index_path)
+    return index_path
+
+
+def _seed_family(index_path: Path, family: CoordinationFamily) -> None:
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index = CoordinationIndex(schema_version=2, families=[family])
+    index_path.write_text(
+        yaml.safe_dump(index.model_dump(mode="json"), sort_keys=False),
+        encoding="utf-8",
+    )
 
 
 def request(
@@ -128,7 +158,9 @@ def request(
     )
 
 
-def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) -> None:
+def test_init_writes_valid_metadata_context_and_core_snapshot(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / ".gitignore").write_text("", encoding="utf-8")
@@ -183,7 +215,18 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(tmp_path: Path) ->
         "design-reviewer",
     ):
         assert not (native_agents / f"{agent_id}.md").exists()
-    assert "agent:model" in (tmp_path / "managed/runtime/projects.yml").read_text()
+    assert result.coordination == "registered"
+    assert result.coordination_diagnostic is None
+    assert "derived-confirmation" not in interaction.events
+    loaded = load_coordination_index(isolated_coordination_index)
+    assert loaded.state == "ok"
+    assert len(loaded.index.families) == 1
+    family = loaded.index.families[0]
+    assert family.family_id == config.identity.family_id
+    assert family.family_name == "demo"
+    assert family.master_instance_id == config.identity.instance_id
+    assert family.instances[0].locator == str(target.resolve())
+    assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
 def test_init_materializes_context_and_task_bootstrap_without_active_task(
@@ -285,6 +328,7 @@ def test_init_installs_adopter_as_entry_agent_for_existing_code(tmp_path: Path) 
 def test_adoption_init_respects_planner_degradation_confirmation(
     tmp_path: Path,
     confirm_degradations: bool,
+    isolated_coordination_index: Path,
 ) -> None:
     target = tmp_path / "existing"
     target.mkdir()
@@ -311,6 +355,7 @@ def test_adoption_init_respects_planner_degradation_confirmation(
             initialize_project(request_value)
         assert "degradation-confirmation" in interaction.events
         assert not (target / ".harpia").exists()
+        assert not isolated_coordination_index.exists()
         assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
@@ -422,35 +467,62 @@ def test_init_rejects_public_managed_root_override() -> None:
         )  # type: ignore[call-arg]
 
 
-def test_registry_failure_rolls_back_generated_project_files(
-    tmp_path: Path, canonical_managed_root: Path
+def test_corrupt_coordination_index_still_succeeds_locally_as_unavailable(
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / ".gitignore").write_text("", encoding="utf-8")
-    (canonical_managed_root / "runtime").write_text("not-a-directory", encoding="utf-8")
+    isolated_coordination_index.parent.mkdir(parents=True)
+    corrupt = b"schema_version: 2\nfamilies: \xff\n"
+    isolated_coordination_index.write_bytes(corrupt)
 
-    with pytest.raises(InitializationError, match="rolled back"):
-        initialize_project(request(tmp_path, target, Interaction()))
+    result = initialize_project(request(tmp_path, target, Interaction()))
 
-    assert not (target / ".harpia").exists()
-    assert not (target / "AGENTS.md").exists()
+    assert result.coordination == "unavailable"
+    assert result.coordination_diagnostic == "index_corrupt"
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.schema_version == 2
+    assert config.identity.instance_role == "master"
+    assert (target / "AGENTS.md").is_file()
+    assert isolated_coordination_index.read_bytes() == corrupt
+    assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
-def test_invalid_registry_encoding_is_reported_as_initialization_error(
-    tmp_path: Path, canonical_managed_root: Path
+def test_coordination_write_failure_is_pending_without_rollback(
+    tmp_path: Path,
+    isolated_coordination_index: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / ".gitignore").write_text("", encoding="utf-8")
-    runtime = canonical_managed_root / "runtime"
-    runtime.mkdir()
-    (runtime / "projects.yml").write_bytes(b"projects: \xff\n")
+    isolated_coordination_index.parent.mkdir(parents=True, exist_ok=True)
+    isolated_coordination_index.write_text(
+        "schema_version: 2\nfamilies: []\n", encoding="utf-8"
+    )
+    original_replace = Path.replace
 
-    with pytest.raises(InitializationError, match="Invalid Harpia project registry"):
-        initialize_project(request(tmp_path, target, Interaction()))
+    def failing_replace(self: Path, target_path: Path) -> Path:
+        if (
+            self.parent == isolated_coordination_index.parent
+            and self.name.startswith(".")
+        ):
+            raise OSError("injected coordination replace failure")
+        return original_replace(self, target_path)
 
-    assert not (target / ".harpia").exists()
+    monkeypatch.setattr(Path, "replace", failing_replace)
+
+    result = initialize_project(request(tmp_path, target, Interaction()))
+
+    assert result.coordination == "pending"
+    assert result.coordination_diagnostic == "index_write_failed"
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.instance_role == "master"
+    assert (target / "AGENTS.md").is_file()
+    assert isolated_coordination_index.read_text(encoding="utf-8") == (
+        "schema_version: 2\nfamilies: []\n"
+    )
 
 
 @pytest.mark.parametrize("failure_name", ["current_state.md", "AGENTS.md"])
@@ -478,33 +550,39 @@ def test_init_rolls_back_project_files_when_materialization_fails(
 
 
 def test_init_reports_deterministic_recovery_paths_when_rollback_fails(
-    tmp_path: Path, canonical_managed_root: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
     (target / ".gitignore").write_text("", encoding="utf-8")
-    (canonical_managed_root / "runtime").write_text("not-a-directory", encoding="utf-8")
     module = importlib.import_module("harpia.scaffolding.writer")
+    original_write = module._write_file
     original_remove = module._remove_created_file
+
+    def fail_at_agents(transaction, path: Path, content: str) -> None:
+        if path.name == "AGENTS.md":
+            raise OSError("injected write failure")
+        original_write(transaction, path, content)
 
     def fail_rollback(path: Path) -> None:
         if path.name == "project.yml":
             raise OSError("injected rollback failure")
         original_remove(path)
 
+    monkeypatch.setattr(module, "_write_file", fail_at_agents)
     monkeypatch.setattr(module, "_remove_created_file", fail_rollback)
 
     with pytest.raises(InitializationError) as raised:
         initialize_project(request(tmp_path, target, Interaction()))
 
     message = str(raised.value)
-    assert "recovery paths:" in message
+    assert "Recovery paths:" in message
     assert str(target / ".harpia" / "project.yml") in message
     assert not (target / ".harpia" / "context").exists()
 
 
 def test_rejecting_policy_confirmation_performs_no_writes(
-    tmp_path: Path, canonical_managed_root: Path
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
@@ -514,11 +592,11 @@ def test_rejecting_policy_confirmation_performs_no_writes(
         initialize_project(request(tmp_path, target, Interaction(confirm=False)))
 
     assert not (target / ".harpia").exists()
-    assert not (canonical_managed_root / "runtime" / "projects.yml").exists()
+    assert not isolated_coordination_index.exists()
 
 
 def test_repositories_keep_different_policy_snapshots(
-    tmp_path: Path, canonical_managed_root: Path
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     first = tmp_path / "first"
     second = tmp_path / "second"
@@ -542,11 +620,13 @@ def test_repositories_keep_different_policy_snapshots(
     assert first_policy is not None and second_policy is not None
     assert first_policy.git.local_mutations == "allow"
     assert second_policy.git.local_mutations == "deny"
-    snapshot = load_registry(registry_path(canonical_managed_root))
-    assert [item.policy.git.local_mutations for item in snapshot.projects] == [
-        "allow",
-        "deny",
-    ]
+    loaded = load_coordination_index(isolated_coordination_index)
+    assert loaded.state == "ok"
+    assert {family.family_name for family in loaded.index.families} == {
+        "first",
+        "second",
+    }
+    assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
 def test_init_with_no_model_sources_emits_no_reviewer_model_or_decider_agent(
@@ -605,7 +685,9 @@ def test_task_templates_expose_matching_signature_contract() -> None:
     assert lifecycle == {"events": []}
 
 
-def test_hard_conflicts_stop_before_any_interaction(tmp_path: Path) -> None:
+def test_hard_conflicts_stop_before_any_interaction(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
     for conflict in (".harpia", "CLAUDE.md"):
         target = tmp_path / conflict.replace("/", "_")
         target.mkdir()
@@ -618,6 +700,7 @@ def test_hard_conflicts_stop_before_any_interaction(tmp_path: Path) -> None:
         with pytest.raises(InitializationConflict):
             initialize_project(request(tmp_path, target, interaction))
         assert interaction.events == []
+        assert not isolated_coordination_index.exists()
         assert not (tmp_path / "managed/runtime/projects.yml").exists()
 
 
@@ -642,7 +725,7 @@ def test_existing_project_content_installs_adoption_and_context_agents(
 
 
 def test_declined_existing_agents_replacement_aborts_without_writes(
-    tmp_path: Path,
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
@@ -658,11 +741,11 @@ def test_declined_existing_agents_replacement_aborts_without_writes(
 
     assert native.read_text(encoding="utf-8") == "user reviewer"
     assert not (target / ".harpia").exists()
-    assert not (tmp_path / "managed/runtime/projects.yml").exists()
+    assert not isolated_coordination_index.exists()
 
 
-def test_declined_agents_file_replacement_leaves_project_and_registry_unchanged(
-    tmp_path: Path,
+def test_declined_agents_file_replacement_leaves_project_and_index_unchanged(
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
@@ -676,12 +759,23 @@ def test_declined_agents_file_replacement_leaves_project_and_registry_unchanged(
 
     assert agents.read_bytes() == b"operator-owned\x00content"
     assert not (target / ".harpia").exists()
-    assert not (tmp_path / "managed/runtime/projects.yml").exists()
+    assert not isolated_coordination_index.exists()
 
 
-def test_registry_failure_restores_confirmed_replacements_and_modes(
-    tmp_path: Path, canonical_managed_root: Path
+def test_coordination_failure_keeps_confirmed_replacements_and_modes(
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
+    from harpia.config.resources import resource_root
+
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    (clean / "main.py").write_text("owned source", encoding="utf-8")
+    initialize_project(request(tmp_path, clean, Interaction()))
+    expected_agents = (
+        resource_root() / "templates" / "project" / "AGENTS.md"
+    ).read_bytes()
+    expected_reviewer = (clean / ".opencode/agents/reviewer.md").read_bytes()
+
     target = tmp_path / "project"
     target.mkdir()
     (target / "main.py").write_text("owned source", encoding="utf-8")
@@ -696,22 +790,27 @@ def test_registry_failure_restores_confirmed_replacements_and_modes(
     native_mode = native.stat().st_mode & 0o777
     unrelated = target / ".opencode/settings.json"
     unrelated.write_bytes(b'{"keep": true}')
-    (canonical_managed_root / "runtime").write_text("not-a-directory", encoding="utf-8")
+    isolated_coordination_index.parent.mkdir(parents=True, exist_ok=True)
+    corrupt = b"families: [broken\n"
+    isolated_coordination_index.write_bytes(corrupt)
 
-    with pytest.raises(InitializationError, match="rolled back"):
-        initialize_project(request(tmp_path, target, Interaction()))
+    result = initialize_project(request(tmp_path, target, Interaction()))
 
-    assert agents.read_bytes() == b"original instructions\x00"
+    assert result.coordination == "unavailable"
+    assert result.coordination_diagnostic == "index_corrupt"
+    assert agents.read_bytes() == expected_agents
     assert agents.stat().st_mode & 0o777 == agents_mode
-    assert native.read_bytes() == b"original reviewer"
+    assert native.read_bytes() == expected_reviewer
     assert native.stat().st_mode & 0o777 == native_mode
     assert unrelated.read_bytes() == b'{"keep": true}'
     assert (target / "main.py").read_text(encoding="utf-8") == "owned source"
-    assert not (target / ".harpia").exists()
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.identity.instance_role == "master"
+    assert isolated_coordination_index.read_bytes() == corrupt
 
 
 def test_init_rejects_confirmed_harness_replacement_through_symlink_parent(
-    tmp_path: Path,
+    tmp_path: Path, isolated_coordination_index: Path
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
@@ -737,7 +836,7 @@ def test_init_rejects_confirmed_harness_replacement_through_symlink_parent(
         ".opencode",
         "redirected-harness",
     }
-    assert not (tmp_path / "managed/runtime/projects.yml").exists()
+    assert not isolated_coordination_index.exists()
 
 
 @pytest.mark.parametrize(
@@ -784,3 +883,273 @@ def test_init_inventory_survives_later_stack_implementation(
     )
     assert "backend-developer" in inventory
     assert "python" in inventory["reviewer"].required_skill_ids
+
+
+def test_init_derives_worktree_instance_when_known_family_confirmed(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for target in (first, second):
+        target.mkdir()
+        (target / ".gitignore").write_text("", encoding="utf-8")
+
+    first_result = initialize_project(request(tmp_path, first, Interaction("demo")))
+    master = first_result.project.identity
+
+    interaction = Interaction("demo", derived=True)
+    result = initialize_project(request(tmp_path, second, interaction))
+
+    assert interaction.events[1] == "derived-confirmation"
+    assert interaction.derived_questions == [
+        ("demo", str(first.resolve()), 1)
+    ]
+    identity = result.project.identity
+    assert identity.family_id == master.family_id
+    assert identity.instance_id != master.instance_id
+    assert identity.instance_role == "worktree"
+    assert identity.derived_from_instance_id == master.instance_id
+    assert identity.family_name == "demo"
+    config = load_project_config(second / ".harpia/project.yml")
+    assert config.identity == identity
+    assert (second / ".harpia/context/index.md").is_file()
+    assert result.coordination == "registered"
+    assert result.coordination_diagnostic is None
+    loaded = load_coordination_index(isolated_coordination_index)
+    assert len(loaded.index.families) == 1
+    family = loaded.index.families[0]
+    assert family.master_instance_id == master.instance_id
+    assert {entry.instance_id for entry in family.instances} == {
+        master.instance_id,
+        identity.instance_id,
+    }
+
+
+def test_init_declined_derivation_fails_before_writes_and_keeps_index(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for target in (first, second):
+        target.mkdir()
+        (target / ".gitignore").write_text("", encoding="utf-8")
+    initialize_project(request(tmp_path, first, Interaction("demo")))
+    before = isolated_coordination_index.read_bytes()
+
+    with pytest.raises(InitializationError, match="derived"):
+        initialize_project(
+            request(tmp_path, second, Interaction("demo", derived=False))
+        )
+
+    assert not (second / ".harpia").exists()
+    assert not (second / "AGENTS.md").exists()
+    assert isolated_coordination_index.read_bytes() == before
+
+
+def test_init_multiple_same_name_families_fails_before_writes(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    index_path = isolated_coordination_index
+    index_path.parent.mkdir(parents=True)
+    index = CoordinationIndex(
+        schema_version=2,
+        families=[
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="demo",
+                master_instance_id="inst_" + "a" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        instance_role="master",
+                        locator=str((tmp_path / "a").resolve()),
+                    )
+                ],
+            ),
+            CoordinationFamily(
+                family_id="fam_" + "b" * 32,
+                family_name="demo",
+                master_instance_id="inst_" + "b" * 32,
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "b" * 32,
+                        instance_role="master",
+                        locator=str((tmp_path / "b").resolve()),
+                    )
+                ],
+            ),
+        ],
+    )
+    index_path.write_text(
+        yaml.safe_dump(index.model_dump(mode="json"), sort_keys=False),
+        encoding="utf-8",
+    )
+    before = index_path.read_bytes()
+    interaction = Interaction("demo", derived=True)
+
+    with pytest.raises(InitializationError, match="multiple") as raised:
+        initialize_project(request(tmp_path, target, interaction))
+
+    message = str(raised.value)
+    assert "2" in message
+    assert "Nothing was written" in message
+    assert "different repository name" in message
+    assert "derived-confirmation" not in interaction.events
+    assert not (target / ".harpia").exists()
+    assert index_path.read_bytes() == before
+
+
+def test_init_name_differing_only_by_case_creates_new_family(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for target in (first, second):
+        target.mkdir()
+        (target / ".gitignore").write_text("", encoding="utf-8")
+    first_result = initialize_project(request(tmp_path, first, Interaction("demo")))
+
+    interaction = Interaction("Demo", derived=True)
+    result = initialize_project(request(tmp_path, second, interaction))
+
+    assert "derived-confirmation" not in interaction.events
+    assert result.project.identity.family_id != first_result.project.identity.family_id
+    assert result.project.identity.instance_role == "master"
+    assert result.project.identity.family_name == "Demo"
+    loaded = load_coordination_index(isolated_coordination_index)
+    assert {family.family_name for family in loaded.index.families} == {
+        "demo",
+        "Demo",
+    }
+
+
+def test_init_without_interaction_fails_before_writes_when_derivation_required(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    _seed_family(
+        isolated_coordination_index,
+        CoordinationFamily(
+            family_id="fam_" + "a" * 32,
+            family_name="demo",
+            master_instance_id="inst_" + "a" * 32,
+            instances=[
+                CoordinationInstance(
+                    instance_id="inst_" + "a" * 32,
+                    instance_role="master",
+                    locator=str((tmp_path / "master").resolve()),
+                )
+            ],
+        ),
+    )
+    before = isolated_coordination_index.read_bytes()
+    global_path = tmp_path / "global.yml"
+    global_path.write_text(GLOBAL, encoding="utf-8")
+
+    with pytest.raises(InitializationError, match="derivation confirmation") as raised:
+        initialize_project(
+            InitializeProjectRequest(
+                project_root=target,
+                repository_name="demo",
+                global_config_path=global_path,
+            )
+        )
+
+    assert "confirm_derived_instance" in str(raised.value)
+
+    assert not (target / ".harpia").exists()
+    assert isolated_coordination_index.read_bytes() == before
+
+
+def test_init_derived_from_falls_back_to_smallest_known_instance(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    smallest = "inst_" + "1" * 32
+    larger = "inst_" + "9" * 32
+    _seed_family(
+        isolated_coordination_index,
+        CoordinationFamily(
+            family_id="fam_" + "a" * 32,
+            family_name="demo",
+            master_instance_id=None,
+            instances=[
+                CoordinationInstance(
+                    instance_id=larger,
+                    instance_role="worktree",
+                    locator=str((tmp_path / "larger").resolve()),
+                ),
+                CoordinationInstance(
+                    instance_id=smallest,
+                    instance_role="worktree",
+                    locator=str((tmp_path / "smaller").resolve()),
+                ),
+            ],
+        ),
+    )
+
+    # Seed a second family entry through a fresh dump so the index holds
+    # exactly the seeded family above (helper writes one family).
+    interaction = Interaction("demo", derived=True)
+    result = initialize_project(request(tmp_path, target, interaction))
+
+    assert interaction.derived_questions == [("demo", None, 2)]
+    assert result.project.identity.family_id == "fam_" + "a" * 32
+    assert result.project.identity.instance_role == "worktree"
+    assert result.project.identity.derived_from_instance_id == smallest
+
+
+def test_init_empty_family_fails_before_writes_without_asking(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    _seed_family(
+        isolated_coordination_index,
+        CoordinationFamily(
+            family_id="fam_" + "a" * 32,
+            family_name="demo",
+            master_instance_id=None,
+            instances=[],
+        ),
+    )
+    before = isolated_coordination_index.read_bytes()
+    interaction = Interaction("demo", derived=True)
+
+    with pytest.raises(InitializationError, match="no known instance") as raised:
+        initialize_project(request(tmp_path, target, interaction))
+
+    message = str(raised.value)
+    assert "1" in message
+    assert "Nothing was written" in message
+    assert "different repository name" in message
+    assert "derived-confirmation" not in interaction.events
+    assert interaction.derived_questions == []
+    assert not (target / ".harpia").exists()
+    assert not (target / "AGENTS.md").exists()
+    assert isolated_coordination_index.read_bytes() == before
+
+
+def test_init_leaves_pre_seeded_legacy_registry_byte_untouched(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    legacy = tmp_path / "managed" / "runtime" / "projects.yml"
+    legacy.parent.mkdir(parents=True)
+    seeded = b"projects:\n  - name: legacy-seed\n    address: /somewhere/legacy\n"
+    legacy.write_bytes(seeded)
+
+    result = initialize_project(request(tmp_path, target, Interaction()))
+
+    assert result.coordination == "registered"
+    assert legacy.read_bytes() == seeded
