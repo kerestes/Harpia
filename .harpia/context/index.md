@@ -12,6 +12,7 @@ concise, and maintained by the owner of each document; it is not a chronology.
 | `architecture.md` | Runtime boundaries, ownership, and request flow | Architecture maintainers |
 | `modules.md` | Responsibilities and stable entrypoints | Module maintainers |
 | `decisions.md` | Approved decisions and unresolved questions | Operator/architect |
+| `objectives.md` | Concise project/task objectives and risk areas for decision providers | Operator/architect |
 
 Start with `current_state.md`, then follow the relevant core documents. Replace
 stale current-state facts instead of appending activity history.
@@ -28,7 +29,7 @@ purpose, owner, creation condition, and evidence in its handoff.
 ## Context document catalog
 
 The catalog guides selective context routing; it is not an initialization
-manifest. Initialization creates only the four core documents marked **Core**.
+manifest. Initialization creates only the five core documents marked **Core**.
 The context-reviewer may create an optional document when its verified facts
 are substantial, stable, distinct from existing owners, and useful to load only
 for relevant work. Prefer updating an existing candidate over creating a
@@ -42,6 +43,7 @@ out of optional context files.
 | `architecture.md` | Runtime boundaries, ownership, and request flow | Always; record system structure and boundaries | Core |
 | `modules.md` | Responsibilities and stable module entrypoints | Always; map implemented modules | Core |
 | `decisions.md` | Approved decisions and unresolved questions | Always; record governing choices | Core |
+| `objectives.md` | Concise project/task objectives and risk areas for decision providers | Always; record operator-confirmed objectives and risk areas | Core |
 | `feature_map.md` | User-facing capabilities and navigation to their owners | When capabilities need a dedicated map beyond module ownership | Not created |
 | `api.md` | API contracts, schemas, integration boundaries, and compatibility promises | When API facts are substantial and cross-cutting | Not created |
 | `db.md` | Database schema, storage structures, and database operations | When a database has substantial stable facts | Not created |

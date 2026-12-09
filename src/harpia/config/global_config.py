@@ -77,10 +77,13 @@ class DeciderSettings(BaseModel):
         return self
 
 
+HarnessName = Literal["OpenCode", "Claude Code", "Codex"]
+
+
 class HarnessSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: Literal["OpenCode", "Claude Code", "Codex"]
+    name: HarnessName
     model_preferences: list[str] = Field(max_length=3)
 
     @field_validator("model_preferences")

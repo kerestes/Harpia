@@ -17,6 +17,8 @@ from pydantic import (
     model_validator,
 )
 
+from .global_config import HarnessName
+
 Permission = Literal["allow", "approve", "deny"]
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _FAMILY_ID = re.compile(r"fam_[0-9a-f]{32}\Z")
@@ -103,15 +105,15 @@ class ProjectPolicy(BaseModel):
 class AgentModelDeclaration(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    agent: str = Field(min_length=1)
+    agent: HarnessName
     model: str = Field(min_length=1)
 
-    @field_validator("agent", "model")
+    @field_validator("model")
     @classmethod
     def validate_identifier(cls, value: str) -> str:
         normalized = value.strip()
         if not normalized or any(char.isspace() for char in normalized):
-            raise ValueError("agent and model identifiers must not contain whitespace")
+            raise ValueError("model identifiers must not contain whitespace")
         return normalized
 
 

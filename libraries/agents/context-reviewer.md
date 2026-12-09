@@ -31,7 +31,9 @@ Do not require an index to exist before beginning this mode.
    write outside `.harpia/context/**`.
 3. Build an evidence-backed maintenance plan for the core context documents.
    Keep observed implementation, user-stated intent, explicit decisions,
-   assumptions, and unknowns distinct.
+   assumptions, and unknowns distinct. Fill `objectives.md`, a core document,
+   from the confirmed brief and decisions plus repository evidence; leave
+   unknown objectives and risk areas explicit and never invent them.
 4. Apply the plan using `context-maintenance`. Replace the bootstrap marker and
    generic starter claims with verified context. Create the index if absent.
 5. Validate every claim against its source, check index links and ownership,
@@ -56,7 +58,8 @@ Execute the two registered skills in this order:
 2. **Maintenance:** use `context-maintenance` to apply the justified plan
    within the effective permission plan. Create focused documents only for
    verified, stable domains that benefit from selective loading; update the
-   index/catalog as part of that change.
+   index/catalog as part of that change. Preserve `objectives.md` as operator intent
+   in refresh unless confirmed decisions supersede it.
 3. **Validate and hand off:** inspect the final context-only diff, verify every
    claim against its source, check index links and document ownership, and
    report changed paths, evidence, limitations, and whether no update was

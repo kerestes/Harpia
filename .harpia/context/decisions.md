@@ -435,6 +435,32 @@
   events, incomplete keyword-bound test coverage, and non-normalized archived
   origin metadata. The README scope expansion was declined; exact findings and
   disposition are in `.harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md`.
+- Enrich `select_gates` with per-gate scope/guardrail questions derived from
+  the canonical gate descriptions (data in the use case, because `AgentEntry`
+  carries no description), and append at most 4096 characters from the fixed
+  `.harpia/context/objectives.md` after the signed header, with a separator
+  guard so the excerpt never fuses with the closing `---`. Missing, empty,
+  unreadable, invalid, symlinked (including symlink loops), or non-regular
+  objectives fall back to header-only state and never fail or pend selection;
+  only that fixed file is read, so the task body and credentials are never
+  included. Existing `yes`/`no`/`unclear`/`pending` semantics are unchanged.
+- Use one shared reviewer-model assignment for `harpia init`, `harpia dev
+  setup`, and `implement_stack`: project declarations win over installation
+  preferences, one model is shared by both reviewers when only one source
+  model exists, and the field is omitted when neither source exists. More
+  than two selected models keep the shared helper's `ValueError` semantics
+  used by the init path; `dev setup` and `implement_stack` slice installation
+  preferences to the first two (`[:2]`) at their pass-through points only, so
+  valid three-preference installations gain no new failure mode there. Only
+  `reviewer`/`reviewer-2` receive a model; no other agent does.
+- In `implement_stack`, bind project snapshot models to the materialization
+  harness: filter declarations by `declaration.agent == harness` (the
+  installation-wide global harness) before precedence resolution. A snapshot
+  declared for another harness falls back to installation preferences sliced
+  `[:2]`, or omits `model` when no source exists, so a model ID captured
+  under one harness is never emitted into another harness's reviewer
+  definitions. Model IDs remain opaque; no per-harness format/catalog
+  validation or namespace translation is added.
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
   `directory` and `description`, while the project-independent
   `list_stack_catalog` and `check_stack_compatibility` tools expose catalog
@@ -484,7 +510,12 @@
   experiment artifacts, future tasks, or temporary workspaces; it does not gain
   production implementation authority.
 - Keep the context index as the authoritative catalog for optional context
-  documents. Initialization creates only the four core documents marked Core.
+  documents. Initialization creates the five core documents marked Core
+  (`current_state.md`, `architecture.md`, `modules.md`, `decisions.md`,
+  `objectives.md`); this supersedes the previous four-core wording.
+  `objectives.md` is created by `harpia init` from template and
+  bootstrapped/maintained by the `context-reviewer` like other core
+  documents.
   The context-reviewer owns optional-document routing and may add a catalog
   entry and create a focused document in one maintenance pass when verified
   facts are stable, substantial, distinct, and useful to load selectively; no
@@ -848,6 +879,21 @@
   declarations in the consolidated agent materializer. Other agents may address
   them separately, but that work is outside this task and is not evidence of
   correction.
+
+- `C-01` (`HARPIA-GATE-SELECTION-CONTEXT-012`, Medium, pre-existing) is
+  fixed by `HARPIA-GATE-SELECTION-CONTEXT-012-CORR-002`:
+  `AgentModelDeclaration.agent` is now the single-sourced closed
+  `HarnessName` literal (`"OpenCode"` / `"Claude Code"` / `"Codex"`) shared
+  with `HarnessSettings.name`; the no-whitespace validator applies only to
+  `model`. Claude Code declarations now construct, load from `project.yml`,
+  round-trip the registry, are accepted by init, and the F-02 matching
+  filter/precedence is reachable for Claude (covered by deterministic tests,
+  all directed mismatch pairs except the recorded OpenCode->Codex residual).
+  Accepted residual `K-01` (Low, operator-accepted 2026-12-09): the closed
+  literal narrows acceptance versus the pre-change schema — non-canonical
+  hand-edited `agent` spellings (lowercase/padded) now hard-fail closed, and
+  a registry entry carrying one blocks registration until hand-fixed;
+  machine-generated values are unaffected (always canonical).
 
 ## Open
 

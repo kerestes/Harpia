@@ -15,8 +15,11 @@ read-only `decide_stack` and `check_stack_compatibility` use cases, and their
 MCP adapters are implemented. The `implement_stack` engine/MCP workflow
 validates explicit approved stack plans, always includes the canonical agents
 and skills, and materializes them only for the harness named by the
-installation-wide global configuration. It merges the project agent inventory
-through bounded writes.
+installation-wide global configuration. Reviewer definitions receive the
+shared project-over-installation model assignment (project snapshot filtered
+to that harness, installation preferences sliced to two); other agents
+receive no model. It merges the project agent inventory through bounded
+writes.
   Complete stack compatibility
 approval and application-source generation remain unimplemented. A strict
 73-resource skill library, typed composition boundary, and direct native skill
@@ -304,7 +307,9 @@ materialization path are implemented separately from initialization.
   supported harness directories are starter entries; any other root content
   selects adoption mode without inferring a stack. Both modes write validated
   schema-version-2 `.harpia/project.yml` with the decided master or derived
-  identity (`create_project_identity`) and the context/task skeleton, plus the
+  identity (`create_project_identity`) and the five-core context/task skeleton
+  (including scaffolded `objectives.md`, packaged as a template and
+  bootstrapped/maintained by the context-reviewer), plus the
   context-reviewer and independent reviewer pair. Starter-only projects
   materialize planner as the primary onboarding agent; projects with existing
   code materialize adopter as primary. `harpia init` does not materialize
@@ -339,7 +344,9 @@ materialization path are implemented separately from initialization.
   curated eleven-agent contributor profile—including user-facing `architect`
   and `concept-tester`, delegated implementation/reviewer roles, all five
   optional gates, and excluding `adopter`/`planner`—and its registry-backed
-  skills for the selected harness, then registers best-effort in the central
+  skills for the selected harness; `reviewer`/`reviewer-2` receive the shared assignment from installation
+  preferences sliced `[:2]` (one model shared when only one exists, omitted
+  when none), and no other agent receives a model. It then registers best-effort in the central
   coordination index, reporting `coordination`/`coordination_diagnostic`; no
   registration outcome rolls back local files. Preserved-v2 conflicts fail
   before writes: the same `instance_id` indexed under a different family or
@@ -353,7 +360,9 @@ materialization path are implemented separately from initialization.
   rollback remains only for write/materialization failures inside the
   transaction. Rerunning `dev setup` in the same checkout preserves its
   identity and retries coordination registration. It does not create
-  context/task scaffolding or change normal `harpia init`.
+  context/task scaffolding or change normal `harpia init`. Focused
+  dev-setup tests repeat the operation with models to assert reviewer-file
+  byte stability and no reconfirmation.
 - Mode-selected planner/adopter, reviewer-pair, and context-reviewer
   materialization validates agent resources and resolves role skills through the
   strict registries. It renders native agent formats and portable skill sources
@@ -591,13 +600,21 @@ materialization path are implemented separately from initialization.
   `select_gates`, which resolves the nearest local instance (without consulting
   the installation registry), reads and validates the current task's version-2
   YAML header from the resolved instance root, then asks the configured System
-  One provider to classify supplied registered optional gates. Definite `yes`
-  gates are suggested, `no` gates are omitted, and `unclear` gates are included
-  with operator confirmation required; provider
-  and setup failures return a manual-pending result. An empty available-gate
-  list is a valid empty selection. Mixed valid and invalid gate IDs are still
-  filtered rather than rejected, so a valid ID can reach the configured provider alongside an
-  invalid one.
+  One provider to classify supplied registered optional gates using enriched
+  per-gate scope/guardrail questions (data in the use case, derived from the
+  canonical gate descriptions because `AgentEntry` carries no description).
+  Decision state is the header plus, when available, at most 4096 characters
+  from the fixed `.harpia/context/objectives.md` (separator-guarded so the
+  excerpt never fuses with the closing `---`); missing, empty, unreadable,
+  invalid, symlinked (including loops), or non-regular objectives fall back
+  to header-only state and never fail or pend selection. Only that fixed file
+  is read; the task body is never sent and there is no redaction of the
+  objectives content itself. Definite `yes` gates are suggested, `no` gates
+  are omitted, and `unclear` gates are included with operator confirmation
+  required; provider and setup failures return a manual-pending result. An
+  empty available-gate list is a valid empty selection. Mixed valid and
+  invalid gate IDs are still filtered rather than rejected, so a valid ID can
+  reach the configured provider alongside an invalid one.
 - Task-signature metadata is typed and deterministic. Explicit keywords are
   limited to 15 normalized values of at most 64 characters each; fallback
   keywords are deduplicated and limited to 15; serialized YAML front matter is
@@ -611,6 +628,18 @@ materialization path are implemented separately from initialization.
   related MCP/decider tests, and the 597-test full suite. Fresh Ruff, mypy, and
   `git diff --check` verification passed. No live Ollaya call or external MCP
   interoperability run was performed.
+- The gate-selection/objectives and reviewer-model corrections, including
+  the CORR-002 `C-01` fix, are architect-verified on the final repository
+  state by 928 passed full-suite tests, with Ruff, mypy, and
+  `git diff --check` clean in the task record. CORR-002 reviews: `reviewer`
+  Approve, `reviewer-2` Accept, `qa-engineer` PASS; finding analysis was
+  `human_review_required` / unavailable (`review_context_unavailable`),
+  recorded in the task as unavailable advisory evidence, not a clearance.
+  Verification was deterministic with synthetic/fake boundaries only; no live
+  provider or native-harness runtime verification was performed. Focused
+  coverage includes the 4096-char cap and fallback matrix (including symlink
+  loops), the separator guard, harness-filtered snapshot precedence/fallback,
+  and dev-setup/stack reviewer-model matrices.
 
 - Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Git subprocesses use argv with an explicit repository directory, remove a named set of repository/discovery environment variables, disable hooks for the operation, and use `DEVNULL` stdin. Git inspection and path-resolution errors are normalized to the CLI worktree error presentation. The sanitizer does not remove `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, or indexed Git config variables; inherited Git config injection is a documented residual, and the destination path check/create race is not atomic.
 - The 2026-12-08 corrective worktree verification recorded 36 focused tests and 703 full-suite tests passing, plus Ruff, mypy (28 source files), and `git diff --check`. The operator accepted the unverified breadth of inherited Git config environment coverage as Low residual; isolated probes did not reproduce a redirect using `GIT_CONFIG_COUNT` with `core.worktree`. The destination parent/symlink race remains an accepted Informational residual.
@@ -838,6 +867,21 @@ materialization path are implemented separately from initialization.
   count/length cases; and the archived origin's accepted findings are not in
   signer-normalized order. None is described as corrected. Exact dispositions
   are in `.harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md`.
+- `C-01` (`HARPIA-GATE-SELECTION-CONTEXT-012`, Medium, pre-existing) is
+  fixed by `HARPIA-GATE-SELECTION-CONTEXT-012-CORR-002`:
+  `AgentModelDeclaration.agent` is the single-sourced closed `HarnessName`
+  literal (`"OpenCode"` / `"Claude Code"` / `"Codex"`) shared with
+  `HarnessSettings.name`, and the no-whitespace validator applies only to
+  `model`. Claude Code declarations construct, load from `project.yml`,
+  round-trip the registry, are accepted by init, and the F-02 matching
+  filter/precedence is reachable for Claude (deterministic tests; all
+  directed mismatch pairs except the recorded OpenCode->Codex residual).
+  Accepted residual `K-01` (Low, operator-accepted 2026-12-09): the closed
+  literal narrows acceptance versus the pre-change schema — non-canonical
+  hand-edited `agent` spellings (lowercase/padded) now hard-fail closed, and
+  a registry entry carrying one blocks registration until hand-fixed;
+  machine-generated values are unaffected (always canonical). See
+  `decisions.md`.
 - The Low launcher subcommand and missing-CLI branch coverage gaps, and the Low
   hard-linked external-launcher risk, remain accepted. Real Codex and Claude
   Code CLI interoperability was not tested; adapter behavior there is supported

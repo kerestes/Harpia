@@ -31,7 +31,8 @@ In this mode there is no trustworthy maintained context baseline to review:
   this analysis stage.
 
 The initial plan should identify evidence paths for current state, architecture,
-module ownership, and decisions. A decision belongs in `decisions.md` only when
+module ownership, decisions, and `objectives.md` (objectives and risk areas
+from the confirmed brief/decisions). A decision belongs in `decisions.md` only when
 it was explicitly made; unresolved stack, design, or compatibility questions
 remain open.
 

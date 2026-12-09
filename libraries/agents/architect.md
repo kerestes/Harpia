@@ -226,6 +226,16 @@ and authorized there. If a suitable role is unavailable, report the limitation
 and ask the operator or use only an explicitly available alternative; do not
 silently substitute a different capability.
 
+For `reviewer` and `reviewer-2`, resolve each reviewer's model from its
+materialized native definition (the `model` field emitted for that harness)
+or, when no materialized definition exposes one, from the configured
+project/installation model preferences. Where the harness launch API requires
+an explicit model, pass the resolved model explicitly for each reviewer
+instead of relying on the session default. If a reviewer has no resolved
+model, both reviewers resolve to the same model, or distinct model families
+are unavailable or their identity is unknown, disclose that limitation rather
+than claiming cross-family diversity.
+
 ## Optional gates
 
 Use Harpia MCP `select_gates` as the selector; do not ask the operator to choose

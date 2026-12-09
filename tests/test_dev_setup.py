@@ -917,3 +917,130 @@ def test_dev_setup_unsupported_schema_reports_unavailable_and_preserves_file(
     assert index_path.read_bytes() == before
     config = load_project_config(target / ".harpia/project.yml")
     assert config.identity.instance_role == "master"
+def _frontmatter(content: str) -> dict:
+    import yaml
+
+    return yaml.safe_load(content.split("---", 2)[1])
+
+
+def _global_config(preferences):  # type: ignore[no-untyped-def]
+    return SimpleNamespace(
+        harness=SimpleNamespace(name="OpenCode", model_preferences=list(preferences))
+    )
+
+
+@pytest.mark.parametrize(
+    ("preferences", "expected"),
+    [
+        (("synthetic-a", "synthetic-b"), ("synthetic-a", "synthetic-b")),
+        (("synthetic-a", "synthetic-b", "synthetic-c"), ("synthetic-a", "synthetic-b")),
+        (("synthetic-a",), ("synthetic-a", "synthetic-a")),
+        ((), (None, None)),
+    ],
+)
+def test_dev_setup_emits_reviewer_models_from_global_preferences(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preferences: tuple[str, ...],
+    expected: tuple[str | None, str | None],
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    monkeypatch.chdir(target)
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "load_global_config", lambda *_: _global_config(preferences)
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+
+    result = CliRunner().invoke(app, ["dev", "setup"])
+
+    assert result.exit_code == 0, result.stdout
+    agents = target / ".opencode/agents"
+    reviewer = _frontmatter((agents / "reviewer.md").read_text(encoding="utf-8"))
+    reviewer_2 = _frontmatter((agents / "reviewer-2.md").read_text(encoding="utf-8"))
+    assert reviewer.get("model") == expected[0]
+    assert reviewer_2.get("model") == expected[1]
+    assert "model" not in _frontmatter((agents / "architect.md").read_text())
+
+
+class _DevSetupInteraction:
+    def __init__(self, confirm: bool) -> None:
+        self.confirm = confirm
+        self.calls: list[tuple[str, tuple[Path, ...]]] = []
+
+    def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
+        self.calls.append((kind, paths))
+        return self.confirm
+
+    def inform(self, message: str) -> None:
+        del message
+
+
+def test_dev_setup_preserves_model_less_reviewers_until_confirmation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from harpia.engine.requests import DevSetupRequest
+    from harpia.engine.use_cases.dev_setup import DeveloperSetupError
+
+    target = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+
+    def run(preferences, confirm: bool):  # type: ignore[no-untyped-def]
+        monkeypatch.setattr(
+            module, "load_global_config", lambda *_: _global_config(preferences)
+        )
+        interaction = _DevSetupInteraction(confirm)
+        module.dev_setup(
+            DevSetupRequest(target, interaction=interaction)  # type: ignore[arg-type]
+        )
+        return interaction
+
+    run((), False)
+    reviewer_path = target / ".opencode/agents/reviewer.md"
+    reviewer_2_path = target / ".opencode/agents/reviewer-2.md"
+    before = reviewer_path.read_bytes()
+    before_2 = reviewer_2_path.read_bytes()
+    assert "model" not in _frontmatter(before.decode())
+
+    declined = _DevSetupInteraction(False)
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda *_: _global_config(("synthetic-a", "synthetic-b")),
+    )
+    with pytest.raises(DeveloperSetupError):
+        module.dev_setup(DevSetupRequest(target, interaction=declined))  # type: ignore[arg-type]
+    assert declined.calls
+    assert reviewer_path.read_bytes() == before
+    assert reviewer_2_path.read_bytes() == before_2
+
+    confirmed = _DevSetupInteraction(True)
+    module.dev_setup(DevSetupRequest(target, interaction=confirmed))  # type: ignore[arg-type]
+    assert confirmed.calls
+    assert _frontmatter(reviewer_path.read_text())["model"] == "synthetic-a"
+    assert _frontmatter(reviewer_2_path.read_text())["model"] == "synthetic-b"
+
+    confirmed_bytes = reviewer_path.read_bytes()
+    confirmed_bytes_2 = reviewer_2_path.read_bytes()
+    repeat = _DevSetupInteraction(False)
+    module.dev_setup(DevSetupRequest(target, interaction=repeat))  # type: ignore[arg-type]
+    assert repeat.calls == []
+    assert reviewer_path.read_bytes() == confirmed_bytes
+    assert reviewer_2_path.read_bytes() == confirmed_bytes_2

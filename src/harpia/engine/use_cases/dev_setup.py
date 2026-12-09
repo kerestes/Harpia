@@ -302,9 +302,13 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
     existing = _existing_identity(config_path)
     loaded = load_coordination_index(index_path)
     identity = _decide_identity(root, existing, loaded)
+    installation_models = tuple(global_config.harness.model_preferences)[:2]
     try:
         materialization = plan_developer_profile_materialization(
-            root, global_config.harness.name, policy
+            root,
+            global_config.harness.name,
+            policy,
+            installation_models=installation_models,
         )
         inventory = [
             AgentSkillInventory(
@@ -338,6 +342,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
             global_config.harness.name,
             policy,
             replace_targets=materialization.preserved,
+            installation_models=installation_models,
         )
         replacements = _changed_targets(candidates, materialization.preserved)
     except DeveloperSetupError:
@@ -359,6 +364,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
             global_config.harness.name,
             policy,
             replace_targets=replacements,
+            installation_models=installation_models,
         )
     except (OSError, ValueError) as exc:
         raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc

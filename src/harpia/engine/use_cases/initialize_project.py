@@ -29,6 +29,7 @@ from harpia.config.coordination_index import (
 from harpia.config.global_config import (
     GlobalConfig,
     GlobalConfigError,
+    HarnessName,
     load_global_config,
 )
 from harpia.config.paths import coordination_index_path
@@ -140,7 +141,7 @@ class _MissingInteraction:
         return False
 
     def choose_agents(
-        self, harness: str, configured_models: list[str]
+        self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
         return [
             AgentModelDeclaration(agent=harness, model=model)
@@ -192,6 +193,7 @@ def _context_sources() -> tuple[tuple[str, str], ...]:
         "architecture.md",
         "modules.md",
         "decisions.md",
+        "objectives.md",
     )
     try:
         return tuple(

@@ -35,6 +35,33 @@ class TaskHeaderError(ValueError):
     """The current task has no usable version-2 signed metadata header."""
 
 
+OBJECTIVES_EXCERPT_CAP = 4096
+OBJECTIVES_RELATIVE_PATH = Path(".harpia") / "context" / "objectives.md"
+
+
+def load_objectives_excerpt(repository: Path) -> str | None:
+    """Return at most 4096 characters of the fixed objectives document.
+
+    Missing, unreadable, invalid, symlinked, or non-regular objectives fall
+    back to ``None`` (header-only state); this loader never raises into gate
+    selection and never reads any file other than the fixed path.
+    """
+    path = repository / OBJECTIVES_RELATIVE_PATH
+    try:
+        if path.is_symlink():
+            return None
+        repository_root = repository.resolve()
+        resolved_path = path.resolve()
+        resolved_path.relative_to(repository_root)
+        if path.is_symlink() or not path.is_file():
+            return None
+        content = path.read_text(encoding="utf-8")
+    except (OSError, RuntimeError, UnicodeError, ValueError):
+        return None
+    excerpt = content[:OBJECTIVES_EXCERPT_CAP]
+    return excerpt or None
+
+
 def load_current_task_header(repository: Path) -> str:
     """Return the validated YAML front matter, without sending task body text."""
     path = repository / ".harpia" / "tasks" / "current.md"

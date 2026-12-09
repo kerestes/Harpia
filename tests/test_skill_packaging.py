@@ -50,6 +50,10 @@ def test_wheel_contains_and_loads_every_registered_skill(
     assert len(wheels) == 1
     with zipfile.ZipFile(wheels[0]) as archive:
         names = set(archive.namelist())
+        assert any(
+            name.endswith("templates/project/.harpia/context/objectives.md")
+            for name in names
+        )
         registry_paths = [
             name
             for name in names

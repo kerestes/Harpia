@@ -39,7 +39,12 @@ MCP implement_stack(plan, directory)
 The operation uses explicit catalog-backed selections and loads the installation-
 wide global configuration as its sole harness-selection source; project-local
 harness metadata and caller-supplied overrides do not select the materialization
-target. Server-rendered mode is accepted only when the selected framework
+target. Only `reviewer`/`reviewer-2` definitions carry a model, via the
+shared project-over-installation assignment: project snapshot declarations
+are first filtered by `declaration.agent == harness` (the installation-wide
+global harness), falling back to installation preferences sliced `[:2]` or
+omission; model IDs remain opaque with no format/catalog validation.
+Server-rendered mode is accepted only when the selected framework
 explicitly declares support. It writes agent and skill artifacts plus project
 inventory metadata, not application source or starter files. This is not complete
 stack compatibility approval or application scaffolding. Existing native
@@ -288,13 +293,23 @@ MCP select_gates(available_gate_ids, directory)
   -> local instance resolution (resolve_local_instance; no registry)
   -> local current-task version-2 header validation at the resolved root
   -> registered optional-gate filtering
+  -> enriched per-gate scope/guardrail questions
+  -> bounded objectives excerpt append (<=4096 chars, separator-guarded)
+     or header-only fallback
   -> configured System One multi-answer decision
   -> typed selected or manual-pending result
 ```
 
 The selector resolves the local instance first (the installation registry is
 not consulted), reads only that resolved root's current task YAML front matter,
-and does not send the task body to the configured provider. Header delimiters
+and does not send the task body to the configured provider. Questions are
+enriched per gate with scope/guardrail wording held in the use case (derived
+from canonical gate descriptions; `AgentEntry` carries no description), and
+decision state appends at most 4096 characters from the fixed
+`.harpia/context/objectives.md` after the header with a separator guard.
+Missing, empty, unreadable, invalid, symlinked (including loops), or
+non-regular objectives fall back to header-only state and never fail or pend
+selection; only that fixed file is read. Header delimiters
 must be complete `---` lines, and parsed metadata is checked against the
 task-signing contract before use. An
 empty available-gate list returns a valid empty selection. For eligible gates,
@@ -332,7 +347,9 @@ are `.git`, README/license files, `.gitignore`, `AGENTS.md`, and supported
 harness directories; any other root content selects adoption mode without stack
 inference. Both modes write local schema-version-2 `.harpia/project.yml` with the
 lookup-decided identity (new family master, or derived worktree when the
-operator confirms a known same-name family), context/task files,
+operator confirms a known same-name family), the five core context documents
+(including `objectives.md`, scaffolded from template and later
+bootstrapped/maintained by the context-reviewer) and task files,
 context-reviewer and reviewer-pair artifacts, and only the mode-selected
 onboarding agent for the selected harness. Starter-only projects materialize
 planner as the primary onboarding agent; adoption-mode projects materialize
@@ -434,7 +451,7 @@ preserved-v2 family/role/second-master/duplicate-copy conflicts also fail
 before writes). It materializes the eleven-agent contributor profile—including
 user-facing `architect` and `concept-tester`, all five optional gates, and
 excluding `adopter` and `planner`—and its registered skills for the configured
-OpenCode, Codex, or Claude Code harness, then registers best-effort in the
+OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a model, from installation preferences sliced `[:2]` through the shared assignment (one shared when only one exists, omitted when none). It then registers best-effort in the
 central coordination index. The profile uses one explicit fixed Harpia
 development `ProjectPolicy`, including `git.worktree: approve`, through the
 shared effective resolver; it does not ask for policy choices. Existing exact

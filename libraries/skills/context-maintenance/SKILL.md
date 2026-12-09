@@ -29,7 +29,11 @@ effective permission plan, currently within `.harpia/context/**`.
 
 For bootstrap, create the initial core documents and index from verified
 evidence-backed content. Do not copy generic starter claims forward as if they
-were facts. The index must describe only documents that exist after the
+were facts. Include `objectives.md` as a core document filled from the
+confirmed brief and decisions plus repository evidence, with unknown
+objectives and risk areas left explicit and never invented.
+Preserve `objectives.md` as operator intent in refresh unless confirmed
+decisions supersede it. The index must describe only documents that exist after the
 maintenance pass and must remove the bootstrap marker when the initial context
 is complete.
 

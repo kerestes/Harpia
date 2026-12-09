@@ -12,7 +12,11 @@ from harpia.config.project_origin import LocalInstance, resolve_local_instance
 from harpia.decider.factory import create_decision_service
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import SelectGatesRequest
-from harpia.tasks.gate_selection import TaskHeaderError, load_current_task_header
+from harpia.tasks.gate_selection import (
+    TaskHeaderError,
+    load_current_task_header,
+    load_objectives_excerpt,
+)
 
 
 @dataclass(frozen=True)
@@ -26,6 +30,50 @@ class GateSelectionResult:
 
 class GateSelectionError(ValueError):
     """Gate selection cannot proceed with the trusted supplied project."""
+
+
+# Per-gate enriched scope and guardrail wording, derived from the canonical
+# descriptions and focus sections in ``libraries/agents/*.md``. ``AgentEntry``
+# carries no description, so this data lives in the use case.
+_GATE_QUESTION_SCOPES: dict[str, str] = {
+    "qa-engineer": (
+        "This gate assesses acceptance criteria, regression risk, "
+        "repeated-operation idempotency, failure handling and recovery, and "
+        "deterministic behavioral test coverage. Documentation-only or purely "
+        "internal changes with no observable behavior, repeatability, or "
+        "recovery concern do not by themselves require this gate."
+    ),
+    "security-reviewer": (
+        "This gate examines authorization and privilege boundaries, path "
+        "validation, secret handling and data exposure, subprocess "
+        "construction and execution, network boundaries, unsafe filesystem "
+        "effects, injection and parsing risks, and failure behavior that can "
+        "leave dangerous partial state. Ordinary logic with no "
+        "security-sensitive surface does not by itself require this gate."
+    ),
+    "mcp-specialist": (
+        "This gate assesses MCP request and response schemas, adapter "
+        "translation into shared typed requests, output serialization, "
+        "transport behavior, protocol error boundaries, and malformed-input "
+        "handling. A change with no MCP surface does not by itself require "
+        "this gate."
+    ),
+    "database-reviewer": (
+        "This gate assesses schema correctness, migrations and rollback, data "
+        "integrity, transaction boundaries, concurrency, query safety, "
+        "indexes, isolation, persistence failure handling, and their tests. "
+        "Architecture, data-model design, or a YAML configuration schema "
+        "change alone is not a database change and does not by itself require "
+        "this gate."
+    ),
+    "design-reviewer": (
+        "This gate assesses visual evidence for hierarchy, clarity, "
+        "accessibility, keyboard and assistive-technology behavior, responsive "
+        "behavior, and content and interaction states. Architecture or "
+        "data-model design alone is not visual design and does not by itself "
+        "require this gate."
+    ),
+}
 
 
 def select_gates(
@@ -63,14 +111,26 @@ def select_gates(
             service = create_decision_service(config)
         except Exception:
             return GateSelectionResult("pending", {}, (), (), False)
-    questions = {
-        gate_id: (
+    questions: dict[str, str] = {}
+    for gate_id in candidates:
+        prefix = (
             f"For the current task, should the optional {allowed[gate_id].role} "
-            f"review gate be launched? Judge only the relevance of this role's "
-            "specialized review to the task objective and scope."
+            "review gate be launched? "
         )
-        for gate_id in candidates
-    }
+        suffix = (
+            "Judge only the relevance of this role's specialized review to the "
+            "task objective and scope."
+        )
+        scope = _GATE_QUESTION_SCOPES.get(gate_id)
+        questions[gate_id] = (
+            f"{prefix}{scope} {suffix}" if scope else f"{prefix}{suffix}"
+        )
+    objectives_excerpt = load_objectives_excerpt(resolved_instance.directory)
+    if objectives_excerpt:
+        separator = "" if header.endswith("\n") else "\n"
+        state = f"{header}{separator}{objectives_excerpt}"
+    else:
+        state = header
     try:
         response = service.answer_many(
             questions,
@@ -78,7 +138,7 @@ def select_gates(
                 {"id": answer, "label": answer, "description": answer}
                 for answer in ("yes", "no", "unclear")
             ],
-            header,
+            state,
         )
         answers = {
             key: cast(Literal["yes", "no", "unclear"], value.choice)

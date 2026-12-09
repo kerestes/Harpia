@@ -291,7 +291,9 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
     monkeypatch.setattr(
         module,
         "load_global_config",
-        lambda: SimpleNamespace(harness=SimpleNamespace(name=harness)),
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(name=harness, model_preferences=[])
+        ),
     )
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
@@ -440,7 +442,9 @@ def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
     monkeypatch.setattr(
         module,
         "load_global_config",
-        lambda: SimpleNamespace(harness=SimpleNamespace(name="OpenCode")),
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+        ),
     )
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
@@ -486,7 +490,9 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
     monkeypatch.setattr(
         module,
         "load_global_config",
-        lambda: SimpleNamespace(harness=SimpleNamespace(name="OpenCode")),
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+        ),
     )
     project = tmp_path / "project"
     (project / ".harpia").mkdir(parents=True)
@@ -977,3 +983,423 @@ def test_planner_policy_defaults_omitted_secret_semantics_to_allow() -> None:
     )
 
     assert policy.secrets == "allow"
+
+
+def _native_model(content: str, harness: str):  # type: ignore[no-untyped-def]
+    if harness == "Codex":
+        return tomllib.loads(content).get("model")
+    return _frontmatter(content).get("model")
+
+
+def _files_by_stem(files) -> dict[str, object]:  # type: ignore[no-untyped-def]
+    return {item.path.stem: item for item in files if "/agents/" in item.path.as_posix()}
+
+
+REVIEWER_MODEL_CASES = (
+    ((), (), (None, None)),
+    ((), ("model-a",), ("model-a", "model-a")),
+    ((), ("model-a", "model-b"), ("model-a", "model-b")),
+    ((), ("model-a", "model-b", "model-c")[:2], ("model-a", "model-b")),
+    (("project-a", "project-b"), ("install-a", "install-b"), ("project-a", "project-b")),
+    (("project-a",), ("install-a", "install-b"), ("project-a", "project-a")),
+)
+
+
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_developer_profile_materialization_assigns_only_reviewer_models(
+    tmp_path: Path, harness: str
+) -> None:
+    from harpia.agents.materialization import plan_developer_profile_materialization
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions()
+    suffix = ".toml" if harness == "Codex" else ".md"
+    for index, (project, installation, expected) in enumerate(REVIEWER_MODEL_CASES):
+        root = tmp_path / harness.replace(" ", "-") / str(index)
+        root.mkdir(parents=True)
+        plan = plan_developer_profile_materialization(
+            root,
+            harness,
+            policy,
+            project_models=project,
+            installation_models=installation,
+        )
+        by_stem = _files_by_stem(plan.files)
+        assert by_stem["reviewer"].path.name == f"reviewer{suffix}"  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer"].content, harness) == expected[0]  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer-2"].content, harness) == expected[1]  # type: ignore[attr-defined]
+        for agent_id, item in by_stem.items():
+            if agent_id not in {"reviewer", "reviewer-2"}:
+                assert _native_model(item.content, harness) is None, (harness, agent_id)  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_stack_materialization_assigns_only_reviewer_models(
+    tmp_path: Path, harness: str
+) -> None:
+    from harpia.agents.materialization import plan_stack_agent_materialization
+    from harpia.agents.planning import resolve_agent_plan
+
+    root = tmp_path / harness.replace(" ", "-")
+    root.mkdir(parents=True)
+    plans = tuple(
+        resolve_agent_plan(agent_id, harness=harness, project_root=root)
+        for agent_id in ("reviewer", "reviewer-2", "architect")
+    )
+    for project, installation, expected in REVIEWER_MODEL_CASES:
+        plan = plan_stack_agent_materialization(
+            root,
+            harness,
+            plans,
+            project_models=project,
+            installation_models=installation,
+        )
+        by_stem = _files_by_stem(plan.files)
+        assert _native_model(by_stem["reviewer"].content, harness) == expected[0]  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer-2"].content, harness) == expected[1]  # type: ignore[attr-defined]
+        assert _native_model(by_stem["architect"].content, harness) is None
+
+
+def test_reviewer_model_assignment_rejects_more_than_two_models(
+    tmp_path: Path,
+) -> None:
+    from harpia.agents.materialization import (
+        plan_developer_profile_materialization,
+        plan_stack_agent_materialization,
+    )
+    from harpia.agents.planning import resolve_agent_plan
+    from harpia.config.project_config import ProjectPolicy
+
+    with pytest.raises(ValueError, match="at most two"):
+        plan_reviewer_materialization(tmp_path, "OpenCode", ("a", "b", "c"))
+    with pytest.raises(ValueError, match="at most two"):
+        plan_developer_profile_materialization(
+            tmp_path,
+            "OpenCode",
+            ProjectPolicy.free_with_git_restrictions(),
+            installation_models=("a", "b", "c"),
+        )
+    resolved = resolve_agent_plan(
+        "reviewer", harness="OpenCode", project_root=tmp_path
+    )
+    with pytest.raises(ValueError, match="at most two"):
+        plan_stack_agent_materialization(
+            tmp_path, "OpenCode", (resolved,), project_models=("a", "b", "c")
+        )
+
+
+def _write_stack_project(
+    project: Path, agents_yaml: str = "agents: []\n", harness: str = "OpenCode"
+) -> None:
+    (project / ".harpia").mkdir(parents=True)
+    (project / ".harpia/project.yml").write_text(
+        "schema_version: 2\n"
+        "identity:\n"
+        "  family_id: fam_0123456789abcdef0123456789abcdef\n"
+        "  family_name: Example\n"
+        "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
+        "  instance_role: master\n"
+        "  derived_from_instance_id: null\n"
+        "project:\n  name: Example\n  description: ''\n"
+        "stack:\n  id: null\n  catalog_version: null\n"
+        f"harnesses: [{harness}]\n"
+        "libraries:\n  agents_version: null\n  skills_version: null\n"
+        + agents_yaml,
+        encoding="utf-8",
+    )
+
+
+def _native_file_model(path: Path, harness: str):  # type: ignore[no-untyped-def]
+    return _native_model(path.read_text(encoding="utf-8"), harness)
+
+
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_implement_stack_slices_third_installation_reviewer_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                name=harness,
+                model_preferences=["install-a", "install-b", "install-c"],
+            )
+        ),
+    )
+    project = tmp_path / harness.replace(" ", "-")
+    project.mkdir()
+    _write_stack_project(project, harness=harness)
+
+    implement_stack(
+        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+    )
+
+    folder = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}[
+        harness
+    ]
+    suffix = ".toml" if harness == "Codex" else ".md"
+    agents_dir = project / folder / "agents"
+    assert _native_file_model(agents_dir / f"reviewer{suffix}", harness) == "install-a"
+    assert (
+        _native_file_model(agents_dir / f"reviewer-2{suffix}", harness) == "install-b"
+    )
+    assert _native_file_model(agents_dir / f"architect{suffix}", harness) is None
+
+
+def test_implement_stack_project_snapshot_models_take_precedence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                name="OpenCode", model_preferences=["install-a", "install-b"]
+            )
+        ),
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    _write_stack_project(
+        project,
+        agents_yaml=(
+            "agents:\n"
+            "  - agent: OpenCode\n"
+            "    model: project-a\n"
+            "  - agent: OpenCode\n"
+            "    model: project-b\n"
+        ),
+    )
+
+    implement_stack(
+        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+    )
+
+    agents_dir = project / ".opencode" / "agents"
+    assert _native_file_model(agents_dir / "reviewer.md", "OpenCode") == "project-a"
+    assert _native_file_model(agents_dir / "reviewer-2.md", "OpenCode") == "project-b"
+    assert _native_file_model(agents_dir / "architect.md", "OpenCode") is None
+
+
+@pytest.mark.parametrize(
+    ("installation_preferences", "expected"),
+    [
+        (("install-a", "install-b"), ("install-a", "install-b")),
+        ((), (None, None)),
+    ],
+)
+def test_implement_stack_ignores_project_snapshot_models_from_other_harness(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    installation_preferences: tuple[str, ...],
+    expected: tuple[str | None, str | None],
+) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                name="OpenCode", model_preferences=list(installation_preferences)
+            )
+        ),
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    _write_stack_project(
+        project,
+        agents_yaml=(
+            "agents:\n"
+            "  - agent: Codex\n"
+            "    model: codex-project-a\n"
+            "  - agent: Codex\n"
+            "    model: codex-project-b\n"
+        ),
+        harness="Codex",
+    )
+
+    implement_stack(
+        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+    )
+
+    agents_dir = project / ".opencode" / "agents"
+    reviewer = agents_dir / "reviewer.md"
+    reviewer_2 = agents_dir / "reviewer-2.md"
+    assert _native_file_model(reviewer, "OpenCode") == expected[0]
+    assert _native_file_model(reviewer_2, "OpenCode") == expected[1]
+    for path in (reviewer, reviewer_2):
+        content = path.read_text(encoding="utf-8")
+        assert "codex-project-a" not in content
+        assert "codex-project-b" not in content
+    assert not (project / ".codex").exists()
+
+
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_implement_stack_project_snapshot_models_take_precedence_for_each_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                name=harness, model_preferences=["install-a", "install-b"]
+            )
+        ),
+    )
+    project = tmp_path / harness.replace(" ", "-")
+    project.mkdir()
+    _write_stack_project(
+        project,
+        agents_yaml=(
+            "agents:\n"
+            f"  - agent: {harness}\n    model: project-a\n"
+            f"  - agent: {harness}\n    model: project-b\n"
+        ),
+        harness=harness,
+    )
+
+    implement_stack(
+        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+    )
+
+    folder = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}[
+        harness
+    ]
+    suffix = ".toml" if harness == "Codex" else ".md"
+    agents_dir = project / folder / "agents"
+    reviewer = agents_dir / f"reviewer{suffix}"
+    reviewer_2 = agents_dir / f"reviewer-2{suffix}"
+    assert _native_file_model(reviewer, harness) == "project-a"
+    assert _native_file_model(reviewer_2, harness) == "project-b"
+    assert _native_file_model(agents_dir / f"architect{suffix}", harness) is None
+    if harness == "Claude Code":
+        assert (
+            _frontmatter(reviewer.read_text(encoding="utf-8"))["model"] == "project-a"
+        )
+        assert (
+            _frontmatter(reviewer_2.read_text(encoding="utf-8"))["model"] == "project-b"
+        )
+
+
+@pytest.mark.parametrize(
+    ("snapshot_harness", "global_harness", "installation_preferences", "expected"),
+    [
+        (
+            "Claude Code",
+            "OpenCode",
+            ("install-a", "install-b"),
+            ("install-a", "install-b"),
+        ),
+        ("Claude Code", "OpenCode", (), (None, None)),
+        (
+            "OpenCode",
+            "Claude Code",
+            ("install-a", "install-b"),
+            ("install-a", "install-b"),
+        ),
+        (
+            "Codex",
+            "Claude Code",
+            ("install-a", "install-b"),
+            ("install-a", "install-b"),
+        ),
+        (
+            "Claude Code",
+            "Codex",
+            ("install-a", "install-b"),
+            ("install-a", "install-b"),
+        ),
+    ],
+)
+def test_implement_stack_ignores_snapshot_models_from_other_harness_including_claude(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    snapshot_harness: str,
+    global_harness: str,
+    installation_preferences: tuple[str, ...],
+    expected: tuple[str | None, str | None],
+) -> None:
+    import importlib
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                name=global_harness,
+                model_preferences=list(installation_preferences),
+            )
+        ),
+    )
+    slug = {"OpenCode": "opencode", "Codex": "codex", "Claude Code": "claude"}[
+        snapshot_harness
+    ]
+    snapshot_models = (f"{slug}-project-a", f"{slug}-project-b")
+    project = tmp_path / "project"
+    project.mkdir()
+    _write_stack_project(
+        project,
+        agents_yaml=(
+            "agents:\n"
+            f"  - agent: {snapshot_harness}\n    model: {snapshot_models[0]}\n"
+            f"  - agent: {snapshot_harness}\n    model: {snapshot_models[1]}\n"
+        ),
+        harness=snapshot_harness,
+    )
+
+    implement_stack(
+        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+    )
+
+    folders = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}
+    folder = folders[global_harness]
+    suffix = ".toml" if global_harness == "Codex" else ".md"
+    agents_dir = project / folder / "agents"
+    reviewer = agents_dir / f"reviewer{suffix}"
+    reviewer_2 = agents_dir / f"reviewer-2{suffix}"
+    assert _native_file_model(reviewer, global_harness) == expected[0]
+    assert _native_file_model(reviewer_2, global_harness) == expected[1]
+    for path in (reviewer, reviewer_2):
+        content = path.read_text(encoding="utf-8")
+        assert snapshot_models[0] not in content
+        assert snapshot_models[1] not in content
+    assert not (project / folders[snapshot_harness]).exists()

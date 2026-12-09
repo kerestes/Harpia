@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 import typer
 
 from harpia import __version__
+from harpia.config.global_config import HarnessName
 from harpia.config.project_config import (
     AgentModelDeclaration,
     DockerPolicy,
@@ -269,7 +270,7 @@ class TerminalInitInteraction(InitInteraction):
         )
 
     def choose_agents(
-        self, harness: str, configured_models: list[str]
+        self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
         if len(configured_models) == 1:
             selected = [

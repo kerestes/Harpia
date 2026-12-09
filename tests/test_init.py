@@ -251,6 +251,7 @@ def test_init_materializes_context_and_task_bootstrap_without_active_task(
         "architecture.md",
         "modules.md",
         "decisions.md",
+        "objectives.md",
     }
     assert {path.name for path in context.iterdir()} == expected_context
     index = (context / "index.md").read_text(encoding="utf-8")
@@ -458,6 +459,99 @@ def test_init_rejects_agent_for_wrong_harness_without_writing(tmp_path: Path) ->
         initialize_project(req)
 
     assert not (target / ".harpia").exists()
+
+
+def test_claude_code_declaration_constructs_and_rejects_invalid() -> None:
+    from pydantic import ValidationError
+
+    declaration = AgentModelDeclaration(agent="Claude Code", model="sonnet")
+    assert declaration.agent == "Claude Code"
+    assert declaration.model == "sonnet"
+    for harness in ("OpenCode", "Codex"):
+        assert AgentModelDeclaration(agent=harness, model="sonnet").agent == harness
+
+    with pytest.raises(ValidationError):
+        AgentModelDeclaration(agent="Claude Code", model="son net")
+    with pytest.raises(ValidationError):
+        AgentModelDeclaration(agent="claude", model="sonnet")  # type: ignore[arg-type]
+
+
+def test_project_config_round_trips_claude_code_declaration(tmp_path: Path) -> None:
+    path = tmp_path / "project.yml"
+    path.write_text(
+        "schema_version: 2\n"
+        "identity:\n"
+        "  family_id: fam_0123456789abcdef0123456789abcdef\n"
+        "  family_name: Example\n"
+        "  instance_id: inst_0123456789abcdef0123456789abcdef\n"
+        "  instance_role: master\n"
+        "  derived_from_instance_id: null\n"
+        "project:\n  name: Example\n  description: ''\n"
+        "stack:\n  id: null\n  catalog_version: null\n"
+        'harnesses: ["Claude Code"]\n'
+        "libraries:\n  agents_version: null\n  skills_version: null\n"
+        "agents:\n"
+        '  - agent: "Claude Code"\n    model: sonnet\n'
+        '  - agent: "Claude Code"\n    model: claude-model-b\n',
+        encoding="utf-8",
+    )
+
+    config = load_project_config(path)
+
+    assert config.harnesses == ["Claude Code"]
+    assert [(item.agent, item.model) for item in config.agents] == [
+        ("Claude Code", "sonnet"),
+        ("Claude Code", "claude-model-b"),
+    ]
+
+    round_trip_path = tmp_path / "round-trip.yml"
+    round_trip_path.write_text(
+        yaml.safe_dump(config.model_dump(mode="json"), sort_keys=False),
+        encoding="utf-8",
+    )
+    reloaded = load_project_config(round_trip_path)
+    assert reloaded.harnesses == ["Claude Code"]
+    assert reloaded.agents == config.agents
+
+
+@pytest.mark.parametrize(
+    ("supply_declaration", "expected_model"),
+    [(True, "sonnet"), (False, "agent:model")],
+)
+def test_init_accepts_claude_code_declaration(
+    tmp_path: Path,
+    supply_declaration: bool,
+    expected_model: str,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    (target / ".gitignore").write_text("", encoding="utf-8")
+    global_path = tmp_path / "global.yml"
+    global_path.write_text(
+        GLOBAL.replace("name: OpenCode", "name: Claude Code"), encoding="utf-8"
+    )
+    agents = (
+        [AgentModelDeclaration(agent="Claude Code", model="sonnet")]
+        if supply_declaration
+        else None
+    )
+    init_request = InitializeProjectRequest(
+        project_root=target,
+        agents=agents,
+        global_config_path=global_path,
+        interaction=Interaction(),
+    )
+
+    result = initialize_project(init_request)
+
+    assert result.project.harnesses == ["Claude Code"]
+    assert result.project.agents == [
+        AgentModelDeclaration(agent="Claude Code", model=expected_model)
+    ]
+    loaded = load_project_config(target / ".harpia" / "project.yml")
+    assert loaded.harnesses == ["Claude Code"]
+    assert loaded.agents == result.project.agents
+    assert (target / ".claude" / "agents" / "reviewer.md").is_file()
 
 
 def test_init_rejects_public_managed_root_override() -> None:
@@ -856,7 +950,9 @@ def test_init_inventory_survives_later_stack_implementation(
     monkeypatch.setattr(
         module,
         "load_global_config",
-        lambda: SimpleNamespace(harness=SimpleNamespace(name="OpenCode")),
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+        ),
     )
     from harpia.engine.requests import ImplementStackRequest
     from harpia.engine.use_cases.implement_stack import implement_stack

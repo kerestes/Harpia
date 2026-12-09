@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from harpia.config.global_config import HarnessName
 from harpia.config.project_config import (
     AgentModelDeclaration,
     DockerPolicy,
@@ -46,7 +47,7 @@ class InitInteraction(Protocol):
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool: ...
 
     def choose_agents(
-        self, harness: str, configured_models: list[str]
+        self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]: ...
 
 

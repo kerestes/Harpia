@@ -93,7 +93,19 @@ def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:
     all_skill_ids: list[str] = []
     files: list[ProjectFile] = []
     preserved: set[Path] = set()
-    agent_materialization = plan_stack_agent_materialization(root, harness, plans)
+    project_models = tuple(
+        declaration.model
+        for declaration in config.agents
+        if declaration.agent == harness
+    )
+    installation_models = tuple(global_config.harness.model_preferences)[:2]
+    agent_materialization = plan_stack_agent_materialization(
+        root,
+        harness,
+        plans,
+        project_models=project_models,
+        installation_models=installation_models,
+    )
     files.extend(agent_materialization.files)
     preserved.update(agent_materialization.preserved)
     for plan in plans:

@@ -115,6 +115,38 @@ def _yaml_string(value: str) -> str:
     return serialized.removesuffix("\n...")
 
 
+REVIEWER_AGENT_IDS = ("reviewer", "reviewer-2")
+
+
+def _resolve_reviewer_models(
+    project_models: tuple[str, ...] = (),
+    installation_models: tuple[str, ...] = (),
+) -> tuple[str | None, str | None]:
+    """Assign at most two reviewer models, project declarations first.
+
+    Project models win over installation models; one model is shared by both
+    reviewers and no source yields ``(None, None)``. More than two selected
+    models keep the original ``ValueError`` semantics of the init path;
+    callers with wider installation preferences slice before passing in.
+    """
+    models = project_models or installation_models
+    if len(models) > 2:
+        raise ValueError("Reviewer materialization supports at most two models.")
+    if not models:
+        return (None, None)
+    if len(models) == 1:
+        return (models[0], models[0])
+    return (models[0], models[1])
+
+
+def _reviewer_model_by_id(
+    project_models: tuple[str, ...] = (),
+    installation_models: tuple[str, ...] = (),
+) -> dict[str, str | None]:
+    assignment = _resolve_reviewer_models(project_models, installation_models)
+    return dict(zip(REVIEWER_AGENT_IDS, assignment, strict=True))
+
+
 def plan_reviewer_materialization(
     root: Path,
     harness: str,
@@ -129,9 +161,7 @@ def plan_reviewer_materialization(
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
-    models = project_models or installation_models
-    if len(models) > 2:
-        raise ValueError("Reviewer materialization supports at most two models.")
+    reviewer_models = _resolve_reviewer_models(project_models, installation_models)
     resolved_plans = {
         identifier: resolve_agent_plan(
             identifier,
@@ -145,9 +175,7 @@ def plan_reviewer_materialization(
     generated: list[ProjectFile] = []
     for index, identifier in enumerate(("reviewer", "reviewer-2")):
         metadata, body = _reviewer_source(identifier)
-        model = (
-            models[index] if index < len(models) else (models[0] if models else None)
-        )
+        model = reviewer_models[index]
         if harness == "OpenCode":
             path = root / ".opencode" / "agents" / f"{identifier}.md"
             lines = [
@@ -582,8 +610,15 @@ def _agent_source_body(identifier: str) -> str:
     return source.split("---", 2)[2].lstrip()
 
 
-def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFile:
+def _stack_agent_file(
+    agent_plan: ResolvedAgentPlan, harness: str, model: str | None = None
+) -> ProjectFile:
     agent = agent_plan.agent
+    effective_model = (
+        model
+        if model and agent.metadata.id in REVIEWER_AGENT_IDS
+        else None
+    )
     required = agent_plan.skill_plan.skill_ids
     skill_lines = "\n".join(f"- `{skill_id}`" for skill_id in required)
     instructions = (
@@ -597,6 +632,9 @@ def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFil
         instructions += _best_effort_path_disclosure(harness)
     if harness == "OpenCode":
         path = Path(".opencode/agents") / f"{agent.metadata.id}.md"
+        model_line = (
+            f"model: {_yaml_string(effective_model)}\n" if effective_model else ""
+        )
         content = (
             "---\n"
             f"description: {agent.metadata.description}\n"
@@ -605,6 +643,7 @@ def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFil
                 {"permissions": _opencode_permission_rules(agent_plan)},
                 sort_keys=False,
             )
+            + model_line
             + "---\n"
             + instructions
         )
@@ -614,19 +653,27 @@ def _stack_agent_file(agent_plan: ResolvedAgentPlan, harness: str) -> ProjectFil
             instructions.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
         )
         description = agent.metadata.description.replace('"', '\\"')
+        model_line = (
+            f'model = "{_toml_string(effective_model)}"\n' if effective_model else ""
+        )
         content = (
             f'name = "{agent.metadata.id}"\n'
             f'description = "{description}"\n'
-            f'developer_instructions = "{escaped}"\n'
+            + model_line
+            + f'developer_instructions = "{escaped}"\n'
         )
     elif harness == "Claude Code":
         path = Path(".claude/agents") / f"{agent.metadata.id}.md"
         preload = ", ".join(required)
+        model_line = (
+            f"model: {_yaml_string(effective_model)}\n" if effective_model else ""
+        )
         content = (
             "---\n"
             f"name: {agent.metadata.id}\n"
             f"description: {agent.metadata.description}\n"
-            f"skills: [{preload}]\n"
+            + model_line
+            + f"skills: [{preload}]\n"
             "---\n" + instructions
         )
     else:
@@ -675,9 +722,12 @@ def _best_effort_path_disclosure(harness: str) -> str:
 
 
 def _developer_agent_file(
-    root: Path, harness: str, plan: ResolvedAgentPlan
+    root: Path, harness: str, plan: ResolvedAgentPlan, model: str | None = None
 ) -> ProjectFile:
     agent = plan.agent
+    effective_model = (
+        model if model and agent.metadata.id in REVIEWER_AGENT_IDS else None
+    )
     required = plan.skill_plan.skill_ids
     skill_lines = "\n".join(f"- `{skill_id}`" for skill_id in required)
     body = (
@@ -694,6 +744,8 @@ def _developer_agent_file(
             "mode": _native_mode(agent, False),
             "permissions": _opencode_permission_rules(plan),
         }
+        if effective_model:
+            metadata["model"] = effective_model
         native_frontmatter = yaml.safe_dump(
             metadata, sort_keys=False, allow_unicode=True
         ).rstrip()
@@ -702,18 +754,24 @@ def _developer_agent_file(
         path = root / ".codex" / "agents" / f"{agent.metadata.id}.toml"
         if harness in {"Codex", "Claude Code"}:
             body += _best_effort_path_disclosure(harness)
+        model_line = (
+            f'model = "{_toml_string(effective_model)}"\n' if effective_model else ""
+        )
         content = (
             f'name = "{agent.metadata.id}"\n'
             f'description = "{_toml_string(agent.metadata.description)}"\n'
-            f'developer_instructions = "{_toml_string(body)}"\n'
+            + model_line
+            + f'developer_instructions = "{_toml_string(body)}"\n'
         )
     elif harness == "Claude Code":
         path = root / ".claude" / "agents" / f"{agent.metadata.id}.md"
         metadata = {
             "name": agent.metadata.id,
             "description": agent.metadata.description,
-            "skills": list(required),
         }
+        if effective_model:
+            metadata["model"] = effective_model
+        metadata["skills"] = list(required)
         native_frontmatter = yaml.safe_dump(
             metadata, sort_keys=False, allow_unicode=True
         ).rstrip()
@@ -731,6 +789,8 @@ def plan_developer_profile_materialization(
     project_policy: object,
     *,
     replace_targets: tuple[Path, ...] = (),
+    project_models: tuple[str, ...] = (),
+    installation_models: tuple[str, ...] = (),
 ) -> DeveloperProfileMaterialization:
     """Plan only the approved contributor agents and their role skills."""
     if harness not in {"OpenCode", "Codex", "Claude Code"}:
@@ -738,6 +798,7 @@ def plan_developer_profile_materialization(
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
+    reviewer_model_by_id = _reviewer_model_by_id(project_models, installation_models)
 
     resource = resource_root()
     plans = tuple(
@@ -769,7 +830,12 @@ def plan_developer_profile_materialization(
     seen_files: set[Path] = set()
     seen_preserved: set[Path] = set()
     for plan in plans:
-        agent_file = _developer_agent_file(root, harness, plan)
+        agent_file = _developer_agent_file(
+            root,
+            harness,
+            plan,
+            model=reviewer_model_by_id.get(plan.agent.metadata.id),
+        )
         if agent_file.path in seen_files:
             continue
         if agent_file.path.exists() or agent_file.path.is_symlink():
@@ -812,16 +878,24 @@ def plan_developer_profile_materialization(
 
 
 def plan_stack_agent_materialization(
-    root: Path, harness: str, agent_plans: tuple[ResolvedAgentPlan, ...]
+    root: Path,
+    harness: str,
+    agent_plans: tuple[ResolvedAgentPlan, ...],
+    *,
+    project_models: tuple[str, ...] = (),
+    installation_models: tuple[str, ...] = (),
 ) -> ReviewerMaterialization:
     """Plan native definitions for selected agents, preserving existing files."""
     if harness not in {"OpenCode", "Codex", "Claude Code"}:
         raise ValueError(f"Unsupported selected harness: {harness}")
     root = root.expanduser().resolve()
+    reviewer_model_by_id = _reviewer_model_by_id(project_models, installation_models)
     files: list[ProjectFile] = []
     preserved: list[Path] = []
     for plan in agent_plans:
-        planned = _stack_agent_file(plan, harness)
+        planned = _stack_agent_file(
+            plan, harness, model=reviewer_model_by_id.get(plan.agent.metadata.id)
+        )
         target = root / planned.path
         if target.exists() or target.is_symlink():
             preserved.append(target)

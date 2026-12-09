@@ -123,6 +123,7 @@ where = ["src"]
   "templates/project/.harpia/context/architecture.md",
   "templates/project/.harpia/context/modules.md",
   "templates/project/.harpia/context/decisions.md",
+  "templates/project/.harpia/context/objectives.md",
 ]
 "share/harpia/templates/project/.harpia/tasks" = [
   "templates/project/.harpia/tasks/README.md",
