@@ -13,13 +13,6 @@ from harpia.engine.use_cases.decide_stack import TechnologyProposal
 
 def fake_result() -> SimpleNamespace:
     return SimpleNamespace(
-        instance=SimpleNamespace(
-            directory=Path("/tmp/project"),
-            identity=SimpleNamespace(
-                family_id="fam_0123456789abcdef0123456789abcdef",
-                instance_id="inst_0123456789abcdef0123456789abcdef",
-            ),
-        ),
         backend_languages=(TechnologyProposal("python", "Python", "technology", 0.9),),
         backend_frameworks=(),
         frontend_modes=(),
@@ -53,17 +46,13 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "decide_stack",
-            {"directory": "~/project", "description": "A web application"},
+            {"description": "A web application"},
         )
 
     request = seen[0]
-    assert request.project_directory == Path("~/project").expanduser()
-    assert request.project_description == "A web application"
-    assert result.data["origin"] == {
-        "directory": "/tmp/project",
-        "family_id": "fam_0123456789abcdef0123456789abcdef",
-        "instance_id": "inst_0123456789abcdef0123456789abcdef",
-    }
+    assert request.description == "A web application"
+    assert not hasattr(request, "project_directory")
+    assert "origin" not in result.data
     assert result.data["data_models"][0]["selection_kind"] == "selection_sentinel"
     assert result.data["missing_information"] == ["auxiliary store"]
 
@@ -77,9 +66,7 @@ async def test_decide_stack_rejects_blank_description(
     )
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Invalid decide_stack arguments"):
-            await client.call_tool(
-                "decide_stack", {"directory": "/tmp/project", "description": "  "}
-            )
+            await client.call_tool("decide_stack", {"description": "  "})
 
 
 @pytest.mark.asyncio
@@ -93,10 +80,7 @@ async def test_decide_stack_maps_domain_failure_without_raw_details(
     monkeypatch.setattr(server.dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Unable to decide stack") as error:
-            await client.call_tool(
-                "decide_stack",
-                {"directory": "/tmp/project", "description": "A web app"},
-            )
+            await client.call_tool("decide_stack", {"description": "A web app"})
     assert "secret" not in str(error.value)
 
 
@@ -111,10 +95,7 @@ async def test_decide_stack_maps_missing_provider_to_approved_message(
     monkeypatch.setattr(server.dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
-            await client.call_tool(
-                "decide_stack",
-                {"directory": "/tmp/project", "description": "A web app"},
-            )
+            await client.call_tool("decide_stack", {"description": "A web app"})
     assert str(error.value) == (
         "Function unavailable: no System One provider is configured."
     )
@@ -133,10 +114,7 @@ async def test_decide_stack_keeps_generic_message_for_configured_provider_failur
     monkeypatch.setattr(server.dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
-            await client.call_tool(
-                "decide_stack",
-                {"directory": "/tmp/project", "description": "A web app"},
-            )
+            await client.call_tool("decide_stack", {"description": "A web app"})
     assert str(error.value) == "Stack decision is temporarily unavailable"
     assert "network detail" not in str(error.value)
 
@@ -144,9 +122,7 @@ async def test_decide_stack_keeps_generic_message_for_configured_provider_failur
 async def test_decide_stack_rejects_invalid_schema_without_echoing_value() -> None:
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
-            await client.call_tool(
-                "decide_stack", {"directory": 12345, "description": "x"}
-            )
+            await client.call_tool("decide_stack", {"description": 12345})
     message = str(error.value)
     assert message == "Invalid decide_stack arguments"
     assert "12345" not in message
@@ -154,11 +130,11 @@ async def test_decide_stack_rejects_invalid_schema_without_echoing_value() -> No
 
 
 @pytest.mark.asyncio
-async def test_decide_stack_reports_actual_missing_local_instance(
+async def test_decide_stack_rejects_directory_argument(
     tmp_path: Path,
 ) -> None:
     async with Client(server.mcp) as client:
-        with pytest.raises(Exception, match="Unable to decide stack") as error:
+        with pytest.raises(Exception, match="Invalid decide_stack arguments") as error:
             await client.call_tool(
                 "decide_stack",
                 {"directory": str(tmp_path), "description": "A web app"},
@@ -181,8 +157,5 @@ async def test_decide_stack_sanitizes_result_serialization_failure(
         with pytest.raises(
             Exception, match="Unable to present the stack decision"
         ) as error:
-            await client.call_tool(
-                "decide_stack",
-                {"directory": "/tmp/project", "description": "A web app"},
-            )
+            await client.call_tool("decide_stack", {"description": "A web app"})
     assert "secret" not in str(error.value)

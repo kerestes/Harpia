@@ -57,6 +57,11 @@ def test_resolves_root_deep_subfolder_and_file_path(tmp_path: Path) -> None:
     for resolved in (from_root, from_deep, from_file):
         assert resolved.directory == root.resolve()
         assert resolved.metadata.project.name == "Example"
+        assert resolved.family_id == FAMILY_ID
+        assert resolved.instance_id == INSTANCE_ID
+        assert resolved.created_at == CREATED_AT
+        assert resolved.derived_from_instance_id is None
+        assert not hasattr(resolved, "instance_role")
         assert resolved.identity.family_id == FAMILY_ID
         assert resolved.identity.instance_id == INSTANCE_ID
         assert resolved.identity.created_at == CREATED_AT

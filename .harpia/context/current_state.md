@@ -13,9 +13,12 @@ modes from registry exposure, while Codex and Claude Code retain the role
 contract without unsupported native mode fields. Typed catalog-backed decision discovery,
 read-only `decide_stack` and `check_stack_compatibility` use cases, and their
 MCP adapters are implemented. The `implement_stack` engine/MCP workflow
-validates explicit approved stack plans, always includes the canonical agents
-and skills, and materializes them only for the harness named by the
-installation-wide global configuration. Reviewer definitions receive the
+resolves the exact local instance before planning or writes, anchors all
+writes at the resolved root, validates explicit approved stack plans, always
+includes the canonical agents and skills, and materializes them only for the
+harness named by the installation-wide global configuration; best-effort
+identity-only coordination is reported on its receipt and central
+registration is never required. Reviewer definitions receive the
 shared project-over-installation model assignment (project snapshot filtered
 to that harness, installation preferences sliced to two); other agents
 receive no model. It merges the project agent inventory through bounded
@@ -243,9 +246,12 @@ materialization path are implemented separately from initialization.
   Git, path, or name fallback is used. The duplicated hand-maintained
   `templates/project/.harpia/project.yml` and its data-files entry are removed;
   the `ProjectConfig` model and the producers are the sole source of the v2
-  format. Creation flows are derivation-aware (see below); `sign_task` file
-  writing, findings persistence, and promote/resume/search operations are
-  not implemented.
+  format. `LocalInstance` exposes convenience graph-identity properties
+  (`family_id`, `instance_id`, `created_at`, `derived_from_instance_id`; no
+  role). Creation flows are derivation-aware (see below); the engine
+  `sign_task` use case now creates the exact instance's `current.md`
+  header-only file (see below), while findings persistence and
+  promote/resume/search operations are not implemented.
 - `src/harpia/config/coordination_index.py` implements the strict
   schema-version-2 best-effort central coordination index primitives, with
   its durable path `coordination_index_path()` in `paths.py` returning
@@ -292,8 +298,13 @@ materialization path are implemented separately from initialization.
   reporting `coordination: registered|pending|unavailable` plus the
   diagnostic (see the `init`/`dev setup` entries below). Prepared
   worktree creation also registers best-effort after its local
-  preparation transaction commits (shared CLI/MCP engine use case);
-  no other MCP function consumes the index and
+  preparation transaction commits (shared CLI/MCP engine use case).
+  `implement_stack` and `sign_task` likewise attempt best-effort
+  identity-only registration after local success and report
+  `coordination`/`coordination_diagnostic` on their receipts — the index
+  schema is unchanged and stores no task data, and registration failure
+  never rolls back local work. `decide_stack`, `select_gates`, and
+  `harpia_review_findings` do not consume the index, and
   `coordination_state_for` has no production caller;
   generic healing for presented instances is the explicit CLI-only
   `harpia reconcile` command (below), rerunning `dev setup` retries its
@@ -606,14 +617,12 @@ materialization path are implemented separately from initialization.
   Existing valid configuration timeout values are preserved during
   re-finalization; newly generated configuration uses 120 seconds for Ollaya
   requests and 30 seconds for Jev requests, with a 5-second connection timeout.
-- `decide_stack` is a read-only engine use case. It resolves the nearest local
-  instance through `resolve_local_instance` with no installation-registry or
-  `invocation_address` check, evaluates independent catalog-backed proposals
-  with nested language/framework and data-model/database branches, preserves
-  unresolved information, and performs no writes. The typed result carries the
-  `LocalInstance`; the interim MCP payload keeps the `origin` key with
-  `directory`, `family_id`, and `instance_id`. `decide_stack` remains
-  directory-bound until card 006.
+- `decide_stack` is a read-only, project-independent engine use case and MCP
+  tool accepting only `description` — no `directory`, local instance,
+  registration, or registry check. It evaluates independent catalog-backed
+  proposals with nested language/framework and data-model/database branches,
+  preserves unresolved information, performs no writes, and its typed result
+  and MCP payload carry no project origin/instance.
 - MCP exposes `search_skills` and `load_skill` for contextual skills through
   typed `SearchSkillsRequest`/`LoadSkillRequest` dispatch to shared engine use
   cases. Search is case-insensitive, matches any supplied keyword against the
@@ -628,19 +637,24 @@ materialization path are implemented separately from initialization.
   translates recognized ID/content/reference aliases while preserving optional
   JSON-safe fields, and emits one result per input position. Missing IDs remain
   `null`; malformed records become sanitized per-position human-review results
-  without preventing later records from running. The use case reads only the
-  target `.harpia/tasks/current.md`, checks the fixed path boundary, analyzes
-  valid findings sequentially through five keyed choice dimensions on the
-  configured System One provider, and
-  never writes project state or enables automatic correction/promotion. Compact
+  without preventing later records from running. For inputs with at least
+  one valid finding, the use case resolves the exact local instance-backed
+  `.harpia/tasks/current.md` at the resolved root (a subdirectory resolves
+  to its owning instance; invalid or sibling targets never read another
+  instance's task and never reach the decider), analyzes valid findings
+  sequentially through five keyed choice dimensions on the configured
+  System One provider, and never writes project state or enables automatic
+  correction/promotion; findings persistence is not implemented. Empty or
+  all-malformed inputs return before resolution, without reading a task or
+  calling the decider. Compact
   context is used first; structured finding/context budgets are checked before
   serialization, and invalid or degenerate model distributions (fewer than two
   valid probabilities, or below the `0.75` dominant/`0.20` margin policy) require
   human review. The closed MCP result includes nullable IDs, original positions,
   references, alerts, dimensions, diagnostics, model metadata, and explicit
-  false automatic-action flags. The tool intentionally uses the supplied
-  filesystem directory rather than project-registry authentication and does not
-  discover reviewer reports. The use case classifies expected decider failures
+  false automatic-action flags. The tool performs no registry authentication,
+  never substitutes a sibling instance, and does not discover reviewer
+  reports. The use case classifies expected decider failures
   through provider-neutral categories (`transport`, `malformed_response`,
   `model_mismatch`, `state_truncated`, `authentication`, `unknown_model`,
   `invalid_request`, `rate_limited`); configured adapters translate expected
@@ -649,20 +663,50 @@ materialization path are implemented separately from initialization.
   `ollaya_model_mismatch`, `ollaya_transport_failure`,
   `ollaya_malformed_response`, and `review_decision_unavailable`; unknown
   failures use the safe latter fallback, without exposing exception details.
-- MCP exposes `harpia_status`, a thin `decide_stack` tool accepting only
-  `directory` and `description`, a thin argument-free `list_stack_catalog` tool,
-  and a thin `check_stack_compatibility` tool accepting only `category` and
-  `name`. The catalog listing projects the four supported categories; the
+- MCP exposes `harpia_status`, a thin project-independent `decide_stack` tool
+  accepting only `description`, a thin argument-free `list_stack_catalog`
+  tool, and a thin `check_stack_compatibility` tool accepting only `category`
+  and `name`. The catalog listing projects the four supported categories; the
   compatibility lookup is project-independent, translates to the shared engine
   request, sanitizes expected failures, and returns the catalog support result
-  without complete compatibility approval or implementation behavior. A thin
-  `sign_task` tool accepts task-signature
-  metadata and returns only the task ID and serialized header; signing and
-  finalization are pure operations and do not write task files. MCP also exposes
-  `select_gates`, which resolves the nearest local instance (without consulting
-  the installation registry), reads and validates the current task's version-2
-  YAML header from the resolved instance root, then asks the configured System
-  One provider to classify supplied registered optional gates using enriched
+  without complete compatibility approval or implementation behavior. The
+  instance-bound `sign_task` tool accepts `directory`, compact task-signature
+  metadata, and an `overwrite` boolean (default false; declared operator
+  consent relayed by the caller, not authenticated identity) and creates the
+  exact resolved instance's `.harpia/tasks/current.md` containing only the
+  serialized signed header through the bounded writer; it never accepts a task
+  body. Its state machine is: absent ⇒ create; regular file with ≤5 lines ⇒
+  replace as empty without the flag; byte-identical generated content ⇒
+  identical receipt with no rewrite; >5 lines and not identical ⇒ refuse with
+  zero writes unless `overwrite=true`, in which case the predecessor is
+  archived verbatim in the same bounded-writer transaction at
+  `.harpia/tasks/past/<date>-<token>.md` (an existing archive path aborts the
+  whole transaction) and then replaced; non-regular, symlinked, unreadable,
+  or non-UTF-8 targets (including unsafe directory-chain components) are
+  refused always. Predecessor archive identity parses YAML `date`/`datetime`
+  dates (validated calendar dates) and strips a leading BOM for identity
+  parsing only (archived content stays verbatim); unsafe or overlong parsed
+  ids fall back to a bounded `unknown-<sha256-12>` token used for both the
+  archive name and receipt `previous_task_id`, while safe parsed ids are
+  unchanged and the filename date falls back to the generation date. The
+  receipt (`SignTaskResult`) carries `task_id`, `header`, `path`,
+  `family_id`/`instance_id`/`resolved_root`, `outcome`
+  (`created`/`identical`/`replaced_empty`/`overwritten`), `header_sha256`,
+  coordination state/diagnostic, and on overwrite `previous_task_id`,
+  `previous_header_sha256`, and `archived_path`. The architect contract
+  mirrors classification/consent/append under the tool's authoritative
+  re-classification (never writes `current.md` itself; narrow recorded
+  `operator-bypass` only when the tool was attempted and failed/unavailable
+  under explicit operator authorization) — see `decisions.md`. MCP also
+  exposes `select_gates`, which resolves solely through
+  `resolve_local_instance` before the canonical registry or decider is
+  consulted (invalid nearest marker fails there; central registration not
+  required), reads and validates the current task's version-2 YAML header
+  from the resolved instance root, keeps caller-supplied gate IDs validated
+  against the canonical registry, discloses `family_id`/`instance_id`/
+  `resolved_root` on both selected and pending results, then asks the
+  configured System One provider to classify supplied registered optional
+  gates using enriched
   per-gate scope/guardrail questions (data in the use case, derived from the
   canonical gate descriptions because `AgentEntry` carries no description).
   Decision state is the header plus, when available, at most 4096 characters
@@ -677,14 +721,18 @@ materialization path are implemented separately from initialization.
   empty available-gate list is a valid empty selection. Mixed valid and
   invalid gate IDs are still filtered rather than rejected, so a valid ID can
   reach the configured provider alongside an invalid one.
-- Task-signature metadata is typed and deterministic. Explicit keywords are
+- Task-signature metadata is typed and deterministic in the pure
+  `tasks.signing` core (`sign_task` normalization/serialization and
+  `finalize_task` completion metadata preserve task identity); the engine
+  `sign_task` use case reuses that core and owns the controlled file creation
+  above, while `finalize_task` remains non-writing. Explicit keywords are
   limited to 15 normalized values of at most 64 characters each; fallback
   keywords are deduplicated and limited to 15; serialized YAML front matter is
   rejected above 4096 UTF-8 bytes. Version-2 headers omit the unused
-  `corrective_loop_subject` field. Lineage validation and completion metadata
-  preserve task identity. Task templates provide a structured lifecycle-event
-  block for corrective cycles and operator bypasses; `sign_task` does not
-  validate or index these body events, and no history-search MCP tool exists.
+  `corrective_loop_subject` field. Task templates provide a structured
+  lifecycle-event block for corrective cycles and operator bypasses; neither
+  the pure core nor the writing use case validates or indexes these body
+  events, and no history-search MCP tool exists.
 - The finding-review implementation is covered by 19 focused tests across
   `tests/test_review_findings.py` and `tests/test_mcp_review_findings.py`, 15
   related MCP/decider tests, and the 597-test full suite. Fresh Ruff, mypy, and
@@ -962,6 +1010,35 @@ materialization path are implemented separately from initialization.
   count/length cases; and the archived origin's accepted findings are not in
   signer-normalized order. None is described as corrected. Exact dispositions
   are in `.harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md`.
+- Card 006 plus its corrective cycle retain accepted residuals (not
+  corrected): `006-LOW-002` — predecessor ingestion reads the whole
+  `current.md` before classification with no size ceiling (local
+  availability only); `006-LOW-003`/`CORR-INF-002` — architect-contract
+  doc-tests remain whitespace-substring style, including a pre-existing
+  dead assert; `CORR-INF-001` — exotic predecessor fallbacks (invalid
+  unquoted YAML dates discard the front matter including a safe id; double
+  BOM and quoted datetime strings fall back to `unknown-*`/generation
+  date; archive naming/receipt only, archived content verbatim, deferred
+  to card 009 naming); `CORR-INF-003` — archive-token boundary shapes
+  (128/129 length, `..` substring, trailing dot, leading
+  non-alphanumeric, invalid string-date fallback) are probe-verified but
+  not repo-pinned. Origin informational residuals also remain accepted at
+  summary level: `splitlines()` Unicode line semantics (conservative);
+  `harpia_review_findings` description overstates resolution for
+  empty/all-malformed inputs, which return before resolution without any
+  read/decider/write; check-then-write races on replace branches within
+  the same-user trust boundary; `overwrite` as declared unauthenticated
+  consent with the manual bypass as a process boundary (Q1/Q5, always
+  disclaimed, never authenticated); `implement_stack_payload` tolerating
+  missing identity fields via `getattr` (nulls); the `sign_task` MCP
+  description omitting the unsafe-target refusal clause (safe failure
+  direction); and dense template consent wording with no literal question
+  text (cosmetic). Exercising the new contracts in a harness installation
+  still requires post-promotion rematerialization (`harpia dev setup`)
+  and a registered MCP server serving the new signatures; canonical
+  sources are updated, local `.opencode/` copies are not. Exact
+  dispositions are in the archived 006 deviation report and the
+  corrective task record.
 - `C-01` (`HARPIA-GATE-SELECTION-CONTEXT-012`, Medium, pre-existing) is
   fixed by `HARPIA-GATE-SELECTION-CONTEXT-012-CORR-002`:
   `AgentModelDeclaration.agent` is the single-sourced closed `HarnessName`

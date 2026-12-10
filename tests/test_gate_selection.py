@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -33,6 +32,31 @@ source_path: null
 """
 
 
+FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
+INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
+
+
+def _write_instance(root: Path) -> None:
+    marker = root / ".harpia" / "project.yml"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(
+        f"""schema_version: 2
+identity:
+  family_id: {FAMILY_ID}
+  family_name: Example
+  instance_id: {INSTANCE_ID}
+  created_at: "2026-01-01T12:00:00Z"
+  derived_from_instance_id: null
+project:
+  name: Example
+stack: {{id: null, catalog_version: null}}
+harnesses: [Codex]
+libraries: {{agents_version: null, skills_version: null}}
+""",
+        encoding="utf-8",
+    )
+
+
 class FakeClient:
     def __init__(self) -> None:
         self.questions = None
@@ -55,34 +79,35 @@ def test_selects_available_registered_gates_and_requires_confirmation_on_unclear
     tmp_path: Path,
 ) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     client = FakeClient()
     result = select_gates(
         SelectGatesRequest(
             ("qa-engineer", "mcp-specialist", "reviewer", "unknown"), tmp_path
         ),
-        instance=SimpleNamespace(
-            directory=tmp_path
-        ),  # trusted boundary is independently tested
         service=DecisionService(client),
     )
     assert result.status == "selected"
     assert result.suggested_gates == ("qa-engineer", "mcp-specialist")
     assert result.unclear_gates == ("mcp-specialist",)
     assert result.operator_confirmation_required
+    assert result.family_id == FAMILY_ID
+    assert result.instance_id == INSTANCE_ID
+    assert result.resolved_root == tmp_path.resolve()
     assert set(client.questions) == {"qa-engineer", "mcp-specialist"}
     assert client.state == HEADER.split("# Task body")[0].strip() + "\n"
 
 
 def test_unusable_header_stops_before_decision(tmp_path: Path) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text("no header", encoding="utf-8")
     client = FakeClient()
     try:
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
-            instance=SimpleNamespace(directory=tmp_path),
-            service=DecisionService(client),
+                service=DecisionService(client),
         )
     except ValueError:
         pass
@@ -95,6 +120,7 @@ def test_header_delimiters_are_complete_lines(tmp_path: Path) -> None:
     from harpia.tasks.gate_selection import load_current_task_header
 
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     content = HEADER.replace(
         "objective: Improve task selection",
         'objective: "Improve task --- selection"',
@@ -124,6 +150,7 @@ def test_signer_invalid_headers_stop_before_decision(
     tmp_path: Path, replacement: tuple[str, str]
 ) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     content = HEADER.replace(*replacement)
     (tmp_path / ".harpia/tasks/current.md").write_text(content, encoding="utf-8")
     client = FakeClient()
@@ -131,8 +158,7 @@ def test_signer_invalid_headers_stop_before_decision(
     with pytest.raises(ValueError):
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
-            instance=SimpleNamespace(directory=tmp_path),
-            service=DecisionService(client),
+                service=DecisionService(client),
         )
 
     assert client.questions is None
@@ -171,12 +197,12 @@ def test_definite_answers_select_only_yes_without_confirmation(
     tmp_path: Path, answers: dict[str, str], suggested: tuple[str, ...]
 ) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     client = AnswerClient(answers)
 
     result = select_gates(
         SelectGatesRequest(tuple(answers), tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(client),
     )
 
@@ -232,10 +258,10 @@ def test_decider_failures_return_pending(tmp_path: Path, failure: Exception) -> 
             raise failure
 
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     result = select_gates(
         SelectGatesRequest(("qa-engineer",), tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(FailingClient()),
     )
 
@@ -248,12 +274,12 @@ def test_nonempty_wholly_ineligible_gate_ids_are_pending(
     tmp_path: Path, available: tuple[str, ...]
 ) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     client = FakeClient()
 
     result = select_gates(
         SelectGatesRequest(available, tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(client),
     )
 
@@ -263,10 +289,10 @@ def test_nonempty_wholly_ineligible_gate_ids_are_pending(
 
 def test_empty_available_gates_remain_selected_empty(tmp_path: Path) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     result = select_gates(
         SelectGatesRequest((), tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(FakeClient()),
     )
     assert result.status == "selected"
@@ -279,6 +305,7 @@ def test_decider_configuration_failure_returns_pending(
     import harpia.engine.use_cases.select_gates as module
 
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     monkeypatch.setattr(
         module,
@@ -287,7 +314,6 @@ def test_decider_configuration_failure_returns_pending(
     )
     result = select_gates(
         SelectGatesRequest(("qa-engineer",), tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
     )
     assert result.status == "pending"
     assert result.suggested_gates == ()
@@ -297,6 +323,7 @@ def test_missing_provider_returns_pending_without_selected_gates(
     tmp_path: Path,
 ) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     config = GlobalConfig(
         schema_version=1,
@@ -314,7 +341,6 @@ def test_missing_provider_returns_pending_without_selected_gates(
 
     result = select_gates(
         SelectGatesRequest(("qa-engineer",), tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
         global_config=config,
     )
 
@@ -325,6 +351,7 @@ def test_missing_provider_returns_pending_without_selected_gates(
 
 def test_oversized_header_stops_before_decision(tmp_path: Path) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     content = HEADER.replace("Improve task selection", "x" * 5000)
     (tmp_path / ".harpia/tasks/current.md").write_text(content, encoding="utf-8")
     client = FakeClient()
@@ -332,8 +359,7 @@ def test_oversized_header_stops_before_decision(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         select_gates(
             SelectGatesRequest(("qa-engineer",), tmp_path),
-            instance=SimpleNamespace(directory=tmp_path),
-            service=DecisionService(client),
+                service=DecisionService(client),
         )
 
     assert client.questions is None
@@ -415,6 +441,7 @@ EXPECTED_QUESTIONS = {
 
 def _gate_project(tmp_path: Path) -> Path:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     (tmp_path / ".harpia/tasks/current.md").write_text(HEADER, encoding="utf-8")
     return tmp_path
 
@@ -422,7 +449,6 @@ def _gate_project(tmp_path: Path) -> Path:
 def _select(tmp_path: Path, client: CapturingClient, gates: tuple[str, ...]):
     return select_gates(
         SelectGatesRequest(gates, tmp_path),
-        instance=SimpleNamespace(directory=tmp_path),
         service=DecisionService(client),
     )
 
@@ -531,6 +557,7 @@ def test_select_gates_separates_objectives_from_header_without_trailing_newline(
     tmp_path: Path,
 ) -> None:
     (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
     header_without_newline = HEADER.split("# Task body")[0].rstrip("\n")
     assert not header_without_newline.endswith("\n")
     (tmp_path / ".harpia/tasks/current.md").write_text(
@@ -548,3 +575,73 @@ def test_select_gates_separates_objectives_from_header_without_trailing_newline(
     assert client.state == header_without_newline + "\n" + objectives
     assert "---\n# Objectives" in client.state
     assert "---# Objectives" not in client.state
+
+
+def test_select_gates_resolves_subdirectory_to_owning_instance(
+    tmp_path: Path,
+) -> None:
+    _gate_project(tmp_path)
+    deep = tmp_path / "src" / "deep"
+    deep.mkdir(parents=True)
+    client = CapturingClient()
+
+    result = select_gates(
+        SelectGatesRequest(("qa-engineer",), deep),
+        service=DecisionService(client),
+    )
+
+    assert result.status == "selected"
+    assert result.family_id == FAMILY_ID
+    assert result.instance_id == INSTANCE_ID
+    assert result.resolved_root == tmp_path.resolve()
+    assert client.questions == {
+        "qa-engineer": EXPECTED_QUESTIONS["qa-engineer"]
+    }
+
+
+def test_select_gates_invalid_nearest_marker_fails_before_registry_and_decider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.engine.use_cases.select_gates as module
+    from harpia.config.project_origin import LocalInstanceInvalidError
+
+    _gate_project(tmp_path)
+    nested = tmp_path / "nested"
+    (nested / ".harpia").mkdir(parents=True)
+    (nested / ".harpia" / "project.yml").write_text(
+        "schema_version: 2\nidentity: [broken\n", encoding="utf-8"
+    )
+    registry_calls: list[object] = []
+    monkeypatch.setattr(
+        module,
+        "load_agent_registry",
+        lambda *_args, **_kwargs: registry_calls.append(True),
+    )
+    client = FakeClient()
+
+    with pytest.raises(LocalInstanceInvalidError):
+        select_gates(
+            SelectGatesRequest(("qa-engineer",), nested),
+            service=DecisionService(client),
+        )
+
+    assert registry_calls == []
+    assert client.questions is None
+
+
+def test_select_gates_pending_result_still_discloses_identity(
+    tmp_path: Path,
+) -> None:
+    _gate_project(tmp_path)
+    client = FakeClient()
+
+    result = select_gates(
+        SelectGatesRequest(("unknown",), tmp_path),
+        service=DecisionService(client),
+    )
+
+    assert result.status == "pending"
+    assert result.family_id == FAMILY_ID
+    assert result.instance_id == INSTANCE_ID
+    assert result.resolved_root == tmp_path.resolve()
+    assert client.questions is None

@@ -50,16 +50,40 @@ scope. Do not split work whose decisions or ownership are still shared.
 ## Harpia task-header contract
 
 The architect follows `libraries/agents/architect.md` for authorization,
-conflict handling, and when to call the Harpia MCP tool `sign_task`. This tool
-normalizes compact header metadata and returns `{task_id, header}`. It does not
-authorize the task, write a file, or create a cryptographic signature.
+conflict handling, and when to call the Harpia MCP tool `sign_task`. This
+instance-bound tool resolves the exact local instance from `directory`,
+normalizes compact header metadata, and creates `.harpia/tasks/current.md`
+containing only the serialized signed header through the bounded writer. It
+never accepts the task body, does not authorize the task, and creates no
+cryptographic signature. Its receipt carries the task_id, header, resolved
+path and identity, outcome, header hash, best-effort coordination state, and
+— on overwrite — the previous task identity/hash and archived path.
+
+The architect never creates or writes `current.md` itself. Before calling,
+classify the resolved file: absent or at most 5 lines proceeds without
+`overwrite`; generated content determined byte-identical authoritatively by
+the tool is an identical retry; more
+than 5 written lines requires informing the operator with the existing
+task_id, objective, and date and asking an explicit overwrite-consent
+question — only an explicit yes sets `overwrite=true`. The flag records
+declared consent relayed by the architect, not authenticated caller identity.
+On consented overwrite the predecessor is archived verbatim in the same
+bounded-writer transaction at `.harpia/tasks/past/<date>-<previous_task_id>.md`;
+a colliding archive path aborts the whole transaction. Non-regular,
+symlinked, unreadable, or non-UTF-8 targets are refused even with
+`overwrite=true`. The sole exception to never creating the file is the
+narrow recorded bypass: the tool call was actually attempted and failed or
+was unavailable, the operator explicitly authorized manual creation, and an
+`operator-bypass` lifecycle event records it without claiming tool-signed
+evidence.
 
 When that agent procedure calls for a new task:
 
-- Send only the supported compact metadata: `task_id`, `kind`, `objective`,
-  `scope_summary`, `module`, `origin_task`, `accepted_findings`, `keywords`, and
-  `source_path`. The task body is authored locally and must never be sent to
-  `sign_task`.
+- Send the resolved instance `directory` plus only the supported compact
+  metadata: `task_id`, `kind`, `objective`, `scope_summary`, `module`,
+  `origin_task`, `accepted_findings`, `keywords`, and `source_path`. The task
+  body is authored locally, appended at EOF without editing the header, and
+  must never be sent to `sign_task`.
 - Supply task identity, kind, objective, and scope as explicit facts; do not
   infer authorization, kind, lineage, or accepted findings from descriptive
   prose.
@@ -70,8 +94,8 @@ When that agent procedure calls for a new task:
 - The tool normalizes/deduplicates keywords and applies its current bounds.
   Keywords aid indexing; they do not replace structured lineage or lifecycle
   events.
-- Use the returned serialized header as the first task content. If signing
-  fails, do not create the task file.
+- If signing is refused or fails, do not create the task file, apart from the
+  narrow recorded bypass above.
 
 The current serialized header is version 2. It contains no
 `corrective_loop_subject`: correction history is represented by task lineage,
@@ -130,8 +154,9 @@ counting each stage as a separate authorization. Keep the event in the task
 body's `Lifecycle events` block, outside the signed header.
 
 These lifecycle entries are a canonical authoring convention for future
-history search. The current `sign_task` MCP tool signs only header metadata and
-does not validate or index lifecycle events.
+history search. The `sign_task` MCP tool writes only the signed header and
+does not validate or index lifecycle events; they remain task-body records
+appended without editing the header.
 
 ## Further reading
 

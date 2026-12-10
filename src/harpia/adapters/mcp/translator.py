@@ -45,18 +45,9 @@ from .contracts import (
 def to_request(arguments: DecideStackInput) -> DecideStackRequest:
     """Translate MCP arguments into the shared engine request."""
 
-    if not arguments.directory.strip():
-        raise ValueError("directory must not be blank")
-    if not arguments.description.strip():
+    if not isinstance(arguments.description, str) or not arguments.description.strip():
         raise ValueError("description must not be blank")
-    try:
-        directory = Path(arguments.directory).expanduser()
-    except (OSError, RuntimeError, TypeError, ValueError):
-        raise ValueError("directory is invalid") from None
-    return DecideStackRequest(
-        project_directory=directory,
-        project_description=arguments.description,
-    )
+    return DecideStackRequest(description=arguments.description)
 
 
 def to_check_stack_compatibility_request(
@@ -97,11 +88,6 @@ def result_payload(result: DecideStackResult) -> dict[str, Any]:
     """Present the typed engine result as protocol-safe structured data."""
 
     return {
-        "origin": {
-            "directory": str(result.instance.directory),
-            "family_id": result.instance.identity.family_id,
-            "instance_id": result.instance.identity.instance_id,
-        },
         "backend_languages": _jsonable(result.backend_languages),
         "backend_frameworks": _jsonable(result.backend_frameworks),
         "frontend_modes": _jsonable(result.frontend_modes),
@@ -154,21 +140,36 @@ def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStack
 
 def implement_stack_payload(result: ImplementStackResult) -> dict[str, Any]:
     """Return a JSON-safe summary without exposing internal objects."""
+    resolved_root = getattr(result, "resolved_root", None)
     return {
         "agents": list(result.agent_ids),
         "skills": list(result.skill_ids),
         "created_files": [str(path) for path in result.created_files],
         "preserved_files": [str(path) for path in result.preserved_files],
+        "family_id": getattr(result, "family_id", None),
+        "instance_id": getattr(result, "instance_id", None),
+        "resolved_root": str(resolved_root) if resolved_root is not None else None,
+        "coordination": getattr(result, "coordination", None),
+        "coordination_diagnostic": getattr(result, "coordination_diagnostic", None),
     }
 
 
 def to_sign_task_request(arguments: SignTaskInput) -> SignTaskRequest:
-    """Translate MCP task metadata into the shared signing request."""
+    """Translate MCP task metadata into the shared controlled-creation request."""
     from harpia.engine.requests import SignTaskRequest
     from harpia.tasks.signing import TaskDraft
 
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    if not isinstance(arguments.overwrite, bool):
+        raise ValueError("overwrite must be a boolean")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
     return SignTaskRequest(
-        TaskDraft(
+        directory=directory,
+        draft=TaskDraft(
             task_id=arguments.task_id,
             kind=arguments.kind,  # type: ignore[arg-type]
             objective=arguments.objective,
@@ -178,17 +179,34 @@ def to_sign_task_request(arguments: SignTaskInput) -> SignTaskRequest:
             accepted_findings=arguments.accepted_findings,
             keywords=arguments.keywords,
             source_path=arguments.source_path,
-        )
+        ),
+        overwrite=arguments.overwrite,
     )
 
 
 def task_signature_payload(result: object) -> dict[str, Any]:
-    """Present only the approved compact task-signing result."""
-    from harpia.tasks.signing import TaskSignature, serialize_header
+    """Present the controlled task-creation receipt."""
+    from harpia.engine.use_cases.sign_task import SignTaskResult
 
-    if not isinstance(result, TaskSignature):
+    if not isinstance(result, SignTaskResult):
         raise ValueError("unexpected task-signature result")
-    return {"task_id": result.task_id, "header": serialize_header(result)}
+    return {
+        "task_id": result.task_id,
+        "header": result.header,
+        "path": str(result.path),
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root),
+        "outcome": result.outcome,
+        "header_sha256": result.header_sha256,
+        "coordination": result.coordination,
+        "coordination_diagnostic": result.coordination_diagnostic,
+        "previous_task_id": result.previous_task_id,
+        "previous_header_sha256": result.previous_header_sha256,
+        "archived_path": (
+            str(result.archived_path) if result.archived_path is not None else None
+        ),
+    }
 
 
 def to_select_gates_request(arguments: SelectGatesInput) -> SelectGatesRequest:
@@ -218,6 +236,9 @@ def gate_selection_payload(result: object) -> dict[str, Any]:
         "suggested_gates": list(result.suggested_gates),
         "unclear_gates": list(result.unclear_gates),
         "operator_confirmation_required": result.operator_confirmation_required,
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root),
     }
 
 

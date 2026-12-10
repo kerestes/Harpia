@@ -8,7 +8,7 @@ from typing import Literal, cast
 
 from harpia.agents.loader import load_agent_registry
 from harpia.config.global_config import GlobalConfig, load_global_config
-from harpia.config.project_origin import LocalInstance, resolve_local_instance
+from harpia.config.project_origin import resolve_local_instance
 from harpia.decider.factory import create_decision_service
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import SelectGatesRequest
@@ -26,6 +26,9 @@ class GateSelectionResult:
     suggested_gates: tuple[str, ...]
     unclear_gates: tuple[str, ...]
     operator_confirmation_required: bool
+    family_id: str
+    instance_id: str
+    resolved_root: Path
 
 
 class GateSelectionError(ValueError):
@@ -79,15 +82,36 @@ _GATE_QUESTION_SCOPES: dict[str, str] = {
 def select_gates(
     request: SelectGatesRequest,
     *,
-    instance: LocalInstance | None = None,
     global_config: GlobalConfig | None = None,
     service: DecisionService | None = None,
     registry_root: Path | None = None,
 ) -> GateSelectionResult:
-    """Classify only supplied, canonically registered optional gate IDs."""
-    resolved_instance = instance or resolve_local_instance(
-        request.project_directory
-    )
+    """Classify only supplied, canonically registered optional gate IDs.
+
+    The supplied directory is resolved solely through
+    ``resolve_local_instance`` before the canonical registry or any decider
+    is consulted; an invalid nearest marker fails closed there. Central
+    registration is not required.
+    """
+    resolved_instance = resolve_local_instance(request.project_directory)
+
+    def _result(
+        status: Literal["selected", "pending"],
+        answers: dict[str, Literal["yes", "no", "unclear"]],
+        suggested_gates: tuple[str, ...],
+        unclear_gates: tuple[str, ...],
+        operator_confirmation_required: bool,
+    ) -> GateSelectionResult:
+        return GateSelectionResult(
+            status,
+            answers,
+            suggested_gates,
+            unclear_gates,
+            operator_confirmation_required,
+            resolved_instance.family_id,
+            resolved_instance.instance_id,
+            resolved_instance.directory,
+        )
     try:
         header = load_current_task_header(resolved_instance.directory)
     except TaskHeaderError as exc:
@@ -103,14 +127,14 @@ def select_gates(
     )
     if not candidates:
         if request.available_gate_ids:
-            return GateSelectionResult("pending", {}, (), (), False)
-        return GateSelectionResult("selected", {}, (), (), False)
+            return _result("pending", {}, (), (), False)
+        return _result("selected", {}, (), (), False)
     if service is None:
         try:
             config = global_config or load_global_config()
             service = create_decision_service(config)
         except Exception:
-            return GateSelectionResult("pending", {}, (), (), False)
+            return _result("pending", {}, (), (), False)
     questions: dict[str, str] = {}
     for gate_id in candidates:
         prefix = (
@@ -149,7 +173,7 @@ def select_gates(
         ):
             raise ValueError("unexpected gate answer set")
     except Exception:
-        return GateSelectionResult("pending", {}, (), (), False)
+        return _result("pending", {}, (), (), False)
     unclear = tuple(key for key in candidates if answers[key] == "unclear")
     selected = tuple(key for key in candidates if answers[key] in {"yes", "unclear"})
-    return GateSelectionResult("selected", answers, selected, unclear, bool(unclear))
+    return _result("selected", answers, selected, unclear, bool(unclear))

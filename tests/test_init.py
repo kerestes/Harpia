@@ -961,6 +961,11 @@ def test_init_inventory_survives_later_stack_implementation(
             harness=SimpleNamespace(name="OpenCode", model_preferences=[])
         ),
     )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
     from harpia.engine.requests import ImplementStackRequest
     from harpia.engine.use_cases.implement_stack import implement_stack
     from harpia.skills import ApprovedStackPlan

@@ -14,8 +14,16 @@ from harpia.agents.materialization import (
     plan_stack_agent_materialization,
 )
 from harpia.agents.planning import resolve_agent_plan
+from harpia.config.coordination_index import (
+    CoordinationState,
+    RegistrationDiagnostic,
+    coordination_outcome,
+    register_or_reconcile_local_instance,
+)
 from harpia.config.global_config import load_global_config
-from harpia.config.project_config import AgentSkillInventory, load_project_config
+from harpia.config.paths import coordination_index_path
+from harpia.config.project_config import AgentSkillInventory
+from harpia.config.project_origin import resolve_local_instance
 from harpia.config.resources import resource_root
 from harpia.engine.requests import ImplementStackRequest
 from harpia.scaffolding.writer import (
@@ -47,6 +55,11 @@ class ImplementStackResult:
     created_files: tuple[Path, ...]
     preserved_files: tuple[Path, ...]
     transaction: ProjectWriteTransaction | None = None
+    family_id: str | None = None
+    instance_id: str | None = None
+    resolved_root: Path | None = None
+    coordination: CoordinationState | None = None
+    coordination_diagnostic: RegistrationDiagnostic | None = None
 
 
 def select_stack_agents(plan: ApprovedStackPlan) -> tuple[str, ...]:
@@ -65,15 +78,22 @@ def select_stack_agents(plan: ApprovedStackPlan) -> tuple[str, ...]:
     return tuple(dict.fromkeys(agents))
 
 
-def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:
-    """Validate, plan, and apply bounded native agent/skill writes."""
+def implement_stack(
+    request: ImplementStackRequest, *, index_path: Path | None = None
+) -> ImplementStackResult:
+    """Validate the exact local instance, then plan and apply bounded writes.
+
+    Resolution happens before any planning or write; all writes anchor at
+    the resolved root and a sibling instance is never substituted.
+    Central registration is never required: coordination registration is
+    attempted best-effort only after the local transaction commits.
+    """
+    instance = resolve_local_instance(request.project_root)
+    root = instance.directory
+    config = instance.metadata
+    config_path = root / ".harpia" / "project.yml"
     global_config = load_global_config()
     harness = global_config.harness.name
-    root = request.project_root.expanduser().resolve()
-    if not root.is_dir():
-        raise ValueError("Project root must be an existing directory")
-    config_path = root / ".harpia" / "project.yml"
-    config = load_project_config(config_path)
     selected_ids = select_stack_agents(request.plan)
     resource = resource_root()
     loader = AgentLoader(resource)
@@ -145,10 +165,25 @@ def implement_stack(request: ImplementStackRequest) -> ImplementStackResult:
             )
         )
     transaction = write_project_files(ProjectWritePlan(root, tuple(files)))
+    coordination: CoordinationState | None = None
+    coordination_diagnostic: RegistrationDiagnostic | None = None
+    try:
+        registration = register_or_reconcile_local_instance(
+            index_path or coordination_index_path(), instance
+        )
+        coordination, coordination_diagnostic = coordination_outcome(registration)
+    except Exception:
+        coordination = "pending"
+        coordination_diagnostic = None
     return ImplementStackResult(
         agent_ids=selected_ids,
         skill_ids=tuple(all_skill_ids),
         created_files=transaction.created_files,
         preserved_files=tuple(sorted(preserved, key=str)),
         transaction=transaction,
+        family_id=instance.family_id,
+        instance_id=instance.instance_id,
+        resolved_root=root,
+        coordination=coordination,
+        coordination_diagnostic=coordination_diagnostic,
     )

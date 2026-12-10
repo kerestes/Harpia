@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastmcp import Client
 
@@ -17,7 +19,14 @@ async def test_mcp_select_gates_translates_and_returns_declared_shape(
         del kwargs
         seen.append(request)
         return GateSelectionResult(
-            "selected", {"qa-engineer": "yes"}, ("qa-engineer",), (), False
+            "selected",
+            {"qa-engineer": "yes"},
+            ("qa-engineer",),
+            (),
+            False,
+            "fam_0123456789abcdef0123456789abcdef",
+            "inst_0123456789abcdef0123456789abcdef",
+            Path("/tmp/project"),
         )
 
     monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
@@ -33,6 +42,9 @@ async def test_mcp_select_gates_translates_and_returns_declared_shape(
         "suggested_gates": ["qa-engineer"],
         "unclear_gates": [],
         "operator_confirmation_required": False,
+        "family_id": "fam_0123456789abcdef0123456789abcdef",
+        "instance_id": "inst_0123456789abcdef0123456789abcdef",
+        "resolved_root": "/tmp/project",
     }
 
 

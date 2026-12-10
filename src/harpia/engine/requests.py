@@ -101,10 +101,9 @@ class SelectGatesRequest:
 
 @dataclass(frozen=True)
 class DecideStackRequest:
-    """Trusted project input for catalog-backed stack discovery."""
+    """Project-independent input for catalog-backed stack discovery."""
 
-    project_directory: Path
-    project_description: str
+    description: str
 
 
 CompatibilityCategory = Literal["language", "framework", "database", "auxiliary_store"]
@@ -145,9 +144,15 @@ class CheckStackCompatibilityRequest:
 
 @dataclass(frozen=True)
 class SignTaskRequest:
-    """Typed request for pure task-signature generation."""
+    """Typed request for controlled creation of the exact instance's task.
 
+    ``overwrite`` records declared operator consent relayed by the caller;
+    it is not cryptographic authentication.
+    """
+
+    directory: Path
     draft: TaskDraft
+    overwrite: bool = False
 
 
 @dataclass(frozen=True)

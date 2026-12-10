@@ -534,10 +534,10 @@ engine results.
 | Tool | Purpose | Writes |
 |---|---|---|
 | `harpia_status` | Return installed version and service status | No |
-| `decide_stack` | Produce read-only catalog-backed technology proposals for a registered project | No |
+| `decide_stack` | Produce read-only catalog-backed technology proposals from a project description (project-independent; no directory or registration required) | No |
 | `check_stack_compatibility` | Look up one technology in the declarative catalog | No |
 | `implement_stack` | Materialize agents and skills for an explicit approved plan | Bounded project writes |
-| `sign_task` | Normalize and serialize compact task metadata | No |
+| `sign_task` | Create the exact instance's `current.md` containing only the serialized signed header | Bounded project writes |
 | `select_gates` | Classify available optional gates using the current task header and configured decision support | No |
 | `harpia_review_findings` | Analyze supplied review findings against the local current task | No |
 | `search_skills` | Search contextual skill descriptions and return metadata | No |
@@ -551,7 +551,8 @@ Important boundaries:
   evaluate complete combinations;
 - `implement_stack` applies an explicit plan and does not scaffold the
   application;
-- `sign_task` does not write task files or authorize implementation;
+- `sign_task` creates only the signed header in the resolved instance
+  (never accepts a task body) and does not authorize implementation;
 - `select_gates` returns a pending/manual result when decision support is
   unavailable rather than silently selecting all or no gates;
 - `harpia_review_findings` is a read-only review-of-reviews operation; it does
@@ -795,8 +796,9 @@ The stack MCP tools share canonical IDs from the validated catalog:
   reports unsupported names with deterministic `available_ids`; it does not
   evaluate versions or complete combinations.
 - `decide_stack` uses the catalog to propose technologies and identify missing
-  information for a registered project. It does not approve a stack or write
-  files.
+  information for a supplied project description. It is project-independent:
+  it takes no `directory` and requires no local instance or registration. It
+  does not approve a stack or write files.
 - `implement_stack` consumes explicit approved canonical IDs to materialize
   agents and skills through the bounded writer. It does not generate application
   source or approve compatibility.

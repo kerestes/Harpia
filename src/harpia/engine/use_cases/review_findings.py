@@ -9,6 +9,11 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from harpia.config.global_config import GlobalConfig, load_global_config
+from harpia.config.project_origin import (
+    LocalInstanceInvalidError,
+    LocalInstanceNotFoundError,
+    resolve_local_instance,
+)
 from harpia.decider.contracts import DecisionFailure, DecisionFailureCategory
 from harpia.decider.factory import (
     DecisionUnavailableError,
@@ -415,8 +420,20 @@ def review_findings(
         return ReviewFindingsResult(_aggregate(results), results, True, False, False)
 
     try:
-        task_context = context or load_review_task_context(request.project_directory)
-    except ReviewContextError:
+        # Binding-only: resolve the exact local instance first (a
+        # subdirectory resolves to its owning instance; an invalid nearest
+        # marker never climbs to a valid ancestor) and anchor the read-only
+        # context load at the resolved root. Invalid resolution uses the
+        # same sanitized fallback and never reaches the decider.
+        resolved_instance = resolve_local_instance(request.project_directory)
+        task_context = context or load_review_task_context(
+            resolved_instance.directory
+        )
+    except (
+        ReviewContextError,
+        LocalInstanceInvalidError,
+        LocalInstanceNotFoundError,
+    ):
         results = tuple(
             _fallback_result(
                 finding,

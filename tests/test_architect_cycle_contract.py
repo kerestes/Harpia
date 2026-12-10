@@ -30,6 +30,99 @@ def test_canonical_cycle_exposes_primary_agents_and_all_optional_gates(
     assert set(CANONICAL_PRIMARY_AGENT_IDS) | set(OPTIONAL_GATE_AGENT_IDS) <= agent_ids
 
 
+def test_architect_task_creation_contract_never_writes_current_md() -> None:
+    root = Path(__file__).parents[1]
+    architect = " ".join(
+        (root / "libraries/agents/architect.md").read_text(encoding="utf-8").split()
+    )
+    skill = " ".join(
+        (
+            root / "libraries/skills/task-authoring/SKILL.md"
+        )
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    template = " ".join(
+        (root / ".harpia/tasks/current.template.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    shipped_template = " ".join(
+        (root / "templates/project/.harpia/tasks/current.template.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+
+    for document in (architect, skill, template, shipped_template):
+        assert "never creates or writes" in document or (
+            "never create" in document or "never writes" in document
+        ), document[:200]
+        assert "sign_task" in document
+        assert "overwrite" in document
+        assert "append" in document.lower()
+        assert "without editing the header" in document or (
+            "never edit" in document and "header" in document
+        )
+        # No shipped instruction may tell the architect to write the
+        # returned header into a file it creates itself.
+        assert "Use its returned header as the first task content" not in document
+        assert "Use the returned serialized header as the first task content" not in (
+            document
+        )
+        assert "does not authorize or write the task" not in document
+        assert "does not \n authorize the task, write a file" not in document
+
+    assert "at most 5 lines" in architect
+    assert "operator-bypass" in architect
+    assert "declared" in architect and "consent" in architect
+    assert "byte-identical" in architect
+    assert "task_id" in architect and "objective" in architect
+    assert "explicit yes" in architect or "explicit operator consent" in architect
+    assert "only the serialized signed header" in skill
+    assert "bounded writer" in skill
+    assert "archived verbatim" in skill
+    assert "at most 5 lines" in shipped_template
+    assert "byte-identical" in shipped_template
+    assert "operator-bypass" in shipped_template
+    assert "bounded writer" in shipped_template
+    assert "only the serialized signed header" in shipped_template
+    # Byte-identity is determined authoritatively by the tool, not by the
+    # architect's pre-call classification.
+    for document in (architect, skill, template, shipped_template):
+        assert "authoritatively by the tool" in document
+    assert "classification/consent flow" in architect
+
+
+def test_planner_decide_stack_is_project_independent() -> None:
+    root = Path(__file__).parents[1]
+    planner = " ".join(
+        (root / "libraries/agents/planner.md").read_text(encoding="utf-8").split()
+    )
+
+    assert "`decide_stack` is project-independent" in planner
+    assert "MUST NOT include a `directory` field" in planner
+    assert (
+        "`implement_stack` calls MUST include the trusted project's `directory` "
+        "field" in planner
+    )
+    assert "`decide_stack` and `implement_stack` calls MUST include" not in planner
+    assert "Call `decide_stack` with the brief and `directory`" not in planner
+
+
+def test_readme_mcp_contracts_match_implemented_tools() -> None:
+    root = Path(__file__).parents[1]
+    readme = " ".join((root / "README.md").read_text(encoding="utf-8").split())
+
+    assert "for a registered project" not in readme
+    assert "does not write task files" not in readme
+    assert (
+        "`decide_stack` | Produce read-only catalog-backed technology proposals "
+        "from a project description" in readme
+    )
+    assert "`sign_task` | Create the exact instance's `current.md`" in readme
+    assert "creates only the signed header" in readme
+
+
 def test_finding_analysis_result_cannot_authorize_correction_or_promotion() -> None:
     result = ReviewFindingsResult(
         status="human_review_required",

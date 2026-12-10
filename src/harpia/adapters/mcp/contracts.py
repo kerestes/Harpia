@@ -10,7 +10,6 @@ from typing import Literal
 class DecideStackInput:
     """Validated arguments supplied by the MCP client."""
 
-    directory: str
     description: str
 
 
@@ -41,6 +40,7 @@ class ImplementStackInput:
 class SignTaskInput:
     """Validated arguments supplied by the MCP task-signing client."""
 
+    directory: str
     task_id: str
     kind: str
     objective: str
@@ -50,6 +50,7 @@ class SignTaskInput:
     accepted_findings: list[str] | None = None
     keywords: list[str] | None = None
     source_path: str | None = None
+    overwrite: bool = False
 
 
 @dataclass(frozen=True)

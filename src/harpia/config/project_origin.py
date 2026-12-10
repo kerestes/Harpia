@@ -32,6 +32,22 @@ class LocalInstance:
     def identity(self) -> ProjectIdentity:
         return self.metadata.identity
 
+    @property
+    def family_id(self) -> str:
+        return self.identity.family_id
+
+    @property
+    def instance_id(self) -> str:
+        return self.identity.instance_id
+
+    @property
+    def created_at(self) -> str:
+        return self.identity.created_at
+
+    @property
+    def derived_from_instance_id(self) -> str | None:
+        return self.identity.derived_from_instance_id
+
 
 def resolve_local_instance(directory: Path) -> LocalInstance:
     """Resolve the nearest ancestor carrying valid Harpia local metadata.

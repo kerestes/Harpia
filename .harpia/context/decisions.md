@@ -108,9 +108,10 @@
   followed for type checks in resolution (a symlink to a regular file counts as
   regular), while `dev setup` separately rejects a symlinked `project.yml`
   before any write-through.
-- Resolve `decide_stack` and `select_gates` through local instance resolution
-  without consulting the installation registry; `decide_stack` remains
-  directory-bound until card 006.
+- Resolve `select_gates` solely through local instance resolution without
+  consulting the installation registry or central coordination;
+  `decide_stack` is project-independent (`description` only, no directory,
+  instance, origin, or registry).
 - Keep project policy local to project metadata (not the legacy
   installation-local registry, which creation flows no longer write);
   `harpia init` must not modify installation-wide configuration.
@@ -132,7 +133,7 @@
   fixed-value prompts show only their permitted value. The accepted `R2-001`
   residual remains unresolved: focused tests do not assert all permission
   descriptions or prompt/summary spacing.
-- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree dormant (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init`, `harpia dev setup`, or `harpia reconcile`; the creation flows decide identity from the coordination index and register best-effort with no rollback, reconcile reads local identities plus the index projection (with no legacy category in its report), and `decide_stack`/`select_gates` resolve through `resolve_local_instance`. Deletion of the legacy registry is deferred to migration card 011 after the operator's fresh reinstall.
+- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree dormant (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init`, `harpia dev setup`, or `harpia reconcile`; the creation flows decide identity from the coordination index and register best-effort with no rollback, reconcile reads local identities plus the index projection (with no legacy category in its report), `select_gates`/`implement_stack`/`sign_task`/`harpia_review_findings` bind through `resolve_local_instance` (`implement_stack` and `sign_task` also attempt best-effort identity-only coordination, recorded below), and `decide_stack` consults neither. Deletion of the legacy registry is deferred to migration card 011 after the operator's fresh reinstall.
 - Replace the stored-role identity model with a rootless local derivation graph: identity carries `created_at` and a nullable `derived_from_instance_id` edge (self-derivation forbidden; `None` may occur for any node, and multiple roots per family are legal and informational, never a conflict — no second-root conflict class). Prepared-worktree derivation uses the explicitly resolved source instance (card 005); manual derivation parents to the newest known instance. The coordination index is a projection of local identity storing edges and `created_at` snapshots (schema version stays literal `2` for project config and index). Healable-from-local fields are `locator`, `family_name` snapshot, `derived_from_instance_id` edge, and `created_at` snapshot; the immutable/conflict case is the same `instance_id` indexed under a different `family_id` (zero-write conflict). Edge divergence heals from local but is never silent: typed `edge_updated` diagnostic with previous/new values, surfaced by the creation flows and the reconcile report. A duplicate presented copy takes precedence over locator/edge healing and is reported, not rewritten. The stored index rejects duplicate instance IDs and derivation cycles on strict load (`unavailable`).
 - Add CLI-only `harpia reconcile [DIRECTORY]` (apply by default, `--check` read-only) over the pure `config` reconciliation report and the shared engine use case; do not add an MCP `reconcile` tool. Reconciliation is family-scoped to the presented instance (preserving cross-family mismatch evidence for a presented `instance_id`, with both family IDs exposed and never healed). Apply heals only `moved` locators and divergent edges for locally presented matching-family instances, surfaces failed healings with typed outcome/diagnostic, and recomputes the post-heal report; it never auto-registers `pending`, deletes `stale`, or rewrites `duplicate` entries. Exit 1 while any non-`matched` or edge-divergent entry remains, otherwise 0 (informational orphan/cycle anomalies alone do not fail). Snapshot-only divergence is invisible to reconcile and `matched` does not claim snapshot equality. `dev setup` is Harpia-checkout-only and never a generic healing trigger; `harpia reconcile` is the generic trigger. Distributed/multi-machine sync remains a non-goal, and the graph model must not preclude revisiting it later. No Git authority is consulted.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
@@ -416,29 +417,69 @@
   Deterministic Jev tests use injected or mocked transports,
   synthetic credentials, and fake stores; no live provider call is part of the
   runtime verification.
-- Implement `decide_stack` as a read-only engine use case resolving the nearest
-  local instance (no registered-project or registry requirement) and returning
-  separate catalog-backed proposals, evidence, assumptions, missing
-  information, and next questions. It remains directory-bound until card 006.
-  It must not write files, mutate registry/configuration, approve complete
-  compatibility, or generate a stack.
-- Keep version-2 task-signature metadata pure and deterministic. Normalize and
-  validate caller-supplied task kind and lineage, cap explicit keywords at 15
-  values and 64 characters per value, and cap fallback keywords at 15 after
-  deterministic deduplication. Reject serialized YAML front matter over 4096
-  UTF-8 bytes.
-  Do not include the unused `corrective_loop_subject` field in version-2
-  headers; preserve archived version-1 task records unchanged. Finalization
-  preserves task identity, and the thin MCP `sign_task` adapter returns only
-  the task ID and serialized header without writing task files. Corrective
-  lineage remains in `kind`, `origin_task`, `replacement_task`, and
-  `accepted_findings`; explicit operator bypasses and corrective-cycle
-  lifecycle events are structured in the task body, outside the signed header.
-  The current MCP adapter does not validate or index those events; a future
-  history-search contract is separate work.
+- Implement `decide_stack` as a read-only, project-independent engine use
+  case accepting only `description` (no directory, local instance, origin,
+  registered-project, or registry requirement) and returning separate
+  catalog-backed proposals, evidence, assumptions, missing information, and
+  next questions. It must not write files, mutate registry/configuration,
+  approve complete compatibility, or generate a stack.
+- Keep version-2 task-signature metadata pure and deterministic in the
+  `tasks.signing` core. Normalize and validate caller-supplied task kind and
+  lineage, cap explicit keywords at 15 values and 64 characters per value,
+  and cap fallback keywords at 15 after deterministic deduplication. Reject
+  serialized YAML front matter over 4096 UTF-8 bytes. Do not include the
+  unused `corrective_loop_subject` field in version-2 headers; preserve
+  archived version-1 task records unchanged. Finalization preserves task
+  identity and remains non-writing. The engine/MCP `sign_task` use case
+  reuses this pure core and now writes: it supersedes the former
+  pure/no-write `sign_task` contract (see the card-006 Q1–Q7 decision below).
+  Corrective lineage remains in `kind`, `origin_task`, `replacement_task`,
+  and `accepted_findings`; explicit operator bypasses and corrective-cycle
+  lifecycle events are structured in the task body, outside the signed
+  header. Neither the pure core nor the writing use case validates or
+  indexes those events; a future history-search contract is separate work.
+- Card 006 local MCP contracts (operator decisions Q1–Q7, 2026-12-10):
+  Q1 — `sign_task` gains boolean `overwrite` (default false), option 2:
+  refusal remains the default and `overwrite=true` is the consented path;
+  the flag records declared operator consent relayed by the architect, not
+  cryptographic authentication. Q2 — literally line-based pre-check: the
+  architect classifies before calling and the tool re-classifies
+  authoritatively; absent ⇒ create, regular file with ≤5 lines (including
+  empty/placeholder) ⇒ replace as empty without the flag, byte-identical
+  generated content ⇒ identical receipt with no rewrite, >5 lines and not
+  identical ⇒ refuse with zero writes unless `overwrite=true`, in which case
+  the predecessor is archived verbatim in the same bounded-writer transaction
+  at `.harpia/tasks/past/<date>-<token>.md` (existing archive path aborts
+  everything) and replaced; non-regular, symlinked, unreadable, or
+  non-UTF-8 targets (including unsafe directory-chain components) are
+  refused always. Q3 — the created file contains only the serialized signed
+  header (no skeleton headings); the architect appends the first body text
+  at EOF and never edits the header, which is immutable within card 006.
+  Q4 — the architect/task-authoring contract evolution is in card 006, not
+  deferred to card 008. Q5 — narrow manual bypass only when the tool call was
+  actually attempted and failed/unavailable, only with explicit operator
+  authorization, recorded as an `operator-bypass` lifecycle event and never
+  claimed as tool-signed evidence. Q6 — `select_gates` keeps caller-supplied
+  `available_gate_ids`, validated against the canonical registry; the mixed
+  valid/invalid filtering residual remains documented, not silently changed.
+  Q7 — option 1: the coordination index stays identity-only (schema
+  unchanged, no task data, no task pointer/header hash stored);
+  `sign_task`/`implement_stack` attempt best-effort identity registration
+  after local success and report the derived coordination state on the
+  receipt, and index failure never rolls back local work. `implement_stack`
+  resolves first at the resolved root; `select_gates` discloses resolved
+  identity on selected and pending results; `harpia_review_findings` is
+  bound read-only to the exact instance (findings persistence remains card
+  007). Promotion residuals accepted for 006 plus corrective
+  `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` are recorded under Accepted
+  residual risks below and do not change these decisions.
 - Use the configured System One provider to classify only the currently
   available, registered optional gates from the locally read current-task
-  header. `yes` selects a gate, `no` omits it, and `unclear` is treated as yes
+  header, after sole `resolve_local_instance` resolution (before registry or
+  decider use; central registration not required), with caller-supplied IDs
+  validated against the canonical registry (Q6) and resolved
+  `family_id`/`instance_id`/`resolved_root` disclosed on selected and
+  pending results. `yes` selects a gate, `no` omits it, and `unclear` is treated as yes
   and requires operator confirmation; definite results launch with only yes
   gates, while pending outcomes require manual handling and never mean all or
   no gates. Keep the mandatory independent reviewer pair and final context
@@ -478,10 +519,13 @@
   definitions. Model IDs remain opaque; no per-harness format/catalog
   validation or namespace translation is added.
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
-  `directory` and `description`, while the project-independent
+  only `description` (project-independent), while the project-independent
   `list_stack_catalog` and `check_stack_compatibility` tools expose catalog
   discovery and individual support lookup. Keep catalog, local-instance
-  resolution, and decider logic in the engine. The catalog listing is
+  resolution, and decider logic in the engine. Instance-bound tools
+  (`implement_stack`, writing `sign_task`, `select_gates`,
+  `harpia_review_findings`) resolve through `resolve_local_instance` in the
+  engine and disclose scope/identity per the card-006 decision above. The catalog listing is
   argument-free and limited to `language`, `framework`, `database`, and
   `auxiliary_store`, with canonical
   string `id`/`label` entries. Both catalog tools publish explicit closed output
@@ -600,10 +644,16 @@
   agent-authored: recognized ID/content/reference aliases are normalized, extra
   JSON-safe fields are preserved for model context, and missing IDs are returned
   as `null` with the original input position rather than synthetic IDs. Each
-  malformed record receives an isolated human-review fallback. The use case
-  reads only the supplied project's fixed `.harpia/tasks/current.md`, performs
-  sequential per-finding Ollaya calls across five dimensions, and never writes
-  project/task/registry state or enables automatic correction/promotion.
+  malformed record receives an isolated human-review fallback. For inputs
+  with at least one valid finding, the use case binds read-only to the exact
+  resolved local instance (subdirectory ⇒ owning instance; invalid/sibling
+  targets never read another instance's task and never reach the decider),
+  reads only that root's fixed `.harpia/tasks/current.md`, performs
+  sequential per-finding calls across five dimensions, and never writes
+  project/task/registry state or enables automatic correction/promotion;
+  empty or all-malformed inputs return before resolution without any read or
+  decider call (accepted `006-INF-002` description residual). Findings
+  persistence remains card 007, not this binding-only contract.
 - Use Harpia's `SecretStore` protocol and protected local-file adapter for
   runtime credential lookup and installer enrollment; do not read credentials
   from the process environment, require D-Bus/keyring, or fall back to
@@ -949,26 +999,43 @@
   recorded in `current_state.md`. `F-001` (adopter rendered as primary in
   `recreate`) was corrected before promotion. No live MCP-client or
   native-harness interoperability run was performed for prepared creation.
+- Card 006 plus corrective `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` were
+  promoted with accepted residuals, none described as corrected:
+  `006-LOW-002` (unbounded predecessor read before classification, local
+  availability only), `006-LOW-003`/`CORR-INF-002` (brittle doc-test style,
+  including a pre-existing dead assert), `CORR-INF-001` (exotic
+  predecessor archive-identity fallbacks affecting provisional naming/receipt
+  only, deferred to card 009), and `CORR-INF-003` (archive-token boundary
+  parametrization incomplete in repo tests), plus origin
+  `006-INF-001`–`006-INF-009` accepted at summary level as recorded in
+  `current_state.md` (`006-INF-008` is closed by this context handoff;
+  `006-INF-009` rematerialization/registration prerequisite is recorded
+  there). Architect full-suite evidence for the corrected tree is recorded
+  in the corrective task (1200 passed, exit 0); verification was
+  deterministic/fake-boundary only, with no live provider or native-harness
+  runtime exercise.
 
 ## Open
 
 - The architectural migration remains in progress under the temporary
   `architectural_migration.md` until its card-011 closure. Cards 001–003, the
-  004-equivalent work, and card 005 implement local identity under the rootless
-  derivation-graph model, the schema-version-2 central coordination index
-  in `config` (edges and `created_at` snapshots), derivation-aware
-  `harpia init`/`dev setup` creation flows (newest-instance parent;
-  best-effort registration), and the pure reconciliation report plus
-  CLI-only `harpia reconcile` (family-scoped, heal-only moved/edge for
-  presented instances; `pending` is never auto-registered, so there is
-  still no automatic re-registration of an unpresented or pending instance
-  — rerunning `dev setup` retries its own checkout). Broader MCP index
-  consumption beyond prepared-worktree registration (and any MCP
-  `reconcile` tool), removal of `decide_stack`'s directory binding,
-  `sign_task` file writing,
-  findings persistence/`resume_findings`, `promote_task`, and past-task
-  search remain future work. Decisions still listed there as open inside
-  their cards remain unresolved.
+  004-equivalent work, card 005, and card 006 implement local identity under
+  the rootless derivation-graph model, the schema-version-2 central
+  coordination index in `config` (edges and `created_at` snapshots),
+  derivation-aware `harpia init`/`dev setup` creation flows
+  (newest-instance parent; best-effort registration), the pure
+  reconciliation report plus CLI-only `harpia reconcile` (family-scoped,
+  heal-only moved/edge for presented instances; `pending` is never
+  auto-registered, so there is still no automatic re-registration of an
+  unpresented or pending instance — rerunning `dev setup` retries its own
+  checkout), and the card-006 local MCP contracts (`decide_stack`
+  project-independent; `sign_task` controlled creation with Q1–Q7 above;
+  `implement_stack`/`select_gates`/`harpia_review_findings`
+  exact-instance-bound, with identity-only best-effort coordination from
+  `implement_stack`/`sign_task` and no MCP `reconcile` tool). Findings
+  persistence/`resume_findings`, `promote_task`, and past-task search remain
+  future work. Decisions still listed there as open inside their cards
+  remain unresolved.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation

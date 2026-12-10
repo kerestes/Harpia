@@ -32,9 +32,7 @@ def test_dispatch_uses_only_an_explicit_decision_service(
     monkeypatch.setattr(dispatcher, "select_gates", capture)
     monkeypatch.setattr(dispatcher, "review_findings", capture)
 
-    dispatcher.dispatch(
-        DecideStackRequest(Path("/tmp/project"), "description"), service=service
-    )
+    dispatcher.dispatch(DecideStackRequest("description"), service=service)
     dispatcher.dispatch(
         SelectGatesRequest(("qa-engineer",), Path("/tmp/project")), service=service
     )
@@ -80,7 +78,7 @@ def test_generic_decision_dispatch_preserves_non_cached_fallback(
         lambda request, *, service=None: seen.append(service),
     )
 
-    dispatcher.dispatch(DecideStackRequest(Path("/tmp/project"), "description"))
+    dispatcher.dispatch(DecideStackRequest("description"))
 
     assert seen == [None]
 

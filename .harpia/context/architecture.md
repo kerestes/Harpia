@@ -28,12 +28,14 @@ combinations, and application source generation are not.
 MCP implement_stack(plan, directory)
   -> typed ImplementStackRequest
   -> engine dispatcher / implement_stack use case
+  -> resolve_local_instance(directory) (exact instance; before planning)
   -> installation-wide global harness selection
   -> canonical stack-agent selection (including architect, concept-tester,
      and all five optional gates) and role-skill resolution
-  -> selected-harness agent/skill write plans
+  -> selected-harness agent/skill write plans anchored at the resolved root
   -> bounded project writer and merged .harpia/project.yml inventory
-  -> structured MCP result
+  -> best-effort identity-only coordination registration (no rollback)
+  -> structured MCP result (identity + coordination receipt fields)
 ```
 
 The operation uses explicit catalog-backed selections and loads the installation-
@@ -51,8 +53,14 @@ stack compatibility approval or application scaffolding. Existing native
 agent/skill targets are preserved, and repeated inventory updates merge
 selected entries while retaining unrelated entries. Claude Code carries native skill preload metadata; OpenCode and Codex
 include required-skill instructions and the skill resources without claiming
-equivalent automatic preload. `implement_stack` result payloads report created
-and preserved paths; replaced project-config paths are not currently included.
+equivalent automatic preload. `implement_stack` resolves and validates the
+exact local instance before any planning or write, never substitutes a
+sibling master, and its result payloads report created and preserved paths
+plus `family_id`, `instance_id`, and `resolved_root`; after the local
+transaction commits it attempts best-effort identity-only coordination
+registration and reports `coordination`/`coordination_diagnostic` (failure
+never rolls back local work and central registration is never required).
+Replaced project-config paths are not currently included.
 The follow-up context-review and advisory `harpia_review_findings`
 instructions are agent-contract behavior, not automatically orchestrated MCP
 steps. Finding analysis remains advisory and cannot correct, reprioritize, or
@@ -147,21 +155,18 @@ automatically materialize a resolved stack skill plan.
 ## Implemented read-only decision flow
 
 ```text
-MCP decide_stack(directory, description)
-  -> typed DecideStackRequest
-  -> local instance resolution (resolve_local_instance; no registry)
+MCP decide_stack(description)
+  -> typed DecideStackRequest(description)
   -> validated catalog and configured System One provider settings
   -> sequential factual questions and independent candidate scoring
-  -> typed DecideStackResult
+  -> typed DecideStackResult (no instance/origin)
   -> structured MCP presentation
 ```
 
-The decision use case accepts a directory and description, resolves the nearest
-local instance through `resolve_local_instance`, and carries that
-`LocalInstance` in its typed result; the installation registry and the removed
-`invocation_address` check play no part. The interim MCP payload keeps the
-`origin` key with `directory`, `family_id`, and `instance_id`. `decide_stack`
-remains directory-bound until card 006 removes project context from it.
+The decision use case is project-independent: it accepts only a description,
+with no directory, local-instance resolution, installation registry, or
+`invocation_address` check, and its typed result and MCP payload carry no
+project origin or instance.
 It keeps backend language/framework, frontend mode/technology, data model/database,
 and auxiliary-store proposals separate; nested branches require their selected
 context, and explicit no-database/no-auxiliary sentinels remain distinct from
@@ -245,7 +250,8 @@ MCP harpia_review_findings(directory, findings)
   -> flexible finding translation with per-position sanitization
   -> typed ReviewFindingsRequest
   -> engine review_findings use case
-      -> fixed local .harpia/tasks/current.md context
+      -> resolve_local_instance(directory) (exact instance binding)
+      -> fixed .harpia/tasks/current.md context at the resolved root
       -> sequential keyed decisions through the configured System One provider
       -> deterministic confidence and alert mapping
   -> closed structured MCP result
@@ -255,8 +261,14 @@ The adapter preserves supported ID/content/reference aliases and JSON-safe
 optional fields without imposing a rigid finding schema. Missing IDs remain
 nullable and the original array position is authoritative; malformed records
 produce sanitized `human_review_required` results and do not abort later
-records. The use case reads only the supplied project's current task, not
-reviewer reports or registry state, and performs no writes or automatic actions.
+records. For inputs with at least one valid finding, the use case resolves
+the exact local instance first (a subdirectory resolves to its owning
+instance; an invalid nearest marker never climbs to a valid ancestor) and
+reads only that resolved root's current task — never another instance's
+task, reviewer reports, or registry state — and performs no writes or
+automatic actions; invalid resolution uses the same sanitized fallback and
+never reaches the decider. Empty or all-malformed inputs return before
+resolution, without reading a task or calling the decider.
 It checks structured finding/context budgets before JSON serialization, retries
 ambiguous results with bounded expanded context, and requires at least two
 valid probability entries before applying the `0.75` dominant-probability and
@@ -296,19 +308,46 @@ approval.
 ## Implemented task-signature flow
 
 ```text
-MCP sign_task(metadata)
-  -> typed SignTaskRequest
-  -> pure task-signature normalization and lineage validation
-  -> bounded YAML front matter serialization
-  -> compact {task_id, header} response
+MCP sign_task(directory, metadata, overwrite=false)
+  -> typed SignTaskRequest(directory, TaskDraft, overwrite)
+  -> resolve_local_instance(directory) (exact instance)
+  -> pure task-signature normalization/serialization (tasks.signing core)
+  -> existing-file state machine at .harpia/tasks/current.md
+       absent -> create | <=5 lines -> replaced_empty
+       byte-identical -> identical (no rewrite)
+       >5 lines -> refuse unless overwrite (archive predecessor verbatim
+                  in the same bounded-writer transaction, then replace)
+       unsafe target -> refuse always
+  -> bounded-writer creation of header-only file
+  -> best-effort identity-only coordination (no rollback)
+  -> SignTaskResult receipt via MCP translator
 ```
 
-Task signing and finalization are pure operations: they validate caller-supplied
-kind and lineage, preserve task identity, and do not read or write task files.
-Explicit keywords are limited to 15 normalized values of at most 64 characters;
-fallback keywords are deterministically deduplicated and limited to 15. Serialized
-YAML front matter is rejected above 4096 UTF-8 bytes. The MCP adapter exposes only
-the task ID and serialized header.
+Task signing/finalization in the pure `tasks.signing` core still validate
+caller-supplied kind and lineage, preserve task identity, cap explicit
+keywords at 15 normalized values of at most 64 characters (fallback keywords
+deterministically deduplicated and limited to 15), and reject serialized YAML
+front matter above 4096 UTF-8 bytes; `finalize_task` remains non-writing.
+The engine `sign_task` use case reuses that core and is Kernel-controlled
+creation: it never accepts a task body, writes only the serialized signed
+header (no skeleton) through the bounded writer, and applies the state
+machine above authoritatively — byte-identical retry is determined by the
+tool, `overwrite` is declared operator consent relayed by the caller (not
+authenticated identity), an existing archive path aborts the whole overwrite
+transaction, and non-regular/symlinked/unreadable/non-UTF-8 targets are
+refused even with `overwrite=true`. The receipt carries task identity,
+header, resolved path/root, outcome, `header_sha256`, coordination
+state/diagnostic, and on overwrite the previous identity/hash and archived
+path; predecessor archive identity accepts validated YAML `date`/`datetime`
+dates and strips a leading BOM for parsing only, with unsafe/overlong ids
+falling back to a bounded `unknown-*` token. The canonical architect
+contract mirrors this flow: the architect never creates or writes
+`current.md` itself, classifies the resolved file before calling, informs
+the operator and obtains explicit consent before a >5-line overwrite (only
+an explicit yes sets the flag), appends the first body text at EOF without
+editing the header, and may use the narrow recorded `operator-bypass` only
+when the tool was attempted and failed/unavailable under explicit operator
+authorization.
 
 ## Implemented optional gate-selection flow
 
@@ -325,9 +364,14 @@ MCP select_gates(available_gate_ids, directory)
   -> typed selected or manual-pending result
 ```
 
-The selector resolves the local instance first (the installation registry is
-not consulted), reads only that resolved root's current task YAML front matter,
-and does not send the task body to the configured provider. Questions are
+The selector resolves solely through `resolve_local_instance` before the
+canonical registry or any decider is consulted (an invalid nearest marker
+fails there; the installation registry and central registration are not
+consulted or required), reads only that resolved root's current task YAML
+front matter, does not send the task body to the configured provider, and
+discloses `family_id`/`instance_id`/`resolved_root` on both selected and
+pending results. Caller-supplied `available_gate_ids` are kept (operator
+decision Q6) and validated against the canonical registry. Questions are
 enriched per gate with scope/guardrail wording held in the use case (derived
 from canonical gate descriptions; `AgentEntry` carries no description), and
 decision state appends at most 4096 characters from the fixed
@@ -443,13 +487,15 @@ locator, `family_name`/`created_at` snapshot, and edge divergence heal from
 local identity (edge healing carries an `edge_updated` diagnostic with
 previous/new parents), duplicate presented copies are reported without a
 write, and a family mismatch freezes as a zero-write conflict. Prepared
-worktree creation (shared CLI/MCP engine use case) also registers
-best-effort after its local transaction commits; no other MCP function
-consumes the index yet, and local resolution remains independent of
-it; generic healing for presented instances is the explicit CLI-only
-`harpia reconcile` flow below (rerunning `dev setup` retries its own
-checkout; `init` cannot re-register an initialized folder).
-`decide_stack` and `select_gates` resolve through `resolve_local_instance`.
+worktree creation (shared CLI/MCP engine use case), `implement_stack`, and
+`sign_task` also register best-effort identity-only after their local
+transactions commit (index schema unchanged, no task data; failure never
+rolls back local work and local resolution remains independent of the
+index); `decide_stack` consults no instance or index, while `select_gates`
+and `harpia_review_findings` bind through `resolve_local_instance` without
+consuming the index. Generic healing for presented instances is the
+explicit CLI-only `harpia reconcile` flow below (rerunning `dev setup`
+retries its own checkout; `init` cannot re-register an initialized folder).
 
 After a successful `implement_stack` operation, the selected onboarding agent
 explicitly calls context-reviewer with a bootstrap/refresh prompt. The
@@ -989,24 +1035,29 @@ not invoked in this environment.
 - `adapters/cli` handles terminal syntax, translates `init` and `worktree` into
   typed requests, and presents terminal output.
 - `adapters/mcp` handles MCP tool schemas and presents MCP results; it exposes
-  status, the thin read-only `decide_stack` adapter, the project-independent
-  `check_stack_compatibility` adapter, the compact `sign_task` adapter, optional
-  `select_gates`, contextual-skill search/loading adapters, and the read-only
+  status, the thin project-independent `decide_stack` adapter, the
+  project-independent `check_stack_compatibility` adapter, the
+  controlled-creation `sign_task` adapter, optional `select_gates`,
+  contextual-skill search/loading adapters, and the read-only
   `harpia_review_findings` adapter.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
-  `decide_stack`, the individual support lookup, pure task-signature
-  signing/finalization, optional `select_gates`, contextual-skill
-  search/loading, read-only `review_findings`, and approved-plan
-  `implement_stack` and generic Git worktree creation with optional
+  project-independent `decide_stack`, the individual support lookup, pure
+  task-signature signing/finalization plus the writing engine `sign_task`
+  controlled-creation use case, optional `select_gates`, contextual-skill
+  search/loading, read-only exact-instance-bound `review_findings`, and
+  approved-plan instance-bound `implement_stack` and generic Git worktree
+  creation with optional
   Harpia preparation are implemented; complete
   compatibility approval/evaluation and application source generation are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
   completion metadata, bounded header serialization, local current-task header
   parsing and validation for gate selection, and the fixed-path task-context
-  reader used by finding review. It does not write task files or discover
-  reviewer reports.
+  reader used by finding review. The `tasks` module itself does not write
+  task files or discover reviewer reports; the engine `sign_task` use case
+  reuses its pure signing/serialization core and owns controlled creation
+  through the bounded writer.
 - `decider` owns the configured typed Ollaya and Jev clients and service
   boundary for sequential catalog-question execution and batched keyed-choice
   decisions (`decide_many`/`answer_many`). The Jev adapter owns TypeSafe
@@ -1048,9 +1099,10 @@ not invoked in this environment.
   local identity, never an authorization gate; it does not read or
   migrate the legacy registry. `harpia init` and `harpia dev setup` consume it
   for identity decisions and best-effort registration, and prepared
-  worktree creation registers best-effort through the shared engine use
-  case; broader MCP consumer wiring and
-  opportunistic reconciliation remain future migration cards. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
+  worktree creation, `implement_stack`, and `sign_task` register best-effort
+  identity-only through the shared engine use cases (schema unchanged, no
+  task data); broader opportunistic reconciliation remains future migration
+  work. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
   `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
   credential reference, while `none` requires a null endpoint and model and
   allows an omitted or null reference. The shared decider factory turns explicit
@@ -1176,9 +1228,10 @@ ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration, the installation-local
 legacy project registry (module retained, unused by creation flows), and the
 schema-version-2 central coordination index (durable user-data YAML outside
-the managed root; consumed by `harpia init`/`dev setup` and prepared
-worktree registration (shared CLI/MCP engine use case), not by other MCP
-functions)
+the managed root; consumed by `harpia init`/`dev setup`, prepared worktree
+registration, and identity-only best-effort registration from
+`implement_stack`/`sign_task` (shared CLI/MCP engine use cases), not by
+`decide_stack`/`select_gates`/`harpia_review_findings`)
 remain file-based YAML. Human-readable context and task
 records are Markdown. Harness configuration remains owned by each harness and
 is edited only at the reserved `harpia` entry boundary. The active

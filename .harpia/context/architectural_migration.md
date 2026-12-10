@@ -25,12 +25,23 @@
   `created_at`, `derived_from` set to the source, no role field), require
   exactly one source harness, and register best-effort after the local
   preparation transaction commits.
-  Where the identity/index/creation target descriptions below describe a
+  Card 006 (local MCP contracts) is also implemented, plus corrective
+  `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` (planner `decide_stack`
+  instruction, archive date/BOM/receipt-id sanitization, and related
+  contract syncs): `decide_stack` is project-independent (`description`
+  only, no origin/instance); `sign_task` is Kernel-controlled header-only
+  creation via the bounded writer with the ≤5-line/`overwrite` state
+  machine, archive-verbatim predecessor handling, and a full receipt;
+  `implement_stack` resolves first at the resolved root and `select_gates`
+  and `harpia_review_findings` bind to the exact instance, with
+  best-effort identity-only coordination from `implement_stack`/`sign_task`
+  (operator Q7: index schema unchanged, no task data). Where the
+  identity/index/creation target descriptions below describe a
   stored role model, the former smallest-instance fallback, or a
   schema-v1 `dev setup` peek, they are superseded by that model; durable
   current facts live in `current_state.md`, `architecture.md`,
   `decisions.md`, and `modules.md`. The sequence now stands before card
-  006; cards 006–011 remain and this document is not deleted until card 011.
+  007; cards 007–011 remain and this document is not deleted until card 011.
 
 ## Governing principles decided
 
@@ -189,7 +200,7 @@ coordination index. “Central needed” below means layer C.
 | `decide_stack` | ● | — | — | Remove `directory` and result `origin`; description + catalog + global decider only. Works for any project description, registered or not. |
 | `implement_stack` | ● | ● | ○ | Validate the resolved local instance before any write; central only opportunistically updates the locator / reports pending. |
 | `create_worktree` | ○ prep only | ○ prep only | ○ | Default generic mode as today; explicit Harpia preparation mode derives identity as above. |
-| `sign_task` | ● writer | ● | ○ | Evolve from pure signing to Kernel-controlled creation of `.harpia/tasks/current.md` (signed header plus bounded skeleton) in the resolved instance via the bounded writer; refuse to overwrite an active task; return a compact receipt. The task body is still authored locally and never sent to the tool. |
+| `sign_task` | ● writer | ● | ○ | Implemented in card 006 (+ CORR-001): Kernel-controlled creation of `.harpia/tasks/current.md` containing only the serialized signed header (no skeleton) in the resolved instance via the bounded writer; `overwrite` boolean records declared operator consent (Q1, not authentication) under the ≤5-line/replace-as-empty, byte-identical-retry, >5-line refuse-or-archive-verbatim-then-replace, unsafe-always-refuse state machine (Q2/Q3); returns a full receipt (task/path/identity, outcome, header/predecessor hashes, archived path). Best-effort identity-only coordination, index unchanged with no task data (Q7). The task body is authored locally (architect appends at EOF, header immutable in card 006) and never sent to the tool. |
 | `select_gates` | ● agent registry | ● | — | Resolve the local instance/task; validate gate IDs against the canonical agent registry. Family registration is not required. |
 | `harpia_review_findings` | ● decider | ● | ○ | One combined operation: declared participant submits findings; Harpia analyzes them and persists the detailed participant report (below) in the resolved instance/task, returning a compact receipt. Architect advisory use must remain distinguishable from participant submission. |
 | `resume_findings` (new) | — | ● | ○ | Reads only finding metadata/front matter and returns the summarized list plus each full report path; the architect reads full reports on demand. Finds sibling instances via the index only when available. |
@@ -281,10 +292,19 @@ between cards. No card authorizes the next by itself.
    destination `.harpia/project.yml` fails before writes, rollback of
    preparation artifacts only, best-effort registration after local commit).
    Old→new: old 003. Next in sequence is 006.
-6. **006 — Local MCP contracts.** `decide_stack` project-independent;
-   `select_gates` on local identity + canonical registry; `implement_stack`
-   identity-validated before writes; `sign_task` creates `current.md` through
-   the bounded writer. Old→new: old 004.
+6. **006 — Local MCP contracts (implemented).**
+   `HARPIA-LOCAL-MCP-CONTRACTS-006` plus corrective
+   `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001`: `decide_stack`
+   project-independent (`description` only, no origin/instance);
+   `select_gates` resolved solely via `resolve_local_instance` with
+   caller-supplied IDs validated against the canonical registry (Q6) and
+   identity disclosed on selected/pending; `implement_stack` resolve-first
+   at the resolved root with a coordination receipt; `sign_task` creates
+   header-only `current.md` through the bounded writer under the
+   ≤5-line/`overwrite` state machine with archive-on-overwrite and
+   identity-only coordination (Q1–Q5, Q7 as recorded in `decisions.md`);
+   `harpia_review_findings` exact-instance-bound read-only. Old→new: old
+   004. Next in sequence is 007.
 7. **007 — Review findings submission and `resume_findings`.** Session anchored
    in the task's instance; combined `harpia_review_findings` analyzes and
    persists one detailed Markdown report per declared participant;
@@ -317,5 +337,3 @@ between cards. No card authorizes the next by itself.
 - What creates a review session and records expected participants (trigger and
   operation boundary), and how the current task reaches reviewers running in a
   derived instance.
-- Whether `select_gates` keeps caller-supplied `available_gate_ids` or derives
-  the canonical set itself.

@@ -290,6 +290,11 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
     monkeypatch.setattr(
         module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.setattr(
+        module,
         "load_global_config",
         lambda: SimpleNamespace(
             harness=SimpleNamespace(name=harness, model_preferences=[])
@@ -412,6 +417,11 @@ def test_implement_stack_rejects_unavailable_global_config_before_writes(
     )
     before = config.read_bytes()
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
 
     def unavailable():
         raise ValueError("global config unavailable")
@@ -439,6 +449,11 @@ def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
     from harpia.skills import ApprovedStackPlan
 
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
     monkeypatch.setattr(
         module,
         "load_global_config",
@@ -487,6 +502,11 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
     from harpia.skills import ApprovedStackPlan
 
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
     monkeypatch.setattr(
         module,
         "load_global_config",
@@ -1133,6 +1153,11 @@ def test_implement_stack_slices_third_installation_reviewer_model(
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
     monkeypatch.setattr(
         module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.setattr(
+        module,
         "load_global_config",
         lambda: SimpleNamespace(
             harness=SimpleNamespace(
@@ -1172,6 +1197,11 @@ def test_implement_stack_project_snapshot_models_take_precedence(
     from harpia.skills import ApprovedStackPlan
 
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
     monkeypatch.setattr(
         module,
         "load_global_config",
@@ -1227,6 +1257,11 @@ def test_implement_stack_ignores_project_snapshot_models_from_other_harness(
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
     monkeypatch.setattr(
         module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.setattr(
+        module,
         "load_global_config",
         lambda: SimpleNamespace(
             harness=SimpleNamespace(
@@ -1276,6 +1311,11 @@ def test_implement_stack_project_snapshot_models_take_precedence_for_each_harnes
     from harpia.skills import ApprovedStackPlan
 
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
     monkeypatch.setattr(
         module,
         "load_global_config",
@@ -1366,6 +1406,11 @@ def test_implement_stack_ignores_snapshot_models_from_other_harness_including_cl
     from harpia.skills import ApprovedStackPlan
 
     module = importlib.import_module("harpia.engine.use_cases.implement_stack")
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
     monkeypatch.setattr(
         module,
         "load_global_config",

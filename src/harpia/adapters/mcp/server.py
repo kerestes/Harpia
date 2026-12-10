@@ -17,12 +17,17 @@ from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 from harpia import __version__
+from harpia.config.project_origin import (
+    LocalInstanceInvalidError,
+    LocalInstanceNotFoundError,
+)
 from harpia.decider import runtime
 from harpia.decider.factory import DecisionUnavailableError
 from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.engine.use_cases.create_worktree import WorktreeError
+from harpia.engine.use_cases.sign_task import SignTaskError
 from harpia.logging import log_process_start
 
 from .contracts import (
@@ -355,11 +360,16 @@ def harpia_status() -> dict[str, str]:
 
 
 @mcp.tool()
-def decide_stack(directory: str, description: str) -> dict[str, Any]:
-    """Propose project technologies for a registered project directory."""
+def decide_stack(description: str) -> dict[str, Any]:
+    """Project-independent: propose technologies from a description only.
+
+    No project directory, local Harpia instance, or central registration is
+    required or consulted; the catalog and global decider configuration are
+    the only inputs.
+    """
 
     try:
-        request = to_request(DecideStackInput(directory, description))
+        request = to_request(DecideStackInput(description))
     except (TypeError, ValueError):
         raise ToolError("Invalid decide_stack arguments") from None
 
@@ -371,7 +381,9 @@ def decide_stack(directory: str, description: str) -> dict[str, Any]:
                 "Function unavailable: no System One provider is configured."
             ) from None
         except ValueError:
-            raise ToolError("Unable to decide stack for the supplied project") from None
+            raise ToolError(
+                "Unable to decide stack for the supplied description"
+            ) from None
         except Exception:
             raise ToolError("Stack decision is temporarily unavailable") from None
         return result_payload(result)
@@ -433,7 +445,14 @@ def implement_stack(
     primary_database: str | None = None,
     auxiliary_store: str | None = None,
 ) -> dict[str, Any]:
-    """Materialize registered agents and skills for explicit catalog selections."""
+    """Instance-bound: materialize agents/skills for the exact local instance.
+
+    The directory resolves to its exact local Harpia instance and invalid
+    identity is rejected before any write; all writes anchor at the
+    resolved root and a sibling instance is never substituted. Central
+    registration is never required; coordination is best-effort and
+    reported on the receipt.
+    """
     try:
         request = to_implement_stack_request(
             ImplementStackInput(
@@ -519,6 +538,7 @@ def main() -> None:
 
 @mcp.tool()
 def sign_task(
+    directory: str,
     task_id: str,
     kind: str,
     objective: str,
@@ -528,11 +548,25 @@ def sign_task(
     accepted_findings: list[str] | None = None,
     keywords: list[str] | None = None,
     source_path: str | None = None,
-) -> dict[str, str]:
-    """Sign compact task metadata without writing a task file."""
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Instance-bound: create the exact instance's current task header.
+
+    Resolves ``directory`` to its exact local Harpia instance and creates
+    ``.harpia/tasks/current.md`` containing only the serialized signed
+    header through the bounded writer; it never accepts a task body. An
+    absent file is created, a file with at most 5 lines is replaced as
+    empty, and byte-identical content returns an identical receipt. With
+    more than 5 written lines it refuses unless ``overwrite`` is true, in
+    which case the predecessor is archived verbatim first.
+    ``overwrite`` records declared operator consent relayed by the caller;
+    it is not authenticated caller identity. Coordination registration is
+    best-effort and reported on the receipt.
+    """
     try:
         request = to_sign_task_request(
             SignTaskInput(
+                directory,
                 task_id,
                 kind,
                 objective,
@@ -542,6 +576,7 @@ def sign_task(
                 accepted_findings,
                 keywords,
                 source_path,
+                overwrite,
             )
         )
     except (TypeError, ValueError):
@@ -549,6 +584,10 @@ def sign_task(
     try:
         result = dispatcher.dispatch(request)
         return task_signature_payload(result)
+    except SignTaskError as exc:
+        raise ToolError(str(exc)) from None
+    except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+        raise ToolError("Unable to sign task for the supplied directory") from None
     except ValueError:
         raise ToolError("Invalid sign_task arguments") from None
     except Exception:
@@ -557,7 +596,13 @@ def sign_task(
 
 @mcp.tool()
 def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any]:
-    """Select applicable optional review gates for a registered project."""
+    """Instance-bound: select optional gates for the exact local instance.
+
+    The directory resolves solely to its local Harpia instance (central
+    registration is not required); supplied IDs are validated against the
+    canonical gate registry and the resolved family/instance/root are
+    disclosed in the result.
+    """
     try:
         request = to_select_gates_request(
             SelectGatesInput(available_gate_ids, directory)
@@ -572,14 +617,19 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
             "Function unavailable: no System One provider is configured."
         ) from None
     except ValueError:
-        raise ToolError("Unable to select gates for the supplied project") from None
+        raise ToolError("Unable to select gates for the supplied instance") from None
     except Exception:
         raise ToolError("Gate selection is temporarily unavailable") from None
 
 
 @mcp.tool(output_schema=_REVIEW_FINDINGS_OUTPUT_SCHEMA)
 def harpia_review_findings(directory: str, findings: list[object]) -> dict[str, Any]:
-    """Analyze supplied findings against the local current task, read-only."""
+    """Instance-bound, read-only: analyze findings against the exact local task.
+
+    The directory resolves to its exact local Harpia instance; invalid or
+    sibling targets never read another instance's task. This operation
+    writes nothing.
+    """
     try:
         request = to_review_findings_request(ReviewFindingsInput(directory, findings))
     except (TypeError, ValueError):

@@ -46,8 +46,11 @@ When intent is ambiguous, clarify before creating a task or selecting gates.
 Before gate selection:
 
 1. Read `AGENTS.md`, `.harpia/context/index.md`, and relevant context.
-2. Read `.harpia/tasks/current.md` if one exists; if it is unrelated, report the
-   conflict and do not overwrite it.
+2. Read `.harpia/tasks/current.md` if one exists and classify it under the
+   canonical-cycle classification/consent flow below; never overwrite it
+   outside that flow. If it is unrelated, report the conflict; written
+   content is replaced only through `sign_task` after informing the operator
+   and receiving explicit overwrite consent.
 3. Inspect the actual code and tests before defining scope and verification.
 4. Prepare a bounded task with objective, non-goals, permitted files, acceptance
    criteria, risks, verification commands, implementer, reviewers, and available
@@ -122,16 +125,36 @@ consistent. No implementation cycle was started.
 After an unambiguous user request to implement a scoped change:
 
 1. Load `task-authoring`.
-2. Check for an existing `.harpia/tasks/current.md`. If an unrelated task is
-   active, report the conflict and do not overwrite it. An explicitly approved
-   append to the same task preserves its identity and does not create a new
-   signed header.
+2. Resolve the exact local instance and classify its
+   `.harpia/tasks/current.md` before any task-creation call. The architect
+   never creates or writes `current.md` itself: `sign_task` is the controlled
+   creation boundary. Classification states: absent file; regular file with
+   at most 5 lines; a generated header determined byte-identical
+   authoritatively by the tool (an identical retry); or written content
+   with more than 5 lines. An explicitly approved append to
+   the same task preserves its identity and does not create a new signed
+   header. The sole exception is the narrow recorded bypass: only when the
+   `sign_task` call was actually attempted and failed or was unavailable,
+   and only with explicit operator authorization, may the architect create
+   the file manually, recording an `operator-bypass` lifecycle event and
+   never claiming it as tool-signed evidence.
 3. Prepare only the compact metadata described by `task-authoring` and call
-   Harpia MCP `sign_task` before the first task-file write. Use its returned
-   header as the first task content; author the full task body locally and never
-   send it to the tool. If signing fails, stop without creating or changing the
-   task file. Write the active task before selecting gates so the selector can
-   read its signed header.
+   Harpia MCP `sign_task` with the resolved instance `directory` and that
+   metadata before any task-file write. The tool creates the file containing
+   only the serialized signed header through the bounded writer and returns
+   a receipt; it never accepts the task body. Proceed without `overwrite`
+   when the file is absent or has at most 5 lines; generated content
+   determined byte-identical authoritatively by the tool is an identical
+   retry, not a new task. When written
+   content has more than 5 lines, first inform the operator with the
+   existing `task_id`, objective, and date parsed from its header, then ask
+   an explicit overwrite-consent question; only an explicit yes sets
+   `overwrite=true` (declared consent relayed by the architect, not
+   authenticated identity), and a no stops without a new-task call. If
+   signing is refused or fails, stop without creating or changing the task
+   file, apart from the narrow recorded bypass above. Appending the first
+   body text at EOF, without editing the header, completes the task file
+   before selecting gates so the selector can read its signed header.
 4. Call Harpia MCP `select_gates` with only the currently available registered
    optional gate IDs and repository directory. On `pending`, stop automatic
    launch and handle the selection manually; do not choose all or no gates. If
