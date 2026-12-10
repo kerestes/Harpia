@@ -90,3 +90,4 @@ class CreateWorktreeInput:
     branch_name: str
     branch_mode: Literal["new", "existing"]
     target_path: str
+    preparation: Literal["none", "recreate", "copy"] = "none"

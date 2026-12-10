@@ -290,8 +290,11 @@ materialization path are implemented separately from initialization.
   decided pre-write by family lookup and, after the local bounded
   transaction commits, registration is best-effort with no rollback,
   reporting `coordination: registered|pending|unavailable` plus the
-  diagnostic (see the `init`/`dev setup` entries below). No MCP function
-  consumes the index and `coordination_state_for` has no production caller;
+  diagnostic (see the `init`/`dev setup` entries below). Prepared
+  worktree creation also registers best-effort after its local
+  preparation transaction commits (shared CLI/MCP engine use case);
+  no other MCP function consumes the index and
+  `coordination_state_for` has no production caller;
   generic healing for presented instances is the explicit CLI-only
   `harpia reconcile` command (below), rerunning `dev setup` retries its
   own checkout registration, and `init` in an initialized folder fails
@@ -702,7 +705,7 @@ materialization path are implemented separately from initialization.
   dev-setup/stack reviewer-model matrices, and the Git-free
   `test_instance_reconciliation.py` / `test_cli_reconcile.py` matrices.
 
-- Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Git subprocesses use argv with an explicit repository directory, remove a named set of repository/discovery environment variables, disable hooks for the operation, and use `DEVNULL` stdin. Git inspection and path-resolution errors are normalized to the CLI worktree error presentation. The sanitizer does not remove `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, or indexed Git config variables; inherited Git config injection is a documented residual, and the destination path check/create race is not atomic.
+- Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Optional Harpia preparation (`none` by default, `recreate`, or `copy`; CLI `--prepare`, MCP one optional `preparation` parameter with compact receipt) resolves the source instance server-side from the Git source root before Git side effects and requires exactly one source harness (`harnesses[0]`); callers supply no identity, harness, inventory, or index parameters. `none` needs no Harpia metadata. Preparation mints derived identity via `create_project_identity` (same `family_id`, new `instance_id` and `created_at`, `derived_from_instance_id` set to the source instance; graph model, no role field) and copies the other source `ProjectConfig` fields. `recreate` renders fresh native artifacts from canonical sources for the source `agent_inventory` (dedicated planners for planner/adopter/context-reviewer/reviewers, adopter as primary; `resolve_agent_plan` plus stack/skill planning for other agents, using source policy, harness, and reviewer models from copied source declarations); `copy` copies only planner-recognized native artifacts, never the source `.harpia/project.yml`, skipping and reporting missing recognized paths and failing before writes on unsafe (symlink, non-regular, non-UTF-8) recognized source entries. A tracked destination `.harpia/project.yml` fails preparation before any preparation write and is preserved. Failures after Git creation roll back only preparation artifacts and report the surviving worktree and branch. Coordination registration is best-effort after the local preparation commit (`registered|pending|unavailable` plus diagnostic) and never rolls back local artifacts. Git subprocesses use argv with an explicit repository directory, remove a named set of repository/discovery environment variables, disable hooks for the operation, and use `DEVNULL` stdin. Git inspection and path-resolution errors are normalized to the CLI worktree error presentation. The sanitizer does not remove `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, or indexed Git config variables; inherited Git config injection is a documented residual, and the destination path check/create race is not atomic.
 - The 2026-12-08 corrective worktree verification recorded 36 focused tests and 703 full-suite tests passing, plus Ruff, mypy (28 source files), and `git diff --check`. The operator accepted the unverified breadth of inherited Git config environment coverage as Low residual; isolated probes did not reproduce a redirect using `GIT_CONFIG_COUNT` with `core.worktree`. The destination parent/symlink race remains an accepted Informational residual.
 - Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
   presentation and pre-write rejection, MCP status and `decide_stack`, project
@@ -716,7 +719,8 @@ materialization path are implemented separately from initialization.
   gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
   `test_mcp_gate_selection.py`), and Git-free instance reconciliation /
   reconcile CLI behavior (`test_instance_reconciliation.py` and
-  `test_cli_reconcile.py`). The canonical agent-governance materialization
+  `test_cli_reconcile.py`), and prepared-worktree creation
+  (`test_worktree_preparation.py`). The canonical agent-governance materialization
   verification recorded 101 focused tests and 626 full-suite tests, with Ruff,
   mypy for 80 source files, and `git diff --check` passing. No live Ollaya/MCP
   interoperability, native harness CLI, runtime permission enforcement, or
@@ -878,6 +882,27 @@ materialization path are implemented separately from initialization.
   local identity when it writes for another healable divergence, but
   reconcile alone does not surface or trigger on snapshot-only divergence.
   Accepted scope limitation.
+- Worktree-preparation accepted limitations (not corrected): planner and
+  other-agent policy degradations computed by canonical planners have no
+  confirmation or surfacing channel in this use case, so a recreated
+  destination can render weaker than its copied policy claims for some
+  harness/policy combinations; a future mechanism to remove
+  planner/adopter after a repository is initialized is deferred and not
+  yet designed. `copy` reads artifacts as text with universal newlines,
+  so CRLF/CR-only artifacts are not byte-identical; a tracked destination
+  file whose recognized source is missing is reported as skipped rather
+  than preserved; and a symlinked source parent whose recognized file is
+  missing is skipped rather than failing closed. The MCP compact receipt
+  schema declares no enum value sets, copies nullable receipt fields
+  unconditionally (unreachable in current engine paths), does not guard
+  unhashable `preparation` values in the translator (unreachable at the
+  MCP boundary), and its tool docstring does not describe preparation.
+  Reviewer-only skills are not materialized or recognized in preparation
+  (matching `init`); `recreate` rewrites the destination inventory from
+  the render while `copy` preserves the source inventory verbatim; and
+  exotic post-Git identity-mint/YAML/coordinator error paths can lose
+  surviving-worktree wording or diagnostics. No live MCP-client or
+  native-harness interoperability run was performed for prepared creation.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation
   remains unresolved and was outside the symlink-parent corrective scope:
   replacement and rollback are not guarded against concurrent edits. The

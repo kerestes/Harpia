@@ -44,7 +44,11 @@ async def test_mcp_requires_explicit_target_and_dispatches_shared_request(
 
     assert seen[0].target_path == target
     assert seen[0].interaction is None
-    assert vars(result.data) == {
+    assert seen[0].preparation == "none"
+    # The wire payload stays the two-field receipt in generic mode; the
+    # client-model ``data`` additionally materializes optional schema
+    # fields as None, so assert on structured content.
+    assert result.structured_content == {
         "target_path": str(target),
         "branch_name": "feature/topic",
     }

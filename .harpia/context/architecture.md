@@ -80,6 +80,31 @@ coverage uncertainty as a Low residual. Destination validation and Git's later
 path-based creation are not atomic; the local parent/symlink race remains an
 accepted Informational residual.
 
+With preparation `recreate` or `copy` (`none` is the default and leaves
+generic behavior unchanged, requiring no Harpia metadata), the same use
+case resolves the source instance server-side from the Git source root
+before Git side effects and requires exactly one source harness
+(`harnesses[0]`; the global configuration is not consulted). Callers
+supply no identity, harness, inventory, or index parameters: CLI adds
+`worktree --prepare`, and MCP adds one optional `preparation` parameter
+returning a compact receipt, while detailed created/preserved/skipped
+file lists stay in the internal engine result printed by the CLI.
+Destination identity is minted from the source (same `family_id`, new
+`instance_id`/`created_at`, `derived_from_instance_id` set to the source;
+graph model, no role field). `recreate` renders the source
+`agent_inventory` fresh from canonical sources (dedicated planners for
+planner/adopter/context-reviewer/reviewers, adopter as primary;
+`resolve_agent_plan` plus stack/skill planning for other agents, using
+source policy, harness, and copied reviewer-model declarations); `copy`
+copies only planner-recognized native artifacts, never the source
+`.harpia/project.yml`, skipping and reporting missing recognized paths
+and failing before writes on unsafe recognized source entries. A
+tracked destination `.harpia/project.yml` fails preparation before any
+preparation write. Failures after Git creation roll back preparation
+artifacts only, report the surviving worktree and branch, and are
+followed by best-effort central registration after the local commit
+(`registered|pending|unavailable`), which never rolls back local files.
+
 ## Implemented skill planning and materialization flow
 
 ```text
@@ -417,8 +442,10 @@ outcomes. The index stores derivation edges and `created_at` snapshots:
 locator, `family_name`/`created_at` snapshot, and edge divergence heal from
 local identity (edge healing carries an `edge_updated` diagnostic with
 previous/new parents), duplicate presented copies are reported without a
-write, and a family mismatch freezes as a zero-write conflict. No MCP
-function consumes the index yet, and local resolution remains independent of
+write, and a family mismatch freezes as a zero-write conflict. Prepared
+worktree creation (shared CLI/MCP engine use case) also registers
+best-effort after its local transaction commits; no other MCP function
+consumes the index yet, and local resolution remains independent of
 it; generic healing for presented instances is the explicit CLI-only
 `harpia reconcile` flow below (rerunning `dev setup` retries its own
 checkout; `init` cannot re-register an initialized folder).
@@ -972,7 +999,8 @@ not invoked in this environment.
   `decide_stack`, the individual support lookup, pure task-signature
   signing/finalization, optional `select_gates`, contextual-skill
   search/loading, read-only `review_findings`, and approved-plan
-  `implement_stack` and generic Git worktree creation are implemented; complete
+  `implement_stack` and generic Git worktree creation with optional
+  Harpia preparation are implemented; complete
   compatibility approval/evaluation and application source generation are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
   completion metadata, bounded header serialization, local current-task header
@@ -1019,7 +1047,9 @@ not invoked in this environment.
   derived pending state. It is a reconstructible projection of validated
   local identity, never an authorization gate; it does not read or
   migrate the legacy registry. `harpia init` and `harpia dev setup` consume it
-  for identity decisions and best-effort registration; MCP consumer wiring and
+  for identity decisions and best-effort registration, and prepared
+  worktree creation registers best-effort through the shared engine use
+  case; broader MCP consumer wiring and
   opportunistic reconciliation remain future migration cards. Global schema v1 accepts `decider.provider: ollaya`, `jev`, or
   `none`; Jev requires its fixed TypeSafe endpoint, model, and non-secret
   credential reference, while `none` requires a null endpoint and model and
@@ -1146,7 +1176,9 @@ ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration, the installation-local
 legacy project registry (module retained, unused by creation flows), and the
 schema-version-2 central coordination index (durable user-data YAML outside
-the managed root; consumed by `harpia init`/`dev setup`, not yet by MCP)
+the managed root; consumed by `harpia init`/`dev setup` and prepared
+worktree registration (shared CLI/MCP engine use case), not by other MCP
+functions)
 remain file-based YAML. Human-readable context and task
 records are Markdown. Harness configuration remains owned by each harness and
 is edited only at the reserved `harpia` entry boundary. The active

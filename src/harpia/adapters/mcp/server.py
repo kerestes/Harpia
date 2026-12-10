@@ -463,6 +463,13 @@ _WORKTREE_OUTPUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "target_path": {"type": "string"},
         "branch_name": {"type": "string"},
+        "preparation": {"type": "string"},
+        "family_id": {"type": "string"},
+        "instance_id": {"type": "string"},
+        "derived_from_instance_id": {"type": "string"},
+        "harness": {"type": "string"},
+        "coordination": {"type": "string"},
+        "coordination_diagnostic": {"type": "string"},
     },
     "required": ["target_path", "branch_name"],
     "additionalProperties": False,
@@ -475,11 +482,18 @@ def create_worktree(
     branch_name: str,
     branch_mode: Literal["new", "existing"],
     target_path: str,
-) -> dict[str, str]:
+    preparation: Literal["none", "recreate", "copy"] = "none",
+) -> dict[str, object]:
     """Create a Git worktree at the caller-confirmed explicit target path."""
     try:
         request = to_create_worktree_request(
-            CreateWorktreeInput(source_directory, branch_name, branch_mode, target_path)
+            CreateWorktreeInput(
+                source_directory,
+                branch_name,
+                branch_mode,
+                target_path,
+                preparation,
+            )
         )
     except (TypeError, ValueError):
         raise ToolError("Invalid create_worktree arguments") from None

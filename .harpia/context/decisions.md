@@ -133,7 +133,7 @@
   residual remains unresolved: focused tests do not assert all permission
   descriptions or prompt/summary spacing.
 - Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree dormant (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init`, `harpia dev setup`, or `harpia reconcile`; the creation flows decide identity from the coordination index and register best-effort with no rollback, reconcile reads local identities plus the index projection (with no legacy category in its report), and `decide_stack`/`select_gates` resolve through `resolve_local_instance`. Deletion of the legacy registry is deferred to migration card 011 after the operator's fresh reinstall.
-- Replace the stored-role identity model with a rootless local derivation graph: identity carries `created_at` and a nullable `derived_from_instance_id` edge (self-derivation forbidden; `None` may occur for any node, and multiple roots per family are legal and informational, never a conflict — no second-root conflict class). Prepared-worktree derivation with an explicit source instance remains future card 005; manual derivation parents to the newest known instance. The coordination index is a projection of local identity storing edges and `created_at` snapshots (schema version stays literal `2` for project config and index). Healable-from-local fields are `locator`, `family_name` snapshot, `derived_from_instance_id` edge, and `created_at` snapshot; the immutable/conflict case is the same `instance_id` indexed under a different `family_id` (zero-write conflict). Edge divergence heals from local but is never silent: typed `edge_updated` diagnostic with previous/new values, surfaced by the creation flows and the reconcile report. A duplicate presented copy takes precedence over locator/edge healing and is reported, not rewritten. The stored index rejects duplicate instance IDs and derivation cycles on strict load (`unavailable`).
+- Replace the stored-role identity model with a rootless local derivation graph: identity carries `created_at` and a nullable `derived_from_instance_id` edge (self-derivation forbidden; `None` may occur for any node, and multiple roots per family are legal and informational, never a conflict — no second-root conflict class). Prepared-worktree derivation uses the explicitly resolved source instance (card 005); manual derivation parents to the newest known instance. The coordination index is a projection of local identity storing edges and `created_at` snapshots (schema version stays literal `2` for project config and index). Healable-from-local fields are `locator`, `family_name` snapshot, `derived_from_instance_id` edge, and `created_at` snapshot; the immutable/conflict case is the same `instance_id` indexed under a different `family_id` (zero-write conflict). Edge divergence heals from local but is never silent: typed `edge_updated` diagnostic with previous/new values, surfaced by the creation flows and the reconcile report. A duplicate presented copy takes precedence over locator/edge healing and is reported, not rewritten. The stored index rejects duplicate instance IDs and derivation cycles on strict load (`unavailable`).
 - Add CLI-only `harpia reconcile [DIRECTORY]` (apply by default, `--check` read-only) over the pure `config` reconciliation report and the shared engine use case; do not add an MCP `reconcile` tool. Reconciliation is family-scoped to the presented instance (preserving cross-family mismatch evidence for a presented `instance_id`, with both family IDs exposed and never healed). Apply heals only `moved` locators and divergent edges for locally presented matching-family instances, surfaces failed healings with typed outcome/diagnostic, and recomputes the post-heal report; it never auto-registers `pending`, deletes `stale`, or rewrites `duplicate` entries. Exit 1 while any non-`matched` or edge-divergent entry remains, otherwise 0 (informational orphan/cycle anomalies alone do not fail). Snapshot-only divergence is invisible to reconcile and `matched` does not claim snapshot equality. `dev setup` is Harpia-checkout-only and never a generic healing trigger; `harpia reconcile` is the generic trigger. Distributed/multi-machine sync remains a non-goal, and the graph model must not preclude revisiting it later. No Git authority is consulted.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
   write boundary. It validates root-contained paths, rejects symlinked lexical
@@ -635,6 +635,33 @@
   separate destination parent/symlink race remains an accepted Informational
   residual, with no atomic-creation guarantee. Exact evidence is in
   `.harpia/tasks/current.md`.
+- Extend generic worktree creation with optional Harpia preparation
+  (`none` by default, `recreate`, or `copy`): CLI `worktree --prepare
+  none|recreate|copy`; MCP `create_worktree` gains exactly one optional
+  `preparation` parameter and a compact receipt (`target_path` and
+  `branch_name` always, plus preparation, derived identity, harness, and
+  coordination fields when prepared); no caller-supplied identity,
+  harness, inventory, or index parameters exist. Preparation resolves the
+  source instance server-side from the Git source root before Git side
+  effects, requires exactly one source harness (`harnesses[0]`; the
+  global configuration is not consulted), and mints graph-model derived
+  identity from that source instance (same `family_id`, new `instance_id`
+  and `created_at`, `derived_from_instance_id` set to the source; no role
+  field and never the newest-indexed parent used by manual flows), using
+  the source policy and reviewer models. `recreate` renders the source
+  `agent_inventory` fresh from canonical sources (dedicated planners for
+  planner/adopter/context-reviewer/reviewers, adopter as primary;
+  `resolve_agent_plan` plus stack/skill planning for other agents) without
+  substituting the canonical project set or developer profile. `copy`
+  copies only planner-recognized native artifacts, never the source
+  `.harpia/project.yml` or unrecognized source files, skipping and
+  reporting missing recognized paths and failing before writes on unsafe
+  recognized source entries. A tracked destination `.harpia/project.yml`
+  fails preparation before any preparation write; no replacement flow is
+  provided. Failures after Git creation roll back preparation artifacts
+  only and report the surviving worktree and branch. Central coordination
+  registration is best-effort after the local preparation commit and never
+  rolls it back. Generic branch/path semantics are unchanged.
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low
   risks: `REV-007-01` (some malformed discovery identifiers surface as a model
@@ -911,11 +938,23 @@
   a registry entry carrying one blocks registration until hand-fixed;
   machine-generated values are unaffected (always canonical).
 
+- Worktree preparation was approved for promotion with accepted residuals,
+  none described as corrected: `F-002` — planner/policy degradations have
+  no confirmation channel in this use case, and the operator deferred
+  designing a future mechanism to remove planner/adopter after a
+  repository is initialized; `F-003`–`F-012` — copy newline normalization,
+  two reporting/fail-closed classification gaps, MCP receipt
+  schema/translation/docstring gaps, reviewer-skill, inventory-rewrite,
+  and exotic post-Git error-wording observations remain accepted as
+  recorded in `current_state.md`. `F-001` (adopter rendered as primary in
+  `recreate`) was corrected before promotion. No live MCP-client or
+  native-harness interoperability run was performed for prepared creation.
+
 ## Open
 
 - The architectural migration remains in progress under the temporary
-  `architectural_migration.md` until its card-011 closure. Cards 001–003 and
-  the 004-equivalent work implement local identity under the rootless
+  `architectural_migration.md` until its card-011 closure. Cards 001–003, the
+  004-equivalent work, and card 005 implement local identity under the rootless
   derivation-graph model, the schema-version-2 central coordination index
   in `config` (edges and `created_at` snapshots), derivation-aware
   `harpia init`/`dev setup` creation flows (newest-instance parent;
@@ -923,9 +962,10 @@
   CLI-only `harpia reconcile` (family-scoped, heal-only moved/edge for
   presented instances; `pending` is never auto-registered, so there is
   still no automatic re-registration of an unpresented or pending instance
-  — rerunning `dev setup` retries its own checkout). MCP index consumption
-  (and any MCP `reconcile` tool), automatic worktree derivation (card 005),
-  removal of `decide_stack`'s directory binding, `sign_task` file writing,
+  — rerunning `dev setup` retries its own checkout). Broader MCP index
+  consumption beyond prepared-worktree registration (and any MCP
+  `reconcile` tool), removal of `decide_stack`'s directory binding,
+  `sign_task` file writing,
   findings persistence/`resume_findings`, `promote_task`, and past-task
   search remain future work. Decisions still listed there as open inside
   their cards remain unresolved.

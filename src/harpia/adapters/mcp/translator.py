@@ -472,6 +472,9 @@ def to_create_worktree_request(
         raise ValueError("branch_mode must be new or existing")
     if not isinstance(arguments.target_path, str) or not arguments.target_path.strip():
         raise ValueError("target_path must not be blank")
+    preparation = getattr(arguments, "preparation", "none")
+    if preparation not in {"none", "recreate", "copy"}:
+        raise ValueError("preparation must be none, recreate, or copy")
     try:
         source = Path(arguments.source_directory).expanduser()
         target = Path(arguments.target_path)
@@ -484,13 +487,27 @@ def to_create_worktree_request(
         branch_name=arguments.branch_name,
         branch_mode=arguments.branch_mode,
         target_path=target,
+        preparation=cast(Any, preparation),
     )
 
 
-def create_worktree_payload(result: object) -> dict[str, str]:
-    """Present only the resulting path and branch."""
+def create_worktree_payload(result: object) -> dict[str, object]:
+    """Present the compact worktree receipt defined for MCP callers."""
     from harpia.engine.use_cases.create_worktree import WorktreeResult
 
     if not isinstance(result, WorktreeResult):
         raise ValueError("unexpected worktree result")
-    return {"target_path": str(result.target_path), "branch_name": result.branch_name}
+    payload: dict[str, object] = {
+        "target_path": str(result.target_path),
+        "branch_name": result.branch_name,
+    }
+    if result.preparation != "none":
+        payload["preparation"] = result.preparation
+        payload["family_id"] = result.family_id
+        payload["instance_id"] = result.instance_id
+        payload["derived_from_instance_id"] = result.derived_from_instance_id
+        payload["harness"] = result.harness
+        payload["coordination"] = result.coordination
+        if result.coordination_diagnostic is not None:
+            payload["coordination_diagnostic"] = result.coordination_diagnostic
+    return payload

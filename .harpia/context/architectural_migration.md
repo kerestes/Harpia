@@ -18,12 +18,19 @@
   implemented under the superseding rootless derivation-graph model (no
   stored role, required `created_at`, nullable `derived_from` edges,
   newest-instance parent, index edge/snapshot healing, `harpia reconcile`).
+  Card 005 (Harpia worktree preparation) is also implemented under that
+  graph model: generic `none` creation is unchanged, while
+  `recreate`/`copy` derive destination identity server-side from the
+  explicit source instance (same `family_id`, new `instance_id` and
+  `created_at`, `derived_from` set to the source, no role field), require
+  exactly one source harness, and register best-effort after the local
+  preparation transaction commits.
   Where the identity/index/creation target descriptions below describe a
   stored role model, the former smallest-instance fallback, or a
   schema-v1 `dev setup` peek, they are superseded by that model; durable
   current facts live in `current_state.md`, `architecture.md`,
   `decisions.md`, and `modules.md`. The sequence now stands before card
-  005; cards 005–011 remain and this document is not deleted until card 011.
+  006; cards 006–011 remain and this document is not deleted until card 011.
 
 ## Governing principles decided
 
@@ -163,7 +170,8 @@ during later local resolution:
   registration and remains usable for non-Harpia repositories.
 - Harpia preparation (`recreate` or `copy`) requires a valid source instance,
   inherits its `family_id`, mints a distinct `instance_id`
-  (`instance_role: worktree`), never copies path-bound local identity files
+  (graph model, no role field; `derived_from_instance_id` set to the source
+  instance), never copies path-bound local identity files
   into the destination, and registers the relationship best-effort.
 
 ## MCP function classification
@@ -264,10 +272,15 @@ between cards. No card authorizes the next by itself.
    report plus CLI `harpia reconcile` (family-scoped, heal-only
    moved/edge, no Git authority); locators/edges and
    stale/duplicate/pending reporting. Old→new: old 002, minus
-   branch-as-fact. Next in sequence is 005.
-5. **005 — Harpia worktree preparation (automatic derivation).** Extend the
-   existing generic `create_worktree` with `none|recreate|copy` preparation,
-   minting derived identity and registering best-effort. Old→new: old 003.
+   branch-as-fact. Next in sequence was 005.
+5. **005 — Harpia worktree preparation (automatic derivation; implemented).**
+   `HARPIA-WORKTREE-PREPARATION-005` extended the existing generic
+   `create_worktree` with `none|recreate|copy` preparation under the graph
+   model (explicit source instance, exactly one source harness,
+   source-inventory `recreate` or recognized-artifact `copy`, tracked
+   destination `.harpia/project.yml` fails before writes, rollback of
+   preparation artifacts only, best-effort registration after local commit).
+   Old→new: old 003. Next in sequence is 006.
 6. **006 — Local MCP contracts.** `decide_stack` project-independent;
    `select_gates` on local identity + canonical registry; `implement_stack`
    identity-validated before writes; `sign_task` creates `current.md` through

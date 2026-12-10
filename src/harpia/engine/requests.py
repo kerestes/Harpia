@@ -225,6 +225,7 @@ class CreateWorktreeRequest:
     branch_mode: Literal["new", "existing"]
     target_path: Path | None = None
     interaction: WorktreeInteraction | None = None
+    preparation: Literal["none", "recreate", "copy"] = "none"
 
 
 @dataclass(frozen=True)

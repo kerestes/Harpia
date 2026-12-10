@@ -663,6 +663,13 @@ def create_worktree_cli(
     path: Annotated[
         Path | None, typer.Option("--path", help="Optional worktree destination.")
     ] = None,
+    prepare: Annotated[
+        Literal["none", "recreate", "copy"],
+        typer.Option(
+            "--prepare",
+            help="Harpia preparation: none, recreate, or copy (default: none).",
+        ),
+    ] = "none",
 ) -> None:
     """Create a Git worktree after confirming the resolved destination."""
     from harpia.engine.requests import CreateWorktreeRequest
@@ -676,6 +683,7 @@ def create_worktree_cli(
                 branch_mode=mode,
                 target_path=path,
                 interaction=TerminalWorktreeInteraction(),
+                preparation=prepare,
             )
         )
     except WorktreeError as exc:
@@ -684,6 +692,27 @@ def create_worktree_cli(
     typer.echo(
         f"Created worktree at {result.target_path} on branch {result.branch_name}"
     )
+    if getattr(result, "preparation", "none") != "none":
+        coordination_line = (
+            f"Prepared derived instance: family {result.family_id}, "
+            f"instance {result.instance_id}, "
+            f"derived-from {result.derived_from_instance_id}, "
+            f"harness {result.harness}, coordination {result.coordination}"
+        )
+        if result.coordination_diagnostic is not None:
+            coordination_line += (
+                f" (diagnostic: {result.coordination_diagnostic})"
+            )
+        typer.echo(coordination_line)
+        typer.echo(f"Created files: {len(result.created_files)}")
+        for created_path in result.created_files:
+            typer.echo(f"  {created_path}")
+        typer.echo(f"Preserved files: {len(result.preserved_files)}")
+        for preserved_path in result.preserved_files:
+            typer.echo(f"  {preserved_path}")
+        typer.echo(f"Skipped files: {len(result.skipped_files)}")
+        for skipped_path in result.skipped_files:
+            typer.echo(f"  {skipped_path}")
 
 
 @app.command("reconcile")
