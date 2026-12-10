@@ -468,9 +468,10 @@
   after local success and report the derived coordination state on the
   receipt, and index failure never rolls back local work. `implement_stack`
   resolves first at the resolved root; `select_gates` discloses resolved
-  identity on selected and pending results; `harpia_review_findings` is
-  bound read-only to the exact instance (findings persistence remains card
-  007). Promotion residuals accepted for 006 plus corrective
+  identity on selected and pending results; `harpia_review_findings` was
+  bound read-only to the exact instance at card 006 (its participant
+  persistence mode supersedes `read-only` as the card-007/CORR-001 decision
+  below; advisory mode remains write-free). Promotion residuals accepted for 006 plus corrective
   `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` are recorded under Accepted
   residual risks below and do not change these decisions.
 - Use the configured System One provider to classify only the currently
@@ -639,21 +640,72 @@
   `.harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001-CORR-001.md` for exact
   dispositions and review evidence.
 
-- Keep `harpia_review_findings` as a read-only, advisory MCP adapter over a
-  shared typed engine use case. Finding records remain flexible because they are
-  agent-authored: recognized ID/content/reference aliases are normalized, extra
-  JSON-safe fields are preserved for model context, and missing IDs are returned
-  as `null` with the original input position rather than synthetic IDs. Each
-  malformed record receives an isolated human-review fallback. For inputs
-  with at least one valid finding, the use case binds read-only to the exact
-  resolved local instance (subdirectory ⇒ owning instance; invalid/sibling
-  targets never read another instance's task and never reach the decider),
-  reads only that root's fixed `.harpia/tasks/current.md`, performs
-  sequential per-finding calls across five dimensions, and never writes
-  project/task/registry state or enables automatic correction/promotion;
-  empty or all-malformed inputs return before resolution without any read or
-  decider call (accepted `006-INF-002` description residual). Findings
-  persistence remains card 007, not this binding-only contract.
+- Card 007 plus corrective `HARPIA-REVIEW-FINDINGS-SUBMISSION-007-CORR-001`
+  (operator decisions, superseding the former read-only-only contract):
+  `harpia_review_findings` is one combined MCP operation over a shared typed
+  engine use case with two modes. Advisory mode (no `participant_id`) keeps
+  the former contract unchanged: flexible agent-authored records, recognized
+  ID/content/reference aliases normalized, extra JSON-safe fields preserved,
+  missing IDs `null` at the original input position, isolated
+  human-review fallback per malformed record, empty/all-malformed inputs
+  returning before resolution without any read or decider call (accepted
+  `006-INF-002` description residual), exact-instance binding for valid
+  inputs (subdirectory ⇒ owning instance; invalid/sibling targets never read
+  another instance's task and never reach the decider), sequential
+  five-dimension System One analysis, no writes, and no automatic
+  correction/promotion. Participant mode (declared `participant_id` validated
+  against the canonical agent registry, recorded as declared with no
+  authentication claim) is the controlled write boundary: exactly one
+  complete batch per participant, mandatory detailed fields per finding
+  (unique normalized `id`, non-negative unique `position`, valid `level`,
+  non-blank `summary`/`cause`/`impact`/`evidence`/`violated_criterion`/
+  `detail`/`potential_solution`, ≥1 reference), all-or-nothing sanitized
+  position/field rejection before decider construction/calls or writes, strict
+  version-2 signed-header derivation of `task_id` (the same definition
+  `resume_findings` uses; a loose header rejects participant submission),
+  and persistence of exactly one deterministic Markdown report per
+  participant at `.harpia/tasks/findings/<task_id>/<participant_id>.md`
+  through the bounded writer (symlinked chain/target refused; no
+  caller-supplied path or task id). There is no review-session record and no
+  expected-participant registry or completeness/missing-participant claim:
+  report files present are the evidence of submission, distinct participants
+  write distinct files, and card 009 must redefine any completeness premise
+  when activated. Front matter is a deterministic field-by-field projection
+  of the payload (level-ordered summarized entries plus server-derived
+  identity and `submission_sha256` over the canonical normalized submission
+  bound to `(family_id, instance_id, task_id, participant_id)`); Harpia never
+  summarizes prose, and the body carries the complete detailed finding list
+  with grouped per-finding System One evidence. Idempotency is
+  desired-state-first and first-submission-wins: an identical canonical retry
+  returns the existing receipt without rewriting or reanalyzing, a divergent
+  resubmission is rejected without overwriting, and provider-unavailable or
+  ambiguous analysis still persists as `human_review_required`. The compact
+  `system_one_review` preserves the raw status (`no_suspicion_detected`/
+  `alert_detected`/`human_review_required`), alerts, and diagnostics, and
+  derives exactly one `disposition` (`consistent` for
+  `no_suspicion_detected`, `flagged` for `alert_detected`,
+  `human_review_required` otherwise) plus `triage` tags from alert types
+  only (`possibly_excessive`: `OVERENGINEERING_CANDIDATE`,
+  `DEFENSIVE_ONLY_CANDIDATE`, `SOLUTION_SCOPE_EXPANSION`;
+  `needs_attention`: `EVIDENCE_INCONSISTENCY`, `SCOPE_CLAIM_INCONSISTENCY`,
+  `REACHABILITY_CONFLICT`, `CRITERION_MISMATCH`). No accept/mandatory
+  decision is recorded: severity remains the declared `level`, and obligation
+  remains the operator's disposition. `resume_findings` is a separate
+  read-only MCP/engine operation: exact-instance and strict-signed-task
+  scoped (no sibling aggregation), binary front-matter-only parsing with
+  fail-closed canonical validation, returning each participant actually
+  present (level-ordered within participant) with report path,
+  `submission_sha256`, and compact summaries, never claiming missing
+  participants and never parsing bodies. The closed
+  `harpia_review_findings` output schema discriminates the two modes
+  (`anyOf`: advisory requires its full payload fields, participant its
+  non-null receipt fields). Reviewer/gate/architect instructions require the
+  one-batch structured submission, `resume_findings` consumption with
+  severity-first presentation keeping disposition and triage separate and
+  unmerged, and write-free advisory analysis after consolidation; they claim
+  no reviewer/gate permission narrowing (card 008). The operator approved
+  completion of 007-CORR-001 with the residual findings recorded under
+  Accepted residual risks below accepted, none described as corrected.
 - Use Harpia's `SecretStore` protocol and protected local-file adapter for
   runtime credential lookup and installer enrollment; do not read credentials
   from the process environment, require D-Bus/keyring, or fall back to
@@ -671,7 +723,8 @@
   evidence requires human review. Keep structured context/finding budgets and
   stable closed MCP output fields, including nullable IDs and required positions.
   Do not add a global findings-count limit or registry authentication to this
-  advisory tool.
+  tool; participant validation checks declared registry membership only and
+  claims no authentication.
 
 - Keep generic Git worktree creation in one typed engine use case shared by CLI
   and MCP. Require explicit `new` or `existing` local-branch mode, validate
@@ -1014,11 +1067,59 @@
   in the corrective task (1200 passed, exit 0); verification was
   deterministic/fake-boundary only, with no live provider or native-harness
   runtime exercise.
+- Card 007 plus corrective `HARPIA-REVIEW-FINDINGS-SUBMISSION-007-CORR-001`
+  were approved for completion with accepted residuals, none described as
+  corrected. The eight corrections (`C007-MED-001` signed-header symmetry,
+  `C007-MED-002` architect disposition/triage vocabulary, `C007-MED-003`
+  multiline-safe body rendering, `C007-LOW-001` mode-specific output schema
+  plus compositional MCP test, `C007-LOW-002` engine id/position guards,
+  `C007-LOW-004` stored-report parser strictness, `C007-LOW-005` binary
+  front-matter-only reading, `C007-LOW-006` level headings and grouped
+  System One evidence) are implemented, not residuals. Accepted origin
+  residuals: `C007-LOW-003` (concurrent identical-submission loser reanalyzes
+  once, then gets a sanitized write error with no receipt; sequential retry
+  recovers), `C007-LOW-007` (resume output is participant-major, so
+  severity-first operator presentation relies on architect regrouping),
+  `C007-INF-001` (MCP tool annotations absent and `findings` items
+  unconstrained at schema level; enforcement is runtime-only),
+  `C007-INF-002` (unbounded rendered line lengths), `C007-INF-003`
+  (operationalizations: empty participant batch rejected so a no-findings
+  participant is absent from resume, single-string `references` and the
+  `finding_id` alias normalized, any canonical registry id accepted as the
+  declared participant, resume fails closed on any malformed/unsafe present
+  report, and Stage 2 claims no permission narrowing), `C007-INF-005`
+  (translator and engine strict-validation layers duplicate each other and
+  may drift), and `C007-INF-006` (sanitized errors echo only the caller's
+  extra field name, never values). `C007-INF-004`'s stale pre-handoff context
+  aspect is closed by the card-007 context handoff. Accepted corrective
+  residuals: `CORR-LOW-001` (blank continuation lines in rendered fields are
+  emitted unindented and detach from their bullet), `CORR-LOW-002`
+  (participant HTML/thematic-break text, e.g. `<h1>`/`<script>`/`___`, can
+  forge visual body headings in HTML-rendering viewers; front matter and
+  resume unaffected), `CORR-LOW-003` (provider-controlled dimension/probability
+  labels containing newlines render at column 0 and can forge headings;
+  requires a malicious/compromised configured provider or steered labels),
+  `CORR-LOW-004` (multiline-rendering test would pass a no-escape defective
+  variant), `CORR-LOW-005` (id/position/strict-header guard tests observe
+  decider calls, not service-construction timing, although probes verified
+  zero constructions), `CORR-LOW-006` (parser mutation table lacks permanent
+  isolated cases for several enforced invariants), `CORR-LOW-007`
+  (signed-`task_id` extraction duplicated between the submit and resume
+  engine modules with divergent error types), `CORR-INF-001` (architect
+  disposition/triage vocabulary is correct but unpinned by contract tests),
+  and `CORR-INF-002` (stored-report parser accepts duplicate YAML keys
+  last-wins and any distinct subset of the closed alert vocabulary,
+  including non-generatable combinations; requires local write access under
+  the declared-identity trust model). Architect full-suite evidence for the
+  corrected tree is recorded in the corrective task (1239 passed, exit 0);
+  verification was deterministic/fake-boundary only, with no live provider
+  or external MCP interoperability exercise claimed here.
 
 ## Open
 
 - The architectural migration remains in progress under the temporary
-  `architectural_migration.md` until its card-011 closure. Cards 001–003, the
+  `architectural_migration.md` until its card-011 closure; the sequence now
+  stands after card 007 (plus CORR-001), with card 008 next. Cards 001–003, the
   004-equivalent work, card 005, and card 006 implement local identity under
   the rootless derivation-graph model, the schema-version-2 central
   coordination index in `config` (edges and `created_at` snapshots),
@@ -1028,13 +1129,16 @@
   heal-only moved/edge for presented instances; `pending` is never
   auto-registered, so there is still no automatic re-registration of an
   unpresented or pending instance — rerunning `dev setup` retries its own
-  checkout), and the card-006 local MCP contracts (`decide_stack`
+  checkout), the card-006 local MCP contracts (`decide_stack`
   project-independent; `sign_task` controlled creation with Q1–Q7 above;
-  `implement_stack`/`select_gates`/`harpia_review_findings`
-  exact-instance-bound, with identity-only best-effort coordination from
-  `implement_stack`/`sign_task` and no MCP `reconcile` tool). Findings
-  persistence/`resume_findings`, `promote_task`, and past-task search remain
-  future work. Decisions still listed there as open inside their cards
+  `implement_stack`/`select_gates` exact-instance-bound, with identity-only
+  best-effort coordination from `implement_stack`/`sign_task` and no MCP
+  `reconcile` tool), and card 007/CORR-001 findings submission plus
+  `resume_findings` (dual-mode `harpia_review_findings`, participant Markdown
+  persistence, no session/expected-participant registry; see the card-007
+  decision above). `promote_task` and past-task search remain future work,
+  and card 009's completeness premise must be redefined without expected
+  participants. Decisions still listed there as open inside their cards
   remain unresolved.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.

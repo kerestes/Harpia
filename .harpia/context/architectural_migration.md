@@ -40,8 +40,29 @@
   stored role model, the former smallest-instance fallback, or a
   schema-v1 `dev setup` peek, they are superseded by that model; durable
   current facts live in `current_state.md`, `architecture.md`,
-  `decisions.md`, and `modules.md`. The sequence now stands before card
-  007; cards 007–011 remain and this document is not deleted until card 011.
+  `decisions.md`, and `modules.md`.
+  Card 007 (review findings submission and `resume_findings`) is also
+  implemented, plus corrective
+  `HARPIA-REVIEW-FINDINGS-SUBMISSION-007-CORR-001` (strict signed-header
+  symmetry between submit and resume, architect disposition/triage
+  vocabulary, multiline-safe grouped body rendering, mode-discriminated MCP
+  output schemas with a compositional participant→resume test, engine
+  id/position guards, and strict binary front-matter-only stored-report
+  parsing): `harpia_review_findings` is dual-mode — write-free advisory, or
+  one declared-participant complete batch analyzed through System One and
+  persisted by Harpia as exactly one detailed Markdown report per
+  participant under the resolved instance — and `resume_findings` returns
+  front-matter summaries plus report paths for participants actually
+  present. Operator decision superseding the session design below: there is
+  no session establishment trigger and no expected-participant registry;
+  report files present are the evidence of submission, so card 009's
+  completeness premise must be redefined in that card. Stage 2 reviewer/gate/
+  architect instructions match the frozen contract (one-batch structured
+  submission, no direct report writes, resume consumption, disposition and
+  triage presented separately from severity); reviewer/gate permission
+  narrowing and materialization changes remain card 008. The sequence now
+  stands after card 007-CORR-001; card 008 is next, cards 008–011 remain,
+  and this document is not deleted until card 011.
 
 ## Governing principles decided
 
@@ -202,8 +223,8 @@ coordination index. “Central needed” below means layer C.
 | `create_worktree` | ○ prep only | ○ prep only | ○ | Default generic mode as today; explicit Harpia preparation mode derives identity as above. |
 | `sign_task` | ● writer | ● | ○ | Implemented in card 006 (+ CORR-001): Kernel-controlled creation of `.harpia/tasks/current.md` containing only the serialized signed header (no skeleton) in the resolved instance via the bounded writer; `overwrite` boolean records declared operator consent (Q1, not authentication) under the ≤5-line/replace-as-empty, byte-identical-retry, >5-line refuse-or-archive-verbatim-then-replace, unsafe-always-refuse state machine (Q2/Q3); returns a full receipt (task/path/identity, outcome, header/predecessor hashes, archived path). Best-effort identity-only coordination, index unchanged with no task data (Q7). The task body is authored locally (architect appends at EOF, header immutable in card 006) and never sent to the tool. |
 | `select_gates` | ● agent registry | ● | — | Resolve the local instance/task; validate gate IDs against the canonical agent registry. Family registration is not required. |
-| `harpia_review_findings` | ● decider | ● | ○ | One combined operation: declared participant submits findings; Harpia analyzes them and persists the detailed participant report (below) in the resolved instance/task, returning a compact receipt. Architect advisory use must remain distinguishable from participant submission. |
-| `resume_findings` (new) | — | ● | ○ | Reads only finding metadata/front matter and returns the summarized list plus each full report path; the architect reads full reports on demand. Finds sibling instances via the index only when available. |
+| `harpia_review_findings` | ● decider | ● | ○ | Implemented (007 + CORR-001), dual-mode: advisory (no `participant_id`) is write-free with the former flexible full result; participant mode takes one declared participant's complete mandatory-field batch, validates it all-or-nothing against the strict signed current task before decider calls/writes, analyzes it, and persists exactly that participant's detailed report (below) in the resolved instance/task, returning a compact receipt. `participant_id` is declared/registry-validated, never authentication; the mode discriminator keeps architect advisory use distinguishable. No session or expected-participant registry. |
+| `resume_findings` | — | ● | — | Implemented (007 + CORR-001): read-only, exact-instance/signed-task scoped (no sibling aggregation); reads only binary front matter until the closing delimiter with fail-closed canonical validation and returns each participant actually present (level-ordered) plus report paths; the architect reads full reports on demand. Never claims expected/missing participants. |
 | `promote_task` (new) | ● writer/move | ● | ○ | Validates the signed current task and recorded disposition evidence, moves it to the standardized `past/` name derived from IDs/date, and moves/links the findings bundle under `past/findings/<task_id>/`. Never automatic promotion or approval. |
 | `search_past_tasks` (future) | ● decider ranking | ● | ○ | Keyword candidates from archived task metadata, top candidates ranked by the configured decider against the architect's question, ordered results. Cross-instance search uses index locators when available and otherwise scopes to the resolved instance. |
 
@@ -216,28 +237,35 @@ Notes on individual evolutions:
   used by `select_gates`) and *launchable* (registered + materialized +
   available in the harness; checked by the architect before delegation).
 - Participant identity for findings is declared (`participant_id`, validated
-  against the canonical registry and the session's expected participants). It
-  is recorded as declared, without claiming authentication. Idempotency key is
-  derived from `(family_id, instance_id, task_id, participant_id)` plus a
-  content hash: identical retry returns the existing receipt, divergent
-  resubmission is rejected for the same session/participant.
+  against the canonical registry only; no session or expected-participant
+  list exists). It is recorded as declared, without claiming authentication.
+  Idempotency is first-submission-wins on `(family_id, instance_id, task_id,
+  participant_id)` plus the canonical `submission_sha256`: identical retry
+  returns the existing receipt without rewrite/reanalysis, divergent
+  resubmission is rejected without overwriting.
 
 ## Findings, summary, promotion, and search (Markdown-first)
 
-- Detailed reports are Markdown files, one per participant per review session,
-  written by Harpia (not by reviewer/gate filesystem writes) under
-  `.harpia/tasks/findings/<task_id>/<participant_id>.md` in the session's
-  instance. Reviewers and gates remain read-only for project files; the MCP
-  operation is the controlled write boundary.
+- Detailed reports are Markdown files, one per participant, written by Harpia
+  (not by reviewer/gate filesystem writes) under
+  `.harpia/tasks/findings/<task_id>/<participant_id>.md` in the resolved
+  instance where the current task lives. Reviewers and gates remain read-only
+  for project files; the MCP participant operation is the controlled write
+  boundary.
 - Each report carries structured YAML front matter (participant, task/family/
-  instance identity, summarized finding entries) followed by the complete
-  detailed finding list in the body. Front matter is what `resume_findings`
-  consumes; bodies are fetched on demand. This Markdown-first shape can be
-  indexed by a future database without adopting one now.
-- Sessions are anchored in one instance (where the current task lives):
-  expected participants are recorded for that `family/instance/task`; session
-  completeness is derived from the participant report files present, avoiding
-  a mutable manifest under concurrent submissions.
+  instance identity, `submission_sha256`, level-ordered summarized entries
+  with compact `system_one_review`: raw status/alerts/diagnostics plus one
+  closed disposition — `consistent`/`flagged`/`human_review_required` — and
+  alert-derived triage tags kept separate from severity) followed by the
+  complete detailed finding list in the body. Front matter is what
+  `resume_findings` consumes (binary front-matter-only, fail-closed); bodies
+  are fetched on demand. This Markdown-first shape can be indexed by a future
+  database without adopting one now.
+- There is no session record and no expected-participant registry (operator
+  decision in card 007): whoever actually submits is recorded, report files
+  present are the evidence of submission, and `resume_findings` never reports
+  missing participants. Card 009 must redefine its completeness premise on
+  that basis when activated.
 - `promote_task` standardizes the archived name in `past/` and preserves the
   full findings bundle under `past/findings/<task_id>/`, linked by `task_id`,
   so the complete review history remains traceable. Collisions and partial
@@ -303,21 +331,32 @@ between cards. No card authorizes the next by itself.
    header-only `current.md` through the bounded writer under the
    ≤5-line/`overwrite` state machine with archive-on-overwrite and
    identity-only coordination (Q1–Q5, Q7 as recorded in `decisions.md`);
-   `harpia_review_findings` exact-instance-bound read-only. Old→new: old
-   004. Next in sequence is 007.
-7. **007 — Review findings submission and `resume_findings`.** Session anchored
-   in the task's instance; combined `harpia_review_findings` analyzes and
-   persists one detailed Markdown report per declared participant;
-   `resume_findings` returns front-matter summaries plus paths. Old→new:
-   old 005, plus the new resume function.
+   `harpia_review_findings` exact-instance-bound (read-only at card 006;
+   participant persistence added by card 007 below). Old→new: old
+   004. Next in sequence was 007.
+7. **007 — Review findings submission and `resume_findings` (implemented,
+   plus CORR-001).** `HARPIA-REVIEW-FINDINGS-SUBMISSION-007` plus corrective
+   `HARPIA-REVIEW-FINDINGS-SUBMISSION-007-CORR-001`: dual-mode
+   `harpia_review_findings` (write-free advisory; one complete
+   mandatory-field participant batch analyzed and persisted as one detailed
+   Markdown report per declared participant, no session/expected-participant
+   registry, first-submission-wins idempotency) and read-only
+   `resume_findings` returning front-matter summaries plus paths for
+   participants actually present; Stage 2 reviewer/gate/architect
+   instructions aligned to the frozen contract. Old→new: old 005, plus the
+   new resume function. Next in sequence is 008.
 8. **008 — Reviewer/gate permissions and agent contracts.** Canonical
    architect/reviewer/gate instructions and narrowest representable MCP access
    for the submission/resume flow; unsupported harness restrictions disclosed,
-   never silently broadened. Old→new: old 006.
+   never silently broadened. The Stage 2 instruction alignment is already
+   implemented; permission narrowing/materialization remains here.
+   Old→new: old 006.
 9. **009 — Consolidation check, `promote_task`, and archive.** Completeness
-   derived from expected participants; standardized `past/` naming; findings
-   bundle preserved under `past/findings/<task_id>/`; idempotent, collision-
-   and partial-move-aware. Old→new: old 007.
+   premise to be redefined in this card (card 007 recorded no
+   expected-participant registry, so completeness cannot be derived from
+   expected participants as originally written); standardized `past/` naming;
+   findings bundle preserved under `past/findings/<task_id>/`; idempotent,
+   collision- and partial-move-aware. Old→new: old 007.
 10. **010 — `search_past_tasks` (future function).** Keyword candidates over
     archived metadata, decider-ranked ordered shortlist with paths;
     cross-instance via index locators when available. New.
@@ -332,8 +371,8 @@ between cards. No card authorizes the next by itself.
 
 - Exact promoted-name date source and final `promote_task` name.
 - Same-display-name `init` when several families match (selection UX).
-- Whether a participant may amend its own report within a session, or
-  first-submission-wins with corrections only via a new cycle.
-- What creates a review session and records expected participants (trigger and
-  operation boundary), and how the current task reaches reviewers running in a
-  derived instance.
+- How card 009 defines consolidation completeness without an
+  expected-participant registry (card 007 decided there is no session and
+  no expected-participant record; first-submission-wins idempotency is
+  implemented, so a participant cannot amend its own persisted report).
+- How the current task reaches reviewers running in a derived instance.

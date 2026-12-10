@@ -27,6 +27,8 @@ from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.engine.use_cases.create_worktree import WorktreeError
+from harpia.engine.use_cases.resume_findings import ResumeFindingsError
+from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
 from harpia.engine.use_cases.sign_task import SignTaskError
 from harpia.logging import log_process_start
 
@@ -36,12 +38,14 @@ from .contracts import (
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
+    ResumeFindingsInput,
     ReviewFindingsInput,
     SearchSkillsInput,
     SelectGatesInput,
     SignTaskInput,
 )
 from .translator import (
+    ParticipantFindingValidationError,
     compatibility_result_payload,
     create_worktree_payload,
     gate_selection_payload,
@@ -49,6 +53,7 @@ from .translator import (
     list_stack_catalog_payload,
     load_skill_payload,
     result_payload,
+    resume_findings_payload,
     review_findings_payload,
     search_skills_payload,
     task_signature_payload,
@@ -57,6 +62,7 @@ from .translator import (
     to_implement_stack_request,
     to_load_skill_request,
     to_request,
+    to_resume_findings_request,
     to_review_findings_request,
     to_search_skills_request,
     to_select_gates_request,
@@ -88,6 +94,7 @@ class _ValidationErrorBoundary(Middleware):
             "sign_task",
             "select_gates",
             "harpia_review_findings",
+            "resume_findings",
             "search_skills",
             "load_skill",
         }:
@@ -216,7 +223,17 @@ _CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA: dict[str, Any] = {
 _REVIEW_FINDINGS_OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
+        "mode": {"type": "string", "enum": ["advisory", "participant"]},
         "status": {"type": "string"},
+        "participant_id": {"type": ["string", "null"]},
+        "task_id": {"type": ["string", "null"]},
+        "family_id": {"type": ["string", "null"]},
+        "instance_id": {"type": ["string", "null"]},
+        "resolved_root": {"type": ["string", "null"]},
+        "report_path": {"type": ["string", "null"]},
+        "submission_sha256": {"type": ["string", "null"]},
+        "outcome": {"type": ["string", "null"]},
+        "finding_count": {"type": ["integer", "null"]},
         "finding_results": {
             "type": "array",
             "items": {
@@ -321,11 +338,157 @@ _REVIEW_FINDINGS_OUTPUT_SCHEMA: dict[str, Any] = {
         "automatic_promotion": {"type": "boolean"},
     },
     "required": [
+        "mode",
         "status",
-        "finding_results",
-        "original_findings_preserved",
         "automatic_correction",
         "automatic_promotion",
+    ],
+    "additionalProperties": False,
+}
+
+
+def _review_findings_mode_branch(
+    mode: str, fields: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """Build one closed, mode-discriminated branch of the union schema."""
+
+    properties: dict[str, Any] = {"mode": {"const": mode}}
+    properties.update(fields)
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": ["mode", *fields],
+        "additionalProperties": False,
+    }
+
+
+# Mode-specific enforcement on top of the shared top-level properties:
+# the advisory branch requires its full payload fields and the participant
+# branch requires its non-null receipt fields, so incomplete or hybrid
+# payloads validate under neither branch.
+_REVIEW_FINDINGS_OUTPUT_SCHEMA["anyOf"] = [
+    _review_findings_mode_branch(
+        "advisory",
+        {
+            "status": {"type": "string"},
+            "finding_results": _REVIEW_FINDINGS_OUTPUT_SCHEMA["properties"][
+                "finding_results"
+            ],
+            "original_findings_preserved": {"type": "boolean"},
+            "automatic_correction": {"type": "boolean"},
+            "automatic_promotion": {"type": "boolean"},
+        },
+    ),
+    _review_findings_mode_branch(
+        "participant",
+        {
+            "status": {"type": "string"},
+            "participant_id": {"type": "string"},
+            "task_id": {"type": "string"},
+            "family_id": {"type": "string"},
+            "instance_id": {"type": "string"},
+            "resolved_root": {"type": "string"},
+            "report_path": {"type": "string"},
+            "submission_sha256": {"type": "string"},
+            "outcome": {"type": "string"},
+            "finding_count": {"type": "integer"},
+            "automatic_correction": {"type": "boolean"},
+            "automatic_promotion": {"type": "boolean"},
+        },
+    ),
+]
+
+
+_RESUME_FINDINGS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "task_id": {"type": "string"},
+        "family_id": {"type": "string"},
+        "instance_id": {"type": "string"},
+        "resolved_root": {"type": "string"},
+        "participants": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "participant_id": {"type": "string"},
+                    "report_path": {"type": "string"},
+                    "submission_sha256": {"type": "string"},
+                    "findings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string"},
+                                "level": {"type": "string"},
+                                "position": {"type": "integer"},
+                                "summary": {"type": "string"},
+                                "cause": {"type": "string"},
+                                "impact": {"type": "string"},
+                                "potential_solution": {"type": "string"},
+                                "references": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
+                                "system_one_review": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {"type": "string"},
+                                        "disposition": {"type": "string"},
+                                        "triage": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "alerts": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "diagnostics": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "required": [
+                                        "status",
+                                        "disposition",
+                                        "triage",
+                                        "alerts",
+                                        "diagnostics",
+                                    ],
+                                    "additionalProperties": False,
+                                },
+                            },
+                            "required": [
+                                "id",
+                                "level",
+                                "position",
+                                "summary",
+                                "cause",
+                                "impact",
+                                "potential_solution",
+                                "references",
+                                "system_one_review",
+                            ],
+                            "additionalProperties": False,
+                        },
+                    },
+                },
+                "required": [
+                    "participant_id",
+                    "report_path",
+                    "submission_sha256",
+                    "findings",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": [
+        "task_id",
+        "family_id",
+        "instance_id",
+        "resolved_root",
+        "participants",
     ],
     "additionalProperties": False,
 }
@@ -623,19 +786,38 @@ def select_gates(available_gate_ids: list[str], directory: str) -> dict[str, Any
 
 
 @mcp.tool(output_schema=_REVIEW_FINDINGS_OUTPUT_SCHEMA)
-def harpia_review_findings(directory: str, findings: list[object]) -> dict[str, Any]:
-    """Instance-bound, read-only: analyze findings against the exact local task.
+def harpia_review_findings(
+    directory: str,
+    findings: list[object],
+    participant_id: str | None = None,
+) -> dict[str, Any]:
+    """Instance-bound finding analysis; participant mode persists one report.
 
-    The directory resolves to its exact local Harpia instance; invalid or
-    sibling targets never read another instance's task. This operation
-    writes nothing.
+    Advisory mode (no ``participant_id``) analyzes findings against the
+    exact local instance's signed task, writes nothing, and returns the full
+    structured result. Participant mode requires one complete batch with
+    mandatory fields (``id``, ``level``, ``summary``, ``cause``, ``impact``,
+    ``evidence``, ``references``, ``violated_criterion``, ``detail``, and
+    ``potential_solution`` per finding); validation is all-or-nothing and
+    errors name only position and field. Harpia then analyzes the batch,
+    persists exactly that declared participant's detailed report under the
+    resolved instance's ``.harpia/tasks/findings/<task_id>/``, and returns a
+    compact receipt. ``participant_id`` is declared and validated against
+    the canonical registry; it is not authentication. No caller-supplied
+    path or task id is accepted.
     """
     try:
-        request = to_review_findings_request(ReviewFindingsInput(directory, findings))
+        request = to_review_findings_request(
+            ReviewFindingsInput(directory, findings, participant_id)
+        )
+    except ParticipantFindingValidationError as exc:
+        raise ToolError(str(exc)) from None
     except (TypeError, ValueError):
         raise ToolError("Invalid harpia_review_findings arguments") from None
     try:
         return review_findings_payload(_dispatch_decision(request))
+    except ParticipantSubmissionError as exc:
+        raise ToolError(str(exc)) from None
     except DecisionUnavailableError:
         raise ToolError(
             "Function unavailable: no System One provider is configured."
@@ -644,6 +826,37 @@ def harpia_review_findings(directory: str, findings: list[object]) -> dict[str, 
         raise ToolError("Unable to review the supplied findings") from None
     except Exception:
         raise ToolError("Finding review is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_RESUME_FINDINGS_OUTPUT_SCHEMA)
+def resume_findings(directory: str) -> dict[str, Any]:
+    """Instance-bound, read-only: resume stored participant report summaries.
+
+    The directory resolves to its exact local Harpia instance and signed
+    current task. Only the YAML front matter of participant reports actually
+    present under ``.harpia/tasks/findings/<task_id>/`` is read; bodies are
+    never parsed and no expected or missing participant is claimed. Returns
+    each present participant's report path and findings ordered by level
+    descending with compact System One review metadata.
+    """
+    try:
+        request = to_resume_findings_request(ResumeFindingsInput(directory))
+    except (TypeError, ValueError):
+        raise ToolError("Invalid resume_findings arguments") from None
+    try:
+        return resume_findings_payload(dispatcher.dispatch(request))
+    except ResumeFindingsError as exc:
+        raise ToolError(str(exc)) from None
+    except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+        raise ToolError(
+            "Unable to resume findings for the supplied directory"
+        ) from None
+    except ValueError:
+        raise ToolError(
+            "Unable to resume findings for the supplied directory"
+        ) from None
+    except Exception:
+        raise ToolError("Resume findings is temporarily unavailable") from None
 
 
 @mcp.tool(output_schema=_SEARCH_SKILLS_OUTPUT_SCHEMA)

@@ -182,26 +182,63 @@ After an unambiguous user request to implement a scoped change:
     run before promotion.
  8. Launch `reviewer` and `reviewer-2` independently, together with only the
     optional gates returned by `select_gates` and authorized as required. The
-    initial reports must remain isolated; no reviewer may receive another
-    report before completing its own.
+    initial reports must remain isolated; no reviewer or gate may read
+    another participant's report before completing its own initial
+    submission. When launching each reviewer or gate, tell it the exact
+    task-instance `directory`, its own declared `participant_id` (`reviewer`,
+    `reviewer-2`, or the selected gate's canonical id), and its one-batch
+    submission duty: after completing its independent review, submit one
+    complete detailed batch through `harpia_review_findings` in participant
+    mode with every mandatory field, never by writing report files directly
+    and never by reading peers' reports first. `participant_id` is declared,
+    not authentication. These instructions direct the intended roles to
+    submit; they do not claim reviewer/gate permission narrowing beyond this
+    Stage 2 text — remaining permission and materialization alignment is
+    card 008.
  9. Require every reviewer and gate to inspect the current repository, task,
     diff, acceptance criteria, and fresh architect verification evidence. An
     implementer report is not proof of completion.
-10. Consolidate the reports into an ordered deviation report.
-11. After consolidating the ordered deviation report, call Harpia MCP
+10. After reviewers and gates finish, call Harpia MCP
+    `resume_findings(directory)` for the exact task instance. It returns
+    only participants actually present — never infer an expected or missing
+    participant list; there is no session and no expected-participant
+    registry. Each present participant's findings are ordered by level
+    descending (tie-broken by original position) with `summary`, `cause`,
+    `impact`, `potential_solution`, `references`, and compact
+    `system_one_review`, read only from report front matter. Read full
+    report bodies on demand through the returned report paths when
+    consolidating details.
+11. Consolidate the reports into an ordered deviation report. Present
+    findings to the operator ordered by severity/level with participant
+    attribution. Summarize System One metadata as advisory only, keeping
+    its disposition and its triage tags separate and never merging either
+    into severity. The disposition is exactly one of `consistent`,
+    `flagged`, or `human_review_required`: `consistent` means the raw
+    status is `no_suspicion_detected`; `flagged` means the raw status is
+    `alert_detected`; and `human_review_required` means judge manually
+    using the diagnostics. The triage tags are separate and are zero or
+    more of `needs_attention` (a possible inconsistency or correction to
+    examine) and `possibly_excessive` (possible excess in the proposed
+    solution): a finding whose disposition is `flagged` can carry either
+    tag, both tags, or neither, so present the disposition and any triage
+    tags side by side instead of forcing a finding into a single bucket.
+    System One must not change severity, accept or reject a finding,
+    correct code, or promote a task.
+12. After consolidating the ordered deviation report, call Harpia MCP
     `harpia_review_findings` with the repository directory and the structured
-    findings. Record its per-finding statuses, alerts, diagnostics, and any
+    findings and no `participant_id`. This canonical advisory use writes
+    nothing. Record its per-finding statuses, alerts, diagnostics, and any
     `pending`, `human_review_required`, or unavailable outcome in the task.
     This operation is advisory only: it must not correct findings, change
     severity, bypass a reviewer or gate, create a corrective task, or promote
     the task. If the call fails or is uncertain, record that limitation and
     continue only to operator disposition; never treat the call as a
     successful review.
-12. Wait for the operator to approve, approve with accepted residual findings,
+13. Wait for the operator to approve, approve with accepted residual findings,
     or request a corrective cycle. Do not automatically correct or promote.
-13. For approval, run the final `context-reviewer` handoff, review its context
+14. For approval, run the final `context-reviewer` handoff, review its context
     diff, and promote only with recorded evidence and disposition.
-14. For correction, deprecate the current task, preserve its report, and open
+15. For correction, deprecate the current task, preserve its report, and open
     a new correction-only task before delegating again.
 
 ## Test execution ownership
@@ -297,10 +334,13 @@ Every finding uses exactly one severity:
 5. **Informational** — observation, documentation gap, or optional improvement.
 
 Order the report Critical, High, Medium, Low, Informational. Each finding must
-include an identifier, source, file and line, violated criterion, evidence,
-cause, impact, potential solution, and disposition. Distinguish confirmed
-deviations from rejected, duplicate, out-of-scope, environment, and pending-
-decision observations.
+include an identifier, participant attribution and source, file and line,
+violated criterion, evidence, cause, impact, potential solution, and
+disposition. Build the report from the `resume_findings` front-matter
+summaries, reading full report bodies on demand through their report paths for
+detail, and present System One triage only as advisory metadata as described
+in the canonical cycle. Distinguish confirmed deviations from rejected,
+duplicate, out-of-scope, environment, and pending-decision observations.
 
 ## Corrective cycle
 

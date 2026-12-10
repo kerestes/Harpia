@@ -14,6 +14,7 @@ from harpia.engine.requests import (
     DecideStackRequest,
     ImplementStackRequest,
     LoadSkillRequest,
+    ResumeFindingsRequest,
     ReviewFinding,
     ReviewFindingsRequest,
     SearchSkillsRequest,
@@ -28,6 +29,7 @@ from harpia.engine.use_cases.decide_stack import DecideStackResult
 from harpia.engine.use_cases.implement_stack import ImplementStackResult
 from harpia.engine.use_cases.list_stack_catalog import ListStackCatalogResult
 from harpia.skills.models import ApprovedStackPlan
+from harpia.tasks.review_report import LEVELS
 
 from .contracts import (
     CheckStackCompatibilityInput,
@@ -35,6 +37,7 @@ from .contracts import (
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
+    ResumeFindingsInput,
     ReviewFindingsInput,
     SearchSkillsInput,
     SelectGatesInput,
@@ -352,8 +355,148 @@ def _malformed_finding(raw: object, position: int) -> ReviewFinding:
     )
 
 
+class ParticipantFindingValidationError(ValueError):
+    """Sanitized participant rejection naming only position and field."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        position: int | None = None,
+        field: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.position = position
+        self.field = field
+
+
+def _participant_error(
+    position: int, field: str
+) -> ParticipantFindingValidationError:
+    return ParticipantFindingValidationError(
+        f"Invalid participant finding at position {position}: "
+        f"field '{field}' is invalid",
+        position=position,
+        field=field,
+    )
+
+
+def _participant_text(
+    raw: dict[str, object], position: int, field: str
+) -> str:
+    value = raw.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise _participant_error(position, field)
+    return value.strip()
+
+
+def _participant_references(
+    raw: dict[str, object], position: int
+) -> tuple[str, ...]:
+    value = raw.get("references")
+    if isinstance(value, str):
+        values: tuple[object, ...] = (value,)
+    elif isinstance(value, (list, tuple)):
+        values = tuple(value)
+    else:
+        raise _participant_error(position, "references")
+    if not values or any(
+        not isinstance(item, str) or not item.strip() for item in values
+    ):
+        raise _participant_error(position, "references")
+    return tuple(
+        dict.fromkeys(item.strip() for item in values if isinstance(item, str))
+    )
+
+
+def _translate_participant_findings(
+    findings: list[object],
+) -> tuple[ReviewFinding, ...]:
+    """Strictly translate one complete participant batch, or reject it all."""
+
+    if not findings:
+        raise ParticipantFindingValidationError(
+            "Invalid participant submission: field 'findings' must not be empty",
+            field="findings",
+        )
+    consumed = {
+        "id",
+        "finding_id",
+        "level",
+        "summary",
+        "cause",
+        "impact",
+        "evidence",
+        "references",
+        "violated_criterion",
+        "detail",
+        "potential_solution",
+    }
+    seen_ids: set[str] = set()
+    translated: list[ReviewFinding] = []
+    for position, raw in enumerate(findings):
+        if not isinstance(raw, dict):
+            raise _participant_error(position, "record")
+        if any(not isinstance(key, str) for key in raw):
+            raise _participant_error(position, "record")
+        id_values = [raw[name] for name in ("id", "finding_id") if name in raw]
+        if (
+            not id_values
+            or any(value != id_values[0] for value in id_values[1:])
+            or not isinstance(id_values[0], str)
+            or not id_values[0].strip()
+        ):
+            raise _participant_error(position, "id")
+        finding_id = id_values[0].strip()
+        if finding_id in seen_ids:
+            raise _participant_error(position, "id")
+        seen_ids.add(finding_id)
+        level_raw = raw.get("level")
+        level = level_raw.strip() if isinstance(level_raw, str) else ""
+        if level not in LEVELS:
+            raise _participant_error(position, "level")
+        summary = _participant_text(raw, position, "summary")
+        cause = _participant_text(raw, position, "cause")
+        impact = _participant_text(raw, position, "impact")
+        evidence = _participant_text(raw, position, "evidence")
+        references = _participant_references(raw, position)
+        violated = _participant_text(raw, position, "violated_criterion")
+        detail = _participant_text(raw, position, "detail")
+        solution = _participant_text(raw, position, "potential_solution")
+        fields: list[tuple[str, str]] = [
+            ("level", level),
+            ("summary", summary),
+            ("cause", cause),
+            ("impact", impact),
+            ("evidence", evidence),
+            ("violated_criterion", violated),
+            ("detail", detail),
+            ("potential_solution", solution),
+        ]
+        for key, value in raw.items():
+            if key in consumed:
+                continue
+            if len(key) > 64:
+                raise _participant_error(position, "record")
+            try:
+                fields.append((key, _field_value(value)))
+            except ValueError:
+                raise _participant_error(position, key) from None
+        translated.append(
+            ReviewFinding(
+                finding_id=finding_id,
+                source=references[0],
+                content=detail,
+                references=references,
+                fields=tuple(fields),
+                position=position,
+            )
+        )
+    return tuple(translated)
+
+
 def to_review_findings_request(arguments: ReviewFindingsInput) -> ReviewFindingsRequest:
-    """Translate flexible finding records while isolating malformed items."""
+    """Translate findings; participant mode is strict and all-or-nothing."""
     if not isinstance(arguments.directory, str) or not arguments.directory.strip():
         raise ValueError("directory must not be blank")
     if not isinstance(arguments.findings, list):
@@ -362,6 +505,20 @@ def to_review_findings_request(arguments: ReviewFindingsInput) -> ReviewFindings
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if arguments.participant_id is not None:
+        if (
+            not isinstance(arguments.participant_id, str)
+            or not arguments.participant_id.strip()
+        ):
+            raise ParticipantFindingValidationError(
+                "Invalid participant submission: field 'participant_id' is invalid",
+                field="participant_id",
+            )
+        return ReviewFindingsRequest(
+            directory,
+            _translate_participant_findings(arguments.findings),
+            participant_id=arguments.participant_id.strip(),
+        )
 
     identifier_names = ("finding_id", "id", "identifier", "findingId")
     content_names = ("content", "finding", "claim", "description", "message")
@@ -421,12 +578,37 @@ def to_review_findings_request(arguments: ReviewFindingsInput) -> ReviewFindings
 
 
 def review_findings_payload(result: object) -> dict[str, Any]:
-    """Present only the closed finding-review result contract."""
+    """Present advisory results or a compact participant receipt."""
     from harpia.engine.use_cases.review_findings import ReviewFindingsResult
 
     if not isinstance(result, ReviewFindingsResult):
         raise ValueError("unexpected finding-review result")
+    if result.participant_id is not None:
+        return {
+            "mode": "participant",
+            "status": result.status,
+            "participant_id": result.participant_id,
+            "task_id": result.task_id,
+            "family_id": result.family_id,
+            "instance_id": result.instance_id,
+            "resolved_root": (
+                str(result.resolved_root) if result.resolved_root is not None else None
+            ),
+            "report_path": (
+                str(result.report_path) if result.report_path is not None else None
+            ),
+            "submission_sha256": result.submission_sha256,
+            "outcome": result.outcome,
+            "finding_count": (
+                result.finding_count
+                if result.finding_count is not None
+                else len(result.findings)
+            ),
+            "automatic_correction": False,
+            "automatic_promotion": False,
+        }
     return {
+        "mode": "advisory",
         "status": result.status,
         "finding_results": [
             {
@@ -465,6 +647,63 @@ def review_findings_payload(result: object) -> dict[str, Any]:
         "original_findings_preserved": result.original_findings_preserved,
         "automatic_correction": False,
         "automatic_promotion": False,
+    }
+
+
+def to_resume_findings_request(
+    arguments: ResumeFindingsInput,
+) -> ResumeFindingsRequest:
+    """Translate resume arguments into the shared engine request."""
+
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    return ResumeFindingsRequest(directory)
+
+
+def resume_findings_payload(result: object) -> dict[str, Any]:
+    """Present only front-matter summaries for participants present."""
+
+    from harpia.engine.use_cases.resume_findings import ResumeFindingsResult
+
+    if not isinstance(result, ResumeFindingsResult):
+        raise ValueError("unexpected resume-findings result")
+    return {
+        "task_id": result.task_id,
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root),
+        "participants": [
+            {
+                "participant_id": participant.participant_id,
+                "report_path": str(participant.report_path),
+                "submission_sha256": participant.submission_sha256,
+                "findings": [
+                    {
+                        "id": finding.finding_id,
+                        "level": finding.level,
+                        "position": finding.position,
+                        "summary": finding.summary,
+                        "cause": finding.cause,
+                        "impact": finding.impact,
+                        "potential_solution": finding.potential_solution,
+                        "references": list(finding.references),
+                        "system_one_review": {
+                            "status": finding.system_one_review.status,
+                            "disposition": finding.system_one_review.disposition,
+                            "triage": list(finding.system_one_review.triage),
+                            "alerts": list(finding.system_one_review.alerts),
+                            "diagnostics": list(finding.system_one_review.diagnostics),
+                        },
+                    }
+                    for finding in participant.findings
+                ],
+            }
+            for participant in result.participants
+        ],
     }
 
 

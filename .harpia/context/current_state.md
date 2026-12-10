@@ -250,8 +250,9 @@ materialization path are implemented separately from initialization.
   (`family_id`, `instance_id`, `created_at`, `derived_from_instance_id`; no
   role). Creation flows are derivation-aware (see below); the engine
   `sign_task` use case now creates the exact instance's `current.md`
-  header-only file (see below), while findings persistence and
-  promote/resume/search operations are not implemented.
+  header-only file (see below). Participant findings persistence and
+  `resume_findings` are implemented (see below); `promote_task` and
+  past-task search are not implemented.
 - `src/harpia/config/coordination_index.py` implements the strict
   schema-version-2 best-effort central coordination index primitives, with
   its durable path `coordination_index_path()` in `paths.py` returning
@@ -569,15 +570,20 @@ materialization path are implemented separately from initialization.
   With no model sources, initialization creates no project agent declarations.
 - The selected onboarding agent calls `context-reviewer` after a successful
   future `implement_stack` operation, then requests an independent read-only
-  review from the materialized `architect`. The architect contract and
-  canonical-cycle documentation also require advisory `harpia_review_findings`
-  after consolidated findings and before operator disposition; this remains an
-  agent/documentation contract, not MCP engine orchestration. `implement_stack`
+  review from the materialized `architect`. Reviewer/gate instructions require
+  one complete participant batch submission through `harpia_review_findings`
+  (never direct report writes or peer-report reads before the initial
+  submission); the architect consumes `resume_findings` front matter, reads
+  bodies on demand, presents System One disposition/triage separately from
+  severity, and calls write-free advisory `harpia_review_findings` after
+  consolidation and before operator disposition. Those submission/resume
+  operations are engine/MCP-implemented; reviewer/gate permission narrowing
+  remains card 008 and is not claimed by the instructions. `implement_stack`
   always selects and materializes the canonical agents alongside their skills.
-  The MCP `implement_stack` tool is implemented, but these
-  post-materialization instructions are not yet executable as an end-to-end
-  Harpia flow. Native harness artifacts do not guarantee runtime enforcement of
-  the semantic adopter permission profile.
+  The MCP `implement_stack` tool is implemented; the post-materialization
+  context-review step remains an agent contract rather than automatically
+  orchestrated MCP steps. Native harness artifacts do not guarantee runtime
+  enforcement of the semantic adopter permission profile.
 
 - Canonical planner materialization is implemented under
   `src/harpia/agents/materialization.py`; the obsolete planner package and
@@ -632,37 +638,83 @@ materialization path are implemented separately from initialization.
   the full body. Both tools publish closed output schemas. The MCP routing test
   replaces the dispatched use cases with stubs, so the real use-case bodies are
   not covered end-to-end by that test; loader behavior is tested separately.
-- MCP exposes `harpia_review_findings` as a read-only finding-alert analyzer.
-  It accepts a project directory and flexible agent-authored finding records,
-  translates recognized ID/content/reference aliases while preserving optional
-  JSON-safe fields, and emits one result per input position. Missing IDs remain
-  `null`; malformed records become sanitized per-position human-review results
-  without preventing later records from running. For inputs with at least
-  one valid finding, the use case resolves the exact local instance-backed
-  `.harpia/tasks/current.md` at the resolved root (a subdirectory resolves
-  to its owning instance; invalid or sibling targets never read another
-  instance's task and never reach the decider), analyzes valid findings
-  sequentially through five keyed choice dimensions on the configured
-  System One provider, and never writes project state or enables automatic
-  correction/promotion; findings persistence is not implemented. Empty or
-  all-malformed inputs return before resolution, without reading a task or
-  calling the decider. Compact
-  context is used first; structured finding/context budgets are checked before
-  serialization, and invalid or degenerate model distributions (fewer than two
-  valid probabilities, or below the `0.75` dominant/`0.20` margin policy) require
-  human review. The closed MCP result includes nullable IDs, original positions,
-  references, alerts, dimensions, diagnostics, model metadata, and explicit
-  false automatic-action flags. The tool performs no registry authentication,
-  never substitutes a sibling instance, and does not discover reviewer
-  reports. The use case classifies expected decider failures
-  through provider-neutral categories (`transport`, `malformed_response`,
-  `model_mismatch`, `state_truncated`, `authentication`, `unknown_model`,
-  `invalid_request`, `rate_limited`); configured adapters translate expected
-  provider failures into that contract. Existing diagnostics remain
-  `decider_unavailable`, `ollaya_state_truncated`,
-  `ollaya_model_mismatch`, `ollaya_transport_failure`,
-  `ollaya_malformed_response`, and `review_decision_unavailable`; unknown
-  failures use the safe latter fallback, without exposing exception details.
+- MCP `harpia_review_findings` has two modes over one engine use case. Advisory
+  mode (no `participant_id`) is the pre-existing write-free analyzer: flexible
+  agent-authored records with recognized ID/content/reference aliases and
+  preserved JSON-safe extras, one result per input position (missing IDs
+  `null`; malformed records sanitized per-position), empty/all-malformed inputs
+  returning before resolution, and — for at least one valid finding — exact
+  local-instance resolution, that root's current-task context, and sequential
+  five-dimension System One analysis. Participant mode (declared
+  `participant_id`, validated against the canonical agent registry as declared
+  identity, never authentication) requires one complete batch per finding:
+  unique already-normalized `id`, non-negative unique `position`, valid
+  `level`, non-blank `summary`/`cause`/`impact`/`evidence`/
+  `violated_criterion`/`detail`/`potential_solution`, and at least one
+  reference. Validation is all-or-nothing, sanitized to position/field, before
+  decider construction/calls or writes; the exact resolved instance's strict
+  version-2 signed header (the same definition `resume_findings` uses) derives
+  `task_id`. Harpia analyzes through the same five dimensions, then persists
+  exactly one Markdown report per participant through the bounded writer at
+  `.harpia/tasks/findings/<task_id>/<participant_id>.md` under the resolved
+  root (symlinked chain/target refused) and returns a compact receipt
+  (`mode: participant`, outcome `created|identical`, identity, `report_path`,
+  `submission_sha256`, finding count, aggregate status). There is no session
+  or expected-participant registry: report files present are the evidence.
+  `submission_sha256` is the canonical hash of the normalized submission bound
+  to `(family_id, instance_id, task_id, participant_id)`; an identical retry
+  returns the existing receipt without rewrite or reanalysis, and a divergent
+  resubmission is rejected without overwriting (first-submission-wins).
+  Provider-unavailable or ambiguous analysis still persists the report with
+  `human_review_required` diagnostics. Neither mode enables automatic
+  correction or promotion, substitutes a sibling instance, or accepts a
+  caller-supplied path/task id. Compact context is used first in both modes;
+  structured finding/context budgets are checked before serialization, and
+  invalid or degenerate distributions (fewer than two valid probabilities, or
+  below the `0.75` dominant/`0.20` margin policy) require human review. The
+  closed MCP output schema discriminates `mode` (`anyOf` branches: advisory
+  requires its full payload fields, participant its non-null receipt fields).
+  The advisory result keeps nullable IDs, positions, references, alerts,
+  dimensions, diagnostics, model metadata, and explicit false automatic-action
+  flags. Expected decider failures are classified through provider-neutral
+  categories (`transport`, `malformed_response`, `model_mismatch`,
+  `state_truncated`, `authentication`, `unknown_model`, `invalid_request`,
+  `rate_limited`); existing diagnostics remain `decider_unavailable`,
+  `ollaya_state_truncated`, `ollaya_model_mismatch`,
+  `ollaya_transport_failure`, `ollaya_malformed_response`, and
+  `review_decision_unavailable`, with the safe latter fallback for unknown
+  failures and no exception details exposed.
+- Participant reports (`src/harpia/tasks/review_report.py`) carry deterministic
+  YAML front matter — server-derived `participant_id`, `task_id`, `family_id`,
+  `instance_id`, `submission_sha256`, and level-descending (tie-break position)
+  summarized entries (`id`, `level`, `position`, `summary`, `cause`, `impact`,
+  `potential_solution`, `references`, compact `system_one_review`) copied
+  field-by-field from the payload, never prose-summarized by Harpia — followed
+  by the complete detailed body (evidence, criterion, detail, references, and
+  grouped per-finding System One evidence). The compact `system_one_review`
+  preserves raw `status` (`no_suspicion_detected`/`alert_detected`/
+  `human_review_required`), `alerts`, and `diagnostics`, and derives exactly
+  one `disposition` (`consistent`/`flagged`/`human_review_required`) plus
+  `triage` tags from alert types only (`possibly_excessive` for
+  `OVERENGINEERING_CANDIDATE`/`DEFENSIVE_ONLY_CANDIDATE`/
+  `SOLUTION_SCOPE_EXPANSION`; `needs_attention` for
+  `EVIDENCE_INCONSISTENCY`/`SCOPE_CLAIM_INCONSISTENCY`/
+  `REACHABILITY_CONFLICT`/`CRITERION_MISMATCH`). No accept/mandatory decision
+  is recorded; severity stays the declared `level` and obligation stays the
+  operator's disposition.
+- MCP `resume_findings(directory)` is a new read-only engine operation scoped
+  to the exact resolved instance and its strict signed current task (no
+  sibling-instance aggregation). `src/harpia/tasks/review_report.py` reads
+  only front-matter bytes until the closing delimiter (binary read, so an
+  invalid-UTF-8 body cannot block resume) and fails closed on non-canonical
+  front matter (closed alert vocabulary, status/alert/disposition/triage
+  coherence, unique ids/positions, trimmed non-blank texts, stripped/deduped
+  references, non-blank diagnostics). It returns `task_id` and resolved
+  identity plus each participant actually present (participant-major order)
+  with `report_path`, `submission_sha256`, and level-ordered front-matter
+  findings including compact `system_one_review`; it writes nothing, never
+  parses bodies, and never claims expected or missing participants. The
+  architect reads full bodies on demand through the returned paths.
 - MCP exposes `harpia_status`, a thin project-independent `decide_stack` tool
   accepting only `description`, a thin argument-free `list_stack_catalog`
   tool, and a thin `check_stack_compatibility` tool accepting only `category`
@@ -733,11 +785,14 @@ materialization path are implemented separately from initialization.
   lifecycle-event block for corrective cycles and operator bypasses; neither
   the pure core nor the writing use case validates or indexes these body
   events, and no history-search MCP tool exists.
-- The finding-review implementation is covered by 19 focused tests across
-  `tests/test_review_findings.py` and `tests/test_mcp_review_findings.py`, 15
-  related MCP/decider tests, and the 597-test full suite. Fresh Ruff, mypy, and
-  `git diff --check` verification passed. No live Ollaya call or external MCP
-  interoperability run was performed.
+- The corrected finding-review state is covered by the focused engine/MCP
+  participant and resume tests (`tests/test_review_findings.py`,
+  `tests/test_mcp_review_findings.py`, `tests/test_resume_findings.py`,
+  `tests/test_mcp_resume_findings.py`, including a permanent temporary-instance
+  MCP participant→resume composition test) and the architect-recorded complete
+  suite on the corrected frozen state: `.venv/bin/python -m pytest -q` exit 0,
+  1239 passed. Verification used deterministic synthetic/fake boundaries only;
+  no live provider call or external MCP interoperability run was performed.
 - The gate-selection/objectives and reviewer-model corrections, including
   the CORR-002 `C-01` fix, and the instance derivation-graph/reconciliation
   waves on the merged tree are architect-verified by 1138 passed full-suite
@@ -1161,6 +1216,35 @@ materialization path are implemented separately from initialization.
   defaults are inherited or helper-level observations. These limitations are
   not described as corrected; exact dispositions remain in the corrective task
   record.
+
+- Card 007 plus corrective `HARPIA-REVIEW-FINDINGS-SUBMISSION-007-CORR-001`
+  were approved for completion with accepted residuals, none described as
+  fixed: origin `C007-LOW-003` (concurrent identical-submission loser spends
+  one analysis then gets a sanitized write error, no receipt),
+  `C007-LOW-007` (resume is participant-major; severity-first presentation
+  relies on architect regrouping), `C007-INF-001` (MCP annotations absent;
+  findings-item structure enforced only at runtime), `C007-INF-002`
+  (unbounded rendered line lengths), `C007-INF-003` (checkpoint-A
+  operationalizations: empty batch rejected, single-string references and
+  `finding_id` alias normalized, any canonical id accepted as declared
+  participant, resume fails closed on malformed/unsafe reports, permission
+  narrowing deferred to card 008), `C007-INF-005` (duplicated translator/engine
+  strict-validation layers may drift), and `C007-INF-006` (sanitized errors
+  echo only the caller's extra field name, never values); `C007-INF-004`'s
+  stale-context aspect is closed by this handoff. Corrective residuals:
+  `CORR-LOW-001` (blank body continuation lines detach from their field
+  bullet), `CORR-LOW-002` (participant HTML/thematic-break text can forge body
+  headings; front matter unaffected), `CORR-LOW-003` (provider-controlled
+  dimension labels can inject column-0 headings), `CORR-LOW-004`/`005`/`006`
+  (multiline and guard tests do not pin escape exactness, service-construction
+  timing, or every parser invariant), `CORR-LOW-007` (signed-`task_id`
+  extraction duplicated between submit and resume modules), `CORR-INF-001`
+  (architect disposition/triage vocabulary correct but unpinned by tests),
+  and `CORR-INF-002` (parser accepts duplicate YAML keys last-wins and any
+  subset of the closed alert vocabulary, including non-generatable alert
+  sets). The eight origin findings accepted for correction
+  (`C007-MED-001`..`003`, `C007-LOW-001`/`002`/`004`/`005`/`006`) are
+  corrected, not residuals.
 
 - `MCP-SERIALIZATION-MEDIUM-002R` is registered as open backlog card
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`: FastMCP can still expose framework

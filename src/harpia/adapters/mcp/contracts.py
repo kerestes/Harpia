@@ -77,10 +77,22 @@ class LoadSkillInput:
 
 @dataclass(frozen=True)
 class ReviewFindingsInput:
-    """Project directory and untrusted finding records supplied to review."""
+    """Project directory and untrusted finding records supplied to review.
+
+    ``participant_id`` absent means advisory analysis; present means one
+    declared participant batch submission with strict mandatory fields.
+    """
 
     directory: str
     findings: list[object]
+    participant_id: str | None = None
+
+
+@dataclass(frozen=True)
+class ResumeFindingsInput:
+    """Project directory whose stored participant reports are resumed."""
+
+    directory: str
 
 
 @dataclass(frozen=True)

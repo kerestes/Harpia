@@ -209,10 +209,24 @@ class ReviewFinding:
 
 @dataclass(frozen=True)
 class ReviewFindingsRequest:
-    """Read-only finding-review request for the shared engine."""
+    """Finding-review request for the shared engine.
+
+    Without ``participant_id`` this is the write-free advisory analysis.
+    With a declared ``participant_id`` it is one participant batch
+    submission: strict validation, System One analysis, and persistence of
+    exactly that participant's report.
+    """
 
     project_directory: Path
     findings: tuple[ReviewFinding, ...]
+    participant_id: str | None = None
+
+
+@dataclass(frozen=True)
+class ResumeFindingsRequest:
+    """Read-only resume of stored participant reports for one instance."""
+
+    project_directory: Path
 
 
 class WorktreeInteraction(Protocol):

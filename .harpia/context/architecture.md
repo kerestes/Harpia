@@ -61,10 +61,11 @@ transaction commits it attempts best-effort identity-only coordination
 registration and reports `coordination`/`coordination_diagnostic` (failure
 never rolls back local work and central registration is never required).
 Replaced project-config paths are not currently included.
-The follow-up context-review and advisory `harpia_review_findings`
-instructions are agent-contract behavior, not automatically orchestrated MCP
-steps. Finding analysis remains advisory and cannot correct, reprioritize, or
-promote a task.
+The follow-up context-review step remains agent-contract behavior, not an
+automatically orchestrated MCP step. Participant submission and
+`resume_findings` are implemented MCP/engine operations (see the
+finding-review flow below); System One analysis stays advisory metadata and
+cannot correct, reprioritize severity, or promote a task.
 
 ## Implemented generic Git worktree flow
 
@@ -246,35 +247,75 @@ and accepted security/coverage limitations are maintained in
 ## Implemented finding-review flow
 
 ```text
-MCP harpia_review_findings(directory, findings)
-  -> flexible finding translation with per-position sanitization
-  -> typed ReviewFindingsRequest
-  -> engine review_findings use case
-      -> resolve_local_instance(directory) (exact instance binding)
-      -> fixed .harpia/tasks/current.md context at the resolved root
-      -> sequential keyed decisions through the configured System One provider
-      -> deterministic confidence and alert mapping
-  -> closed structured MCP result
+MCP harpia_review_findings(directory, findings [, participant_id])
+  -> mode: advisory (no participant_id)
+       flexible translation, per-position sanitization, write-free full result
+     | participant (declared participant_id)
+       strict all-or-nothing batch validation (sanitized position/field)
+       -> resolve_local_instance(directory) (exact instance binding)
+       -> strict signed current-task header -> task_id (resume's definition)
+       -> declared participant validated against the canonical agent registry
+       -> canonical submission_sha256; identical retry -> existing receipt
+       -> sequential keyed decisions through the configured System One provider
+       -> deterministic front-matter projection + detailed body rendering
+          (tasks/review_report.py)
+       -> bounded-writer persistence of exactly one participant report
+          .harpia/tasks/findings/<task_id>/<participant_id>.md
+       -> compact receipt (mode/identity/path/hash/outcome/aggregate status)
+  -> closed mode-discriminated MCP output schema (anyOf branches)
+
+MCP resume_findings(directory)
+  -> typed ResumeFindingsRequest -> engine resume_findings use case
+      -> resolve_local_instance(directory) + strict signed header
+      -> binary front-matter-only parse of reports actually present
+         (fail-closed canonical validation; bodies never decoded/parsed)
+  -> per-participant summaries + report paths; writes nothing
 ```
 
-The adapter preserves supported ID/content/reference aliases and JSON-safe
-optional fields without imposing a rigid finding schema. Missing IDs remain
+Advisory mode preserves the supported ID/content/reference aliases and
+JSON-safe optional fields without a rigid finding schema. Missing IDs remain
 nullable and the original array position is authoritative; malformed records
 produce sanitized `human_review_required` results and do not abort later
-records. For inputs with at least one valid finding, the use case resolves
-the exact local instance first (a subdirectory resolves to its owning
-instance; an invalid nearest marker never climbs to a valid ancestor) and
-reads only that resolved root's current task — never another instance's
+records. For inputs with at least one valid finding, the advisory use case
+resolves the exact local instance first (a subdirectory resolves to its
+owning instance; an invalid nearest marker never climbs to a valid ancestor)
+and reads only that resolved root's current task — never another instance's
 task, reviewer reports, or registry state — and performs no writes or
 automatic actions; invalid resolution uses the same sanitized fallback and
-never reaches the decider. Empty or all-malformed inputs return before
-resolution, without reading a task or calling the decider.
-It checks structured finding/context budgets before JSON serialization, retries
-ambiguous results with bounded expanded context, and requires at least two
-valid probability entries before applying the `0.75` dominant-probability and
-`0.20` top-two-margin policy. The tool is advisory and endpoint-dependent.
-Accepted alias-normalization and diagnostic-coverage residuals remain documented
-in the current task and current state.
+never reaches the decider. Empty or all-malformed advisory inputs return
+before resolution, without reading a task or calling the decider.
+
+Participant mode is the controlled write boundary: reviewers/gates never
+write report files directly. One complete batch is validated before decider
+construction/calls or writes (unique normalized `id`, non-negative unique
+`position`, valid `level`, all mandatory text fields, ≥1 reference; sanitized
+position/field errors only); the strict version-2 signed header — not the
+loose advisory context loader — derives `task_id`, while review-criteria
+context is still loaded for analysis. Analysis reuses the sequential
+five-dimension review unchanged (structured budgets before serialization,
+bounded expanded-context retry, ≥2 valid probabilities and the `0.75`
+dominant / `0.20` margin policy). `tasks/review_report.py` owns the
+deterministic report: YAML front matter with server-derived identity,
+`submission_sha256`, and level-ordered summarized entries copied
+field-by-field, followed by the complete detailed body with grouped
+per-finding System One evidence (multiline field text indented under its
+bullet with structural markers escaped; headings carry level). The compact
+`system_one_review` preserves raw status/alerts/diagnostics and derives one
+closed `disposition` plus alert-derived `triage` tags; severity remains the
+declared `level`, with no accept/mandatory decision and no automatic
+correction or promotion. There is no session or expected-participant
+registry: identical canonical retries return the existing receipt without
+reanalysis, divergent resubmissions never overwrite, and provider-unavailable
+or ambiguous participant batches still persist as `human_review_required`.
+
+`resume_findings` reads only collected front-matter bytes until the closing
+delimiter, so an invalid-UTF-8 body cannot block it, and rejects
+non-canonical front matter fail-closed. It is scoped to the resolved
+instance (no sibling aggregation), returns only participants actually
+present, and never claims expected/missing participants; the architect reads
+full bodies on demand via the returned paths. Accepted alias-normalization,
+diagnostic-coverage, rendering, parser, and test-coverage residuals remain
+documented in `current_state.md` and `decisions.md`.
 
 ## Implemented project-independent catalog and support lookup flow
 
@@ -502,12 +543,14 @@ explicitly calls context-reviewer with a bootstrap/refresh prompt. The
 context-reviewer creates or updates factual core context; the onboarding agent
 and materialized architect then independently review it read-only from their
 respective perspectives. `implement_stack` always materializes the canonical
-project-agent set. The architect contract and canonical-cycle documentation
-also require advisory `harpia_review_findings` after consolidated findings and
-before operator disposition; this remains an agent/documentation contract,
-not MCP engine orchestration. The MCP operation is implemented; the follow-up
+project-agent set. The reviewer/gate contracts require one complete
+participant batch submission per reviewer/gate (never direct report writes),
+the architect contract requires `resume_findings` consumption and write-free
+advisory `harpia_review_findings` after consolidation and before operator
+disposition — all engine/MCP-implemented operations, while the follow-up
 context review remains an agent contract rather than an automatically
-orchestrated runtime step.
+orchestrated runtime step. Reviewer/gate permission narrowing is not part of
+these instructions; it remains card 008.
 
 ## Implemented contributor setup flow
 
@@ -1038,26 +1081,32 @@ not invoked in this environment.
   status, the thin project-independent `decide_stack` adapter, the
   project-independent `check_stack_compatibility` adapter, the
   controlled-creation `sign_task` adapter, optional `select_gates`,
-  contextual-skill search/loading adapters, and the read-only
-  `harpia_review_findings` adapter.
+  contextual-skill search/loading adapters, dual-mode
+  `harpia_review_findings` (write-free advisory / participant submission), and
+  read-only `resume_findings`.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
   project-independent `decide_stack`, the individual support lookup, pure
   task-signature signing/finalization plus the writing engine `sign_task`
   controlled-creation use case, optional `select_gates`, contextual-skill
-  search/loading, read-only exact-instance-bound `review_findings`, and
-  approved-plan instance-bound `implement_stack` and generic Git worktree
+  search/loading, exact-instance-bound dual-mode `review_findings`
+  (write-free advisory or participant report persistence) and read-only
+  `resume_findings`, and approved-plan instance-bound `implement_stack` and
+  generic Git worktree
   creation with optional
   Harpia preparation are implemented; complete
   compatibility approval/evaluation and application source generation are not.
 - `tasks` owns pure typed task-signature normalization, lineage validation,
   completion metadata, bounded header serialization, local current-task header
-  parsing and validation for gate selection, and the fixed-path task-context
-  reader used by finding review. The `tasks` module itself does not write
-  task files or discover reviewer reports; the engine `sign_task` use case
-  reuses its pure signing/serialization core and owns controlled creation
-  through the bounded writer.
+  parsing and validation for gate selection, the fixed-path task-context
+  reader used by finding review, and deterministic participant-report
+  rendering, canonical hashing, safe path derivation, and fail-closed
+  front-matter parsing (`review_report.py`). The `tasks` module itself does
+  not write task files; the engine `sign_task` use case reuses its pure
+  signing/serialization core and owns controlled creation through the bounded
+  writer, and the engine participant-submission use case owns report
+  persistence through that same writer.
 - `decider` owns the configured typed Ollaya and Jev clients and service
   boundary for sequential catalog-question execution and batched keyed-choice
   decisions (`decide_many`/`answer_many`). The Jev adapter owns TypeSafe

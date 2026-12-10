@@ -1,4 +1,4 @@
-"""Read-only, deterministic alert analysis for supplied review findings."""
+"""Deterministic alert analysis and participant report submission."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, cast
 
+import yaml
+
+from harpia.agents.loader import load_agent_registry
 from harpia.config.global_config import GlobalConfig, load_global_config
 from harpia.config.project_origin import (
     LocalInstanceInvalidError,
@@ -21,6 +25,27 @@ from harpia.decider.factory import (
 )
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import ReviewFinding, ReviewFindingsRequest
+from harpia.scaffolding.writer import (
+    ProjectFile,
+    ProjectWriteError,
+    ProjectWritePlan,
+    write_project_files,
+)
+from harpia.tasks.gate_selection import TaskHeaderError, load_current_task_header
+from harpia.tasks.review_report import (
+    LEVELS,
+    ParticipantFindingData,
+    ReportEntry,
+    ReportValidationError,
+    canonical_submission_sha256,
+    compact_system_one_review,
+    existing_report_exists,
+    parse_report_front_matter,
+    render_report,
+    report_path,
+    sort_for_report,
+    validate_findings_chain,
+)
 from harpia.tasks.review_sources import (
     ReviewContextError,
     ReviewTaskContext,
@@ -159,6 +184,9 @@ class FindingReviewResult:
     position: int = 0
 
 
+ParticipantOutcome = Literal["created", "identical"]
+
+
 @dataclass(frozen=True)
 class ReviewFindingsResult:
     status: FindingStatus
@@ -166,10 +194,38 @@ class ReviewFindingsResult:
     original_findings_preserved: bool
     automatic_correction: bool
     automatic_promotion: bool
+    participant_id: str | None = None
+    task_id: str | None = None
+    family_id: str | None = None
+    instance_id: str | None = None
+    resolved_root: Path | None = None
+    report_path: Path | None = None
+    submission_sha256: str | None = None
+    outcome: ParticipantOutcome | None = None
+    finding_count: int | None = None
 
 
 class FindingReviewError(ValueError):
     """The finding review cannot produce a safe result."""
+
+
+class ParticipantSubmissionError(ValueError):
+    """A sanitized refusal of one participant batch submission.
+
+    Messages name only a position and a field; submitted content is never
+    echoed, so a caller can correct the complete list and resubmit.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        position: int | None = None,
+        field: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.position = position
+        self.field = field
 
 
 def _service(
@@ -390,6 +446,340 @@ def _review_one(
     return _result_safely(finding, dimensions, diagnostics, response)
 
 
+_PARTICIPANT_MANDATORY_TEXT = (
+    "summary",
+    "cause",
+    "impact",
+    "evidence",
+    "violated_criterion",
+    "detail",
+    "potential_solution",
+)
+
+
+def _participant_field_error(
+    position: int, field: str
+) -> ParticipantSubmissionError:
+    return ParticipantSubmissionError(
+        f"Invalid participant finding at position {position}: "
+        f"field '{field}' is invalid",
+        position=position,
+        field=field,
+    )
+
+
+def _participant_data(
+    findings: tuple[ReviewFinding, ...],
+) -> tuple[ParticipantFindingData, ...]:
+    """Normalize and strictly validate one complete participant batch."""
+
+    if not findings:
+        raise ParticipantSubmissionError(
+            "Invalid participant submission: field 'findings' must not be empty",
+            field="findings",
+        )
+    seen_ids: set[str] = set()
+    seen_positions: set[int] = set()
+    normalized: list[ParticipantFindingData] = []
+    for finding in findings:
+        position = finding.position
+        if (
+            not isinstance(position, int)
+            or isinstance(position, bool)
+            or position < 0
+            or position in seen_positions
+        ):
+            raise _participant_field_error(
+                position if isinstance(position, int) else 0, "position"
+            )
+        seen_positions.add(position)
+        if finding.validation_diagnostics:
+            raise _participant_field_error(position, "record")
+        fields: dict[str, str] = {}
+        for key, value in finding.fields:
+            if key in fields:
+                raise _participant_field_error(position, key)
+            fields[key] = value
+        identifier = finding.finding_id
+        if (
+            not isinstance(identifier, str)
+            or not identifier.strip()
+            or identifier != identifier.strip()
+        ):
+            raise _participant_field_error(position, "id")
+        finding_id = identifier.strip()
+        if finding_id in seen_ids:
+            raise _participant_field_error(position, "id")
+        seen_ids.add(finding_id)
+        level_raw = fields.get("level")
+        level = level_raw.strip() if isinstance(level_raw, str) else ""
+        if level not in LEVELS:
+            raise _participant_field_error(position, "level")
+        texts: dict[str, str] = {}
+        for name in ("summary", "cause", "impact", "evidence"):
+            text_value = fields.get(name)
+            if not isinstance(text_value, str) or not text_value.strip():
+                raise _participant_field_error(position, name)
+            texts[name] = text_value.strip()
+        if not finding.references or any(
+            not isinstance(reference, str) or not reference.strip()
+            for reference in finding.references
+        ):
+            raise _participant_field_error(position, "references")
+        references = tuple(
+            dict.fromkeys(reference.strip() for reference in finding.references)
+        )
+        for name in ("violated_criterion", "detail", "potential_solution"):
+            later_value = fields.get(name)
+            if not isinstance(later_value, str) or not later_value.strip():
+                raise _participant_field_error(position, name)
+            texts[name] = later_value.strip()
+        mandatory = set(_PARTICIPANT_MANDATORY_TEXT) | {"level"}
+        extra = tuple(
+            (key, value) for key, value in finding.fields if key not in mandatory
+        )
+        normalized.append(
+            ParticipantFindingData(
+                finding_id=finding_id,
+                level=level,
+                summary=texts["summary"],
+                cause=texts["cause"],
+                impact=texts["impact"],
+                evidence=texts["evidence"],
+                references=references,
+                violated_criterion=texts["violated_criterion"],
+                detail=texts["detail"],
+                potential_solution=texts["potential_solution"],
+                position=position,
+                extra_fields=extra,
+            )
+        )
+    return tuple(normalized)
+
+
+def _validated_participant_id(
+    raw: object, registry_root: Path | None
+) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        raise ParticipantSubmissionError(
+            "Invalid participant submission: field 'participant_id' is invalid",
+            field="participant_id",
+        )
+    participant_id = raw.strip()
+    try:
+        registry = load_agent_registry(registry_root)
+    except Exception as exc:
+        raise ParticipantSubmissionError(
+            "Participant identity could not be validated: "
+            "field 'participant_id' is invalid",
+            field="participant_id",
+        ) from exc
+    if participant_id not in {entry.id for entry in registry.agents}:
+        raise ParticipantSubmissionError(
+            "Invalid participant submission: field 'participant_id' is invalid",
+            field="participant_id",
+        )
+    return participant_id
+
+
+def _signed_task_id(root: Path) -> str:
+    """Return the task id from the strict version-2 signed header.
+
+    This is the same definition ``resume_findings`` uses: the validated
+    header returned by ``load_current_task_header``. Participant submission
+    derives ``task_id`` through it (never through the loose advisory
+    context loader) before any decider call or write.
+    """
+
+    header = load_current_task_header(root)
+    lines = header.splitlines()
+    closing = next(
+        (index for index, line in enumerate(lines[1:], 1) if line == "---"),
+        None,
+    )
+    if closing is None:
+        raise TaskHeaderError("current task header is missing its closing delimiter")
+    try:
+        metadata = yaml.safe_load("\n".join(lines[1:closing]))
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
+        raise TaskHeaderError("current task header is unusable") from exc
+    task_id = metadata.get("task_id") if isinstance(metadata, dict) else None
+    if not isinstance(task_id, str) or not task_id.strip():
+        raise TaskHeaderError("current task header is unusable")
+    return task_id
+
+
+def _submit_participant(
+    request: ReviewFindingsRequest,
+    *,
+    global_config: GlobalConfig | None,
+    service: DecisionService | None,
+    context: ReviewTaskContext | None,
+    registry_root: Path | None,
+) -> ReviewFindingsResult:
+    data = _participant_data(request.findings)
+    participant_id = _validated_participant_id(request.participant_id, registry_root)
+    try:
+        instance = resolve_local_instance(request.project_directory)
+        # Strict version-2 signed-header symmetry with resume, validated
+        # before decider calls or writes; task_id derives from it. The
+        # review-criteria context is still loaded for analysis.
+        task_id = _signed_task_id(instance.directory)
+        task_context = context or load_review_task_context(instance.directory)
+    except (
+        ReviewContextError,
+        TaskHeaderError,
+        LocalInstanceInvalidError,
+        LocalInstanceNotFoundError,
+    ) as exc:
+        raise ParticipantSubmissionError(
+            "Participant submission requires a valid signed current task "
+            "for the exact local instance"
+        ) from exc
+    root = instance.directory
+    try:
+        target = report_path(root, task_id, participant_id)
+        validate_findings_chain(root, task_id)
+        exists = existing_report_exists(target)
+    except ReportValidationError as exc:
+        raise ParticipantSubmissionError(
+            "Participant report target is not a safe writable path",
+            field=exc.field,
+        ) from exc
+    digest = canonical_submission_sha256(
+        family_id=instance.family_id,
+        instance_id=instance.instance_id,
+        task_id=task_id,
+        participant_id=participant_id,
+        findings=data,
+    )
+    resolved_report_path = target.resolve()
+    if exists:
+        try:
+            parsed = parse_report_front_matter(target)
+        except ReportValidationError as exc:
+            raise ParticipantSubmissionError(
+                "Existing participant report could not be validated"
+            ) from exc
+        if (
+            parsed.participant_id,
+            parsed.task_id,
+            parsed.family_id,
+            parsed.instance_id,
+        ) != (participant_id, task_id, instance.family_id, instance.instance_id):
+            raise ParticipantSubmissionError(
+                "Participant report already exists with different content"
+            )
+        if parsed.submission_sha256 != digest:
+            raise ParticipantSubmissionError(
+                "Participant report already exists with different content"
+            )
+        return ReviewFindingsResult(
+            cast(FindingStatus, parsed.aggregate_status()),
+            (),
+            True,
+            False,
+            False,
+            participant_id=participant_id,
+            task_id=task_id,
+            family_id=instance.family_id,
+            instance_id=instance.instance_id,
+            resolved_root=root,
+            report_path=resolved_report_path,
+            submission_sha256=digest,
+            outcome="identical",
+            finding_count=len(parsed.findings),
+        )
+    try:
+        decision_service = _service(global_config, service)
+    except Exception as exc:
+        diagnostic = _diagnostic(exc)
+        results = tuple(
+            _result_safely(finding, {}, (diagnostic,), None)
+            for finding in request.findings
+        )
+    else:
+        results = tuple(
+            _review_one(task_context, finding, decision_service)
+            for finding in request.findings
+        )
+    # Key by the normalized (stripped) id; participant validation already
+    # rejected non-normalized ids, so this lookup cannot KeyError.
+    results_by_id = {
+        (item.finding_id.strip() if isinstance(item.finding_id, str) else ""): item
+        for item in results
+    }
+    entries: list[ReportEntry] = []
+    for item in sort_for_report(data):
+        review_result = results_by_id[item.finding_id]
+        entries.append(
+            ReportEntry(
+                finding=item,
+                system_one_review=compact_system_one_review(
+                    review_result.status,
+                    [alert.type for alert in review_result.alerts],
+                    review_result.diagnostics,
+                ),
+                alert_details=tuple(
+                    {
+                        "type": alert.type,
+                        "dimension": alert.dimension,
+                        "requested_check": alert.requested_check,
+                    }
+                    for alert in review_result.alerts
+                ),
+                dimensions=tuple(
+                    (
+                        name,
+                        {
+                            "choice": dimension.choice,
+                            "probabilities": dict(dimension.probabilities),
+                            "dominant_probability": dimension.dominant_probability,
+                            "margin": dimension.margin,
+                        },
+                    )
+                    for name, dimension in review_result.dimensions.items()
+                ),
+                model=review_result.model,
+                latency_ms=review_result.latency_ms,
+                token_usage=review_result.token_usage,
+                timings=review_result.timings,
+            )
+        )
+    text = render_report(
+        participant_id=participant_id,
+        task_id=task_id,
+        family_id=instance.family_id,
+        instance_id=instance.instance_id,
+        submission_sha256=digest,
+        entries=entries,
+    )
+    try:
+        write_project_files(
+            ProjectWritePlan(root, (ProjectFile(target, text),))
+        )
+    except (ProjectWriteError, OSError, ValueError) as exc:
+        raise ParticipantSubmissionError(
+            "Participant report could not be written safely"
+        ) from exc
+    return ReviewFindingsResult(
+        _aggregate(results),
+        results,
+        True,
+        False,
+        False,
+        participant_id=participant_id,
+        task_id=task_id,
+        family_id=instance.family_id,
+        instance_id=instance.instance_id,
+        resolved_root=root,
+        report_path=resolved_report_path,
+        submission_sha256=digest,
+        outcome="created",
+        finding_count=len(results),
+    )
+
+
 def _aggregate(results: tuple[FindingReviewResult, ...]) -> FindingStatus:
     if any(item.status == "human_review_required" for item in results):
         return "human_review_required"
@@ -404,8 +794,22 @@ def review_findings(
     global_config: GlobalConfig | None = None,
     service: DecisionService | None = None,
     context: ReviewTaskContext | None = None,
+    registry_root: Path | None = None,
 ) -> ReviewFindingsResult:
-    """Analyze each supplied finding sequentially without any filesystem writes."""
+    """Analyze findings sequentially; persist only in participant mode.
+
+    Advisory mode (no declared participant) is write-free and unchanged.
+    Participant mode validates strictly before any decider call or write,
+    then persists exactly one report for the declared participant.
+    """
+    if request.participant_id is not None:
+        return _submit_participant(
+            request,
+            global_config=global_config,
+            service=service,
+            context=context,
+            registry_root=registry_root,
+        )
     if not request.findings:
         return ReviewFindingsResult("no_suspicion_detected", (), True, False, False)
 
