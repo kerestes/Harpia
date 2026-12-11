@@ -250,9 +250,9 @@ materialization path are implemented separately from initialization.
   (`family_id`, `instance_id`, `created_at`, `derived_from_instance_id`; no
   role). Creation flows are derivation-aware (see below); the engine
   `sign_task` use case now creates the exact instance's `current.md`
-  header-only file (see below). Participant findings persistence and
-  `resume_findings` are implemented (see below); `promote_task` and
-  past-task search are not implemented.
+  header-only file (see below). Participant findings persistence,
+  `resume_findings`, and `promote_task` are implemented (see below);
+  past-task search is not implemented.
 - `src/harpia/config/coordination_index.py` implements the strict
   schema-version-2 best-effort central coordination index primitives, with
   its durable path `coordination_index_path()` in `paths.py` returning
@@ -715,6 +715,35 @@ materialization path are implemented separately from initialization.
   findings including compact `system_one_review`; it writes nothing, never
   parses bodies, and never claims expected or missing participants. The
   architect reads full bodies on demand through the returned paths.
+- MCP `promote_task` is an implemented instance-bound engine operation over
+  a typed `PromoteTaskRequest` (declared finalization `status`,
+  `result_summary`, `verification_summary`, optional `replacement_task`,
+  and an optional validated `task_id` lookup key; never a caller-supplied
+  path). The engine use case
+  (`src/harpia/engine/use_cases/promote_task.py`) delegates to the narrow
+  move owner `src/harpia/tasks/promotion.py`, which reads only the exact
+  resolved instance's signed `current.md` and findings bundle and writes
+  only `.harpia/tasks/past/<header-date>-<task_id>.md` (finalized header
+  plus verbatim body, signed identity preserved) and
+  `.harpia/tasks/past/findings/<task_id>/`; sources are removed only after
+  verified copies exist. Declared `status` is restricted to `promoted` or
+  `deprecated` (`deprecated` requires `replacement_task`); the archive
+  date is the signed header date. The tool validates no participants (no
+  session/expected registry exists; any bundle present is archived as
+  present, an absent/empty bundle is valid, and the receipt participant
+  echo is present-only and informational) and interacts with the central
+  coordination index in no way (identity-only schema unchanged).
+  Identical destinations return `identical` without rewrite, divergent
+  collisions are rejected without overwriting, and partial failures
+  report surviving paths/resumable state in the typed result. After
+  success, a repeat call with the optional validated `task_id` strictly
+  verifies the archived header under `past/` and returns the existing
+  receipt with zero writes. The MCP adapter publishes a closed output
+  schema; `libraries/agents/architect.md` carries the promotion flow and
+  failure playbook. This behavior is covered by
+  `tests/test_task_archive.py` and `tests/test_mcp_promote_task.py`; the
+  architect-recorded complete suite for the frozen tree was
+  `.venv/bin/python -m pytest -q` exit 0, 1283 passed.
 - MCP exposes `harpia_status`, a thin project-independent `decide_stack` tool
   accepting only `description`, a thin argument-free `list_stack_catalog`
   tool, and a thin `check_stack_compatibility` tool accepting only `category`
@@ -1228,7 +1257,8 @@ materialization path are implemented separately from initialization.
   operationalizations: empty batch rejected, single-string references and
   `finding_id` alias normalized, any canonical id accepted as declared
   participant, resume fails closed on malformed/unsafe reports, permission
-  narrowing deferred to card 008), `C007-INF-005` (duplicated translator/engine
+  narrowing not claimed (card 008 was later skipped/deferred by operator
+  decision)), `C007-INF-005` (duplicated translator/engine
   strict-validation layers may drift), and `C007-INF-006` (sanitized errors
   echo only the caller's extra field name, never values); `C007-INF-004`'s
   stale-context aspect is closed by this handoff. Corrective residuals:
@@ -1245,6 +1275,11 @@ materialization path are implemented separately from initialization.
   sets). The eight origin findings accepted for correction
   (`C007-MED-001`..`003`, `C007-LOW-001`/`002`/`004`/`005`/`006`) are
   corrected, not residuals.
+- Card 009 `promote_task` accepted Low residuals (not corrected; deferred
+  to card 011 closure or the next archive-touching change): receipt echo
+  derivation, lookup finalization comparison, destination-bundle
+  classification hygiene, error-state text, TOCTOU snapshot recheck, and
+  test-evidence strengthening.
 
 - `MCP-SERIALIZATION-MEDIUM-002R` is registered as open backlog card
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`: FastMCP can still expose framework

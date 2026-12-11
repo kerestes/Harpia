@@ -56,13 +56,21 @@
   present. Operator decision superseding the session design below: there is
   no session establishment trigger and no expected-participant registry;
   report files present are the evidence of submission, so card 009's
-  completeness premise must be redefined in that card. Stage 2 reviewer/gate/
-  architect instructions match the frozen contract (one-batch structured
-  submission, no direct report writes, resume consumption, disposition and
-  triage presented separately from severity); reviewer/gate permission
-  narrowing and materialization changes remain card 008. The sequence now
-  stands after card 007-CORR-001; card 008 is next, cards 008–011 remain,
-  and this document is not deleted until card 011.
+  completeness premise was later superseded by operator decision (no
+  participant validation). Stage 2 reviewer/gate/architect instructions
+  match the frozen contract (one-batch structured submission, no direct
+  report writes, resume consumption, disposition and triage presented
+  separately from severity); reviewer/gate permission narrowing and
+  materialization changes were card 008. Card 008 was
+  then skipped by operator decision on 2026-12-11 (deferred; the Stage 2
+  instructions from card 007 stand). Card 009 (`promote_task`) is
+  implemented under operator decisions superseding the source card's
+  completeness and central-index-marking premises: no participant
+  validation, writes confined to the current task/findings boundary with
+  no central-index interaction, and archive date taken from the signed
+  header. The sequence now stands after card 009; cards 010–011 remain,
+  with card 011 owning closure, and this document is not deleted until
+  card 011.
 
 ## Governing principles decided
 
@@ -225,7 +233,7 @@ coordination index. “Central needed” below means layer C.
 | `select_gates` | ● agent registry | ● | — | Resolve the local instance/task; validate gate IDs against the canonical agent registry. Family registration is not required. |
 | `harpia_review_findings` | ● decider | ● | ○ | Implemented (007 + CORR-001), dual-mode: advisory (no `participant_id`) is write-free with the former flexible full result; participant mode takes one declared participant's complete mandatory-field batch, validates it all-or-nothing against the strict signed current task before decider calls/writes, analyzes it, and persists exactly that participant's detailed report (below) in the resolved instance/task, returning a compact receipt. `participant_id` is declared/registry-validated, never authentication; the mode discriminator keeps architect advisory use distinguishable. No session or expected-participant registry. |
 | `resume_findings` | — | ● | — | Implemented (007 + CORR-001): read-only, exact-instance/signed-task scoped (no sibling aggregation); reads only binary front matter until the closing delimiter with fail-closed canonical validation and returns each participant actually present (level-ordered) plus report paths; the architect reads full reports on demand. Never claims expected/missing participants. |
-| `promote_task` (new) | ● writer/move | ● | ○ | Validates the signed current task and recorded disposition evidence, moves it to the standardized `past/` name derived from IDs/date, and moves/links the findings bundle under `past/findings/<task_id>/`. Never automatic promotion or approval. |
+| `promote_task` | ● writer/move | ● | — | Implemented in card 009: archives the signed current task to `past/<header-date>-<task_id>.md` (finalized header plus verbatim body) and any findings bundle present to `past/findings/<task_id>/`, removing sources only after verified copies; divergent collisions rejected, partial failures resumable, post-success `task_id` lookup returns the existing receipt with zero writes. Validates no participants and interacts with the central index in no way. Never automatic promotion or approval. |
 | `search_past_tasks` (future) | ● decider ranking | ● | ○ | Keyword candidates from archived task metadata, top candidates ranked by the configured decider against the architect's question, ordered results. Cross-instance search uses index locators when available and otherwise scopes to the resolved instance. |
 
 Notes on individual evolutions:
@@ -264,12 +272,16 @@ Notes on individual evolutions:
 - There is no session record and no expected-participant registry (operator
   decision in card 007): whoever actually submits is recorded, report files
   present are the evidence of submission, and `resume_findings` never reports
-  missing participants. Card 009 must redefine its completeness premise on
-  that basis when activated.
-- `promote_task` standardizes the archived name in `past/` and preserves the
-  full findings bundle under `past/findings/<task_id>/`, linked by `task_id`,
-  so the complete review history remains traceable. Collisions and partial
-  moves are reported; promotion never deletes detail.
+  missing participants. Card 009 superseded its former completeness premise
+  by operator decision: `promote_task` validates no participants (see
+  below).
+- `promote_task` (implemented in card 009) archives the signed current task
+  to `past/<header-date>-<task_id>.md` with the finalized header and
+  verbatim body, and preserves any findings bundle present under
+  `past/findings/<task_id>/`, linked by `task_id`, so the review history
+  remains traceable. Sources are removed only after verified copies;
+  collisions and partial moves are reported and resumable; promotion never
+  deletes detail and never interacts with the central index.
 - `search_past_tasks` exists so the architect does not open dozens of archived
   files: keywords retrieve candidates, the decider ranks the best matches for
   the architect's actual question, and only the ordered shortlist (with paths)
@@ -344,19 +356,25 @@ between cards. No card authorizes the next by itself.
    `resume_findings` returning front-matter summaries plus paths for
    participants actually present; Stage 2 reviewer/gate/architect
    instructions aligned to the frozen contract. Old→new: old 005, plus the
-   new resume function. Next in sequence is 008.
-8. **008 — Reviewer/gate permissions and agent contracts.** Canonical
+   new resume function. Next in sequence was 008.
+8. **008 — Reviewer/gate permissions and agent contracts (skipped by
+   operator decision, 2026-12-11; deferred).** Canonical
    architect/reviewer/gate instructions and narrowest representable MCP access
    for the submission/resume flow; unsupported harness restrictions disclosed,
-   never silently broadened. The Stage 2 instruction alignment is already
-   implemented; permission narrowing/materialization remains here.
+   never silently broadened. The Stage 2 instruction alignment from card 007
+   stands; permission narrowing/materialization is deferred and may be
+   revisited on real evidence in a later card.
    Old→new: old 006.
-9. **009 — Consolidation check, `promote_task`, and archive.** Completeness
-   premise to be redefined in this card (card 007 recorded no
-   expected-participant registry, so completeness cannot be derived from
-   expected participants as originally written); standardized `past/` naming;
-   findings bundle preserved under `past/findings/<task_id>/`; idempotent,
-   collision- and partial-move-aware. Old→new: old 007.
+9. **009 — `promote_task` and archive (implemented).** The source card's
+   completeness and central-index-marking premises are superseded by
+   operator decision: no participant validation (no session or
+   expected-participant registry exists; the bundle is archived as
+   present) and no central-index interaction (identity-only schema
+   unchanged). Archive date is the signed header date; the archived task
+   carries the finalized header and verbatim body, and any findings bundle
+   present is preserved under `past/findings/<task_id>/`; idempotent,
+   collision- and partial-move-aware, with a zero-write post-success
+   `task_id` receipt lookup. Old→new: old 007.
 10. **010 — `search_past_tasks` (future function).** Keyword candidates over
     archived metadata, decider-ranked ordered shortlist with paths;
     cross-instance via index locators when available. New.
@@ -369,10 +387,5 @@ between cards. No card authorizes the next by itself.
 
 ## Decisions still to close inside their cards
 
-- Exact promoted-name date source and final `promote_task` name.
 - Same-display-name `init` when several families match (selection UX).
-- How card 009 defines consolidation completeness without an
-  expected-participant registry (card 007 decided there is no session and
-  no expected-participant record; first-submission-wins idempotency is
-  implemented, so a participant cannot amend its own persisted report).
 - How the current task reaches reviewers running in a derived instance.

@@ -669,8 +669,9 @@
   caller-supplied path or task id). There is no review-session record and no
   expected-participant registry or completeness/missing-participant claim:
   report files present are the evidence of submission, distinct participants
-  write distinct files, and card 009 must redefine any completeness premise
-  when activated. Front matter is a deterministic field-by-field projection
+  write distinct files, and any card-009 completeness premise was later
+  superseded by operator decision (see the card-009 decision below). Front
+  matter is a deterministic field-by-field projection
   of the payload (level-ordered summarized entries plus server-derived
   identity and `submission_sha256` over the canonical normalized submission
   bound to `(family_id, instance_id, task_id, participant_id)`); Harpia never
@@ -703,9 +704,35 @@
   one-batch structured submission, `resume_findings` consumption with
   severity-first presentation keeping disposition and triage separate and
   unmerged, and write-free advisory analysis after consolidation; they claim
-  no reviewer/gate permission narrowing (card 008). The operator approved
+  no reviewer/gate permission narrowing (card 008, later skipped/deferred
+  by operator decision). The operator approved
   completion of 007-CORR-001 with the residual findings recorded under
   Accepted residual risks below accepted, none described as corrected.
+- Card 009 `promote_task` (operator decisions, 2026-12-11, superseding the
+  source card's completeness and central-index-marking premises):
+  `promote_task` validates no participants of any kind — no
+  expected-participant set, session completeness, minimum report count, or
+  required reviewer/gate submission exists, and the findings bundle is
+  archived exactly as present (absent/empty bundle valid; any receipt
+  participant echo is present-only and informational). Writes are confined
+  to the signed current task and its findings bundle and their two `past/`
+  destinations; the tool does not read, write, or require the central
+  coordination index in any way, and the identity-only index schema is
+  unchanged. Finalization is declared by the caller (`status`
+  `promoted`/`deprecated`, with `replacement_task` required for
+  `deprecated`); the archived file is the finalized serialized header plus
+  the verbatim body with signed identity preserved, and the archive date
+  is the signed header date. After success, an optional validated
+  `task_id` lookup key (never a path) returns the existing receipt with
+  zero writes. The tool never decides: no automatic approval, correction,
+  next-task creation, report deletion, or prior-archive rewrite. Card 008
+  was skipped by operator decision on 2026-12-11 (deferred; the Stage 2
+  instructions from card 007 stand). The accepted Low residuals from the
+  card-009 review (receipt echo derivation, lookup finalization
+  comparison, destination-bundle classification hygiene, error-state text,
+  TOCTOU snapshot recheck, and test-evidence strengthening) are deferred
+  to card 011 closure or the next archive-touching change and are not
+  described as corrected; see `current_state.md`.
 - Use Harpia's `SecretStore` protocol and protected local-file adapter for
   runtime credential lookup and installer enrollment; do not read credentials
   from the process environment, require D-Bus/keyring, or fall back to
@@ -1119,7 +1146,8 @@
 
 - The architectural migration remains in progress under the temporary
   `architectural_migration.md` until its card-011 closure; the sequence now
-  stands after card 007 (plus CORR-001), with card 008 next. Cards 001–003, the
+  stands after card 009, with card 008 skipped by operator decision
+  (2026-12-11, deferred) and cards 010–011 remaining. Cards 001–003, the
   004-equivalent work, card 005, and card 006 implement local identity under
   the rootless derivation-graph model, the schema-version-2 central
   coordination index in `config` (edges and `created_at` snapshots),
@@ -1136,10 +1164,11 @@
   `reconcile` tool), and card 007/CORR-001 findings submission plus
   `resume_findings` (dual-mode `harpia_review_findings`, participant Markdown
   persistence, no session/expected-participant registry; see the card-007
-  decision above). `promote_task` and past-task search remain future work,
-  and card 009's completeness premise must be redefined without expected
-  participants. Decisions still listed there as open inside their cards
-  remain unresolved.
+  decision above), and card 009 `promote_task` (no participant validation,
+  no central-index interaction, header-date archive naming; see the
+  card-009 decision above). Past-task search remains future work (card
+  010). Decisions still listed there as open inside their cards remain
+  unresolved.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation

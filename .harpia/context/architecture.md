@@ -62,10 +62,12 @@ registration and reports `coordination`/`coordination_diagnostic` (failure
 never rolls back local work and central registration is never required).
 Replaced project-config paths are not currently included.
 The follow-up context-review step remains agent-contract behavior, not an
-automatically orchestrated MCP step. Participant submission and
-`resume_findings` are implemented MCP/engine operations (see the
-finding-review flow below); System One analysis stays advisory metadata and
-cannot correct, reprioritize severity, or promote a task.
+automatically orchestrated MCP step. Participant submission,
+`resume_findings`, and `promote_task` are implemented MCP/engine
+operations (see the finding-review and task-promotion flows below);
+System One analysis stays advisory metadata and cannot correct,
+reprioritize severity, or decide promotion — `promote_task` only
+mechanically archives caller-declared finalization.
 
 ## Implemented generic Git worktree flow
 
@@ -389,6 +391,31 @@ an explicit yes sets the flag), appends the first body text at EOF without
 editing the header, and may use the narrow recorded `operator-bypass` only
 when the tool was attempted and failed/unavailable under explicit operator
 authorization.
+
+## Implemented task-promotion flow
+
+```text
+MCP promote_task(directory, declared finalization, optional task_id lookup)
+  -> typed PromoteTaskRequest
+  -> resolve_local_instance(directory) (exact instance)
+  -> strict signed current-task header + declared finalization validation
+       (status promoted/deprecated; deprecated requires replacement_task)
+  -> tasks/promotion.py archive_current_task (narrow move owner)
+       write and verify archived task, copy and verify findings bundle,
+       remove sources only after verified copies
+  -> PromoteTaskResult receipt via MCP translator (closed output schema)
+```
+
+`promote_task` archives the signed current task to
+`.harpia/tasks/past/<header-date>-<task_id>.md` (finalized header plus
+verbatim body) and any findings bundle present to
+`.harpia/tasks/past/findings/<task_id>/`. It validates no participants
+(no session/expected-participant registry exists) and interacts with the
+central coordination index in no way. Identical destinations are
+idempotent, divergent collisions are rejected, partial failures report
+surviving/resumable state, and a post-success validated `task_id` lookup
+returns the existing receipt with zero writes. The canonical architect
+contract carries the promotion flow and failure playbook.
 
 ## Implemented optional gate-selection flow
 
@@ -1082,8 +1109,8 @@ not invoked in this environment.
   project-independent `check_stack_compatibility` adapter, the
   controlled-creation `sign_task` adapter, optional `select_gates`,
   contextual-skill search/loading adapters, dual-mode
-  `harpia_review_findings` (write-free advisory / participant submission), and
-  read-only `resume_findings`.
+  `harpia_review_findings` (write-free advisory / participant submission),
+  read-only `resume_findings`, and instance-bound `promote_task`.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
@@ -1091,8 +1118,9 @@ not invoked in this environment.
   task-signature signing/finalization plus the writing engine `sign_task`
   controlled-creation use case, optional `select_gates`, contextual-skill
   search/loading, exact-instance-bound dual-mode `review_findings`
-  (write-free advisory or participant report persistence) and read-only
-  `resume_findings`, and approved-plan instance-bound `implement_stack` and
+  (write-free advisory or participant report persistence), read-only
+  `resume_findings`, task-promotion archiving, and approved-plan
+  instance-bound `implement_stack` and
   generic Git worktree
   creation with optional
   Harpia preparation are implemented; complete
@@ -1102,11 +1130,13 @@ not invoked in this environment.
   parsing and validation for gate selection, the fixed-path task-context
   reader used by finding review, and deterministic participant-report
   rendering, canonical hashing, safe path derivation, and fail-closed
-  front-matter parsing (`review_report.py`). The `tasks` module itself does
-  not write task files; the engine `sign_task` use case reuses its pure
-  signing/serialization core and owns controlled creation through the bounded
-  writer, and the engine participant-submission use case owns report
-  persistence through that same writer.
+  front-matter parsing (`review_report.py`) and the narrow `promotion.py`
+  archive/move owner. Except for that promotion move owner, the `tasks`
+  module itself does not write task files; the engine `sign_task` use case
+  reuses its pure signing/serialization core and owns controlled creation
+  through the bounded writer, the engine participant-submission use case
+  owns report persistence through that same writer, and the engine
+  `promote_task` use case delegates archiving to `tasks/promotion.py`.
 - `decider` owns the configured typed Ollaya and Jev clients and service
   boundary for sequential catalog-question execution and batched keyed-choice
   decisions (`decide_many`/`answer_many`). The Jev adapter owns TypeSafe

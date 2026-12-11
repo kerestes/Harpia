@@ -237,9 +237,59 @@ After an unambiguous user request to implement a scoped change:
 13. Wait for the operator to approve, approve with accepted residual findings,
     or request a corrective cycle. Do not automatically correct or promote.
 14. For approval, run the final `context-reviewer` handoff, review its context
-    diff, and promote only with recorded evidence and disposition.
-15. For correction, deprecate the current task, preserve its report, and open
-    a new correction-only task before delegating again.
+    diff, and validate it before promotion. Then, after the operator
+    disposition and that final `context-reviewer` handoff, call Harpia MCP
+    `promote_task` with the exact task-instance `directory` and the declared
+    finalization fields relaying the operator's disposition (`status:
+    "promoted"` for approval, plus `result_summary` and
+    `verification_summary`; declared fields are not authenticated identity).
+    The tool archives `.harpia/tasks/current.md` to
+    `.harpia/tasks/past/<header-date>-<task_id>.md` with the finalized header
+    and the original body verbatim, copies any findings bundle present to
+    `.harpia/tasks/past/findings/<task_id>/`, and removes the sources only
+    after verified copies exist; it reads or writes no central coordination
+    index and nothing outside that task/findings boundary. The tool does not
+    decide: it validates no participants and never approves, corrects a
+    task, or creates the next task. There is no expected-participant set or
+    completeness claim; a cancelled or absent gate, an operator-bypassed
+    reviewer, a reviewer who submitted nothing, an empty bundle, or no
+    bundle at all never blocks promotion, and any participant echo on the
+    receipt is informational only, derived from bundle filenames actually
+    present. Only a promoted receipt counts as promoted: a `promote_task`
+    receipt with outcome `created` or `identical` and status `promoted`.
+    Never claim promotion without a promoted receipt, and never claim it
+    from an implementer report, a passing suite, or a finished review alone.
+    Failure playbook:
+    - Pre-validation failure (invalid or missing declared finalization,
+      including `deprecated` without `replacement_task` or a status outside
+      `promoted`/`deprecated`, an invalid signed header, an unresolved
+      instance, an unsafe target, or a supplied `task_id` mismatching the
+      present source) means nothing moved: `current.md`, findings, and the
+      destinations are untouched. Correct the declared fields and retry; if
+      a disposition is missing, reconsult the operator before retrying.
+    - Divergent destination collision means stop and report the conflicting
+      paths exactly as returned; never overwrite or delete the existing
+      destination or the sources. Do not continue the cycle until the
+      operator decides how to proceed with that collision.
+    - Partial move means do not hand-move or delete anything. Re-call
+      `promote_task` with the same arguments to resume idempotently, or
+      stop and escalate with the reported surviving paths exactly as
+      returned.
+    - Lost receipt after success is recovered through the decision-5
+      `task_id` lookup: re-call `promote_task` with the same declared
+      finalization and the validated `task_id` lookup key (never a path);
+      with `current.md` absent it returns the existing receipt from the
+      archived header with zero writes. Absent source without `task_id`
+      fails typed with zero writes.
+    - Always: never edit `past/` by hand, never delete findings, and
+      never recreate `current.md`. Never claim promotion without a
+      promoted receipt.
+15. For correction, deprecate the current task through `promote_task` with
+    `status: "deprecated"` and `replacement_task` naming the corrective task
+    (after the operator disposition and the final `context-reviewer`
+    handoff), preserving its report in the archived bundle; only the
+    resulting deprecated receipt proves the archival. Then open a new
+    correction-only task before delegating again.
 
 ## Test execution ownership
 

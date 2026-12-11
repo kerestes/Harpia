@@ -27,6 +27,7 @@ from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.engine.use_cases.create_worktree import WorktreeError
+from harpia.engine.use_cases.promote_task import PromoteTaskError
 from harpia.engine.use_cases.resume_findings import ResumeFindingsError
 from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
 from harpia.engine.use_cases.sign_task import SignTaskError
@@ -38,6 +39,7 @@ from .contracts import (
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
+    PromoteTaskInput,
     ResumeFindingsInput,
     ReviewFindingsInput,
     SearchSkillsInput,
@@ -52,6 +54,7 @@ from .translator import (
     implement_stack_payload,
     list_stack_catalog_payload,
     load_skill_payload,
+    promote_task_payload,
     result_payload,
     resume_findings_payload,
     review_findings_payload,
@@ -61,6 +64,7 @@ from .translator import (
     to_create_worktree_request,
     to_implement_stack_request,
     to_load_skill_request,
+    to_promote_task_request,
     to_request,
     to_resume_findings_request,
     to_review_findings_request,
@@ -95,6 +99,7 @@ class _ValidationErrorBoundary(Middleware):
             "select_gates",
             "harpia_review_findings",
             "resume_findings",
+            "promote_task",
             "search_skills",
             "load_skill",
         }:
@@ -494,6 +499,40 @@ _RESUME_FINDINGS_OUTPUT_SCHEMA: dict[str, Any] = {
 }
 
 
+_PROMOTE_TASK_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "outcome": {"type": "string", "enum": ["created", "identical"]},
+        "task_id": {"type": "string"},
+        "family_id": {"type": "string"},
+        "instance_id": {"type": "string"},
+        "resolved_root": {"type": "string"},
+        "archived_task_path": {"type": "string"},
+        "findings_bundle_path": {"type": ["string", "null"]},
+        "header_sha256": {"type": "string"},
+        "archived_task_sha256": {"type": "string"},
+        "status": {"type": "string", "enum": ["promoted", "deprecated"]},
+        "archive_date": {"type": "string"},
+        "participants": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "outcome",
+        "task_id",
+        "family_id",
+        "instance_id",
+        "resolved_root",
+        "archived_task_path",
+        "findings_bundle_path",
+        "header_sha256",
+        "archived_task_sha256",
+        "status",
+        "archive_date",
+        "participants",
+    ],
+    "additionalProperties": False,
+}
+
+
 def get_status() -> dict[str, str]:
     """Return the scaffold status without protocol-specific formatting."""
 
@@ -857,6 +896,56 @@ def resume_findings(directory: str) -> dict[str, Any]:
         ) from None
     except Exception:
         raise ToolError("Resume findings is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_PROMOTE_TASK_OUTPUT_SCHEMA)
+def promote_task(
+    directory: str,
+    status: str,
+    result_summary: str,
+    verification_summary: str,
+    replacement_task: str | None = None,
+    task_id: str | None = None,
+) -> dict[str, Any]:
+    """Instance-bound: archive the signed current task and findings bundle.
+
+    Resolves ``directory`` to its exact local Harpia instance and archives
+    ``.harpia/tasks/current.md`` (finalized header plus verbatim body) and
+    any findings bundle present under ``past/``, removing the sources only
+    after verified copies exist.  The tool validates no participants and
+    never approves a task: any participant echo on the receipt is
+    informational only, derived from bundle filenames actually present, and
+    a missing or empty bundle never blocks promotion.  ``status`` must be
+    ``promoted`` or ``deprecated`` (deprecated requires
+    ``replacement_task``) and records declared operator disposition relayed
+    by the caller; it is not authenticated identity.  The optional
+    ``task_id`` is a validated lookup key used only to recover the receipt
+    after the source task has been archived; it is never a path.  No central
+    coordination index is read, written, or required.
+    """
+    try:
+        request = to_promote_task_request(
+            PromoteTaskInput(
+                directory,
+                status,
+                result_summary,
+                verification_summary,
+                replacement_task,
+                task_id,
+            )
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid promote_task arguments") from None
+    try:
+        return promote_task_payload(dispatcher.dispatch(request))
+    except PromoteTaskError as exc:
+        raise ToolError(str(exc)) from None
+    except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+        raise ToolError("Unable to promote task for the supplied directory") from None
+    except ValueError:
+        raise ToolError("Invalid promote_task arguments") from None
+    except Exception:
+        raise ToolError("Task promotion is temporarily unavailable") from None
 
 
 @mcp.tool(output_schema=_SEARCH_SKILLS_OUTPUT_SCHEMA)

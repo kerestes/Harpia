@@ -229,6 +229,26 @@ class ResumeFindingsRequest:
     project_directory: Path
 
 
+@dataclass(frozen=True)
+class PromoteTaskRequest:
+    """Declared finalization for archiving the exact instance's signed task.
+
+    ``status`` is restricted by the promote use case to ``promoted`` or
+    ``deprecated``; ``replacement_task`` is required exactly when deprecated.
+    ``task_id`` is never a caller-chosen path: it is only a validated lookup
+    key used to recover the receipt after the source task has been archived.
+    The declared finalization records the operator disposition relayed by
+    the caller; it is not authenticated identity.
+    """
+
+    directory: Path
+    status: TaskStatus
+    result_summary: str
+    verification_summary: str
+    replacement_task: str | None = None
+    task_id: str | None = None
+
+
 class WorktreeInteraction(Protocol):
     """Terminal confirmation boundary for a resolved worktree target."""
 

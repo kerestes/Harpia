@@ -16,6 +16,7 @@ from .requests import (
     InitializeProjectRequest,
     ListStackCatalogRequest,
     LoadSkillRequest,
+    PromoteTaskRequest,
     ReconcileInstancesRequest,
     ResumeFindingsRequest,
     ReviewFindingsRequest,
@@ -31,6 +32,7 @@ from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.implement_stack import implement_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
 from .use_cases.list_stack_catalog import list_stack_catalog
+from .use_cases.promote_task import promote_task
 from .use_cases.reconcile_instances import reconcile_instances
 from .use_cases.resume_findings import resume_findings
 from .use_cases.review_findings import review_findings
@@ -67,6 +69,8 @@ def dispatch(
         return resume_findings(request)
     if isinstance(request, SignTaskRequest):
         return sign_task(request)
+    if isinstance(request, PromoteTaskRequest):
+        return promote_task(request)
     if isinstance(request, FinalizeTaskRequest):
         return finalize_task(request)
     if isinstance(request, DecideStackRequest):

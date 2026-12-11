@@ -96,6 +96,18 @@ class ResumeFindingsInput:
 
 
 @dataclass(frozen=True)
+class PromoteTaskInput:
+    """Declared finalization and optional lookup supplied to promote_task."""
+
+    directory: str
+    status: str
+    result_summary: str
+    verification_summary: str
+    replacement_task: str | None = None
+    task_id: str | None = None
+
+
+@dataclass(frozen=True)
 class CreateWorktreeInput:
     """Explicit MCP request for creating one worktree."""
 

@@ -14,6 +14,7 @@ from harpia.engine.requests import (
     DecideStackRequest,
     ImplementStackRequest,
     LoadSkillRequest,
+    PromoteTaskRequest,
     ResumeFindingsRequest,
     ReviewFinding,
     ReviewFindingsRequest,
@@ -37,6 +38,7 @@ from .contracts import (
     DecideStackInput,
     ImplementStackInput,
     LoadSkillInput,
+    PromoteTaskInput,
     ResumeFindingsInput,
     ReviewFindingsInput,
     SearchSkillsInput,
@@ -704,6 +706,85 @@ def resume_findings_payload(result: object) -> dict[str, Any]:
             }
             for participant in result.participants
         ],
+    }
+
+
+def to_promote_task_request(arguments: PromoteTaskInput) -> PromoteTaskRequest:
+    """Translate declared finalization into the shared promote request.
+
+    No path or task id is accepted from the caller except the optional
+    validated ``task_id`` lookup key, which is used only to recover the
+    receipt after the source task has been archived.
+    """
+
+    from harpia.tasks.signing import TaskStatus
+
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    if not isinstance(arguments.status, str) or arguments.status not in {
+        "promoted",
+        "deprecated",
+    }:
+        raise ValueError("status is invalid")
+    if not isinstance(arguments.result_summary, str):
+        raise ValueError("result_summary is invalid")
+    if not isinstance(arguments.verification_summary, str):
+        raise ValueError("verification_summary is invalid")
+    if arguments.replacement_task is not None and not isinstance(
+        arguments.replacement_task, str
+    ):
+        raise ValueError("replacement_task is invalid")
+    task_id: str | None = None
+    if arguments.task_id is not None:
+        if not isinstance(arguments.task_id, str) or not arguments.task_id.strip():
+            raise ValueError("task_id is invalid")
+        task_id = arguments.task_id.strip()
+        if (
+            len(task_id) > 128
+            or ".." in task_id
+            or task_id.endswith(".")
+            or any(character.isspace() for character in task_id)
+            or "/" in task_id
+            or "\\" in task_id
+        ):
+            raise ValueError("task_id is invalid")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    return PromoteTaskRequest(
+        directory=directory,
+        status=cast(TaskStatus, arguments.status),
+        result_summary=arguments.result_summary,
+        verification_summary=arguments.verification_summary,
+        replacement_task=arguments.replacement_task,
+        task_id=task_id,
+    )
+
+
+def promote_task_payload(result: object) -> dict[str, Any]:
+    """Present the compact promote_task receipt."""
+    from harpia.engine.use_cases.promote_task import PromoteTaskResult
+
+    if not isinstance(result, PromoteTaskResult):
+        raise ValueError("unexpected promote-task result")
+    return {
+        "outcome": result.outcome,
+        "task_id": result.task_id,
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root),
+        "archived_task_path": str(result.archived_task_path),
+        "findings_bundle_path": (
+            str(result.findings_bundle_path)
+            if result.findings_bundle_path is not None
+            else None
+        ),
+        "header_sha256": result.header_sha256,
+        "archived_task_sha256": result.archived_task_sha256,
+        "status": result.status,
+        "archive_date": result.archive_date,
+        "participants": list(result.participants),
     }
 
 
