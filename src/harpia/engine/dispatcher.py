@@ -18,6 +18,7 @@ from .requests import (
     LoadSkillRequest,
     PromoteTaskRequest,
     ReconcileInstancesRequest,
+    ResolveReviewerModelsRequest,
     ResumeFindingsRequest,
     ReviewFindingsRequest,
     SearchSkillsRequest,
@@ -34,6 +35,7 @@ from .use_cases.initialize_project import InitializeProjectResult, initialize_pr
 from .use_cases.list_stack_catalog import list_stack_catalog
 from .use_cases.promote_task import promote_task
 from .use_cases.reconcile_instances import reconcile_instances
+from .use_cases.resolve_reviewer_models import resolve_reviewer_models
 from .use_cases.resume_findings import resume_findings
 from .use_cases.review_findings import review_findings
 from .use_cases.select_gates import select_gates
@@ -65,6 +67,8 @@ def dispatch(
         return select_gates(request, service=service)
     if isinstance(request, ReviewFindingsRequest):
         return review_findings(request, service=service)
+    if isinstance(request, ResolveReviewerModelsRequest):
+        return resolve_reviewer_models(request)
     if isinstance(request, ResumeFindingsRequest):
         return resume_findings(request)
     if isinstance(request, SignTaskRequest):

@@ -1,6 +1,6 @@
 ---
 id: database-reviewer
-description: Read-only database integrity and persistence gate.
+description: Read-only database integrity and persistence gate for schema, migrations, transactions, concurrency, queries, and indexes.
 exposure: gate
 role: database-reviewer
 permission_profile: read_only_review

@@ -45,7 +45,10 @@ target. Only `reviewer`/`reviewer-2` definitions carry a model, via the
 shared project-over-installation assignment: project snapshot declarations
 are first filtered by `declaration.agent == harness` (the installation-wide
 global harness), falling back to installation preferences sliced `[:2]` or
-omission; model IDs remain opaque with no format/catalog validation.
+omission; model IDs remain opaque with no format/catalog validation. The
+same shared resolver also backs the live MCP `resolve_reviewer_models`
+operation (see below), so materialization and launch-time resolution share
+one precedence implementation.
 Server-rendered mode is accepted only when the selected framework
 explicitly declares support. It writes agent and skill artifacts plus project
 inventory metadata, not application source or starter files. This is not complete
@@ -68,6 +71,32 @@ operations (see the finding-review and task-promotion flows below);
 System One analysis stays advisory metadata and cannot correct,
 reprioritize severity, or decide promotion — `promote_task` only
 mechanically archives caller-declared finalization.
+
+## Implemented reviewer-model resolution flow
+
+```text
+MCP resolve_reviewer_models(directory)
+  -> typed ResolveReviewerModelsRequest
+  -> engine dispatcher / resolve_reviewer_models use case
+  -> resolve_local_instance(directory) (exact instance)
+  -> installation-wide global harness name filters project declarations
+  -> shared agents.reviewer_models.resolve_reviewer_model_assignment
+     (project single-source > installation sliced [:2] > explicit none;
+      positional 1->reviewer / 2->reviewer-2; one model shared)
+  -> per-slot source/semantics + materialized status assessment
+     (matched/drifted/absent/unparseable against native files for that harness)
+  -> structured MCP result (identity + drift flag); writes nothing, launches nobody
+```
+
+Materialized native `model:` fields are generated evidence only; the live
+result is the launch-time source of truth and drift is reported, never
+silently trusted. The same shared resolver backs `agents.materialization`
+reviewer rendering, so the two paths cannot diverge by construction. The
+canonical architect contract resolves through this MCP function before
+launching the pair in a new session (session reuse allowed, default call on
+none, requested-vs-attested recording, session-failure
+disclosure/relaunch), and makes no cross-family claim from launch parameters
+alone.
 
 ## Implemented generic Git worktree flow
 
@@ -441,9 +470,14 @@ discloses `family_id`/`instance_id`/`resolved_root` on both selected and
 pending results. Caller-supplied `available_gate_ids` are kept (operator
 decision Q6) and validated against the canonical registry. Questions are
 enriched per gate with scope/guardrail wording held in the use case (derived
-from canonical gate descriptions; `AgentEntry` carries no description), and
-decision state appends at most 4096 characters from the fixed
-`.harpia/context/objectives.md` after the header with a separator guard.
+from canonical gate descriptions; `AgentEntry` carries no description).
+Question prefixes use descriptive labels (`QA acceptance and regression`,
+`security threat and unsafe side effect`, `MCP protocol`,
+`database integrity and persistence`, `visual/screen design`) while
+canonical gate IDs and registry roles remain the five generic IDs; the
+visual gate is labelled visual/screen design and the MCP gate MCP protocol,
+never HTTP-on-stdio. Decision state appends at most 4096 characters from the
+fixed `.harpia/context/objectives.md` after the header with a separator guard.
 Missing, empty, unreadable, invalid, symlinked (including loops), or
 non-regular objectives fall back to header-only state and never fail or pend
 selection; only that fixed file is read. Header delimiters

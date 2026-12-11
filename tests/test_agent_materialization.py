@@ -1086,7 +1086,7 @@ def test_stack_materialization_assigns_only_reviewer_models(
         assert _native_model(by_stem["architect"].content, harness) is None
 
 
-def test_reviewer_model_assignment_rejects_more_than_two_models(
+def test_reviewer_model_assignment_rejects_more_than_two_project_models(
     tmp_path: Path,
 ) -> None:
     from harpia.agents.materialization import (
@@ -1103,7 +1103,7 @@ def test_reviewer_model_assignment_rejects_more_than_two_models(
             tmp_path,
             "OpenCode",
             ProjectPolicy.free_with_git_restrictions(),
-            installation_models=("a", "b", "c"),
+            project_models=("a", "b", "c"),
         )
     resolved = resolve_agent_plan(
         "reviewer", harness="OpenCode", project_root=tmp_path
@@ -1112,6 +1112,28 @@ def test_reviewer_model_assignment_rejects_more_than_two_models(
         plan_stack_agent_materialization(
             tmp_path, "OpenCode", (resolved,), project_models=("a", "b", "c")
         )
+
+
+def test_reviewer_model_assignment_slices_installation_models_to_two(
+    tmp_path: Path,
+) -> None:
+    # The single shared resolver slices installation preferences to at most
+    # two (only reached when the project declares none), so materialization,
+    # dev setup, and implement_stack all agree without per-caller slicing.
+    from harpia.agents.materialization import (
+        plan_developer_profile_materialization,
+    )
+    from harpia.config.project_config import ProjectPolicy
+
+    plan = plan_developer_profile_materialization(
+        tmp_path,
+        "OpenCode",
+        ProjectPolicy.free_with_git_restrictions(),
+        installation_models=("a", "b", "c"),
+    )
+    by_stem = _files_by_stem(plan.files)
+    assert _native_model(by_stem["reviewer"].content, "OpenCode") == "a"
+    assert _native_model(by_stem["reviewer-2"].content, "OpenCode") == "b"
 
 
 def _write_stack_project(

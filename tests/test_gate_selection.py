@@ -388,53 +388,62 @@ EXPECTED_HEADER = HEADER.split("# Task body")[0].strip() + "\n"
 
 EXPECTED_QUESTIONS = {
     "qa-engineer": (
-        "For the current task, should the optional qa-engineer review gate be "
-        "launched? This gate assesses acceptance criteria, regression risk, "
-        "repeated-operation idempotency, failure handling and recovery, and "
-        "deterministic behavioral test coverage. Documentation-only or purely "
-        "internal changes with no observable behavior, repeatability, or "
-        "recovery concern do not by themselves require this gate. Judge only "
-        "the relevance of this role's specialized review to the task objective "
-        "and scope."
+        "For the current task, should the optional QA acceptance and "
+        "regression review gate (qa-engineer) be launched? This gate "
+        "assesses acceptance criteria, regression risk in observable "
+        "behavior, repeated-operation idempotency, failure handling and "
+        "recovery, and deterministic behavioral test coverage. "
+        "Documentation-only or purely internal changes with no observable "
+        "behavior, repeatability, or recovery concern do not by themselves "
+        "require this gate. Judge only the relevance of this role's "
+        "specialized review to the task objective and scope."
     ),
     "security-reviewer": (
-        "For the current task, should the optional security-reviewer review "
-        "gate be launched? This gate examines authorization and privilege "
-        "boundaries, path validation, secret handling and data exposure, "
-        "subprocess construction and execution, network boundaries, unsafe "
-        "filesystem effects, injection and parsing risks, and failure behavior "
-        "that can leave dangerous partial state. Ordinary logic with no "
+        "For the current task, should the optional security threat and "
+        "unsafe side effect review gate (security-reviewer) be launched? "
+        "This gate examines authorization and privilege boundaries, path "
+        "validation, secret handling and data exposure, subprocess "
+        "construction and execution, network boundaries, unsafe filesystem "
+        "effects, injection and parsing risks, and failure behavior that "
+        "can leave dangerous partial state. Ordinary logic with no "
         "security-sensitive surface does not by itself require this gate. "
         "Judge only the relevance of this role's specialized review to the "
         "task objective and scope."
     ),
     "mcp-specialist": (
-        "For the current task, should the optional mcp-specialist review gate "
-        "be launched? This gate assesses MCP request and response schemas, "
-        "adapter translation into shared typed requests, output serialization, "
-        "transport behavior, protocol error boundaries, and malformed-input "
-        "handling. A change with no MCP surface does not by itself require "
-        "this gate. Judge only the relevance of this role's specialized review "
-        "to the task objective and scope."
+        "For the current task, should the optional MCP protocol review gate "
+        "(mcp-specialist) be launched? This gate assesses the MCP protocol: "
+        "request and response schemas, adapter translation into shared typed "
+        "requests, output serialization, protocol transport behavior such as "
+        "stdio framing, protocol error boundaries, and malformed-input "
+        "handling. A change with no MCP protocol surface does not by itself "
+        "require this gate, and MCP protocol scope is not limited to any "
+        "single transport. Judge only the relevance of this role's "
+        "specialized review to the task objective and scope."
     ),
     "database-reviewer": (
-        "For the current task, should the optional database-reviewer review "
-        "gate be launched? This gate assesses schema correctness, migrations "
-        "and rollback, data integrity, transaction boundaries, concurrency, "
-        "query safety, indexes, isolation, persistence failure handling, and "
-        "their tests. Architecture, data-model design, or a YAML configuration "
-        "schema change alone is not a database change and does not by itself "
-        "require this gate. Judge only the relevance of this role's specialized "
-        "review to the task objective and scope."
+        "For the current task, should the optional database integrity and "
+        "persistence review gate (database-reviewer) be launched? This gate "
+        "assesses schema correctness, migrations and rollback, data "
+        "integrity, transaction boundaries, concurrency, query safety, "
+        "indexes, isolation, persistence failure handling, and their tests. "
+        "Architecture, data-model design, or a YAML configuration schema "
+        "change alone is not a database change and does not by itself "
+        "require this gate. Judge only the relevance of this role's "
+        "specialized review to the task objective and scope."
     ),
     "design-reviewer": (
-        "For the current task, should the optional design-reviewer review gate "
-        "be launched? This gate assesses visual evidence for hierarchy, "
-        "clarity, accessibility, keyboard and assistive-technology behavior, "
-        "responsive behavior, and content and interaction states. Architecture "
-        "or data-model design alone is not visual design and does not by "
-        "itself require this gate. Judge only the relevance of this role's "
-        "specialized review to the task objective and scope."
+        "For the current task, should the optional visual/screen design "
+        "review gate (design-reviewer) be launched? This gate assesses "
+        "visual/screen design evidence for hierarchy, clarity, "
+        "accessibility, keyboard and assistive-technology behavior, "
+        "responsive behavior, and content and interaction states. It "
+        "requires rendered visual or screen evidence: non-visual MCP, "
+        "documentation, architecture, or data-model work, and changes with "
+        "no rendered screen, visual artifact, or user-interface "
+        "presentation, do not by themselves require this gate. Judge only "
+        "the relevance of this role's specialized review to the task "
+        "objective and scope."
     ),
 }
 
@@ -645,3 +654,67 @@ def test_select_gates_pending_result_still_discloses_identity(
     assert result.instance_id == INSTANCE_ID
     assert result.resolved_root == tmp_path.resolve()
     assert client.questions is None
+
+
+REPRESENTATIVE_SCOPES = (
+    (
+        "non-visual MCP documentation",
+        "Document the stdio MCP tools",
+        "Non-visual MCP documentation with no rendered screen",
+    ),
+    (
+        "visual UI",
+        "Revise the settings screen layout",
+        "Rendered settings screen and responsive visual states",
+    ),
+    (
+        "database migration",
+        "Migrate the orders table schema",
+        "Database migration with rollback and integrity constraints",
+    ),
+    (
+        "security sensitive",
+        "Harden secret handling in the upload path",
+        "Security-sensitive secret handling and authorization boundaries",
+    ),
+    (
+        "QA regression",
+        "Fix repeated-operation recovery regression",
+        "QA regression coverage for repeated operations and recovery",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("label", "objective", "scope_summary"), REPRESENTATIVE_SCOPES
+)
+def test_representative_scopes_send_exact_descriptive_gate_questions(
+    tmp_path: Path, label: str, objective: str, scope_summary: str
+) -> None:
+    # The fake decision service captures the exact question payloads; the
+    # questions are scope-invariant per gate while the signed header state
+    # carries the representative objective/scope for the decider to judge.
+    del label
+    (tmp_path / ".harpia/tasks").mkdir(parents=True)
+    _write_instance(tmp_path)
+    header = HEADER.replace(
+        "objective: Improve task selection", f"objective: {objective}"
+    ).replace(
+        "scope_summary: Add optional gates", f"scope_summary: {scope_summary}"
+    )
+    (tmp_path / ".harpia/tasks/current.md").write_text(header, encoding="utf-8")
+    client = CapturingClient()
+    gates = tuple(EXPECTED_QUESTIONS)
+
+    result = _select(tmp_path, client, gates)
+
+    assert result.status == "selected"
+    assert client.questions == EXPECTED_QUESTIONS
+    assert objective in (client.state or "")
+    assert scope_summary in (client.state or "")
+    assert "Task body must not be sent" not in (client.state or "")
+    # Taxonomy labels: visual gate is visual/screen, MCP gate is protocol.
+    assert "visual/screen design" in client.questions["design-reviewer"]
+    assert "rendered" in client.questions["design-reviewer"]
+    assert "MCP protocol" in client.questions["mcp-specialist"]
+    assert "HTTP" not in client.questions["mcp-specialist"]

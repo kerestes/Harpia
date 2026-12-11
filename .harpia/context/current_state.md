@@ -790,6 +790,12 @@ materialization path are implemented separately from initialization.
   gates using enriched
   per-gate scope/guardrail questions (data in the use case, derived from the
   canonical gate descriptions because `AgentEntry` carries no description).
+  Question labels are descriptive (`QA acceptance and regression`,
+  `security threat and unsafe side effect`, `MCP protocol`,
+  `database integrity and persistence`, `visual/screen design`) while
+  canonical gate IDs and registry roles remain the five generic IDs
+  (`qa-engineer`, `security-reviewer`, `mcp-specialist`,
+  `database-reviewer`, `design-reviewer`).
   Decision state is the header plus, when available, at most 4096 characters
   from the fixed `.harpia/context/objectives.md` (separator-guarded so the
   excerpt never fuses with the closing `---`); missing, empty, unreadable,
@@ -802,6 +808,35 @@ materialization path are implemented separately from initialization.
   empty available-gate list is a valid empty selection. Mixed valid and
   invalid gate IDs are still filtered rather than rejected, so a valid ID can
   reach the configured provider alongside an invalid one.
+- MCP `resolve_reviewer_models(directory)` is an implemented read-only,
+  instance-bound engine operation (`ResolveReviewerModelsRequest` →
+  `resolve_reviewer_models` use case) that resolves the exact local instance,
+  filters its project model declarations by the installation-wide global
+  harness, and returns the ordered reviewer/reviewer-2 pair with per-slot
+  source (`project`/`installation`/`none`), distinct/shared/none semantics,
+  and per-slot materialized status (`matched`/`drifted`/`absent`/
+  `unparseable`; `materialized_drift` is true only for a parseable
+  disagreement). Precedence is positional and single-source: project
+  declarations for that harness win outright (1st → `reviewer`, 2nd →
+  `reviewer-2`; more than two project models fail), installation
+  `harness.model_preferences` sliced to at most two apply only when the
+  project declares none, one model is shared by both reviewers, and no
+  source yields explicit none in both slots. The same shared resolver
+  (`agents.reviewer_models.resolve_reviewer_model_assignment`) backs native
+  materialization, so materialization and live resolution cannot diverge;
+  materialized `model:` fields are generated evidence only. A malformed YAML
+  closing delimiter (`---junk`) can be falsely matched in drift parsing; the
+  operator accepted this residual (`R2-RESOLVER-001`, not fixed; see
+  `decisions.md`) — live resolution is unaffected because models come from
+  config, not materialized files. The tool writes nothing and launches no
+  reviewer. The canonical architect contract (`libraries/agents/architect.md`)
+  requires resolving via this MCP function before launching the pair in a new
+  session, passing each model explicitly, recording requested vs. attested
+  (unattested where the harness returns no metadata; no cross-family claim
+  from launch parameters alone), reusing the resolution within the same
+  session, launching with the harness default call on none semantics, and
+  disclosing/relaunching or recording as missing a reviewer session that
+  cannot complete its MCP submission.
 - Task-signature metadata is typed and deterministic in the pure
   `tasks.signing` core (`sign_task` normalization/serialization and
   `finalize_task` completion metadata preserve task identity); the engine

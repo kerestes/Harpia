@@ -1,6 +1,6 @@
 ---
 id: design-reviewer
-description: Read-only visual evidence and accessibility gate.
+description: Read-only visual/screen design gate for rendered visual evidence, accessibility, responsive behavior, and UI states.
 exposure: gate
 role: design-reviewer
 permission_profile: read_only_review
@@ -9,7 +9,7 @@ skills:
 - design-review
 ---
 
-# Design reviewer gate
+# Visual/screen design reviewer gate
 
 ## First action
 

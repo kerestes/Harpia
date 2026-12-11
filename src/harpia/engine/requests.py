@@ -100,6 +100,19 @@ class SelectGatesRequest:
 
 
 @dataclass(frozen=True)
+class ResolveReviewerModelsRequest:
+    """Live reviewer-model resolution for the exact local instance.
+
+    ``directory`` is resolved solely through ``resolve_local_instance``;
+    the global harness named by the installation-wide config filters the
+    project declarations and selects the native materialization format
+    used for drift reporting. No caller-supplied models are accepted.
+    """
+
+    directory: Path
+
+
+@dataclass(frozen=True)
 class DecideStackRequest:
     """Project-independent input for catalog-backed stack discovery."""
 

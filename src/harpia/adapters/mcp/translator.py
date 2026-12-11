@@ -15,6 +15,7 @@ from harpia.engine.requests import (
     ImplementStackRequest,
     LoadSkillRequest,
     PromoteTaskRequest,
+    ResolveReviewerModelsRequest,
     ResumeFindingsRequest,
     ReviewFinding,
     ReviewFindingsRequest,
@@ -39,6 +40,7 @@ from .contracts import (
     ImplementStackInput,
     LoadSkillInput,
     PromoteTaskInput,
+    ResolveReviewerModelsInput,
     ResumeFindingsInput,
     ReviewFindingsInput,
     SearchSkillsInput,
@@ -649,6 +651,47 @@ def review_findings_payload(result: object) -> dict[str, Any]:
         "original_findings_preserved": result.original_findings_preserved,
         "automatic_correction": False,
         "automatic_promotion": False,
+    }
+
+
+def to_resolve_reviewer_models_request(
+    arguments: ResolveReviewerModelsInput,
+) -> ResolveReviewerModelsRequest:
+    """Translate live reviewer-model resolution arguments."""
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    return ResolveReviewerModelsRequest(directory)
+
+
+def resolve_reviewer_models_payload(result: object) -> dict[str, Any]:
+    """Present the live reviewer assignment with materialized evidence."""
+    from harpia.engine.use_cases.resolve_reviewer_models import (
+        ResolveReviewerModelsResult,
+    )
+
+    if not isinstance(result, ResolveReviewerModelsResult):
+        raise ValueError("unexpected reviewer-model resolution result")
+    return {
+        "harness": result.harness,
+        "semantics": result.semantics,
+        "materialized_drift": result.materialized_drift,
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root),
+        "slots": [
+            {
+                "agent_id": slot.agent_id,
+                "model": slot.model,
+                "source": slot.source,
+                "materialized_model": slot.materialized_model,
+                "materialized_status": slot.materialized_status,
+            }
+            for slot in result.slots
+        ],
     }
 
 

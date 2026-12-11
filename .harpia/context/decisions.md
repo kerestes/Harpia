@@ -519,6 +519,44 @@
   under one harness is never emitted into another harness's reviewer
   definitions. Model IDs remain opaque; no per-harness format/catalog
   validation or namespace translation is added.
+- Make the live MCP `resolve_reviewer_models(directory)` operation the single
+  launch-time source of truth for the reviewer pair's models (operator
+  decisions for task `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`, 2026-12-11):
+  resolve the exact local instance, filter project declarations by the
+  installation-wide global harness, and apply positional single-source
+  precedence — 1st model → `reviewer`, 2nd → `reviewer-2`; project
+  declarations for that harness win outright with no per-slot mixing,
+  installation `harness.model_preferences` sliced to at most two apply only
+  when the project declares none, one model is shared by both reviewers, and
+  no source yields explicit none semantics in both slots. Return per-slot
+  source (`project`/`installation`/`none`), distinct/shared/none semantics,
+  and per-slot materialized status (`matched`/`drifted`/`absent`/
+  `unparseable`); materialized native `model:` fields are generated evidence
+  only and drift is reported, never silently trusted. One shared resolver
+  (`agents.reviewer_models.resolve_reviewer_model_assignment`) backs both
+  native materialization and this live operation. The architect contract
+  resolves via MCP before launching the pair in a new session (reuse within
+  the same session; a new session resolves again), passes each model
+  explicitly, records requested vs. attested (unattested where the harness
+  returns no metadata), launches with the harness default call on none, and
+  discloses/relaunches or records as missing a reviewer session that cannot
+  complete its MCP submission; no cross-family claim is made from launch
+  parameters alone when the result is none/shared, distinct families are
+  unavailable, or attestation is unknown. The operation is read-only and
+  launches no reviewer; model identifiers keep the existing config
+  validation rules (non-empty, no whitespace/control) with declared case
+  preserved and no local catalog.
+- Keep the five canonical gate IDs and registry roles unchanged
+  (`qa-engineer`, `security-reviewer`, `mcp-specialist`, `database-reviewer`,
+  `design-reviewer`) and change only descriptive labels/wording (task
+  `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`): decider-facing labels are QA
+  acceptance and regression; security threat and unsafe side effect; MCP
+  protocol (never HTTP-on-stdio); database integrity and persistence; and
+  visual/screen design (requires rendered visual evidence, excluding
+  non-visual MCP/documentation work). No ID rename or aliases were introduced
+  in that cycle. The specific-13 palette is a recorded future direction for
+  replacement task `HARPIA-SPECIFIC-GATE-PALETTE-013`, not implemented state
+  (see Open below).
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
   only `description` (project-independent), while the project-independent
   `list_stack_catalog` and `check_stack_compatibility` tools expose catalog
@@ -1141,6 +1179,15 @@
   corrected tree is recorded in the corrective task (1239 passed, exit 0);
   verification was deterministic/fake-boundary only, with no live provider
   or external MCP interoperability exercise claimed here.
+- `R2-RESOLVER-001` (Medium, reviewer-2, task
+  `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`) is operator-REJECTED as
+  overengineering and accepted as a residual, not fixed: a malformed YAML
+  closing delimiter such as `---junk` in a native reviewer file can be
+  falsely classified `matched` by drift parsing
+  (`agents/reviewer_models.py` splits front matter on `---`). Live
+  resolution is unaffected because live models come from project/global
+  config, not materialized files; only the drift evidence for that malformed
+  file can be wrong.
 
 ## Open
 
@@ -1199,3 +1246,26 @@
   selecting a data model without a concrete database/store, database agents remain
   unselected. The task record contains exact review evidence and residual
   dispositions; these observations are not claims of fixed behavior.
+- Replacement task `HARPIA-SPECIFIC-GATE-PALETTE-013` carries the superseded
+  taxonomy direction from task `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`,
+  none of it implemented in current code (the generic five gate IDs/roles and
+  their descriptive labels above still stand): implement a specific-13 gate
+  palette (`http-api-reviewer`, `mcp-protocol-reviewer`, `dba-reviewer`,
+  `screen-design-reviewer`, `system-design-reviewer`,
+  `qa-regression-reviewer`, `auth-and-secrets-reviewer`, `cli-reviewer`,
+  `performance-reviewer`, `concurrency-reviewer`, `observability-reviewer`,
+  `filesystem-reviewer`, plus retained broad `security-reviewer`; api-contracts
+  and docs have no separate gates) under an asymmetric selection criterion
+  that prefers false positives over a missed essential gate within a
+  reasonable margin; decouple drift semantics so a parseable materialized
+  file with no model field is reported as decoupled/model-absent evidence
+  rather than drift when a live model exists (a present-but-different model
+  still drifts), leaving room for a future CLI that sets the provider via
+  local/global terminal config only (no such CLI exists); and close the
+  carried QA-001/002/003 test-evidence gaps. The stage 1–7 Jev experiments
+  behind this direction live only in `/tmp/opencode/012-gate-exp/` and
+  live-Jev routine tests are NOT repository evidence and must not be cited
+  as such. Task 012 itself is archived blocked/superseded via `promote_task`
+  `status=deprecated` with replacement
+  `HARPIA-SPECIFIC-GATE-PALETTE-013`, not approved as complete and not a
+  corrective cycle.

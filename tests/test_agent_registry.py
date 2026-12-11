@@ -271,3 +271,26 @@ def test_portable_governance_gates_are_scoped_read_only_contracts() -> None:
     assert not (ROOT / "libraries/agents/catalog-curator.md").exists()
     assert not (ROOT / "libraries/agents/data-reviewer.md").exists()
     assert not (ROOT / "libraries/agents/big-data-reviewer.md").exists()
+
+
+def test_gate_roles_remain_ids_and_descriptions_are_descriptive() -> None:
+    # Taxonomy decision (card 012 phase C): canonical gate IDs and the
+    # identity-like registry ``role`` (== id, consumed by selection prefix
+    # fallback, skill-plan role matching, and registry/frontmatter parity)
+    # are kept for all five gates. Descriptive labelling lives in the agent
+    # ``description`` frontmatter and in select_gates question wording.
+    expected_fragments = {
+        "qa-engineer": "QA acceptance and regression gate",
+        "security-reviewer": "security gate",
+        "mcp-specialist": "MCP protocol gate",
+        "database-reviewer": "database integrity and persistence gate",
+        "design-reviewer": "visual/screen design gate",
+    }
+    registry = load_agent_registry(ROOT)
+    for gate_id, fragment in expected_fragments.items():
+        entry = registry.by_id(gate_id)
+        assert entry.role == entry.id
+        agent = load_agent(gate_id, ROOT)
+        assert agent.metadata.role == gate_id
+        assert fragment in agent.metadata.description
+    assert "HTTP" not in load_agent("mcp-specialist", ROOT).metadata.description

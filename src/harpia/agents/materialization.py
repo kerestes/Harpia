@@ -31,6 +31,7 @@ from harpia.skills.materialization import (
 
 from .loader import AgentLoader
 from .planning import ResolvedAgentPlan, resolve_agent_plan
+from .reviewer_models import REVIEWER_AGENT_IDS, resolve_reviewer_model_assignment
 
 
 @dataclass(frozen=True)
@@ -115,36 +116,31 @@ def _yaml_string(value: str) -> str:
     return serialized.removesuffix("\n...")
 
 
-REVIEWER_AGENT_IDS = ("reviewer", "reviewer-2")
-
-
 def _resolve_reviewer_models(
     project_models: tuple[str, ...] = (),
     installation_models: tuple[str, ...] = (),
 ) -> tuple[str | None, str | None]:
-    """Assign at most two reviewer models, project declarations first.
+    """Assign reviewer models through the single shared resolver.
 
-    Project models win over installation models; one model is shared by both
-    reviewers and no source yields ``(None, None)``. More than two selected
-    models keep the original ``ValueError`` semantics of the init path;
-    callers with wider installation preferences slice before passing in.
+    Delegates to ``agents.reviewer_models.resolve_reviewer_model_assignment`` so
+    materialization and the live MCP resolver cannot diverge: project
+    declarations (harness-filtered by callers) win single-source, one model
+    is shared, none yields ``(None, None)``, installation preferences are
+    sliced to at most two, and more than two project models keep the
+    established ``ValueError`` semantics of the init path.
     """
-    models = project_models or installation_models
-    if len(models) > 2:
-        raise ValueError("Reviewer materialization supports at most two models.")
-    if not models:
-        return (None, None)
-    if len(models) == 1:
-        return (models[0], models[0])
-    return (models[0], models[1])
+    return resolve_reviewer_model_assignment(
+        project_models, installation_models
+    ).models
 
 
 def _reviewer_model_by_id(
     project_models: tuple[str, ...] = (),
     installation_models: tuple[str, ...] = (),
 ) -> dict[str, str | None]:
-    assignment = _resolve_reviewer_models(project_models, installation_models)
-    return dict(zip(REVIEWER_AGENT_IDS, assignment, strict=True))
+    return resolve_reviewer_model_assignment(
+        project_models, installation_models
+    ).by_agent_id
 
 
 def plan_reviewer_materialization(

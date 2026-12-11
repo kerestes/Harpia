@@ -28,6 +28,9 @@ from harpia.engine import dispatcher
 from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
 from harpia.engine.use_cases.create_worktree import WorktreeError
 from harpia.engine.use_cases.promote_task import PromoteTaskError
+from harpia.engine.use_cases.resolve_reviewer_models import (
+    ReviewerModelResolutionError,
+)
 from harpia.engine.use_cases.resume_findings import ResumeFindingsError
 from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
 from harpia.engine.use_cases.sign_task import SignTaskError
@@ -40,6 +43,7 @@ from .contracts import (
     ImplementStackInput,
     LoadSkillInput,
     PromoteTaskInput,
+    ResolveReviewerModelsInput,
     ResumeFindingsInput,
     ReviewFindingsInput,
     SearchSkillsInput,
@@ -55,6 +59,7 @@ from .translator import (
     list_stack_catalog_payload,
     load_skill_payload,
     promote_task_payload,
+    resolve_reviewer_models_payload,
     result_payload,
     resume_findings_payload,
     review_findings_payload,
@@ -66,6 +71,7 @@ from .translator import (
     to_load_skill_request,
     to_promote_task_request,
     to_request,
+    to_resolve_reviewer_models_request,
     to_resume_findings_request,
     to_review_findings_request,
     to_search_skills_request,
@@ -97,6 +103,7 @@ class _ValidationErrorBoundary(Middleware):
             "list_stack_catalog",
             "sign_task",
             "select_gates",
+            "resolve_reviewer_models",
             "harpia_review_findings",
             "resume_findings",
             "promote_task",
@@ -533,6 +540,64 @@ _PROMOTE_TASK_OUTPUT_SCHEMA: dict[str, Any] = {
 }
 
 
+_RESOLVE_REVIEWER_MODELS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "harness": {
+            "type": "string",
+            "enum": ["OpenCode", "Claude Code", "Codex"],
+        },
+        "semantics": {"type": "string", "enum": ["distinct", "shared", "none"]},
+        "materialized_drift": {"type": "boolean"},
+        "family_id": {"type": "string"},
+        "instance_id": {"type": "string"},
+        "resolved_root": {"type": "string"},
+        "slots": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "agent_id": {
+                        "type": "string",
+                        "enum": ["reviewer", "reviewer-2"],
+                    },
+                    "model": {"type": ["string", "null"]},
+                    "source": {
+                        "type": "string",
+                        "enum": ["project", "installation", "none"],
+                    },
+                    "materialized_model": {"type": ["string", "null"]},
+                    "materialized_status": {
+                        "type": "string",
+                        "enum": ["matched", "drifted", "absent", "unparseable"],
+                    },
+                },
+                "required": [
+                    "agent_id",
+                    "model",
+                    "source",
+                    "materialized_model",
+                    "materialized_status",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": [
+        "harness",
+        "semantics",
+        "materialized_drift",
+        "family_id",
+        "instance_id",
+        "resolved_root",
+        "slots",
+    ],
+    "additionalProperties": False,
+}
+
+
 def get_status() -> dict[str, str]:
     """Return the scaffold status without protocol-specific formatting."""
 
@@ -865,6 +930,47 @@ def harpia_review_findings(
         raise ToolError("Unable to review the supplied findings") from None
     except Exception:
         raise ToolError("Finding review is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_RESOLVE_REVIEWER_MODELS_OUTPUT_SCHEMA)
+def resolve_reviewer_models(directory: str) -> dict[str, Any]:
+    """Instance-bound, read-only: resolve reviewer models live at call time.
+
+    The directory resolves to its exact local Harpia instance. Project
+    model declarations filtered by the installation-wide global harness
+    name win as a single source (1st model to ``reviewer``, 2nd to
+    ``reviewer-2``); installation ``harness.model_preferences`` sliced to at
+    most two apply only when the project declares none. One resolved model
+    is shared by both reviewers; no source yields explicit ``none``
+    semantics in both slots. Each slot also reports its native materialized
+    file as matched, drifted, absent, or unparseable against the live
+    resolution; materialized fields are generated evidence only. This tool
+    writes nothing and launches no reviewer.
+    """
+    try:
+        request = to_resolve_reviewer_models_request(
+            ResolveReviewerModelsInput(directory)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid resolve_reviewer_models arguments") from None
+    try:
+        return resolve_reviewer_models_payload(dispatcher.dispatch(request))
+    except ReviewerModelResolutionError:
+        raise ToolError(
+            "Unable to resolve reviewer models for the supplied directory"
+        ) from None
+    except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+        raise ToolError(
+            "Unable to resolve reviewer models for the supplied directory"
+        ) from None
+    except ValueError:
+        raise ToolError(
+            "Unable to resolve reviewer models for the supplied directory"
+        ) from None
+    except Exception:
+        raise ToolError(
+            "Reviewer model resolution is temporarily unavailable"
+        ) from None
 
 
 @mcp.tool(output_schema=_RESUME_FINDINGS_OUTPUT_SCHEMA)

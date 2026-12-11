@@ -1,6 +1,6 @@
 ---
 id: qa-engineer
-description: Read-only acceptance and regression gate.
+description: Read-only QA acceptance and regression gate for observable behavior, repeatability, recovery, and test evidence.
 exposure: gate
 role: qa-engineer
 permission_profile: read_only_review

@@ -35,16 +35,31 @@ class GateSelectionError(ValueError):
     """Gate selection cannot proceed with the trusted supplied project."""
 
 
+# Descriptive per-gate labels for the decider-facing question prefix.
+# Canonical gate IDs (and the identity-like registry ``role``, which equals
+# the ID and is consumed by skill-plan role matching and registry/frontmatter
+# parity) are kept unchanged; only labelling and question wording are
+# descriptive. The visual gate is labelled visual/screen design and the MCP
+# gate is labelled MCP protocol.
+_GATE_LABELS: dict[str, str] = {
+    "qa-engineer": "QA acceptance and regression",
+    "security-reviewer": "security threat and unsafe side effect",
+    "mcp-specialist": "MCP protocol",
+    "database-reviewer": "database integrity and persistence",
+    "design-reviewer": "visual/screen design",
+}
+
 # Per-gate enriched scope and guardrail wording, derived from the canonical
 # descriptions and focus sections in ``libraries/agents/*.md``. ``AgentEntry``
 # carries no description, so this data lives in the use case.
 _GATE_QUESTION_SCOPES: dict[str, str] = {
     "qa-engineer": (
-        "This gate assesses acceptance criteria, regression risk, "
-        "repeated-operation idempotency, failure handling and recovery, and "
-        "deterministic behavioral test coverage. Documentation-only or purely "
-        "internal changes with no observable behavior, repeatability, or "
-        "recovery concern do not by themselves require this gate."
+        "This gate assesses acceptance criteria, regression risk in "
+        "observable behavior, repeated-operation idempotency, failure "
+        "handling and recovery, and deterministic behavioral test coverage. "
+        "Documentation-only or purely internal changes with no observable "
+        "behavior, repeatability, or recovery concern do not by themselves "
+        "require this gate."
     ),
     "security-reviewer": (
         "This gate examines authorization and privilege boundaries, path "
@@ -55,11 +70,12 @@ _GATE_QUESTION_SCOPES: dict[str, str] = {
         "security-sensitive surface does not by itself require this gate."
     ),
     "mcp-specialist": (
-        "This gate assesses MCP request and response schemas, adapter "
-        "translation into shared typed requests, output serialization, "
-        "transport behavior, protocol error boundaries, and malformed-input "
-        "handling. A change with no MCP surface does not by itself require "
-        "this gate."
+        "This gate assesses the MCP protocol: request and response schemas, "
+        "adapter translation into shared typed requests, output "
+        "serialization, protocol transport behavior such as stdio framing, "
+        "protocol error boundaries, and malformed-input handling. A change "
+        "with no MCP protocol surface does not by itself require this gate, "
+        "and MCP protocol scope is not limited to any single transport."
     ),
     "database-reviewer": (
         "This gate assesses schema correctness, migrations and rollback, data "
@@ -70,11 +86,13 @@ _GATE_QUESTION_SCOPES: dict[str, str] = {
         "this gate."
     ),
     "design-reviewer": (
-        "This gate assesses visual evidence for hierarchy, clarity, "
-        "accessibility, keyboard and assistive-technology behavior, responsive "
-        "behavior, and content and interaction states. Architecture or "
-        "data-model design alone is not visual design and does not by itself "
-        "require this gate."
+        "This gate assesses visual/screen design evidence for hierarchy, "
+        "clarity, accessibility, keyboard and assistive-technology behavior, "
+        "responsive behavior, and content and interaction states. It "
+        "requires rendered visual or screen evidence: non-visual MCP, "
+        "documentation, architecture, or data-model work, and changes with "
+        "no rendered screen, visual artifact, or user-interface "
+        "presentation, do not by themselves require this gate."
     ),
 }
 
@@ -137,9 +155,10 @@ def select_gates(
             return _result("pending", {}, (), (), False)
     questions: dict[str, str] = {}
     for gate_id in candidates:
+        label = _GATE_LABELS.get(gate_id, allowed[gate_id].role)
         prefix = (
-            f"For the current task, should the optional {allowed[gate_id].role} "
-            "review gate be launched? "
+            f"For the current task, should the optional {label} "
+            f"review gate ({gate_id}) be launched? "
         )
         suffix = (
             "Judge only the relevance of this role's specialized review to the "

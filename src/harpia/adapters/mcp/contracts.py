@@ -89,6 +89,13 @@ class ReviewFindingsInput:
 
 
 @dataclass(frozen=True)
+class ResolveReviewerModelsInput:
+    """Project directory whose reviewer models are resolved live."""
+
+    directory: str
+
+
+@dataclass(frozen=True)
 class ResumeFindingsInput:
     """Project directory whose stored participant reports are resumed."""
 

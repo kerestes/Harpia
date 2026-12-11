@@ -181,8 +181,12 @@ After an unambiguous user request to implement a scoped change:
     invalidates the suite evidence and requires a new architect-owned full-suite
     run before promotion.
  8. Launch `reviewer` and `reviewer-2` independently, together with only the
-    optional gates returned by `select_gates` and authorized as required. The
-    initial reports must remain isolated; no reviewer or gate may read
+    optional gates returned by `select_gates` and authorized as required.
+    Before launching the reviewer pair, resolve their models through the
+    MCP `resolve_reviewer_models` function as described under Agent
+    hierarchy and availability below, and pass each resolved model
+    explicitly per launch. The initial reports must remain isolated; no
+    reviewer or gate may read
     another participant's report before completing its own initial
     submission. When launching each reviewer or gate, tell it the exact
     task-instance `directory`, its own declared `participant_id` (`reviewer`,
@@ -336,15 +340,37 @@ and authorized there. If a suitable role is unavailable, report the limitation
 and ask the operator or use only an explicitly available alternative; do not
 silently substitute a different capability.
 
-For `reviewer` and `reviewer-2`, resolve each reviewer's model from its
-materialized native definition (the `model` field emitted for that harness)
-or, when no materialized definition exposes one, from the configured
-project/installation model preferences. Where the harness launch API requires
-an explicit model, pass the resolved model explicitly for each reviewer
-instead of relying on the session default. If a reviewer has no resolved
-model, both reviewers resolve to the same model, or distinct model families
-are unavailable or their identity is unknown, disclose that limitation rather
-than claiming cross-family diversity.
+For `reviewer` and `reviewer-2`, the live MCP `resolve_reviewer_models`
+function (called with the exact task-instance `directory`) is the single
+launch-time source of truth for their models; materialized native `model:`
+fields are generated evidence only and must never be silently trusted over
+the live resolution, whose per-slot materialized status (matched, drifted,
+absent, or unparseable) is reported for drift visibility. Resolve through
+that function immediately before launching the pair in a new session, and
+pass the resolved model explicitly for each reviewer instead of relying on
+the session default or on a materialized field. Record the requested
+assignment in the active task together with its per-slot source (`project`,
+`installation`, or `none`) and its distinct, shared, or none semantics, and
+record the attested model only where the harness actually returns model
+metadata for the launched session; otherwise record the model as requested
+but unattested. No cross-family diversity claim may be made from launch
+parameters alone. When the resolution is none or shared (including one
+model shared by both reviewers or duplicated values), when distinct
+families are unavailable, or when the attested identity is unknown or
+unattestable, disclose that limitation rather than claiming cross-family
+diversity. When the resolver returns explicit none semantics
+in both slots, launch each reviewer with the harness default call (no
+explicit model), recording requested as none and attested as
+unattested/default, with no cross-family claim. The resolution may be
+reused within the same session — for example, a corrective cycle in the
+same session does not re-call the resolver when the requested assignments
+are already known — while a new session resolves again before launching.
+Optional gates receive no model from this resolver. If a launched reviewer
+session cannot complete its MCP submission (tool failure, loop, or
+cancellation), disclose that failure in the active task record, never
+fabricate its submission or attest its model, and either relaunch the same
+declared participant explicitly (reusing the session resolution) or record
+the review as missing with the operator informed.
 
 ## Optional gates
 
@@ -356,16 +382,20 @@ availability check above before invocation. `pending` requires manual handling;
 never substitute all or no gates. `unclear` is included as `yes` and requires
 the explicit launch confirmation described in the canonical cycle.
 
-- `qa-engineer`: acceptance behavior, regressions, idempotency, recovery, and
-  verification evidence.
-- `security-reviewer`: relevant paths, secrets, authorization, subprocesses,
-  network, data exposure, and unsafe side effects.
-- `mcp-specialist`: MCP schemas, adapter translation, transport, serialization,
-  and protocol error boundaries.
-- `database-reviewer`: relevant schema, migrations, integrity, transactions,
-  concurrency, queries, indexes, isolation, and persistence tests.
-- `design-reviewer`: visual evidence, accessibility, responsive behavior,
-  hierarchy, and UI states when visual scope exists.
+- `qa-engineer` (QA acceptance and regression gate): acceptance behavior,
+  regressions, idempotency, recovery, and verification evidence.
+- `security-reviewer` (security threat and unsafe side-effect gate):
+  relevant paths, secrets, authorization, subprocesses, network, data
+  exposure, and unsafe side effects.
+- `mcp-specialist` (MCP protocol gate): MCP protocol schemas, adapter
+  translation, transport framing, serialization, and protocol error
+  boundaries.
+- `database-reviewer` (database integrity and persistence gate): relevant
+  schema, migrations, integrity, transactions, concurrency, queries,
+  indexes, isolation, and persistence tests.
+- `design-reviewer` (visual/screen design gate): rendered visual/screen
+  evidence, accessibility, responsive behavior, hierarchy, and UI states
+  when visual scope exists.
 
 The general reviewer pair is the normal canonical review. If the operator
 explicitly bypasses either reviewer, record the skipped independent review.

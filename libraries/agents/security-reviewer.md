@@ -1,6 +1,6 @@
 ---
 id: security-reviewer
-description: Read-only threat and unsafe-side-effect gate.
+description: Read-only security gate for threats, authorization boundaries, secret and data exposure, and unsafe side effects.
 exposure: gate
 role: security-reviewer
 permission_profile: read_only_review

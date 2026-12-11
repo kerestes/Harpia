@@ -1,6 +1,6 @@
 ---
 id: mcp-specialist
-description: Read-only MCP protocol and transport gate.
+description: Read-only MCP protocol gate for schemas, typed-request translation, serialization, transport framing, and protocol errors.
 exposure: gate
 role: mcp-specialist
 permission_profile: read_only_review
@@ -9,7 +9,7 @@ skills:
 - mcp-review
 ---
 
-# MCP specialist gate
+# MCP protocol specialist gate
 
 ## First action
 
