@@ -358,6 +358,66 @@ harness:
         load_global_config(path)
 
 
+@pytest.mark.parametrize(
+    "endpoint",
+    ["ftp://service.example/v1", "relative/path", "https:///missing-host"],
+)
+def test_global_config_rejects_invalid_openai_compatible_endpoints(
+    tmp_path: Path, endpoint: str
+) -> None:
+    path = tmp_path / "config.yml"
+    path.write_text(
+        f"""
+schema_version: 1
+decider:
+  provider: openai_compatible
+  endpoint_url: {endpoint!r}
+  model: model-x
+  auth_reference: account
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 30
+  keep_alive: null
+  compute_target: remote
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip(),
+        encoding="utf-8",
+    )
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
+@pytest.mark.parametrize("missing_field", ["endpoint_url", "model", "auth_reference"])
+def test_global_config_requires_openai_compatible_fields(
+    tmp_path: Path, missing_field: str
+) -> None:
+    fields = {
+        "endpoint_url": "  endpoint_url: https://service.example/v1\n",
+        "model": "  model: model-x\n",
+        "auth_reference": "  auth_reference: account\n",
+    }
+    config = """
+schema_version: 1
+decider:
+  provider: openai_compatible
+  endpoint_url: https://service.example/v1
+  model: model-x
+  auth_reference: account
+  connect_timeout_seconds: 5
+  request_timeout_seconds: 30
+  keep_alive: null
+  compute_target: remote
+harness:
+  name: OpenCode
+  model_preferences: []
+""".strip().replace(fields[missing_field], "")
+    path = tmp_path / "config.yml"
+    path.write_text(config, encoding="utf-8")
+    with pytest.raises(GlobalConfigError, match="Invalid Harpia global config"):
+        load_global_config(path)
+
+
 @pytest.mark.parametrize("missing_field", ["endpoint_url", "model"])
 def test_global_config_requires_ollaya_fields(
     tmp_path: Path, missing_field: str
