@@ -25,7 +25,7 @@ class DeciderSettings(BaseModel):
 
     endpoint_url: str | None
     model: str | None
-    provider: Literal["ollaya", "jev", "none"]
+    provider: Literal["ollaya", "jev", "openai_compatible", "none"]
     auth_reference: str | None = None
     connect_timeout_seconds: float = Field(gt=0)
     request_timeout_seconds: float = Field(gt=0)
@@ -62,6 +62,31 @@ class DeciderSettings(BaseModel):
                 )
             ):
                 raise ValueError("Jev requires a non-empty auth_reference")
+            return self
+
+        if self.provider == "openai_compatible":
+            if (
+                not isinstance(self.auth_reference, str)
+                or not self.auth_reference
+                or self.auth_reference != self.auth_reference.strip()
+                or any(
+                    ord(char) < 32 or ord(char) == 127
+                    for char in self.auth_reference
+                )
+            ):
+                raise ValueError(
+                    "OpenAI-compatible provider requires a non-empty auth_reference"
+                )
+            if self.endpoint_url is None or self.model is None:
+                raise ValueError(
+                    "OpenAI-compatible provider requires endpoint_url and model"
+                )
+            parsed = urlsplit(self.endpoint_url)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError(
+                    "OpenAI-compatible endpoint must be an absolute HTTP(S) URL"
+                )
+            validate_model_identifier(self.model, field_name="OpenAI-compatible model")
             return self
 
         if self.auth_reference is not None:

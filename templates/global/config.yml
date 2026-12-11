@@ -10,6 +10,13 @@ decider:
   # null delegates model lifetime to the server's configured default.
   keep_alive: null
   compute_target: cpu
+  # For an OpenAI-compatible chat-completions endpoint, replace these values.
+  # Keep the API key in SecretStore under auth_reference or in
+  # HARPIA_DECIDER_API_KEY; never put the key in this file.
+  # provider: openai_compatible
+  # endpoint_url: https://api.example.test/v1
+  # model: example-model
+  # auth_reference: example-provider
 
 harness:
   name: OpenCode
