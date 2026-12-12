@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,11 +73,18 @@ def _write_native(
     reviewer_model: str | None,
     reviewer_2_model: str | None,
 ) -> None:
-    folders = {"OpenCode": (".opencode", ".md"), "Claude Code": (".claude", ".md"), "Codex": (".codex", ".toml")}
+    folders = {
+        "OpenCode": (".opencode", ".md"),
+        "Claude Code": (".claude", ".md"),
+        "Codex": (".codex", ".toml"),
+    }
     folder, suffix = folders[harness]
     directory = root / folder / "agents"
     directory.mkdir(parents=True, exist_ok=True)
-    for agent_id, model in (("reviewer", reviewer_model), ("reviewer-2", reviewer_2_model)):
+    for agent_id, model in (
+        ("reviewer", reviewer_model),
+        ("reviewer-2", reviewer_2_model),
+    ):
         path = directory / f"{agent_id}{suffix}"
         if harness == "Codex":
             lines = [f'name = "{agent_id}"']

@@ -520,7 +520,10 @@ consulted or required), reads only that resolved root's current task YAML
 front matter, does not send the task body to the configured provider, and
 discloses `family_id`/`instance_id`/`resolved_root` on both selected and
 pending results. Caller-supplied `available_gate_ids` are kept (operator
-decision Q6) and validated against the canonical registry. Questions are
+decision Q6) and validated against the canonical registry. Gate
+availability is two predicates: *registered* (canonical registry; used by
+`select_gates`) and *launchable* (registered, materialized, and available
+in the harness; checked by the architect before delegation). Questions are
 enriched per gate with scope/guardrail wording held in the use case (derived
 from canonical gate descriptions; `AgentEntry` carries no description).
 Canonical gate IDs and registry roles are the specific-13 palette
@@ -637,7 +640,8 @@ confirmation is required, and `deny` means not executable.
 The legacy project registry module (schema-version-1 YAML at
 `<managed-root>/runtime/projects.yml`) remains in tree dormant, but
 `harpia init`, `harpia dev setup`, and `harpia reconcile` no longer read or
-write it; its deletion is migration card 011. Instead, the creation flows
+write it; its deletion remains owed (the module remains present and
+dormant). Instead, the creation flows
 decide identity pre-write from the strict schema-version-2 central
 coordination index in `config` (exact display-name lookup; multiple
 same-name families and a known empty family fail explicitly; an unavailable

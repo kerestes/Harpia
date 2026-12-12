@@ -134,6 +134,8 @@ def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStack
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     plan = ApprovedStackPlan(
         backend_language=arguments.backend_language,
         runtime=arguments.runtime,
@@ -176,6 +178,8 @@ def to_sign_task_request(arguments: SignTaskInput) -> SignTaskRequest:
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     return SignTaskRequest(
         directory=directory,
         draft=TaskDraft(
@@ -230,6 +234,8 @@ def to_select_gates_request(arguments: SelectGatesInput) -> SelectGatesRequest:
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     return SelectGatesRequest(tuple(arguments.available_gate_ids), directory)
 
 
@@ -511,6 +517,8 @@ def to_review_findings_request(arguments: ReviewFindingsInput) -> ReviewFindings
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     if arguments.participant_id is not None:
         if (
             not isinstance(arguments.participant_id, str)
@@ -666,6 +674,8 @@ def to_resolve_reviewer_models_request(
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     return ResolveReviewerModelsRequest(directory)
 
 
@@ -708,6 +718,8 @@ def to_resume_findings_request(
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     return ResumeFindingsRequest(directory)
 
 
@@ -797,6 +809,8 @@ def to_search_past_tasks_request(
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     return SearchPastTasksRequest(
         directory=directory,
         question=arguments.question,
@@ -899,6 +913,8 @@ def to_promote_task_request(arguments: PromoteTaskInput) -> PromoteTaskRequest:
         directory = Path(arguments.directory).expanduser()
     except (OSError, RuntimeError, TypeError, ValueError):
         raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
     return PromoteTaskRequest(
         directory=directory,
         status=cast(TaskStatus, arguments.status),

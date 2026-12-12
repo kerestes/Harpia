@@ -314,14 +314,16 @@ materialization path are implemented separately from initialization.
   `harpia reconcile` command (below), rerunning `dev setup` retries its
   own checkout registration, and `init` in an initialized folder fails
   pre-write. The legacy installation-local registry module remains in tree
-  dormant and unused by these flows; its deletion belongs to migration
-  card 011. The model remains best-effort: there is no locking
+  dormant and unused by these flows; its deletion remains owed (the
+  module is still present and dormant). The model remains best-effort:
+  there is no locking
   (last-writer-wins can lose a concurrent update until the next
   reconciliation heals from local truth), and recovery from a corrupt,
   unsupported, or conflicted index is manual (delete and re-register from
   local identities). Verification of these flows used isolated temporary
-  roots only; no live run against a real user coordination index or
-  checkout was performed.
+  roots; the real coordination index has only had read-only
+  `harpia reconcile --check` coverage (2 stale + 2 matched, no adoption
+  write) — see the open adoption anomaly in `decisions.md`.
 - `harpia init` targets the invocation directory and checks for hard conflicts
   before interaction: any existing `.harpia` path and a root `CLAUDE.md` stop
   initialization without project or index writes. It asks for the repository
@@ -364,6 +366,9 @@ materialization path are implemented separately from initialization.
   require explicit confirmation before replacement; unrelated native files
   are preserved. Init does not create `.harpia/agents/` or `.harpia/skills/`.
 - `harpia dev setup` is a separate typed CLI workflow for the Harpia checkout.
+  A fresh clone of this repository carries no local identity
+  (`.harpia/project.yml` is Git-ignored and untracked here), so it becomes
+  an instance only through `dev setup` (or `init`).
   It validates repository and canonical-library markers, requires the
   configured global harness, and decides identity before any
   project-file writes from the existing local metadata plus a coordination-index
@@ -544,8 +549,8 @@ materialization path are implemented separately from initialization.
   longer read or written by `harpia init`, `harpia dev setup`, or
   `harpia reconcile`, which use local identities plus the central
   coordination index instead; the reconcile report has no legacy category.
-  Its deletion belongs to migration card 011 after the operator's fresh
-  reinstall. A pre-seeded legacy `projects.yml` is left byte-untouched by
+  Its deletion remains owed (the module is still present and dormant).
+  A pre-seeded legacy `projects.yml` is left byte-untouched by
   the creation flows.
 - `src/harpia/scaffolding/writer.py` provides a reusable bounded project-file
   writer. It validates resolved targets remain under the project root, preserves
@@ -1400,7 +1405,7 @@ materialization path are implemented separately from initialization.
   (`C007-MED-001`..`003`, `C007-LOW-001`/`002`/`004`/`005`/`006`) are
   corrected, not residuals.
 - Card 009 `promote_task` accepted Low residuals (not corrected; deferred
-  to card 011 closure or the next archive-touching change): receipt echo
+  to the next archive-touching change): receipt echo
   derivation, lookup finalization comparison, destination-bundle
   classification hygiene, error-state text, TOCTOU snapshot recheck, and
   test-evidence strengthening.
@@ -1432,6 +1437,14 @@ materialization path are implemented separately from initialization.
   call; decider repeatability was measured once on Jev with synthetic
   metadata (20/20 repeat agreement), and Ollaya is covered only through the
   same boundary with fakes.
+- Integrative-review `SEC-001` is an operator-accepted residual (not
+  corrected): re-signing the same `task_id` via `overwrite=true` when the
+  predecessor's header date equals the new header date archives the
+  predecessor verbatim at `.harpia/tasks/past/<date>-<task_id>.md`, the
+  same destination `promote_task` uses for that `task_id`; a later
+  promotion is then refused as a divergent destination. Distinct
+  `task_id`s never collide this way. Guidance: use a new `task_id` for
+  each signing instead of re-signing the same `task_id` by overwrite.
 
 - `MCP-SERIALIZATION-MEDIUM-002R` is registered as open backlog card
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`: FastMCP can still expose framework

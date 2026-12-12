@@ -104,6 +104,30 @@ async def test_decide_stack_maps_missing_provider_to_approved_message(
 
 
 @pytest.mark.asyncio
+async def test_decide_stack_absent_global_config_yields_absence_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.decider import runtime
+
+    config_home = tmp_path / "config-home"
+    config_home.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    runtime.clear_decision_service_cache()
+    try:
+        async with Client(server.mcp) as client:
+            with pytest.raises(Exception) as error:
+                await client.call_tool(
+                    "decide_stack", {"description": "A web app"}
+                )
+    finally:
+        runtime.clear_decision_service_cache()
+    assert str(error.value) == (
+        "Function unavailable: no System One provider is configured."
+    )
+    assert "supplied description" not in str(error.value)
+
+
+@pytest.mark.asyncio
 async def test_decide_stack_keeps_generic_message_for_configured_provider_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
