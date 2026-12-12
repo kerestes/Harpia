@@ -15,6 +15,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from pydantic import StrictInt
 
 from harpia import __version__
 from harpia.config.project_origin import (
@@ -33,6 +34,7 @@ from harpia.engine.use_cases.resolve_reviewer_models import (
 )
 from harpia.engine.use_cases.resume_findings import ResumeFindingsError
 from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
+from harpia.engine.use_cases.search_past_tasks import SearchPastTasksError
 from harpia.engine.use_cases.sign_task import SignTaskError
 from harpia.logging import log_process_start
 
@@ -46,6 +48,7 @@ from .contracts import (
     ResolveReviewerModelsInput,
     ResumeFindingsInput,
     ReviewFindingsInput,
+    SearchPastTasksInput,
     SearchSkillsInput,
     SelectGatesInput,
     SignTaskInput,
@@ -63,6 +66,7 @@ from .translator import (
     result_payload,
     resume_findings_payload,
     review_findings_payload,
+    search_past_tasks_payload,
     search_skills_payload,
     task_signature_payload,
     to_check_stack_compatibility_request,
@@ -74,6 +78,7 @@ from .translator import (
     to_resolve_reviewer_models_request,
     to_resume_findings_request,
     to_review_findings_request,
+    to_search_past_tasks_request,
     to_search_skills_request,
     to_select_gates_request,
     to_sign_task_request,
@@ -107,6 +112,7 @@ class _ValidationErrorBoundary(Middleware):
             "harpia_review_findings",
             "resume_findings",
             "promote_task",
+            "search_past_tasks",
             "search_skills",
             "load_skill",
         }:
@@ -604,6 +610,108 @@ _RESOLVE_REVIEWER_MODELS_OUTPUT_SCHEMA: dict[str, Any] = {
 }
 
 
+_SEARCH_PAST_TASKS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "family_id": {"type": "string"},
+        "instance_id": {"type": "string"},
+        "resolved_root": {"type": "string"},
+        "scope_applied": {"type": "string", "enum": ["instance"]},
+        "diagnostics": {"type": "array", "items": {"type": "string"}},
+        "keyword_match_counts": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+        },
+        "scanned_count": {"type": "integer"},
+        "skipped_count": {"type": "integer"},
+        "matched_count": {"type": "integer"},
+        "evaluated_count": {"type": "integer"},
+        "relevant_count": {"type": "integer"},
+        "returned_count": {"type": "integer"},
+        "truncated_evaluated": {"type": "boolean"},
+        "has_more": {"type": "boolean"},
+        "next_offset": {"type": ["integer", "null"]},
+        "results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "rank": {"type": "integer"},
+                    "task_id": {"type": "string"},
+                    "date": {"type": "string"},
+                    "status": {"type": "string"},
+                    "module": {"type": "string"},
+                    "objective": {"type": "string"},
+                    "scope_summary": {"type": "string"},
+                    "keywords": {"type": "array", "items": {"type": "string"}},
+                    "result_summary": {"type": ["string", "null"]},
+                    "verification_summary": {"type": ["string", "null"]},
+                    "family_id": {"type": "string"},
+                    "instance_id": {"type": "string"},
+                    "archive_path": {"type": "string"},
+                    "match_tier": {
+                        "type": "string",
+                        "enum": ["header_keywords", "header", "body"],
+                    },
+                    "matched_keywords": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "total_occurrences": {"type": "integer"},
+                    "rank_mode": {
+                        "type": "string",
+                        "enum": ["decider", "keyword"],
+                    },
+                    "relevance_choice": {"type": ["string", "null"]},
+                    "relevance_probability": {"type": ["number", "null"]},
+                },
+                "required": [
+                    "rank",
+                    "task_id",
+                    "date",
+                    "status",
+                    "module",
+                    "objective",
+                    "scope_summary",
+                    "keywords",
+                    "result_summary",
+                    "verification_summary",
+                    "family_id",
+                    "instance_id",
+                    "archive_path",
+                    "match_tier",
+                    "matched_keywords",
+                    "total_occurrences",
+                    "rank_mode",
+                    "relevance_choice",
+                    "relevance_probability",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": [
+        "family_id",
+        "instance_id",
+        "resolved_root",
+        "scope_applied",
+        "diagnostics",
+        "keyword_match_counts",
+        "scanned_count",
+        "skipped_count",
+        "matched_count",
+        "evaluated_count",
+        "relevant_count",
+        "returned_count",
+        "truncated_evaluated",
+        "has_more",
+        "next_offset",
+        "results",
+    ],
+    "additionalProperties": False,
+}
+
+
 def get_status() -> dict[str, str]:
     """Return the scaffold status without protocol-specific formatting."""
 
@@ -1059,6 +1167,51 @@ def promote_task(
         raise ToolError("Invalid promote_task arguments") from None
     except Exception:
         raise ToolError("Task promotion is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_SEARCH_PAST_TASKS_OUTPUT_SCHEMA)
+def search_past_tasks(
+    directory: str,
+    question: str,
+    keywords: list[str],
+    limit: StrictInt = 10,
+    offset: StrictInt = 0,
+) -> dict[str, Any]:
+    """Instance-bound, read-only: search the exact instance's past tasks.
+
+    The directory resolves to its exact local Harpia instance; only the
+    direct strict version-2 ``.md`` children of that instance's
+    ``.harpia/tasks/past/`` are searched (no family or sibling expansion
+    and no coordination-index read).  ``keywords`` are required and
+    ``question`` must be a specific standalone question about prior work.
+    Candidates are ranked in bounded decider lots against header metadata
+    only (never body text); when no provider is available or the decider
+    fails, the result degrades to deterministic keyword order labeled
+    ``decider_unavailable`` instead of a tool error.  One bounded page is
+    returned (``limit`` 1..50 with ``offset`` pagination).
+    """
+    try:
+        request = to_search_past_tasks_request(
+            SearchPastTasksInput(directory, question, keywords, limit, offset)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid search_past_tasks arguments") from None
+    try:
+        result = _dispatch_decision(request)
+    except SearchPastTasksError as exc:
+        raise ToolError(str(exc)) from None
+    except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+        raise ToolError(
+            "Unable to search past tasks for the supplied directory"
+        ) from None
+    except ValueError:
+        raise ToolError("Invalid search_past_tasks arguments") from None
+    except Exception:
+        raise ToolError("Past-task search is temporarily unavailable") from None
+    try:
+        return search_past_tasks_payload(result)
+    except Exception:
+        raise ToolError("Unable to present past-task search results") from None
 
 
 @mcp.tool(output_schema=_SEARCH_SKILLS_OUTPUT_SCHEMA)

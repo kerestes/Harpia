@@ -68,9 +68,17 @@
   completeness and central-index-marking premises: no participant
   validation, writes confined to the current task/findings boundary with
   no central-index interaction, and archive date taken from the signed
-  header. The sequence now stands after card 009; cards 010–011 remain,
-  with card 011 owning closure, and this document is not deleted until
-  card 011.
+  header. Card 010 (`search_past_tasks`) is also implemented under operator
+  decisions superseding the source card's optional-keyword, metadata-only,
+  cross-instance, and return-all premises: required keywords, pure-Python
+  non-recursive full-text retrieval over only the resolved instance's
+  strict-v2 `past/*.md` children (no retrocompatibility, no family/sibling
+  or coordination-index use), tier-first ranking in decider lots of 20 over
+  a 200-candidate evaluated window with a labelled `decider_unavailable`
+  keyword fallback, and `limit`/`offset` pagination (default 10, maximum
+  50); only header metadata ever reaches the decider. The sequence now
+  stands after card 010; card 011 remains, owning closure, and this
+  document is not deleted until card 011.
 
 ## Governing principles decided
 
@@ -234,7 +242,7 @@ coordination index. “Central needed” below means layer C.
 | `harpia_review_findings` | ● decider | ● | ○ | Implemented (007 + CORR-001), dual-mode: advisory (no `participant_id`) is write-free with the former flexible full result; participant mode takes one declared participant's complete mandatory-field batch, validates it all-or-nothing against the strict signed current task before decider calls/writes, analyzes it, and persists exactly that participant's detailed report (below) in the resolved instance/task, returning a compact receipt. `participant_id` is declared/registry-validated, never authentication; the mode discriminator keeps architect advisory use distinguishable. No session or expected-participant registry. |
 | `resume_findings` | — | ● | — | Implemented (007 + CORR-001): read-only, exact-instance/signed-task scoped (no sibling aggregation); reads only binary front matter until the closing delimiter with fail-closed canonical validation and returns each participant actually present (level-ordered) plus report paths; the architect reads full reports on demand. Never claims expected/missing participants. |
 | `promote_task` | ● writer/move | ● | — | Implemented in card 009: archives the signed current task to `past/<header-date>-<task_id>.md` (finalized header plus verbatim body) and any findings bundle present to `past/findings/<task_id>/`, removing sources only after verified copies; divergent collisions rejected, partial failures resumable, post-success `task_id` lookup returns the existing receipt with zero writes. Validates no participants and interacts with the central index in no way. Never automatic promotion or approval. |
-| `search_past_tasks` (future) | ● decider ranking | ● | ○ | Keyword candidates from archived task metadata, top candidates ranked by the configured decider against the architect's question, ordered results. Cross-instance search uses index locators when available and otherwise scopes to the resolved instance. |
+| `search_past_tasks` | ● decider ranking | ● | — | Implemented in card 010: read-only, exact-instance only (no coordination-index use); required-keyword full-text retrieval over strict-v2 `past/*.md` children, tier-first deterministic order, decider lots of 20 (header metadata only, never bodies) over a 200-candidate window, whole-window `decider_unavailable` keyword fallback, and `limit`/`offset` pagination. Cross-instance/index-locator search from the source card was superseded by operator decision. |
 
 Notes on individual evolutions:
 
@@ -282,10 +290,14 @@ Notes on individual evolutions:
   remains traceable. Sources are removed only after verified copies;
   collisions and partial moves are reported and resumable; promotion never
   deletes detail and never interacts with the central index.
-- `search_past_tasks` exists so the architect does not open dozens of archived
-  files: keywords retrieve candidates, the decider ranks the best matches for
-  the architect's actual question, and only the ordered shortlist (with paths)
-  returns. A future database may replace file scanning behind the same
+- `search_past_tasks` (implemented in card 010) exists so the architect does
+  not open dozens of archived files: required keywords retrieve candidates by
+  local full-text tiers over the resolved instance's strict-v2 archives, the
+  decider ranks header metadata (never bodies) in lots of 20 for the
+  architect's specific standalone question, and only one bounded ordered page
+  (with paths) returns. Matches beyond the 200-candidate evaluated window are
+  unreachable by pagination in v1 and disclosed; no database/persisted index
+  exists. A future database may replace file scanning behind the same
   contracts.
 
 ## Recreated execution sequence (proposal, pending operator approval)
@@ -375,9 +387,14 @@ between cards. No card authorizes the next by itself.
    present is preserved under `past/findings/<task_id>/`; idempotent,
    collision- and partial-move-aware, with a zero-write post-success
    `task_id` receipt lookup. Old→new: old 007.
-10. **010 — `search_past_tasks` (future function).** Keyword candidates over
-    archived metadata, decider-ranked ordered shortlist with paths;
-    cross-instance via index locators when available. New.
+10. **010 — `search_past_tasks` (implemented).** Operator decisions
+    superseded the source card's optional-keyword, metadata-only,
+    cross-instance, and return-all premises: required keywords, pure-Python
+    non-recursive full-text tiers over only the resolved instance's
+    strict-v2 `past/*.md` children (no retrocompatibility, no index use),
+    decider lots of 20 over a 200-candidate window with labelled fallback,
+    and `limit`/`offset` pagination; conditional architect guidance sits
+    outside the canonical cycle. New. Next in sequence is 011.
 11. **011 — End-to-end verification, adoption, and migration closure.**
     Deterministic integration across all flows; adopt the model on this
     machine's Harpia checkouts (main checkout registers master first, then the

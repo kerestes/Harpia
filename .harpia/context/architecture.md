@@ -67,8 +67,9 @@ never rolls back local work and central registration is never required).
 Replaced project-config paths are not currently included.
 The follow-up context-review step remains agent-contract behavior, not an
 automatically orchestrated MCP step. Participant submission,
-`resume_findings`, and `promote_task` are implemented MCP/engine
-operations (see the finding-review and task-promotion flows below);
+`resume_findings`, `promote_task`, and `search_past_tasks` are implemented
+MCP/engine operations (see the finding-review, task-promotion, and
+past-task search flows below);
 System One analysis stays advisory metadata and cannot correct,
 reprioritize severity, or decide promotion — `promote_task` only
 mechanically archives caller-declared finalization.
@@ -451,6 +452,52 @@ surviving/resumable state, and a post-success validated `task_id` lookup
 returns the existing receipt with zero writes. The canonical architect
 contract carries the promotion flow and failure playbook.
 
+## Implemented past-task search flow
+
+```text
+MCP search_past_tasks(directory, question, keywords, limit=10, offset=0)
+  -> typed SearchPastTasksRequest (required keywords; non-blank question)
+  -> engine search_past_tasks use case
+       -> resolve_local_instance(directory) (exact instance only;
+          no signed current task, no coordination-index read)
+       -> tasks/past_search.py scan_past_tasks (read owner)
+            non-recursive pure-Python grep of direct past/*.md children
+            in name order; strict version-2 headers only, others skipped
+            and counted; tiers header_keywords > header > body
+       -> deterministic evaluation order, first 200 candidates evaluated
+       -> DecisionService.answer_many in lots of 20 (header metadata only,
+          never bodies) or whole-window decider_unavailable fallback
+  -> one tier-ordered page via limit/offset (closed MCP output schema)
+```
+
+`search_past_tasks` is a read-only, instance-bound operation: it writes
+nothing, reads no coordination index, never expands to family/sibling
+instances, and accepts no caller-supplied corpus path, task id, or
+whitelist. `tasks/past_search.py` owns the corpus scan — only strict
+version-2 parseable direct `past/*.md` children are eligible (no
+retrocompatibility for legacy/BOM/malformed files; symlinked, non-regular,
+and unreadable files are skipped and counted), `past/findings/` is excluded
+by non-recursion, an absent `past/` is an explicit empty result, and an
+unsafe existing `past` chain fails closed sanitized. Keyword retrieval is
+full-text locally (lowered-bytes presence phase, then exact casefolded
+counting on matched files) with tiers `header_keywords`, `header`, then
+`body`, followed by deterministic evaluation order (tier, distinct matched
+keywords, total occurrences, header date desc, `task_id`, archive path).
+The engine use case evaluates at most 200 candidates in lots of 20 against
+the stripped standalone question, sending compact header metadata only as
+untrusted data. In decider mode only `relevant` candidates return, ordered
+tier-first then relevance probability, then deterministic tie-breaks; any
+service/decider/malformed failure degrades the whole evaluated window to
+deterministic keyword order labelled `decider_unavailable` with null
+relevance fields. Pagination (`limit` 1..50, default 10; `offset` >= 0) is
+stateless — each call re-evaluates — and matches beyond the 200-candidate
+window are unreachable in v1, disclosed via `truncated_evaluated` and the
+count fields. The canonical architect contract carries one conditional
+"Past-task search" section outside the numbered canonical cycle:
+deliberate, non-routine use only for a concrete question about prior work,
+preferring this tool over manually searching `past/`, with required
+keywords and a specific standalone question.
+
 ## Implemented optional gate-selection flow
 
 ```text
@@ -494,9 +541,12 @@ selection; only that fixed file is read. Header delimiters
 must be complete `---` lines, and parsed metadata is checked against the
 task-signing contract before use. An
 empty available-gate list returns a valid empty selection. For eligible gates,
-`yes` is suggested, `no` is omitted, and `unclear` is included and requires
-operator confirmation. Provider/configuration failures return `pending` for manual
-handling rather than selecting all or no gates. A non-empty list containing
+`yes` is suggested, `no` is omitted, and `unclear` is included in the suggested
+set. Launch follows the architect contract's two-gate rule: at most two
+suggested gates launch without another confirmation; more than two stop for
+the operator to choose launching all or a subset, without ranking or
+recommending any subset. Provider/configuration failures return `pending` for
+manual handling rather than selecting all or no gates. A non-empty list containing
 only ineligible IDs also returns pending without a provider call; however, mixed
 valid and invalid IDs are filtered to the eligible subset and may still be sent
 to the configured provider. This behavior remains an operator-accepted residual, not a fully
@@ -1156,7 +1206,8 @@ not invoked in this environment.
   controlled-creation `sign_task` adapter, optional `select_gates`,
   contextual-skill search/loading adapters, dual-mode
   `harpia_review_findings` (write-free advisory / participant submission),
-  read-only `resume_findings`, and instance-bound `promote_task`.
+  read-only `resume_findings`, instance-bound `promote_task`, and
+  read-only instance-bound `search_past_tasks`.
 - Each adapter translates inputs into shared typed requests.
 - `engine` owns application use cases and explicit request dispatch, not shell
   parsing or MCP wire handling. Initial project initialization, read-only
@@ -1165,7 +1216,8 @@ not invoked in this environment.
   controlled-creation use case, optional `select_gates`, contextual-skill
   search/loading, exact-instance-bound dual-mode `review_findings`
   (write-free advisory or participant report persistence), read-only
-  `resume_findings`, task-promotion archiving, and approved-plan
+  `resume_findings`, task-promotion archiving, instance-bound past-task
+  search, and approved-plan
   instance-bound `implement_stack` and
   generic Git worktree
   creation with optional
@@ -1176,13 +1228,16 @@ not invoked in this environment.
   parsing and validation for gate selection, the fixed-path task-context
   reader used by finding review, and deterministic participant-report
   rendering, canonical hashing, safe path derivation, and fail-closed
-  front-matter parsing (`review_report.py`) and the narrow `promotion.py`
-  archive/move owner. Except for that promotion move owner, the `tasks`
+  front-matter parsing (`review_report.py`), the narrow `promotion.py`
+  archive/move owner, and the read-only strict-v2 `past_search.py` scan
+  owner for past-task search. Except for that promotion move owner, the `tasks`
   module itself does not write task files; the engine `sign_task` use case
   reuses its pure signing/serialization core and owns controlled creation
   through the bounded writer, the engine participant-submission use case
-  owns report persistence through that same writer, and the engine
-  `promote_task` use case delegates archiving to `tasks/promotion.py`.
+  owns report persistence through that same writer, the engine
+  `promote_task` use case delegates archiving to `tasks/promotion.py`, and
+  the engine `search_past_tasks` use case delegates the archive scan to
+  `tasks/past_search.py`.
 - `decider` owns the configured typed Ollaya and Jev clients and service
   boundary for sequential catalog-question execution and batched keyed-choice
   decisions (`decide_many`/`answer_many`). The Jev adapter owns TypeSafe

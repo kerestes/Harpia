@@ -21,6 +21,7 @@ from .requests import (
     ResolveReviewerModelsRequest,
     ResumeFindingsRequest,
     ReviewFindingsRequest,
+    SearchPastTasksRequest,
     SearchSkillsRequest,
     SelectGatesRequest,
     SignTaskRequest,
@@ -38,6 +39,7 @@ from .use_cases.reconcile_instances import reconcile_instances
 from .use_cases.resolve_reviewer_models import resolve_reviewer_models
 from .use_cases.resume_findings import resume_findings
 from .use_cases.review_findings import review_findings
+from .use_cases.search_past_tasks import search_past_tasks
 from .use_cases.select_gates import select_gates
 from .use_cases.sign_task import finalize_task, sign_task
 
@@ -71,6 +73,8 @@ def dispatch(
         return resolve_reviewer_models(request)
     if isinstance(request, ResumeFindingsRequest):
         return resume_findings(request)
+    if isinstance(request, SearchPastTasksRequest):
+        return search_past_tasks(request, service=service)
     if isinstance(request, SignTaskRequest):
         return sign_task(request)
     if isinstance(request, PromoteTaskRequest):

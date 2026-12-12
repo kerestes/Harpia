@@ -103,6 +103,17 @@ class ResumeFindingsInput:
 
 
 @dataclass(frozen=True)
+class SearchPastTasksInput:
+    """Instance directory, standalone question, and required keywords."""
+
+    directory: str
+    question: str
+    keywords: list[str]
+    limit: int = 10
+    offset: int = 0
+
+
+@dataclass(frozen=True)
 class PromoteTaskInput:
     """Declared finalization and optional lookup supplied to promote_task."""
 

@@ -243,6 +243,23 @@ class ResumeFindingsRequest:
 
 
 @dataclass(frozen=True)
+class SearchPastTasksRequest:
+    """Instance-bound past-task search with required keywords and paging.
+
+    ``question`` is the caller's specific standalone question about the
+    past corpus; ``keywords`` are required normalized terms.  Validation
+    lives in the search use case (and the MCP translator), following the
+    existing request patterns.
+    """
+
+    directory: Path
+    question: str
+    keywords: tuple[str, ...]
+    limit: int = 10
+    offset: int = 0
+
+
+@dataclass(frozen=True)
 class PromoteTaskRequest:
     """Declared finalization for archiving the exact instance's signed task.
 

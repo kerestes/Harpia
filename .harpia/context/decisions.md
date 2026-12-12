@@ -444,7 +444,9 @@
   and `accepted_findings`; explicit operator bypasses and corrective-cycle
   lifecycle events are structured in the task body, outside the signed
   header. Neither the pure core nor the writing use case validates or
-  indexes those events; a future history-search contract is separate work.
+  structurally indexes those events; `search_past_tasks` (card 010, below)
+  keyword-searches archived bodies locally as plain text but does not
+  structurally index lifecycle events.
 - Card 006 local MCP contracts (operator decisions Q1–Q7, 2026-12-10):
   Q1 — `sign_task` gains boolean `overwrite` (default false), option 2:
   refusal remains the default and `overwrite=true` is the consented path;
@@ -488,10 +490,13 @@
   validated against the canonical registry (Q6) and resolved
   `family_id`/`instance_id`/`resolved_root` disclosed on selected and
   pending results. `yes` selects a gate, `no` omits it, and `unclear` is treated as yes
-  and requires operator confirmation; definite results launch with only yes
-  gates, while pending outcomes require manual handling and never mean all or
-  no gates. Keep the mandatory independent reviewer pair and final context
-  review outside optional gate selection. No probability threshold or automated
+  (included in the suggested set). Launch follows the two-gate rule: at most
+  two suggested gates launch without another confirmation; more than two
+  stop for the operator to choose launching all or a subset, without ranking
+  or recommending any subset. Pending outcomes require manual handling and
+  never mean all or no gates. Keep the mandatory independent reviewer pair
+  and final context review outside optional gate selection. No probability
+  threshold or automated
   live provider call is approved. The operator approved promotion of the
   corrective task with six residual findings accepted, not corrected: the
   conflicting task README
@@ -801,6 +806,42 @@
   TOCTOU snapshot recheck, and test-evidence strengthening) are deferred
   to card 011 closure or the next archive-touching change and are not
   described as corrected; see `current_state.md`.
+- Card 010 `search_past_tasks` (operator decisions, 2026-12-11, superseding
+  the future card's optional-keyword, metadata-only, cross-instance, and
+  return-all premises): the read-only MCP/engine operation is instance-bound
+  to the exact resolved instance only — no family/sibling expansion and no
+  coordination-index read or write. Keywords are required and never
+  optional; retrieval is pure-Python, non-recursive, full-text grep over
+  only the direct `.md` children of that instance's `.harpia/tasks/past/`
+  (no shell/grep command), with no retrocompatibility: only strict
+  version-2 parseable archives are eligible, and legacy/BOM/malformed/
+  symlinked/non-regular/unreadable files are skipped with a disclosed count.
+  Ordering is by match tier first (`header_keywords`, then other header
+  fields, then body only), then decider relevance precision. The decider
+  receives only compact header metadata — never task bodies — in bounded
+  lots of 20 over an evaluated window of 200 candidates per call; any
+  provider/service/malformed failure degrades the whole window to
+  deterministic keyword order labelled `decider_unavailable` with null
+  relevance fields, and only `relevant` candidates are rankable in decider
+  mode. Results are paginated with `limit`/`offset` (default page 10,
+  maximum `limit` 50) instead of returning everything; matches beyond the
+  200-candidate window are unreachable by pagination in v1 and are disclosed
+  via counts/`truncated_evaluated`, and pagination is stateless
+  (re-evaluated per call). The bytes presence phase folds case for ASCII
+  only, so a rare all-caps accented term can be missed there while exact
+  Unicode counting applies to matched files. No signed current task is
+  required, no database/persisted index/cache/cursor exists, and the
+  operation writes nothing. Architect guidance is one conditional
+  "Past-task search" section outside the numbered canonical cycle:
+  deliberate, non-routine use only when a concrete question about prior work
+  exists (never automatic per cycle, never discouraged when such a need
+  exists), preferring this tool over manually searching `past/`, with
+  required keywords and a specific standalone question. The operator
+  approved this cycle as-is with the residual findings recorded under
+  Accepted residual risks below accepted, not resolved. Ported onto
+  current main in `HARPIA-SEARCH-PAST-TASKS-014`, reconciled with the
+  reviewer-model resolver and specific-13 gate palette, without changing
+  these decisions or the accepted residuals.
 - Use Harpia's `SecretStore` protocol and protected local-file adapter for
   runtime credential lookup and installer enrollment; do not read credentials
   from the process environment, require D-Bus/keyring, or fall back to
@@ -1232,13 +1273,36 @@
   verified resolving via venv and live MCP `select_gates` (derived instance
   `inst_fcdde3ecbb114856b2296cc61e4cd3e6` under the `harpia` family, per the
   task record).
+- Card 010 `search_past_tasks` was approved as-is by the operator with
+  accepted residual findings, none described as corrected or resolved:
+  Medium `HARPIA-SEARCH-PAST-TASKS-010-TOCTOU-001` (scan `lstat()` then
+  `read_bytes()` by pathname, `resolve()` after reading; a concurrent
+  symlink replacement can read/send metadata for an out-of-instance file and
+  return an external `archive_path` — no descriptor-relative no-follow open
+  or stable-tree precondition enforced), Low
+  `HARPIA-SEARCH-PAST-TASKS-010-PROMPT-INJECTION-002` (crafted archived
+  header free-form metadata JSON-serialized into the decider prompt with
+  only an "untrusted data" disclaimer can steer relevance/ranking), Low
+  `QA-010-001` (relevance probabilities validated finite/numeric but not
+  range-checked to 0..1, so a non-conforming decider's out-of-range values
+  drive ordering instead of `decider_unavailable` fallback; shipped
+  Ollaya/Jev clients enforce 0..1 upstream), and Informational `QA-010-002`
+  (shipped tests do not distinguish whole-window multi-lot fallback or
+  window-external `keyword_match_counts`; supplemental probes verified
+  current behavior — regression-blindness only). The initial `reviewer`
+  report for the card-010 cycle was skipped/incomplete by explicit operator
+  direction (registry model unavailable; substitutes were not authorized)
+  and is an accepted evidence limitation, not a pass. The inherent
+  limitations in the card-010 decision above (200-candidate reachability,
+  ASCII-only presence phase, stateless re-evaluation) are disclosed scope
+  limits, not corrected findings.
 
 ## Open
 
 - The architectural migration remains in progress under the temporary
   `architectural_migration.md` until its card-011 closure; the sequence now
-  stands after card 009, with card 008 skipped by operator decision
-  (2026-12-11, deferred) and cards 010–011 remaining. Cards 001–003, the
+  stands after card 010, with card 008 skipped by operator decision
+  (2026-12-11, deferred) and card 011 remaining. Cards 001–003, the
   004-equivalent work, card 005, and card 006 implement local identity under
   the rootless derivation-graph model, the schema-version-2 central
   coordination index in `config` (edges and `created_at` snapshots),
@@ -1257,8 +1321,11 @@
   persistence, no session/expected-participant registry; see the card-007
   decision above), and card 009 `promote_task` (no participant validation,
   no central-index interaction, header-date archive naming; see the
-  card-009 decision above). Past-task search remains future work (card
-  010). Decisions still listed there as open inside their cards remain
+  card-009 decision above), and card 010 `search_past_tasks` (instance-only
+  strict-v2 full-text retrieval, required keywords, tiered ranking in
+  decider lots of 20 over a 200-candidate window, `limit`/`offset`
+  pagination, `decider_unavailable` fallback; see the card-010 decision
+  above). Decisions still listed there as open inside their cards remain
   unresolved.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.

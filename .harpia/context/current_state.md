@@ -254,8 +254,8 @@ materialization path are implemented separately from initialization.
   role). Creation flows are derivation-aware (see below); the engine
   `sign_task` use case now creates the exact instance's `current.md`
   header-only file (see below). Participant findings persistence,
-  `resume_findings`, and `promote_task` are implemented (see below);
-  past-task search is not implemented.
+  `resume_findings`, `promote_task`, and past-task search are implemented
+  (see below).
 - `src/harpia/config/coordination_index.py` implements the strict
   schema-version-2 best-effort central coordination index primitives, with
   its durable path `coordination_index_path()` in `paths.py` returning
@@ -770,6 +770,57 @@ materialization path are implemented separately from initialization.
   `tests/test_task_archive.py` and `tests/test_mcp_promote_task.py`; the
   architect-recorded complete suite for the frozen tree was
   `.venv/bin/python -m pytest -q` exit 0, 1283 passed.
+- MCP `search_past_tasks(directory, question, keywords, limit=10, offset=0)`
+  is an implemented read-only, instance-bound engine operation. It resolves
+  the exact local instance (no family/sibling expansion, no coordination-index
+  read, and no signed current task required) and delegates the scan to the
+  read owner `src/harpia/tasks/past_search.py`: pure-Python, non-recursive
+  keyword search over only the direct `.md` children of that instance's
+  `.harpia/tasks/past/` in name order (`past/findings/` and nested files are
+  excluded by construction; no shell/grep is used). Only strict version-2
+  parseable archives are eligible — legacy, BOM-prefixed, malformed,
+  symlinked, non-regular, or unreadable files are skipped and counted in
+  `skipped_count`, with no retrocompatibility; an absent `past/` yields an
+  explicit empty result, while an existing unsafe `past` chain (symlinked or
+  non-directory component) fails closed with a sanitized error. Keywords are
+  required (non-empty, non-blank, normalized by strip+casefold with
+  order-preserving dedupe) and `question` must be non-blank; `limit` is a true
+  int in 1..50 and `offset` a true int >= 0, validated before any scan or
+  decider call. Retrieval is full-text locally in two phases — a lowered-bytes
+  presence phase, then exact casefolded occurrence counting on matched files
+  only — with tiers `header_keywords` (keyword in a header `keywords` entry),
+  `header` (keyword in raw header text), then `body` (body only), and
+  deterministic evaluation order of tier asc, distinct matched keywords desc,
+  total occurrences desc, header date desc, `task_id` asc, archive path asc.
+  The engine use case (`src/harpia/engine/use_cases/search_past_tasks.py`,
+  dispatched with an optional `DecisionService`) evaluates at most the first
+  200 candidates in that order (`truncated_evaluated` disclosed when matches
+  exceed the window) in decider lots of 20 through the existing
+  `answer_many` boundary, one keyed `relevant`/`unclear`/`irrelevant`
+  question per candidate against the stripped standalone question; only
+  compact header metadata is sent, labelled untrusted data, never body text.
+  Answers are strictly validated (exact key set, valid choices, finite
+  probabilities containing `relevant`); any service-creation, decider,
+  malformed, or incomplete failure degrades the whole window to deterministic
+  keyword order labelled `decider_unavailable` with null relevance fields and
+  no semantic claim. In decider mode only `relevant` candidates are returned,
+  ordered tier asc, relevance probability desc, then the deterministic
+  tie-breaks; pagination slices the ordered set at `[offset:offset+limit]`
+  and re-evaluates statelessly on every call. The result carries resolved
+  identity, `scope_applied: "instance"`, diagnostics, per-keyword
+  `keyword_match_counts`, scanned/skipped/matched/evaluated/relevant/returned
+  counts, `truncated_evaluated`, `has_more`/`next_offset`, and per-hit header
+  fields with `match_tier`, `matched_keywords`, `total_occurrences`,
+  `rank_mode` (`decider`|`keyword`), and relevance fields. The thin MCP
+  adapter publishes a closed output schema and sanitizes errors as
+  `ToolError`s; `libraries/agents/architect.md` carries conditional,
+  deliberate, non-routine architect guidance for its use outside the
+  canonical cycle, and its Command recognition table names
+  `search_past_tasks` among the MCP operations that row triggers. Covered
+  by `tests/test_search_past_tasks.py` and
+  `tests/test_mcp_search_past_tasks.py`; the architect-recorded evidence for
+  this tree's post-port freeze is a 163-test perimeter subset pass and the
+  complete suite `.venv/bin/python -m pytest -q` exit 0, 1444 passed.
 - MCP exposes `harpia_status`, a thin project-independent `decide_stack` tool
   accepting only `description`, a thin argument-free `list_stack_catalog`
   tool, and a thin `check_stack_compatibility` tool accepting only `category`
@@ -834,8 +885,12 @@ materialization path are implemented separately from initialization.
   to header-only state and never fail or pend selection. Only that fixed file
   is read; the task body is never sent and there is no redaction of the
   objectives content itself. Definite `yes` gates are suggested, `no` gates
-  are omitted, and `unclear` gates are included with operator confirmation
-  required; provider and setup failures return a manual-pending result. An
+  are omitted, and `unclear` gates are included in the suggested set.
+  Launch follows the architect contract's two-gate rule: at most two
+  suggested gates (`yes`, plus `unclear` when present) launch without
+  another confirmation; more than two stop for the operator to choose
+  launching all or a subset, without ranking or recommending any subset.
+  Provider and setup failures return a manual-pending result. An
   empty available-gate list is a valid empty selection. Mixed valid and
   invalid gate IDs are still filtered rather than rejected, so a valid ID can
   reach the configured provider alongside an invalid one.
@@ -880,8 +935,9 @@ materialization path are implemented separately from initialization.
   rejected above 4096 UTF-8 bytes. Version-2 headers omit the unused
   `corrective_loop_subject` field. Task templates provide a structured
   lifecycle-event block for corrective cycles and operator bypasses; neither
-  the pure core nor the writing use case validates or indexes these body
-  events, and no history-search MCP tool exists.
+  the pure core nor the writing use case validates or structurally indexes
+  these body events. `search_past_tasks` keyword-searches archived bodies
+  locally as plain text but does not structurally index lifecycle events.
 - The corrected finding-review state is covered by the focused engine/MCP
   participant and resume tests (`tests/test_review_findings.py`,
   `tests/test_mcp_review_findings.py`, `tests/test_resume_findings.py`,
@@ -1348,6 +1404,34 @@ materialization path are implemented separately from initialization.
   derivation, lookup finalization comparison, destination-bundle
   classification hygiene, error-state text, TOCTOU snapshot recheck, and
   test-evidence strengthening.
+- Card 010 `search_past_tasks` accepted residual findings (operator-approved
+  as-is; none described as corrected or resolved): Medium
+  `HARPIA-SEARCH-PAST-TASKS-010-TOCTOU-001` — the scan does `lstat()` then
+  `read_bytes()` by pathname and `resolve()` after reading, so a concurrent
+  symlink replacement can make search read an out-of-instance file, send its
+  metadata to the decider, and return an external `archive_path`; no
+  descriptor-relative no-follow open or stable-tree precondition is enforced.
+  Low `HARPIA-SEARCH-PAST-TASKS-010-PROMPT-INJECTION-002` — archived header
+  free-form metadata is JSON-serialized into the decider prompt with only an
+  "untrusted data" disclaimer, so a crafted header can steer
+  relevance/ranking. Low `QA-010-001` — relevance probabilities are validated
+  numeric/non-bool/finite but not range-checked to 0..1, so a non-conforming
+  decider returning e.g. 5.0/-0.5 drives ordering instead of degrading
+  (shipped Ollaya/Jev clients enforce 0..1 upstream). Informational
+  `QA-010-002` — shipped tests do not distinguish whole-window multi-lot
+  fallback or window-external `keyword_match_counts` (supplemental probes
+  verified current behavior; regression-blindness only). The initial
+  `reviewer` report for the card-010 cycle was skipped/incomplete by
+  explicit operator direction and is recorded as an accepted evidence
+  limitation, not a pass. Inherent disclosed limitations (not findings):
+  matches beyond the 200-candidate evaluated window are unreachable by
+  pagination in v1; the
+  bytes presence phase folds case for ASCII only, so a rare all-caps accented
+  term can be missed in phase 1 while exact Unicode counting applies to
+  matched files; pagination is stateless and re-evaluates the window on every
+  call; decider repeatability was measured once on Jev with synthetic
+  metadata (20/20 repeat agreement), and Ollaya is covered only through the
+  same boundary with fakes.
 
 - `MCP-SERIALIZATION-MEDIUM-002R` is registered as open backlog card
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`: FastMCP can still expose framework

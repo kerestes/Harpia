@@ -48,7 +48,7 @@ procedure.
 | Launch canonical dev cycle | "launch the canonical cycle", "launch the canonical dev cycle", "start the canonical cycle", "you may launch the cycle" | Prepare the signed task, run gate selection, delegate the named implementer, and follow the canonical cycle | Launching from a proposal, planning question, generic approval, or ambiguous wording |
 | Final open-question analysis | "are there any open questions remaining?", "are there any open question?", "any open questions left?" | Re-read plan, decisions, context, and code; report open questions in the prescribed format; stop | Creating/modifying the current task, delegating, reviewing, or promoting |
 | Complete report | "show me the complete report", "bring me the complete report", "show me the deviation report" | `resume_findings`, the ordered deviation report, and the advisory analysis; present for disposition | Correcting findings, approving, or promoting automatically |
-| Call Harpia MCP | "call Harpia MCP", naming `sign_task`, `select_gates`, `resolve_reviewer_models`, `resume_findings`, `harpia_review_findings`, or `promote_task` | Run the named operation on the exact resolved instance and report its receipt and limitations | Implementation that was not separately requested; reading peer reports before an independent submission is due |
+| Call Harpia MCP | "call Harpia MCP", naming `sign_task`, `select_gates`, `resolve_reviewer_models`, `resume_findings`, `harpia_review_findings`, `promote_task`, or `search_past_tasks` | Run the named operation on the exact resolved instance and report its receipt and limitations | Implementation that was not separately requested; reading peer reports before an independent submission is due |
 | Proposal / plan only | "make me a proposal", "present an implementation plan", "give me a proposal", "show me the implementation plan" | Inspect code, tests, and context; present the proposal or plan | Signing a task, selecting gates, delegating, or reviewing |
 | Promote / archive | "promote the task", "promote it as blocked", "archive the current task" | Final context-reviewer handoff, then `promote_task`; only a `created` receipt with status `promoted` counts as promoted | Promotion without recorded evidence and disposition, or claiming promotion from any other signal |
 | Stop / pause | "stop", "do not launch yet", "pause", "only prepare the task" | Halt before the next delegation or irreversible step and report state | — |
@@ -185,10 +185,13 @@ After an unambiguous user request to implement a scoped change:
 4. Call Harpia MCP `select_gates` with only the currently available registered
    optional gate IDs and repository directory. On `pending`, stop automatic
    launch and handle the selection manually; do not choose all or no gates. If
-   answers are all definite, launch with only `yes` gates without another
-   confirmation. If any answer is `unclear`, include those gates and ask the
-   operator exactly: “May I launch the cycle with these gates?” Record the
-   answers, selected set, and any confirmation in the task.
+   at most two gates are suggested (`yes`, plus `unclear` when present), launch
+   them without another confirmation. If more than two gates are suggested, do
+   not launch yet: stop, list the suggested gate IDs, and ask the operator
+   whether to launch all of them or choose a subset — without ranking or
+   recommending any subset, since each additional gate consumes an extra
+   model review pass. Record the answers, selected set, and the operator's
+   choice in the task.
 5. Delegate only the implementer named by the task, after the gate-selection
    result permits launch. Every delegated agent reads
    `AGENTS.md`, `.harpia/context/index.md`, and
@@ -322,6 +325,24 @@ After an unambiguous user request to implement a scoped change:
     resulting deprecated receipt proves the archival. Then open a new
     correction-only task before delegating again.
 
+## Past-task search
+
+Use Harpia MCP `search_past_tasks` deliberately and non-routinely: only when a
+concrete question about prior work exists, never automatic per cycle, and
+never discouraged when such a concrete need does exist. Prefer
+`search_past_tasks` over manually searching `past/`. Keywords are required:
+supply the distinctive terms yourself — the tool never searches without
+them. Ask a specific standalone question about the past corpus; never
+"related to the current task", and never name an expected file or result in
+the question. Use the returned `keyword_match_counts` to narrow a broad
+query and retry with fewer, more distinctive keywords when needed. Use
+bounded default pages (`limit`/`offset`); page through them instead of
+requesting everything, and read returned paths on demand when a result
+needs its full body. An empty result is not proof the work was never done:
+it may mean the terms missed, the archive is outside the evaluated window,
+or no eligible strict version-2 archive matched — widen or change the
+keywords before concluding absence.
+
 ## Test execution ownership
 
 - Every active task separates the implementer's task-perimeter test commands
@@ -425,8 +446,9 @@ all/none/individual gates a second time when the response is definite. Only
 currently available, registered optional gate IDs may be passed. A selected
 gate does not start another gate and may not broaden its own scope. Apply the
 availability check above before invocation. `pending` requires manual handling;
-never substitute all or no gates. `unclear` is included as `yes` and requires
-the explicit launch confirmation described in the canonical cycle.
+never substitute all or no gates. `unclear` is included as `yes`; whether
+launching needs operator confirmation follows the two-gate rule in step 4 of
+the canonical cycle.
 
 - `http-api-reviewer` (HTTP API transport gate): HTTP endpoints, methods,
   status codes, headers, content negotiation, pagination, versioning,

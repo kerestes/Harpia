@@ -19,6 +19,7 @@ from harpia.engine.requests import (
     ResumeFindingsRequest,
     ReviewFinding,
     ReviewFindingsRequest,
+    SearchPastTasksRequest,
     SearchSkillsRequest,
     SelectGatesRequest,
     SignTaskRequest,
@@ -43,6 +44,7 @@ from .contracts import (
     ResolveReviewerModelsInput,
     ResumeFindingsInput,
     ReviewFindingsInput,
+    SearchPastTasksInput,
     SearchSkillsInput,
     SelectGatesInput,
     SignTaskInput,
@@ -748,6 +750,108 @@ def resume_findings_payload(result: object) -> dict[str, Any]:
                 ],
             }
             for participant in result.participants
+        ],
+    }
+
+
+def to_search_past_tasks_request(
+    arguments: SearchPastTasksInput,
+) -> SearchPastTasksRequest:
+    """Translate past-task search arguments, rejecting invalid input early.
+
+    Keywords are required, normalized by strip+casefold with
+    order-preserving dedupe.  ``limit`` must be a true int in 1..50 and
+    ``offset`` a true int >= 0; booleans are not accepted as integers.
+    """
+
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    if not isinstance(arguments.question, str) or not arguments.question.strip():
+        raise ValueError("question must not be blank")
+    keywords = arguments.keywords
+    if (
+        keywords is None
+        or isinstance(keywords, (str, bytes))
+        or not isinstance(keywords, (list, tuple))
+        or not keywords
+    ):
+        raise ValueError("keywords must not be empty")
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for keyword in keywords:
+        if not isinstance(keyword, str) or not keyword.strip():
+            raise ValueError("keywords must not contain blank values")
+        folded = keyword.strip().casefold()
+        if folded not in seen:
+            seen.add(folded)
+            normalized.append(folded)
+    if not normalized:
+        raise ValueError("keywords must not be empty")
+    limit = arguments.limit
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("limit must be an integer in 1..50")
+    offset = arguments.offset
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset must be a non-negative integer")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    return SearchPastTasksRequest(
+        directory=directory,
+        question=arguments.question,
+        keywords=tuple(normalized),
+        limit=limit,
+        offset=offset,
+    )
+
+
+def search_past_tasks_payload(result: object) -> dict[str, Any]:
+    """Present a bounded, tier-ordered page of past-task search results."""
+
+    from harpia.engine.use_cases.search_past_tasks import SearchPastTasksResult
+
+    if not isinstance(result, SearchPastTasksResult):
+        raise ValueError("unexpected past-task search result")
+    return {
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root),
+        "scope_applied": result.scope_applied,
+        "diagnostics": list(result.diagnostics),
+        "keyword_match_counts": dict(result.keyword_match_counts),
+        "scanned_count": result.scanned_count,
+        "skipped_count": result.skipped_count,
+        "matched_count": result.matched_count,
+        "evaluated_count": result.evaluated_count,
+        "relevant_count": result.relevant_count,
+        "returned_count": result.returned_count,
+        "truncated_evaluated": result.truncated_evaluated,
+        "has_more": result.has_more,
+        "next_offset": result.next_offset,
+        "results": [
+            {
+                "rank": item.rank,
+                "task_id": item.task_id,
+                "date": item.date,
+                "status": item.status,
+                "module": item.module,
+                "objective": item.objective,
+                "scope_summary": item.scope_summary,
+                "keywords": list(item.keywords),
+                "result_summary": item.result_summary,
+                "verification_summary": item.verification_summary,
+                "family_id": item.family_id,
+                "instance_id": item.instance_id,
+                "archive_path": str(item.archive_path),
+                "match_tier": item.match_tier,
+                "matched_keywords": list(item.matched_keywords),
+                "total_occurrences": item.total_occurrences,
+                "rank_mode": item.rank_mode,
+                "relevance_choice": item.relevance_choice,
+                "relevance_probability": item.relevance_probability,
+            }
+            for item in result.results
         ],
     }
 
