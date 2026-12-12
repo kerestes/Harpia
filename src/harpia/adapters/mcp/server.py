@@ -571,7 +571,13 @@ _RESOLVE_REVIEWER_MODELS_OUTPUT_SCHEMA: dict[str, Any] = {
                     "materialized_model": {"type": ["string", "null"]},
                     "materialized_status": {
                         "type": "string",
-                        "enum": ["matched", "drifted", "absent", "unparseable"],
+                        "enum": [
+                            "matched",
+                            "drifted",
+                            "model_absent",
+                            "absent",
+                            "unparseable",
+                        ],
                     },
                 },
                 "required": [
@@ -943,8 +949,9 @@ def resolve_reviewer_models(directory: str) -> dict[str, Any]:
     most two apply only when the project declares none. One resolved model
     is shared by both reviewers; no source yields explicit ``none``
     semantics in both slots. Each slot also reports its native materialized
-    file as matched, drifted, absent, or unparseable against the live
-    resolution; materialized fields are generated evidence only. This tool
+    file as matched, drifted, model_absent, absent, or unparseable against
+    the live resolution; a parseable model-less file is decoupled evidence,
+    not drift. Materialized fields are generated evidence only. This tool
     writes nothing and launches no reviewer.
     """
     try:

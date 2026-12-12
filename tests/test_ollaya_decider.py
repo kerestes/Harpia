@@ -369,12 +369,12 @@ def test_multi_choice_decision_validates_exact_answer_set() -> None:
                 "model": "model-x",
                 "state_truncated": False,
                 "answers": {
-                    "qa-engineer": {
+                    "qa-regression-reviewer": {
                         "type": "choice",
                         "choice": "yes",
                         "probabilities": answer_probabilities,
                     },
-                    "mcp-specialist": {
+                    "mcp-protocol-reviewer": {
                         "type": "choice",
                         "choice": "unclear",
                         "probabilities": answer_probabilities,
@@ -387,21 +387,27 @@ def test_multi_choice_decision_validates_exact_answer_set() -> None:
         OllayaConfig("https://configured.example", "model-x", 2.5), transport
     )
     result = c.decide_many(
-        questions={"qa-engineer": "Need QA?", "mcp-specialist": "Need MCP?"},
+        questions={
+            "qa-regression-reviewer": "Need QA?",
+            "mcp-protocol-reviewer": "Need MCP?",
+        },
         options=[
             {"id": answer, "label": answer, "description": answer} for answer in answers
         ],
         state="signed-header",
     )
     assert {key: item.choice for key, item in result.answers.items()} == {
-        "qa-engineer": "yes",
-        "mcp-specialist": "unclear",
+        "qa-regression-reviewer": "yes",
+        "mcp-protocol-reviewer": "unclear",
     }
     assert transport.calls[0][1]["state"] == "signed-header"
     assert transport.calls[0][0] == "https://configured.example/api/decide"
     assert transport.calls[0][2] == 2.5
     assert transport.calls[0][1]["model"] == "model-x"
-    assert set(transport.calls[0][1]["questions"]) == {"qa-engineer", "mcp-specialist"}
+    assert set(transport.calls[0][1]["questions"]) == {
+        "qa-regression-reviewer",
+        "mcp-protocol-reviewer",
+    }
 
 
 def test_multi_choice_rejects_malformed_answers_and_truncated_state() -> None:
@@ -409,14 +415,14 @@ def test_multi_choice_rejects_malformed_answers_and_truncated_state() -> None:
         {"id": value, "label": value, "description": value}
         for value in ("yes", "no", "unclear")
     ]
-    questions = {"qa-engineer": "Need QA?"}
+    questions = {"qa-regression-reviewer": "Need QA?"}
     responses = [
         {"model": "model-x", "state_truncated": False, "answers": {}},
         {
             "model": "model-x",
             "state_truncated": False,
             "answers": {
-                "qa-engineer": {
+                "qa-regression-reviewer": {
                     "type": "choice",
                     "choice": "other",
                     "probabilities": {"yes": 1.0},
@@ -427,7 +433,7 @@ def test_multi_choice_rejects_malformed_answers_and_truncated_state() -> None:
             "model": "model-x",
             "state_truncated": True,
             "answers": {
-                "qa-engineer": {
+                "qa-regression-reviewer": {
                     "type": "choice",
                     "choice": "yes",
                     "probabilities": {"yes": 1.0},
@@ -438,7 +444,7 @@ def test_multi_choice_rejects_malformed_answers_and_truncated_state() -> None:
             "model": "model-x",
             "state_truncated": "false",
             "answers": {
-                "qa-engineer": {
+                "qa-regression-reviewer": {
                     "type": "choice",
                     "choice": "yes",
                     "probabilities": {"yes": 1.0},

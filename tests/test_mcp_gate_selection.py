@@ -20,8 +20,8 @@ async def test_mcp_select_gates_translates_and_returns_declared_shape(
         seen.append(request)
         return GateSelectionResult(
             "selected",
-            {"qa-engineer": "yes"},
-            ("qa-engineer",),
+            {"qa-regression-reviewer": "yes"},
+            ("qa-regression-reviewer",),
             (),
             False,
             "fam_0123456789abcdef0123456789abcdef",
@@ -33,13 +33,16 @@ async def test_mcp_select_gates_translates_and_returns_declared_shape(
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "select_gates",
-            {"available_gate_ids": ["qa-engineer"], "directory": "~/project"},
+            {
+                "available_gate_ids": ["qa-regression-reviewer"],
+                "directory": "~/project",
+            },
         )
-    assert seen[0].available_gate_ids == ("qa-engineer",)
+    assert seen[0].available_gate_ids == ("qa-regression-reviewer",)
     assert result.data == {
         "status": "selected",
-        "answers": {"qa-engineer": "yes"},
-        "suggested_gates": ["qa-engineer"],
+        "answers": {"qa-regression-reviewer": "yes"},
+        "suggested_gates": ["qa-regression-reviewer"],
         "unclear_gates": [],
         "operator_confirmation_required": False,
         "family_id": "fam_0123456789abcdef0123456789abcdef",
@@ -63,6 +66,9 @@ async def test_mcp_gate_selection_sanitizes_dispatch_failure(
         ) as error:
             await client.call_tool(
                 "select_gates",
-                {"available_gate_ids": ["qa-engineer"], "directory": "/tmp/repo"},
+                {
+                    "available_gate_ids": ["qa-regression-reviewer"],
+                    "directory": "/tmp/repo",
+                },
             )
     assert "secret" not in str(error.value)

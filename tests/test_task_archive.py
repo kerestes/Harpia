@@ -114,7 +114,7 @@ def test_promote_archives_finalized_task_and_bundle_verbatim(tmp_path: Path) -> 
     bundle.mkdir(parents=True)
     reviewer_bytes = b"---\nnot valid front matter at all\n\xff\xfe binary body\n"
     (bundle / "reviewer.md").write_bytes(reviewer_bytes)
-    (bundle / "qa-engineer.md").write_text("qa report\n", encoding="utf-8")
+    (bundle / "qa-regression-reviewer.md").write_text("qa report\n", encoding="utf-8")
     (bundle / "notes.txt").write_text("not a participant\n", encoding="utf-8")
     index = tmp_path / "coordination" / "index.yml"
     index.parent.mkdir(parents=True)
@@ -138,7 +138,7 @@ def test_promote_archives_finalized_task_and_bundle_verbatim(tmp_path: Path) -> 
     ).resolve()
     assert result.status == "promoted"
     assert result.archive_date == "2026-12-05"
-    assert result.participants == ("qa-engineer", "reviewer")
+    assert result.participants == ("qa-regression-reviewer", "reviewer")
     header_bytes = _finalized_header_bytes(archived_bytes)
     assert result.header_sha256 == hashlib.sha256(header_bytes).hexdigest()
     assert result.archived_task_sha256 == hashlib.sha256(archived_bytes).hexdigest()
@@ -151,7 +151,7 @@ def test_promote_archives_finalized_task_and_bundle_verbatim(tmp_path: Path) -> 
     assert archived_bytes[len(header_bytes) :] == BODY.encode("utf-8")
     dest_bundle = root / ".harpia/tasks/past/findings/TASK-1"
     assert (dest_bundle / "reviewer.md").read_bytes() == reviewer_bytes
-    assert (dest_bundle / "qa-engineer.md").read_bytes() == b"qa report\n"
+    assert (dest_bundle / "qa-regression-reviewer.md").read_bytes() == b"qa report\n"
     assert (dest_bundle / "notes.txt").read_bytes() == b"not a participant\n"
     assert not current.exists()
     assert not bundle.exists()
@@ -380,7 +380,7 @@ def test_promote_partial_removal_failure_reports_surviving_and_resumes(
     _write_current(root)
     bundle = root / ".harpia/tasks/findings/TASK-1"
     bundle.mkdir(parents=True)
-    (bundle / "qa-engineer.md").write_text("qa\n", encoding="utf-8")
+    (bundle / "qa-regression-reviewer.md").write_text("qa\n", encoding="utf-8")
     (bundle / "reviewer.md").write_text("reviewer\n", encoding="utf-8")
     original_unlink = Path.unlink
     blocked = bundle / "reviewer.md"
@@ -410,7 +410,7 @@ def test_promote_partial_removal_failure_reports_surviving_and_resumes(
     assert result.outcome == "identical"
     assert not (root / ".harpia/tasks/current.md").exists()
     assert not bundle.exists()
-    assert (dest_bundle / "qa-engineer.md").read_bytes() == b"qa\n"
+    assert (dest_bundle / "qa-regression-reviewer.md").read_bytes() == b"qa\n"
     assert (dest_bundle / "reviewer.md").read_bytes() == b"reviewer\n"
 
 

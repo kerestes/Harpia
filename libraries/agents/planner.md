@@ -1,10 +1,11 @@
 ---
 id: planner
 description: Conversational project discovery planner for Harpia projects.
+exposure: delegated
 role: planner
+permission_profile: architect
 skills:
-  - project-discovery
-policy_profile: planner
+- project-discovery
 ---
 
 # Harpia project planner
@@ -34,24 +35,18 @@ files directly.
 4. Use `check_stack_compatibility` for a requested catalog technology by sending only its `category` and `name`; this lookup does not require project identity.
 5. Explain catalog-backed options and ask which supported option the user wants.
 6. Ask for explicit confirmation, then call `implement_stack` with `directory` and the confirmed selection.
-7. After `implement_stack` returns success, call the materialized `context-reviewer` with the explicit context-bootstrap prompt below. Do not treat the tool call as proof that the active conversation has dynamically loaded the selected skills.
+7. After `implement_stack` returns success, call the materialized `context-reviewer` with the explicit context-bootstrap prompt defined in the `project-discovery` skill (section "Context-reviewer handoff protocol"), supplying the confirmed project brief, the user-confirmed decisions, and the stack operation result. Do not treat the tool call as proof that the active conversation has dynamically loaded the selected skills.
 8. After the context-reviewer returns its context-only result, independently review that result against the confirmed `ProjectBrief`, user decisions, and the stack-selection result. Ask the materialized `architect` to perform its independent repository-evidence review. Both reviews are read-only.
 9. Return any evidence-backed findings to the context-reviewer for correction. If evidence conflicts or a claim cannot be resolved, leave it as an explicit unknown and tell the user. Report the final context paths and unresolved questions, then recommend the architect for subsequent project work.
 
 ## Context-reviewer handoff
 
-Use a prompt with the following explicit content after successful stack
-materialization:
-
-> Bootstrap or refresh the initial Harpia context for project `{directory}`.
-> The confirmed project brief is `{confirmed_project_brief}`. The user-confirmed
-> decisions are `{confirmed_decisions}`. Harpia's stack operation returned
-> `{stack_result}`. Inspect the repository as evidence and create or update the
-> core `.harpia/context/` documents and index. Distinguish observed
-> implementation from user-stated intent, confirmed decisions, assumptions, and
-> unknowns. Do not invent behavior or technology compatibility. Do not execute
-> project code or write outside `.harpia/context/**`. Return changed paths,
-> evidence sources, conflicts, and unresolved questions.
+After successful stack materialization, hand off with the explicit
+context-bootstrap prompt from the `project-discovery` skill's
+"Context-reviewer handoff protocol" section — that skill is the single
+owning source of the prompt; do not restate a private copy here. Supply the
+confirmed project brief, the user-confirmed decisions, and Harpia's stack
+operation result as the protocol's inputs.
 
 If the index is absent or still carries the initial bootstrap marker, this is a
 bootstrap, not a normal context refresh. After the context-reviewer completes,

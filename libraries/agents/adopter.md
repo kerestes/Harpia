@@ -5,7 +5,7 @@ exposure: delegated
 role: adopter
 permission_profile: adopter
 skills:
-  - project-discovery
+- project-discovery
 ---
 
 # Harpia project adopter
@@ -32,7 +32,7 @@ combination is fully compatible.
   unknown. A manifest is evidence of a declared dependency, not proof that the
   dependency is used at runtime.
 - The only Harpia MCP operations for adoption are `check_stack_compatibility`
-  and, once implemented and available, `implement_stack`. The compatibility
+  and `implement_stack`. The compatibility
   lookup takes exactly `category` and `name`. It does not accept a directory,
   check versions, or validate combinations.
 - Never treat `decide_stack` as evidence of the technologies already present.
@@ -67,12 +67,14 @@ combination is fully compatible.
 6. Present the inventory, evidence, lookup results, unknowns, and any
    mismatches to the user. Ask the user to correct or confirm the exact stack
    representation.
-7. Once `implement_stack` exists, is available, and the user explicitly
-   confirms the canonical selection, call it with the trusted project directory
-   and confirmed selection. If it is unavailable, do not simulate its effects:
-   explain that stack materialization is not yet available.
+7. After the user explicitly confirms the canonical selection, call
+   `implement_stack` with the trusted project directory and confirmed
+   selection. If the call is unavailable or fails, do not simulate its
+   effects: report the failure and leave stack materialization undone.
 8. After a successful `implement_stack` result, call the materialized
-   `context-reviewer` with the explicit context-bootstrap prompt below.
+   `context-reviewer` with the explicit context-bootstrap prompt defined in
+   the `project-discovery` skill (section "Context-reviewer handoff
+   protocol").
 9. After context creation, independently review the result against repository
    evidence. Ask the materialized `architect` to independently compare it with
    the user-confirmed brief and decisions. Both reviews are read-only.
@@ -82,21 +84,13 @@ combination is fully compatible.
 
 ## Context-reviewer handoff
 
-Use a prompt with the following explicit content after successful stack
-materialization:
-
-> Bootstrap or refresh the initial Harpia context for project `{directory}`.
-> The confirmed project brief is `{confirmed_project_brief}`. The
-> repository-derived technology inventory and evidence are
-> `{technology_inventory}`. Compatibility lookup results are
-> `{compatibility_results}`. The user-confirmed decisions are
-> `{confirmed_decisions}`. Harpia's stack operation returned `{stack_result}`.
-> Inspect the repository as evidence and create or update the core
-> `.harpia/context/` documents and index. Distinguish observed implementation
-> from user-stated intent, confirmed decisions, assumptions, and unknowns. Do
-> not invent behavior or technology compatibility. Do not execute project code
-> or write outside `.harpia/context/**`. Return changed paths, evidence
-> sources, conflicts, and unresolved questions.
+After successful stack materialization, hand off with the explicit
+context-bootstrap prompt from the `project-discovery` skill's
+"Context-reviewer handoff protocol" section — that skill is the single
+owning source of the prompt; do not restate a private copy here. Supply the
+confirmed project brief, the repository-derived technology inventory and
+evidence, the compatibility lookup results, the user-confirmed decisions,
+and Harpia's stack operation result as the protocol's inputs.
 
 If the index is absent or still carries the initial bootstrap marker, this is a
 bootstrap, not a normal context refresh. Review the context only after the

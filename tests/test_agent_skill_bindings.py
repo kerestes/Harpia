@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 EXPECTED_ROLE_SKILLS = {
     "adopter": ["project-discovery"],
+    "planner": ["project-discovery"],
     "architect": [
         "project-governance",
         "software-architecture",
@@ -24,7 +25,9 @@ EXPECTED_ROLE_SKILLS = {
         "frontend-architecture",
         "safe-scaffolding",
     ],
-    "concept-tester": ["project-governance", "concept-testing"],
+    "feasibility-tester": ["project-governance", "concept-testing"],
+    "solution-explorer": ["project-governance", "solution-exploration"],
+    "screen-explorer": ["project-governance", "visual-exploration"],
     "backend-developer": [
         "project-governance",
         "test-driven-development",
@@ -50,6 +53,8 @@ EXPECTED_ROLE_SKILLS = {
         "test-driven-development",
         "persistence-testing",
         "testing-strategy",
+        "schema-migrations",
+        "transactions-and-concurrency",
     ],
     "design-specialist": [
         "project-governance",
@@ -58,14 +63,42 @@ EXPECTED_ROLE_SKILLS = {
     ],
     "reviewer": ["project-governance", "review-contract"],
     "reviewer-2": ["project-governance", "review-contract"],
-    "qa-engineer": ["project-governance", "qa-gate", "testing-strategy"],
-    "security-reviewer": ["project-governance", "security-review"],
-    "mcp-specialist": [
+    "http-api-reviewer": ["project-governance", "backend-api-contracts"],
+    "mcp-protocol-reviewer": [
         "project-governance",
         "mcp-review",
     ],
-    "database-reviewer": ["project-governance", "database-review"],
-    "design-reviewer": ["project-governance", "design-review"],
+    "dba-reviewer": [
+        "project-governance",
+        "database-review",
+        "schema-migrations",
+    ],
+    "screen-design-reviewer": [
+        "project-governance",
+        "design-review",
+        "frontend-accessibility",
+    ],
+    "system-design-reviewer": [
+        "project-governance",
+        "software-architecture",
+        "backend-architecture",
+    ],
+    "qa-regression-reviewer": ["project-governance", "qa-gate", "testing-strategy"],
+    "auth-and-secrets-reviewer": ["project-governance", "security-review"],
+    "cli-reviewer": ["project-governance", "testing-strategy"],
+    "performance-reviewer": ["project-governance", "testing-strategy"],
+    "concurrency-reviewer": [
+        "project-governance",
+        "transactions-and-concurrency",
+        "backend-architecture",
+    ],
+    "observability-reviewer": ["project-governance", "security-review"],
+    "filesystem-reviewer": [
+        "project-governance",
+        "safe-scaffolding",
+        "security-review",
+    ],
+    "security-reviewer": ["project-governance", "security-review"],
     "context-reviewer": [
         "project-governance",
         "context-review",
@@ -258,11 +291,19 @@ def test_skill_bindings_do_not_change_effective_permission_plan() -> None:
     for role in (
         "reviewer",
         "reviewer-2",
-        "qa-engineer",
+        "http-api-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
+        "system-design-reviewer",
+        "qa-regression-reviewer",
+        "auth-and-secrets-reviewer",
+        "cli-reviewer",
+        "performance-reviewer",
+        "concurrency-reviewer",
+        "observability-reviewer",
+        "filesystem-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
     ):
         plan = resolve_agent_plan(role, resource_root=ROOT).permissions
         assert plan.can_write("src/application.py")

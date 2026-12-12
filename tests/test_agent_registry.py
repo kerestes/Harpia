@@ -18,23 +18,38 @@ def test_registry_loads_all_general_agents_and_metadata() -> None:
     assert registry.schema_version == 1
     assert {entry.id for entry in registry.agents} == {
         "adopter",
+        "planner",
         "architect",
-        "concept-tester",
+        "feasibility-tester",
+        "solution-explorer",
+        "screen-explorer",
         "backend-developer",
         "frontend-developer",
         "database-specialist",
         "design-specialist",
         "reviewer",
         "reviewer-2",
-        "qa-engineer",
+        "http-api-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
+        "system-design-reviewer",
+        "qa-regression-reviewer",
+        "auth-and-secrets-reviewer",
+        "cli-reviewer",
+        "performance-reviewer",
+        "concurrency-reviewer",
+        "observability-reviewer",
+        "filesystem-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
         "context-reviewer",
     }
     assert registry.by_id("architect").exposure == "user-facing"
-    assert registry.by_id("concept-tester").exposure == "user-facing"
+    assert registry.by_id("feasibility-tester").exposure == "user-facing"
+    assert registry.by_id("solution-explorer").exposure == "user-facing"
+    assert registry.by_id("screen-explorer").exposure == "user-facing"
+    assert registry.by_id("planner").exposure == "delegated"
+    assert registry.by_id("planner").permission_profile == "architect"
     assert registry.by_id("reviewer").permission_profile == "read_only_review"
     assert registry.by_id("context-reviewer").permission_profile == "context_review"
     assert all(entry.skills for entry in registry.agents)
@@ -244,22 +259,37 @@ def test_database_specialist_is_skill_ready_and_bounded() -> None:
         "REFACTOR",
         "test data isolated",
         "destructive operations",
-        "database-reviewer",
+        "dba-reviewer",
         "read-only gate",
+        "schema-migrations",
+        "transactions-and-concurrency",
+        "rollback",
+        "idempotent",
     ):
         assert fragment in resource
     assert "database-structured-specialist" not in resource
     assert "database-non-structured-specialist" not in resource
 
 
+SPECIFIC_GATE_IDS = (
+    "http-api-reviewer",
+    "mcp-protocol-reviewer",
+    "dba-reviewer",
+    "screen-design-reviewer",
+    "system-design-reviewer",
+    "qa-regression-reviewer",
+    "auth-and-secrets-reviewer",
+    "cli-reviewer",
+    "performance-reviewer",
+    "concurrency-reviewer",
+    "observability-reviewer",
+    "filesystem-reviewer",
+    "security-reviewer",
+)
+
+
 def test_portable_governance_gates_are_scoped_read_only_contracts() -> None:
-    gate_ids = (
-        "qa-engineer",
-        "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
-    )
+    gate_ids = SPECIFIC_GATE_IDS
     registry = load_agent_registry(ROOT)
     assert registry.by_id("database-specialist").exposure == "delegated"
     assert registry.by_id("database-specialist").permission_profile == "implementation"
@@ -267,24 +297,42 @@ def test_portable_governance_gates_are_scoped_read_only_contracts() -> None:
         entry = registry.by_id(gate_id)
         assert entry.exposure == "gate"
         assert entry.permission_profile == "read_only_review"
+    assert {
+        entry.id for entry in registry.agents if entry.exposure == "gate"
+    } == set(SPECIFIC_GATE_IDS)
     assert "catalog-curator" not in {entry.id for entry in registry.agents}
     assert not (ROOT / "libraries/agents/catalog-curator.md").exists()
+    for superseded in (
+        "qa-engineer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+    ):
+        assert superseded not in {entry.id for entry in registry.agents}
     assert not (ROOT / "libraries/agents/data-reviewer.md").exists()
     assert not (ROOT / "libraries/agents/big-data-reviewer.md").exists()
 
 
 def test_gate_roles_remain_ids_and_descriptions_are_descriptive() -> None:
-    # Taxonomy decision (card 012 phase C): canonical gate IDs and the
+    # Specific-13 palette (task 013): canonical gate IDs and the
     # identity-like registry ``role`` (== id, consumed by selection prefix
     # fallback, skill-plan role matching, and registry/frontmatter parity)
-    # are kept for all five gates. Descriptive labelling lives in the agent
-    # ``description`` frontmatter and in select_gates question wording.
+    # are kept for all thirteen gates. Descriptive labelling lives in the
+    # agent ``description`` frontmatter and in select_gates question wording.
     expected_fragments = {
-        "qa-engineer": "QA acceptance and regression gate",
+        "http-api-reviewer": "HTTP API gate",
+        "mcp-protocol-reviewer": "MCP protocol gate",
+        "dba-reviewer": "database administration gate",
+        "screen-design-reviewer": "screen design gate",
+        "system-design-reviewer": "system design gate",
+        "qa-regression-reviewer": "QA regression gate",
+        "auth-and-secrets-reviewer": "authentication and secrets gate",
+        "cli-reviewer": "CLI gate",
+        "performance-reviewer": "performance gate",
+        "concurrency-reviewer": "concurrency gate",
+        "observability-reviewer": "observability gate",
+        "filesystem-reviewer": "filesystem gate",
         "security-reviewer": "security gate",
-        "mcp-specialist": "MCP protocol gate",
-        "database-reviewer": "database integrity and persistence gate",
-        "design-reviewer": "visual/screen design gate",
     }
     registry = load_agent_registry(ROOT)
     for gate_id, fragment in expected_fragments.items():
@@ -293,4 +341,4 @@ def test_gate_roles_remain_ids_and_descriptions_are_descriptive() -> None:
         agent = load_agent(gate_id, ROOT)
         assert agent.metadata.role == gate_id
         assert fragment in agent.metadata.description
-    assert "HTTP" not in load_agent("mcp-specialist", ROOT).metadata.description
+    assert "HTTP" not in load_agent("mcp-protocol-reviewer", ROOT).metadata.description

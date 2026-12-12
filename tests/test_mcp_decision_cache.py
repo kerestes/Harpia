@@ -34,7 +34,8 @@ def test_dispatch_uses_only_an_explicit_decision_service(
 
     dispatcher.dispatch(DecideStackRequest("description"), service=service)
     dispatcher.dispatch(
-        SelectGatesRequest(("qa-engineer",), Path("/tmp/project")), service=service
+        SelectGatesRequest(("qa-regression-reviewer",), Path("/tmp/project")),
+        service=service,
     )
     dispatcher.dispatch(
         ReviewFindingsRequest(

@@ -11,14 +11,28 @@ from harpia.engine.use_cases.review_findings import ReviewFindingsResult
 def test_canonical_cycle_exposes_primary_agents_and_all_optional_gates(
     tmp_path: Path,
 ) -> None:
-    assert CANONICAL_PRIMARY_AGENT_IDS == ("architect", "concept-tester")
+    assert CANONICAL_PRIMARY_AGENT_IDS == (
+        "architect",
+        "feasibility-tester",
+        "solution-explorer",
+        "screen-explorer",
+    )
     assert set(OPTIONAL_GATE_AGENT_IDS) == {
-        "qa-engineer",
+        "http-api-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
+        "system-design-reviewer",
+        "qa-regression-reviewer",
+        "auth-and-secrets-reviewer",
+        "cli-reviewer",
+        "performance-reviewer",
+        "concurrency-reviewer",
+        "observability-reviewer",
+        "filesystem-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
     }
+    assert len(OPTIONAL_GATE_AGENT_IDS) == 13
 
     plans = plan_canonical_agent_materialization(tmp_path, "OpenCode")
     agent_ids = {

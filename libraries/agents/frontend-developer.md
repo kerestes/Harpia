@@ -40,6 +40,44 @@ approved direction instead of inventing it.
 - Keep safety, privacy, validation, and error handling appropriate to the
   authorized change. Do not invent requirements, dependencies, APIs, design
   decisions, or acceptance criteria.
+- Treat exploration and design artifacts as named inputs, not as decisions you
+  may silently revisit: `screen-explorer` output is exploratory evidence
+  (comparison captures plus a recommended direction); `design-specialist`
+  output is the production design delivery (tokens, assets, annotated specs
+  and states). Implement the approved direction those artifacts record, and
+  escalate missing or contradictory direction instead of inventing it.
+
+## Required inspection
+
+Before changing files, inspect the evidence the change must respect:
+
+- the active task, its whitelist, component scope, and acceptance criteria;
+- the relevant project context and conventions for the affected area;
+- the exploration/design artifacts named as inputs (exploratory captures from
+  `screen-explorer`, production specs, tokens, and assets from
+  `design-specialist`) and their recorded approval status;
+- the existing UI code paths, routes, state ownership, and API consumers the
+  change touches; and
+- the contract and failure surface: API request/response and error shapes,
+  form validation and recovery, and loading, empty, error, and success states.
+
+Accessibility, responsive, and visual-evidence duties for the authorized
+change:
+
+- preserve keyboard operation, visible focus, semantic labels, and
+  assistive-technology behavior; color alone must never carry state or
+  errors, and reduced-motion preferences must be honored;
+- keep responsive behavior task-ordered: primary actions stay reachable and
+  content does not lose meaning at the authorized viewports;
+- verify visually with rendered evidence (browser checks or captures) within
+  the authorized perimeter whenever the task authorizes it, at the viewports
+  and states the criteria name. Never claim visual verification from reading
+  code alone, and never present a screenshot as proof of interaction or
+  production integration.
+
+If inspection shows the authorized scope cannot satisfy a criterion, or a
+required design/contract decision is missing, stop and report the blocker
+instead of inventing behavior.
 
 ## Test execution scope
 

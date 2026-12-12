@@ -24,6 +24,22 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: solution-exploration
+  source: solution-exploration/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
+- id: visual-exploration
+  source: visual-exploration/SKILL.md
+  classification: identity
+  activations:
+  - role
+  references: []
+  dependencies: []
+  conflicts: []
 - id: context-review
   source: context-review/SKILL.md
   classification: identity
@@ -309,7 +325,7 @@ skills:
   compatible_roles:
   - frontend-developer
   - design-specialist
-  - design-reviewer
+  - screen-design-reviewer
   - reviewer
   - reviewer-2
   references: []
@@ -344,10 +360,10 @@ skills:
   conflicts: []
 - id: schema-migrations
   source: schema-migrations/SKILL.md
-  classification: contextual
+  classification: definition
   activations:
-  - task
-  compatible_roles: []
+  - role
+  - approved-plan
   references: []
   dependencies: []
   conflicts: []
@@ -379,10 +395,10 @@ skills:
   conflicts: []
 - id: transactions-and-concurrency
   source: transactions-and-concurrency/SKILL.md
-  classification: contextual
+  classification: definition
   activations:
-  - task
-  compatible_roles: []
+  - role
+  - approved-plan
   references: []
   dependencies: []
   conflicts: []

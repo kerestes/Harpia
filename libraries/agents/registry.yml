@@ -7,6 +7,13 @@ agents:
   permission_profile: adopter
   skills:
   - project-discovery
+- id: planner
+  source: planner.md
+  exposure: delegated
+  role: planner
+  permission_profile: architect
+  skills:
+  - project-discovery
 - id: architect
   source: architect.md
   exposure: user-facing
@@ -18,14 +25,30 @@ agents:
   - backend-architecture
   - frontend-architecture
   - safe-scaffolding
-- id: concept-tester
-  source: concept-tester.md
+- id: feasibility-tester
+  source: feasibility-tester.md
   exposure: user-facing
-  role: concept-tester
-  permission_profile: concept_tester
+  role: feasibility-tester
+  permission_profile: feasibility_tester
   skills:
   - project-governance
   - concept-testing
+- id: solution-explorer
+  source: solution-explorer.md
+  exposure: user-facing
+  role: solution-explorer
+  permission_profile: feasibility_tester
+  skills:
+  - project-governance
+  - solution-exploration
+- id: screen-explorer
+  source: screen-explorer.md
+  exposure: user-facing
+  role: screen-explorer
+  permission_profile: feasibility_tester
+  skills:
+  - project-governance
+  - visual-exploration
 - id: backend-developer
   source: backend-developer.md
   exposure: delegated
@@ -64,6 +87,8 @@ agents:
   - test-driven-development
   - persistence-testing
   - testing-strategy
+  - schema-migrations
+  - transactions-and-concurrency
 - id: design-specialist
   source: design-specialist.md
   exposure: delegated
@@ -89,15 +114,108 @@ agents:
   skills:
   - project-governance
   - review-contract
-- id: qa-engineer
-  source: qa-engineer.md
+- id: http-api-reviewer
+  source: http-api-reviewer.md
   exposure: gate
-  role: qa-engineer
+  role: http-api-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - backend-api-contracts
+- id: mcp-protocol-reviewer
+  source: mcp-protocol-reviewer.md
+  exposure: gate
+  role: mcp-protocol-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - mcp-review
+- id: dba-reviewer
+  source: dba-reviewer.md
+  exposure: gate
+  role: dba-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - database-review
+  - schema-migrations
+- id: screen-design-reviewer
+  source: screen-design-reviewer.md
+  exposure: gate
+  role: screen-design-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - design-review
+  - frontend-accessibility
+- id: system-design-reviewer
+  source: system-design-reviewer.md
+  exposure: gate
+  role: system-design-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - software-architecture
+  - backend-architecture
+- id: qa-regression-reviewer
+  source: qa-regression-reviewer.md
+  exposure: gate
+  role: qa-regression-reviewer
   permission_profile: read_only_review
   skills:
   - project-governance
   - qa-gate
   - testing-strategy
+- id: auth-and-secrets-reviewer
+  source: auth-and-secrets-reviewer.md
+  exposure: gate
+  role: auth-and-secrets-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - security-review
+- id: cli-reviewer
+  source: cli-reviewer.md
+  exposure: gate
+  role: cli-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - testing-strategy
+- id: performance-reviewer
+  source: performance-reviewer.md
+  exposure: gate
+  role: performance-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - testing-strategy
+- id: concurrency-reviewer
+  source: concurrency-reviewer.md
+  exposure: gate
+  role: concurrency-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - transactions-and-concurrency
+  - backend-architecture
+- id: observability-reviewer
+  source: observability-reviewer.md
+  exposure: gate
+  role: observability-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - security-review
+- id: filesystem-reviewer
+  source: filesystem-reviewer.md
+  exposure: gate
+  role: filesystem-reviewer
+  permission_profile: read_only_review
+  skills:
+  - project-governance
+  - safe-scaffolding
+  - security-review
 - id: security-reviewer
   source: security-reviewer.md
   exposure: gate
@@ -106,30 +224,6 @@ agents:
   skills:
   - project-governance
   - security-review
-- id: mcp-specialist
-  source: mcp-specialist.md
-  exposure: gate
-  role: mcp-specialist
-  permission_profile: read_only_review
-  skills:
-  - project-governance
-  - mcp-review
-- id: database-reviewer
-  source: database-reviewer.md
-  exposure: gate
-  role: database-reviewer
-  permission_profile: read_only_review
-  skills:
-  - project-governance
-  - database-review
-- id: design-reviewer
-  source: design-reviewer.md
-  exposure: gate
-  role: design-reviewer
-  permission_profile: read_only_review
-  skills:
-  - project-governance
-  - design-review
 - id: context-reviewer
   source: context-reviewer.md
   exposure: reviewer

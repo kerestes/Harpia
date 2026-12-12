@@ -32,7 +32,7 @@ review the limits against supported project workflows.
 - The operator-approved size and call-budget contract is recorded.
 - MCP and engine boundaries enforce the contract deterministically.
 - Boundary, abuse, and regression tests pass.
-- Security, QA, and mcp-specialist reviews approve the change.
+- Security, QA-regression, and MCP-protocol reviews approve the change.
 
 ## Do not do now
 

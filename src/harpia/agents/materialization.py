@@ -54,13 +54,26 @@ class DeveloperProfileMaterialization:
 # These IDs define the canonical project-facing materialization set.  The
 # registry remains the source of exposure and permission metadata; these tuples
 # only define deterministic workflow ordering.
-CANONICAL_PRIMARY_AGENT_IDS = ("architect", "concept-tester")
+CANONICAL_PRIMARY_AGENT_IDS = (
+    "architect",
+    "feasibility-tester",
+    "solution-explorer",
+    "screen-explorer",
+)
 OPTIONAL_GATE_AGENT_IDS = (
-    "qa-engineer",
+    "http-api-reviewer",
+    "mcp-protocol-reviewer",
+    "dba-reviewer",
+    "screen-design-reviewer",
+    "system-design-reviewer",
+    "qa-regression-reviewer",
+    "auth-and-secrets-reviewer",
+    "cli-reviewer",
+    "performance-reviewer",
+    "concurrency-reviewer",
+    "observability-reviewer",
+    "filesystem-reviewer",
     "security-reviewer",
-    "mcp-specialist",
-    "database-reviewer",
-    "design-reviewer",
 )
 CANONICAL_PROJECT_AGENT_IDS = (
     *CANONICAL_PRIMARY_AGENT_IDS,
@@ -964,12 +977,22 @@ PLANNER_PERMISSION_PROFILE = "architect"
 # planner is an agent resource, so its policy projection and native rendering
 # live alongside the other agent materializers.
 class PlannerResource(BaseModel):
+    """Planner frontmatter, aligned with the shared agent contract.
+
+    The planner is a registered canonical agent (see
+    ``libraries/agents/registry.yml``), so its frontmatter carries the same
+    ``exposure`` / ``permission_profile`` fields as every other agent
+    instead of a planner-only ``policy_profile``. The effective permission
+    profile remains ``PLANNER_PERMISSION_PROFILE`` below.
+    """
+
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1)
     description: str = Field(min_length=1)
+    exposure: str = Field(min_length=1)
     role: str = Field(min_length=1)
+    permission_profile: str = Field(min_length=1)
     skills: list[str]
-    policy_profile: str = Field(min_length=1)
 
 
 class SkillResource(BaseModel):

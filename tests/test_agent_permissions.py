@@ -87,7 +87,7 @@ def test_concept_artifact_scope_rejects_repository_root_and_unsafe_areas() -> No
 
 def test_concept_artifact_scope_cannot_write_production_or_context_paths() -> None:
     plan = build_effective_permission_plan(
-        "concept_tester",
+        "feasibility_tester",
         invocation_scope=boundary(artifacts=(".harpia/experiments/run-1",)),
     )
     assert plan.can_write(".harpia/experiments/run-1/evidence.json")
@@ -98,15 +98,15 @@ def test_concept_artifact_scope_cannot_write_production_or_context_paths() -> No
     assert not plan.can_write(".harpia/tasks/current.md")
 
 
-def test_concept_tester_accepts_only_caller_approved_experiment_artifacts() -> None:
+def test_feasibility_tester_accepts_only_caller_approved_experiment_artifacts() -> None:
     plan = build_effective_permission_plan(
-        "concept_tester",
+        "feasibility_tester",
         invocation_scope=boundary(artifacts=(".harpia/experiments/run-1",)),
     )
     assert plan.can_write(".harpia/experiments/run-1/result.json")
     assert not plan.can_write("src/app.py")
 
-    without_scope = build_effective_permission_plan("concept_tester")
+    without_scope = build_effective_permission_plan("feasibility_tester")
     assert not without_scope.can_write(".harpia/experiments/run-1/result.json")
 
 
@@ -226,7 +226,13 @@ def test_project_policy_preserves_allow_approval_and_deny_states() -> None:
 
 @pytest.mark.parametrize(
     "profile",
-    ["read_only_review", "concept_tester", "architect", "implementation", "adopter"],
+    [
+        "read_only_review",
+        "feasibility_tester",
+        "architect",
+        "implementation",
+        "adopter",
+    ],
 )
 def test_repository_policy_cannot_grant_harness_startup_or_direct_installation(
     profile: str,
@@ -255,7 +261,7 @@ def test_repository_policy_preserves_architect_coordination_capability() -> None
     assert plan.can_execute("coordinate")
 
 
-def test_concept_tester_can_use_only_bounded_temporary_workspace_and_future_tasks() -> (
+def test_feasibility_tester_can_use_only_bounded_workspace_and_future_tasks() -> (
     None
 ):
     scope = PermissionBoundary(
@@ -263,7 +269,7 @@ def test_concept_tester_can_use_only_bounded_temporary_workspace_and_future_task
         experiment_artifact_paths=(".harpia/experiments/run-1",),
         future_task_paths=(".harpia/tasks/future/concept.md",),
     )
-    plan = build_effective_permission_plan("concept_tester", invocation_scope=scope)
+    plan = build_effective_permission_plan("feasibility_tester", invocation_scope=scope)
 
     assert plan.can_write("/tmp/harpia-concept-1/output.json", confirmed=True)
     assert plan.can_write(".harpia/experiments/run-1/result.json")
@@ -273,9 +279,9 @@ def test_concept_tester_can_use_only_bounded_temporary_workspace_and_future_task
     assert not plan.can_write("src/main.py")
 
 
-def test_concept_tester_delegation_is_an_intersection() -> None:
+def test_feasibility_tester_delegation_is_an_intersection() -> None:
     parent = build_effective_permission_plan(
-        "concept_tester",
+        "feasibility_tester",
         invocation_scope=PermissionBoundary(
             read_paths=(".harpia/experiments/run-1",),
             temporary_workspace_paths=("/tmp/harpia-concept-1",),
@@ -304,7 +310,7 @@ def test_concept_tester_delegation_is_an_intersection() -> None:
 
 def test_delegated_artifact_scope_narrows_effective_write_authority() -> None:
     parent = build_effective_permission_plan(
-        "concept_tester",
+        "feasibility_tester",
         invocation_scope=PermissionBoundary(
             experiment_artifact_paths=(".harpia/experiments/run-1",),
             future_task_paths=(".harpia/tasks/future",),
@@ -326,7 +332,7 @@ def test_delegated_artifact_scope_narrows_effective_write_authority() -> None:
 
 def test_delegated_typed_scopes_intersect_temporary_workspace() -> None:
     parent = build_effective_permission_plan(
-        "concept_tester",
+        "feasibility_tester",
         invocation_scope=PermissionBoundary(
             temporary_workspace_paths=("/tmp/harpia-concept-1",),
             experiment_artifact_paths=(".harpia/experiments/run-1",),
@@ -347,7 +353,7 @@ def test_delegated_typed_scopes_intersect_temporary_workspace() -> None:
 
 def test_relative_root_scope_never_matches_absolute_paths() -> None:
     plan = build_effective_permission_plan(
-        "concept_tester",
+        "feasibility_tester",
         invocation_scope=PermissionBoundary(
             experiment_artifact_paths=(".harpia/experiments/run-1",),
             temporary_workspace_paths=("/tmp/harpia-concept-1",),
@@ -514,7 +520,7 @@ def test_minimum_git_inspection_survives_project_deny_for_every_profile() -> Non
         "context_review",
         "adopter",
         "read_only_review",
-        "concept_tester",
+        "feasibility_tester",
         "design",
     ):
         plan = build_effective_permission_plan(profile, project_policy=policy)

@@ -29,7 +29,9 @@ REVIEWER_AGENT_IDS = ("reviewer", "reviewer-2")
 
 ReviewerModelSource = Literal["project", "installation", "none"]
 ReviewerModelSemantics = Literal["distinct", "shared", "none"]
-MaterializedStatus = Literal["matched", "drifted", "absent", "unparseable"]
+MaterializedStatus = Literal[
+    "matched", "drifted", "model_absent", "absent", "unparseable"
+]
 
 _HARNESS_DIRECTORIES: dict[str, tuple[str, str]] = {
     "OpenCode": (".opencode", ".md"),
@@ -152,9 +154,11 @@ def assess_materialized_models(
 
     Each slot is reported exactly: ``matched`` (parseable file agrees with
     the live model, including both absent), ``drifted`` (parseable file
-    disagrees), ``absent`` (no native file), or ``unparseable`` (present but
-    unreadable, non-regular, symlinked, or malformed). Absent and
-    unparseable evidence is reported as such and never assumed to match.
+    declares a model that disagrees with the live model), ``model_absent``
+    (parseable file declares no model while a live model exists — decoupled
+    evidence, not drift), ``absent`` (no native file), or ``unparseable``
+    (present but unreadable, non-regular, symlinked, or malformed). Absent
+    and unparseable evidence is reported as such and never assumed to match.
     """
     assessed: list[MaterializedReviewerModel] = []
     for agent_id, live_model in zip(REVIEWER_AGENT_IDS, resolved_models, strict=True):
@@ -185,9 +189,15 @@ def assess_materialized_models(
             # tomllib.TOMLDecodeError is a ValueError subclass.
             assessed.append(MaterializedReviewerModel(agent_id, None, "unparseable"))
             continue
-        status: MaterializedStatus = (
-            "matched" if materialized_model == live_model else "drifted"
-        )
+        if materialized_model == live_model:
+            status: MaterializedStatus = "matched"
+        elif materialized_model is None:
+            # Parseable file with no model field while a live model exists:
+            # decoupled evidence, never drift. A future provider-setting
+            # change stays config-only; runtime resolution picks it up.
+            status = "model_absent"
+        else:
+            status = "drifted"
         assessed.append(MaterializedReviewerModel(agent_id, materialized_model, status))
     return tuple(assessed)
 

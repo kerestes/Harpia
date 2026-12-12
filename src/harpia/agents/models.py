@@ -11,13 +11,25 @@ AgentId = str
 Exposure = Literal["user-facing", "delegated", "reviewer", "gate"]
 PermissionProfileName = Literal[
     "architect",
-    "concept_tester",
+    "feasibility_tester",
     "implementation",
     "design",
     "read_only_review",
     "context_review",
     "adopter",
 ]
+
+# User-facing primary agents. The feasibility profile is shared by the
+# single-hypothesis tester and the two bounded explorers: all three write
+# only to caller-approved temporary/artifact paths, never production files.
+USER_FACING_AGENT_IDS = frozenset(
+    {
+        "architect",
+        "feasibility-tester",
+        "solution-explorer",
+        "screen-explorer",
+    }
+)
 
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
@@ -106,14 +118,11 @@ class AgentEntry(BaseModel):
 
     @model_validator(mode="after")
     def validate_role_exposure(self) -> AgentEntry:
-        if self.exposure == "user-facing" and self.id not in {
-            "architect",
-            "concept-tester",
-        }:
-            raise ValueError("only architect and concept-tester are user-facing")
-        if (
-            self.id in {"architect", "concept-tester"}
-            and self.exposure != "user-facing"
-        ):
+        if self.exposure == "user-facing" and self.id not in USER_FACING_AGENT_IDS:
+            raise ValueError(
+                "only architect, feasibility-tester, solution-explorer, "
+                "and screen-explorer are user-facing"
+            )
+        if self.id in USER_FACING_AGENT_IDS and self.exposure != "user-facing":
             raise ValueError(f"{self.id} must be user-facing")
         return self

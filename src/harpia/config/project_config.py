@@ -359,7 +359,9 @@ def load_project_config(path: Path) -> ProjectConfig:
             agent_ids = {entry.id for entry in load_agent_registry(root).agents}
             skill_ids = {entry.id for entry in load_skill_registry(root).skills}
             for item in config.agent_inventory:
-                if item.agent_id not in agent_ids and item.agent_id != "planner":
+                # The planner is a registered canonical agent, so inventory
+                # validation needs no legacy planner allowance.
+                if item.agent_id not in agent_ids:
                     raise ValueError("unknown canonical agent in inventory")
                 if not set(item.required_skill_ids) <= skill_ids:
                     raise ValueError("unknown canonical skill in agent inventory")

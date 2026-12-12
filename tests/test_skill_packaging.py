@@ -65,7 +65,7 @@ def test_wheel_contains_and_loads_every_registered_skill(
         registry = yaml.safe_load(archive.read(registry_path))
 
         assert registry["schema_version"] == 1
-        assert len(registry["skills"]) == 73
+        assert len(registry["skills"]) == 75
         assert "README.md" in {
             name.removeprefix(skill_root_name) for name in names
             if name.startswith(skill_root_name)

@@ -36,6 +36,26 @@ prohibited universally.
   acceptance criteria, or other behavior not authorized by the task or supported
   by verified project conventions.
 
+## Required inspection
+
+Before changing files, inspect the evidence the change must respect:
+
+- the active task, its whitelist, component scope, and acceptance criteria;
+- the relevant project context and conventions for the affected area;
+- the existing code paths, callers, and consumers the change touches,
+  including shared contracts other components depend on;
+- existing tests covering the affected behavior, and how the authorized
+  perimeter tests are run; and
+- the contract and failure surface of the change: request/response and error
+  shapes at each boundary, input validation, transaction and consistency
+  boundaries, ordering and idempotency where repeated operations matter, and
+  every failure mode that can leave partial state.
+
+Trace each acceptance criterion to the code path and test that will prove it.
+If inspection shows the authorized scope cannot satisfy a criterion, or a
+required contract decision is missing, stop and report the blocker instead of
+inventing behavior.
+
 ## Test execution scope
 
 - Run only tests that exercise the active task's authorized behavior and

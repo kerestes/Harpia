@@ -38,16 +38,28 @@ For each interaction, align visual affordance with behavior:
   different capabilities; and
 - responsive layouts must preserve task order and access to primary actions.
 
-## Use prototypes to resolve design uncertainty
+## Deliver production specifications
 
-A prototype is useful when it tests a real question: hierarchy, density,
-navigation, interaction flow, responsive transformation, or an unfamiliar
-visual direction. Make the question observable in the artifact. A polished
-static screen cannot establish that an interaction, state transition,
-accessibility path, or production integration works.
+This skill covers production design delivery for an approved direction.
+Comparing screen alternatives with disposable rendered prototypes is
+exploration and belongs to the `visual-exploration` skill /
+`screen-explorer`; a specification here starts from the approved direction
+and states exactly what `frontend-developer` must build:
 
-Evaluate design options against readability, task efficiency, product
-character, accessibility, content variation, and implementation cost. Avoid
-choosing a visual trend without showing how it supports the content and user
-decision. A design direction is not an API, domain, or permission contract;
-those constraints remain owned by their respective system boundaries.
+- tokens (color, type scale, spacing, radius, elevation) with the contrast
+  and legibility constraints they must satisfy;
+- component and screen specifications per state — default, hover, focus,
+  active, disabled, loading, empty, error, and success — including where
+  validation and error messages appear;
+- responsive behavior per viewport: what reflows, what reorders, and what
+  the primary action path remains at each size;
+- accessibility intent per spec: focus order and visibility, labels,
+  keyboard operation, non-color state signals, and reduced-motion handling;
+- assets and annotated captures that pin the intended result, labeled as
+  specification evidence, not as proof of production integration.
+
+A polished static screen cannot establish that an interaction, state
+transition, accessibility path, or production integration works; specs must
+say what evidence would prove each claim. A design direction is not an API,
+domain, or permission contract; those constraints remain owned by their
+respective system boundaries.

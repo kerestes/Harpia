@@ -38,61 +38,112 @@ class GateSelectionError(ValueError):
 # Descriptive per-gate labels for the decider-facing question prefix.
 # Canonical gate IDs (and the identity-like registry ``role``, which equals
 # the ID and is consumed by skill-plan role matching and registry/frontmatter
-# parity) are kept unchanged; only labelling and question wording are
-# descriptive. The visual gate is labelled visual/screen design and the MCP
-# gate is labelled MCP protocol.
+# parity) are kept as-is; only labelling and question wording are
+# descriptive. Labels and scopes are the stage 5-7 tested wordings for the
+# specific-13 palette (task 013): neutral suffix, D-pruned scopes for
+# observability/concurrency/filesystem, broad retained security scope.
 _GATE_LABELS: dict[str, str] = {
-    "qa-engineer": "QA acceptance and regression",
+    "http-api-reviewer": "HTTP API transport",
+    "mcp-protocol-reviewer": "MCP protocol",
+    "dba-reviewer": "database administration",
+    "screen-design-reviewer": "screen design",
+    "system-design-reviewer": "system design",
+    "qa-regression-reviewer": "QA regression",
+    "auth-and-secrets-reviewer": "authentication and secrets",
+    "cli-reviewer": "CLI experience",
+    "performance-reviewer": "performance",
+    "concurrency-reviewer": "concurrency",
+    "observability-reviewer": "observability",
+    "filesystem-reviewer": "filesystem and paths",
     "security-reviewer": "security threat and unsafe side effect",
-    "mcp-specialist": "MCP protocol",
-    "database-reviewer": "database integrity and persistence",
-    "design-reviewer": "visual/screen design",
 }
 
-# Per-gate enriched scope and guardrail wording, derived from the canonical
-# descriptions and focus sections in ``libraries/agents/*.md``. ``AgentEntry``
-# carries no description, so this data lives in the use case.
+# Per-gate enriched scope wording, derived from the canonical descriptions
+# and focus sections in ``libraries/agents/*.md``. ``AgentEntry`` carries no
+# description, so this data lives in the use case.
 _GATE_QUESTION_SCOPES: dict[str, str] = {
-    "qa-engineer": (
-        "This gate assesses acceptance criteria, regression risk in "
+    "http-api-reviewer": (
+        "This gate assesses HTTP APIs: endpoints, methods, status codes, "
+        "headers, content negotiation, pagination, versioning, transport "
+        "errors and HTTP authentication flows. MCP over stdio and purely "
+        "internal interfaces are not HTTP."
+    ),
+    "mcp-protocol-reviewer": (
+        "This gate assesses the MCP protocol: tool/resource/prompt schemas, "
+        "stdio or other framed transports, adapter translation into typed "
+        "engine requests, serialization, protocol errors and malformed "
+        "inputs, including backend submission, persistence and resume "
+        "behavior exposed through an MCP tool."
+    ),
+    "dba-reviewer": (
+        "This gate assesses database administration: schema and migrations, "
+        "indexes, constraints, transactions, isolation, query plans, "
+        "rollback, backup/recovery and data integrity in operation. A YAML "
+        "configuration schema or data-model document alone is not database "
+        "administration."
+    ),
+    "screen-design-reviewer": (
+        "This gate assesses rendered screen design: visual hierarchy, "
+        "layout, responsive behavior, accessibility, keyboard operation and "
+        "interaction states, judged from rendered screens or screenshots. "
+        "Backend-only, text-report, architecture and data-model work are "
+        "not screen design."
+    ),
+    "system-design-reviewer": (
+        "This gate assesses system design: component and service "
+        "boundaries, interaction patterns, scaling, consistency, resilience "
+        "and architectural trade-offs. Rendered visual presentation belongs "
+        "elsewhere, and a single-module implementation detail is not system "
+        "design."
+    ),
+    "qa-regression-reviewer": (
+        "This gate assesses QA and regression risk: acceptance criteria, "
         "observable behavior, repeated-operation idempotency, failure "
-        "handling and recovery, and deterministic behavioral test coverage. "
-        "Documentation-only or purely internal changes with no observable "
-        "behavior, repeatability, or recovery concern do not by themselves "
-        "require this gate."
+        "handling and recovery, and deterministic behavioral test evidence."
+    ),
+    "auth-and-secrets-reviewer": (
+        "This gate assesses authentication, authorization, privilege "
+        "boundaries, credential and secret handling, token/session safety "
+        "and data exposure."
+    ),
+    "cli-reviewer": (
+        "This gate assesses command-line interfaces: argument and flag "
+        "parsing, prompts, help text, exit codes, automation-friendliness "
+        "and terminal workflows."
+    ),
+    "performance-reviewer": (
+        "This gate assesses performance: latency, throughput, resource "
+        "usage, algorithmic hot paths, caching, profiling and benchmark "
+        "evidence."
+    ),
+    "concurrency-reviewer": (
+        "This gate assesses concurrency: asynchronous execution, threads "
+        "and worker pools, race conditions, locking, cancellation, ordering "
+        "and deadlock risks. Database transaction isolation owned by the "
+        "dba reviewer is not concurrency here unless application threading "
+        "or async execution itself changes."
+    ),
+    "observability-reviewer": (
+        "This gate assesses observability: logging, metrics, tracing, "
+        "diagnostics, alerting and the evidence available during incidents, "
+        "including sensitive-data redaction in telemetry. Backup, migration "
+        "recovery and ordinary error handling without telemetry are not "
+        "observability."
+    ),
+    "filesystem-reviewer": (
+        "This gate assesses filesystem work: path containment and "
+        "validation, symlinks, atomic writes, permissions, file "
+        "synchronization and safe local storage. Merely writing output "
+        "files as a side effect is not filesystem review unless path "
+        "safety, containment, atomicity or synchronization is the subject."
     ),
     "security-reviewer": (
         "This gate examines authorization and privilege boundaries, path "
         "validation, secret handling and data exposure, subprocess "
         "construction and execution, network boundaries, unsafe filesystem "
-        "effects, injection and parsing risks, and failure behavior that can "
-        "leave dangerous partial state. Ordinary logic with no "
+        "effects, injection and parsing risks, and failure behavior that "
+        "can leave dangerous partial state. Ordinary logic with no "
         "security-sensitive surface does not by itself require this gate."
-    ),
-    "mcp-specialist": (
-        "This gate assesses the MCP protocol: request and response schemas, "
-        "adapter translation into shared typed requests, output "
-        "serialization, protocol transport behavior such as stdio framing, "
-        "protocol error boundaries, and malformed-input handling. A change "
-        "with no MCP protocol surface does not by itself require this gate, "
-        "and MCP protocol scope is not limited to any single transport."
-    ),
-    "database-reviewer": (
-        "This gate assesses schema correctness, migrations and rollback, data "
-        "integrity, transaction boundaries, concurrency, query safety, "
-        "indexes, isolation, persistence failure handling, and their tests. "
-        "Architecture, data-model design, or a YAML configuration schema "
-        "change alone is not a database change and does not by itself require "
-        "this gate."
-    ),
-    "design-reviewer": (
-        "This gate assesses visual/screen design evidence for hierarchy, "
-        "clarity, accessibility, keyboard and assistive-technology behavior, "
-        "responsive behavior, and content and interaction states. It "
-        "requires rendered visual or screen evidence: non-visual MCP, "
-        "documentation, architecture, or data-model work, and changes with "
-        "no rendered screen, visual artifact, or user-interface "
-        "presentation, do not by themselves require this gate."
     ),
 }
 

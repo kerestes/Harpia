@@ -43,8 +43,8 @@ ALWAYS_SELECTED_AGENTS = (
 )
 COMPONENT_AGENT_MAP = {
     "backend": ("backend-developer",),
-    "frontend": ("frontend-developer", "design-reviewer"),
-    "storage": ("database-specialist", "database-reviewer"),
+    "frontend": ("frontend-developer", "screen-design-reviewer"),
+    "storage": ("database-specialist", "dba-reviewer"),
 }
 
 

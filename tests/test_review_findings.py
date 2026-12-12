@@ -931,11 +931,11 @@ def test_distinct_participants_write_distinct_files_and_level_ties_keep_position
         _participant_request(tmp_path, "reviewer", medium, high_a, high_b),
         service=DecisionService(FakeClient()),
     )
-    qa_report = tmp_path / ".harpia/tasks/findings/TASK-1/qa-engineer.md"
+    qa_report = tmp_path / ".harpia/tasks/findings/TASK-1/qa-regression-reviewer.md"
     review_findings(
         _participant_request(
             tmp_path,
-            "qa-engineer",
+            "qa-regression-reviewer",
             _participant_finding("F-med", "Medium", position=0),
         ),
         service=DecisionService(FakeClient()),

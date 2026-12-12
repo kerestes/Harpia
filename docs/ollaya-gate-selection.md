@@ -100,18 +100,18 @@ The deterministic mapping is intentionally simple:
 
 | Scope evidence | Gate |
 |---|---|
-| Observable behavior, tests, regressions, idempotency | `qa` |
-| Secrets, authorization, permissions, paths, subprocesses, rollback | `security` |
-| MCP tools, schemas, adapters, transports, registration | `mcp-specialist` |
-| MCP interoperability, serialization, protocol conformance | `mcp-reviewer` |
-| Declarative technology catalogs and templates | `catalog` |
-| Frontend visual, accessibility, responsive, or interaction behavior | `design-reviewer` |
-| Database schema, migrations, constraints, indexes, transactions | `dba` |
-| Public input, authentication abuse, uploads, rate limits, exploitation | `pentester` |
+| Observable behavior, tests, regressions, idempotency | `qa-regression-reviewer` |
+| Secrets, authorization, permissions, paths, subprocesses, rollback | `security-reviewer` |
+| MCP tools, schemas, adapters, transports, registration | `mcp-protocol-reviewer` |
+| MCP interoperability, serialization, protocol conformance | `mcp-protocol-reviewer` |
+| Declarative technology catalogs and templates | `system-design-reviewer` |
+| Frontend visual, accessibility, responsive, or interaction behavior | `screen-design-reviewer` |
+| Database schema, migrations, constraints, indexes, transactions | `dba-reviewer` |
+| Public input, authentication abuse, uploads, rate limits, exploitation | `security-reviewer` |
 
 Terms alone are insufficient. For example, a business-domain product catalog
-does not imply `catalog`, and an existing database query does not imply
-`dba`.
+does not imply `system-design-reviewer`, and an existing database query does
+not imply `dba-reviewer`.
 
 ## Ollaya scope questions
 

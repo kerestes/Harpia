@@ -33,7 +33,7 @@ framework diagnostics or sensitive values are exposed.
 - Unsupported internal result values produce a stable sanitized MCP error.
 - Focused adversarial tests pass.
 - Full regression verification passes.
-- A security-reviewer and mcp-specialist re-review the correction.
+- A security-reviewer and mcp-protocol-reviewer re-review the correction.
 
 ## Do not do now
 

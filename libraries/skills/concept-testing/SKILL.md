@@ -5,7 +5,10 @@ description: Runs a bounded read-only experiment when an approved task needs to 
 
 # Concept testing
 
-Use this skill for an explicitly authorized experiment with bounded artifacts, inputs, and cleanup.
+Use this skill for an explicitly authorized single-hypothesis feasibility
+experiment with bounded artifacts, inputs, and cleanup. Comparing competing
+alternatives under common criteria is solution exploration, not concept
+testing.
 
 ## Procedure
 

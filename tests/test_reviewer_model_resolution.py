@@ -426,9 +426,46 @@ def test_symlinked_materialization_reported_unparseable(tmp_path: Path) -> None:
     ]
 
 
-def test_absent_model_field_with_live_model_is_drifted(tmp_path: Path) -> None:
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex"])
+def test_absent_model_field_with_live_model_is_model_absent_not_drifted(
+    tmp_path: Path, harness: str
+) -> None:
+    _write_project(tmp_path, harness=harness)
+    _write_native(tmp_path, harness, None, "live-b")
+    from harpia.engine.requests import ResolveReviewerModelsRequest
+    from harpia.engine.use_cases.resolve_reviewer_models import (
+        resolve_reviewer_models,
+    )
+
+    result = resolve_reviewer_models(
+        ResolveReviewerModelsRequest(tmp_path),
+        global_config=_global_config(
+            name=harness, preferences=("live-a", "live-b")
+        ),
+    )
+
+    assert [(s.materialized_model, s.materialized_status) for s in result.slots] == [
+        (None, "model_absent"),
+        ("live-b", "matched"),
+    ]
+    assert result.materialized_drift is False
+
+
+def test_symlink_parent_materialization_reported_unparseable(
+    tmp_path: Path,
+) -> None:
     _write_project(tmp_path)
-    _write_native(tmp_path, "OpenCode", None, "live-b")
+    real_agents = tmp_path / "real-agents"
+    real_agents.mkdir(parents=True)
+    (real_agents / "reviewer.md").write_text(
+        "---\nmodel: live-a\n---\nbody\n", encoding="utf-8"
+    )
+    (real_agents / "reviewer-2.md").write_text(
+        "---\nmodel: live-b\n---\nbody\n", encoding="utf-8"
+    )
+    opencode_dir = tmp_path / ".opencode"
+    opencode_dir.mkdir(parents=True)
+    (opencode_dir / "agents").symlink_to(real_agents, target_is_directory=True)
     from harpia.engine.requests import ResolveReviewerModelsRequest
     from harpia.engine.use_cases.resolve_reviewer_models import (
         resolve_reviewer_models,
@@ -440,10 +477,70 @@ def test_absent_model_field_with_live_model_is_drifted(tmp_path: Path) -> None:
     )
 
     assert [(s.materialized_model, s.materialized_status) for s in result.slots] == [
-        (None, "drifted"),
+        (None, "unparseable"),
+        (None, "unparseable"),
+    ]
+    assert result.materialized_drift is False
+
+
+def test_directory_as_materialized_file_reported_unparseable(
+    tmp_path: Path,
+) -> None:
+    _write_project(tmp_path)
+    agents = tmp_path / ".opencode" / "agents"
+    (agents / "reviewer.md").mkdir(parents=True)
+    (agents / "reviewer-2.md").write_text(
+        "---\nmodel: live-b\n---\nbody\n", encoding="utf-8"
+    )
+    from harpia.engine.requests import ResolveReviewerModelsRequest
+    from harpia.engine.use_cases.resolve_reviewer_models import (
+        resolve_reviewer_models,
+    )
+
+    result = resolve_reviewer_models(
+        ResolveReviewerModelsRequest(tmp_path),
+        global_config=_global_config(preferences=("live-a", "live-b")),
+    )
+
+    assert [(s.materialized_model, s.materialized_status) for s in result.slots] == [
+        (None, "unparseable"),
         ("live-b", "matched"),
     ]
-    assert result.materialized_drift is True
+    assert result.materialized_drift is False
+
+
+@pytest.mark.parametrize(
+    "reviewer_toml",
+    [
+        'name = "reviewer"\nmodel = "live-a\n',  # malformed TOML
+        'name = "reviewer"\nmodel = 123\n',  # non-string model
+    ],
+)
+def test_malformed_or_nonstring_codex_model_reported_unparseable(
+    tmp_path: Path, reviewer_toml: str
+) -> None:
+    _write_project(tmp_path, harness="Codex")
+    agents = tmp_path / ".codex" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "reviewer.toml").write_text(reviewer_toml, encoding="utf-8")
+    (agents / "reviewer-2.toml").write_text(
+        'name = "reviewer-2"\nmodel = "live-b"\n', encoding="utf-8"
+    )
+    from harpia.engine.requests import ResolveReviewerModelsRequest
+    from harpia.engine.use_cases.resolve_reviewer_models import (
+        resolve_reviewer_models,
+    )
+
+    result = resolve_reviewer_models(
+        ResolveReviewerModelsRequest(tmp_path),
+        global_config=_global_config(name="Codex", preferences=("live-a", "live-b")),
+    )
+
+    assert [(s.materialized_model, s.materialized_status) for s in result.slots] == [
+        (None, "unparseable"),
+        ("live-b", "matched"),
+    ]
+    assert result.materialized_drift is False
 
 
 # --- MCP boundary -----------------------------------------------------------
@@ -570,6 +667,45 @@ async def test_mcp_resolve_reviewer_models_full_closure_live(
         },
     ]
     assert payload["resolved_root"] == str(tmp_path.resolve())
+
+
+@pytest.mark.asyncio
+async def test_mcp_resolve_reviewer_models_model_absent_through_boundary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # QA013-001: model_absent must survive the MCP output schema, not only
+    # the engine layer. The reviewer file is parseable but carries no model
+    # field (decoupled generation), so the slot reports model_absent with a
+    # null materialized model and no overall drift.
+    from fastmcp import Client
+
+    import harpia.adapters.mcp.server as server
+    import harpia.engine.use_cases.resolve_reviewer_models as module
+
+    _write_project(
+        tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b"))
+    )
+    _write_native(tmp_path, "OpenCode", None, "live-b")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda *_a, **_k: _global_config(preferences=()),
+    )
+    async with Client(server.mcp) as client:
+        result = await client.call_tool(
+            "resolve_reviewer_models", {"directory": str(tmp_path)}
+        )
+
+    payload = json.loads(result.content[0].text)
+    assert payload["materialized_drift"] is False
+    assert payload["slots"][0] == {
+        "agent_id": "reviewer",
+        "model": "live-a",
+        "source": "project",
+        "materialized_model": None,
+        "materialized_status": "model_absent",
+    }
+    assert payload["slots"][1]["materialized_status"] == "matched"
 
 
 @pytest.mark.asyncio

@@ -6,8 +6,9 @@ minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
 Mode-selected planner/adopter onboarding, discovery-skill, reviewer/reviewer-2,
 and context-reviewer materialization during `harpia init` is implemented for
 OpenCode, Codex, and Claude Code. Normal initialization does not materialize
-the canonical user-facing `architect`/`concept-tester` agents or optional
-governance gates. That canonical project set remains used by approved stack
+the canonical user-facing `architect`/`feasibility-tester`/
+`solution-explorer`/`screen-explorer` agents or the 13 optional governance
+gates. That canonical project set remains used by approved stack
 materialization and Harpia developer setup. OpenCode renders primary/subagent
 modes from registry exposure, while Codex and Claude Code retain the role
 contract without unsupported native mode fields. Typed catalog-backed decision discovery,
@@ -25,7 +26,7 @@ receive no model. It merges the project agent inventory through bounded
 writes.
   Complete stack compatibility
 approval and application-source generation remain unimplemented. A strict
-73-resource skill library, typed composition boundary, and direct native skill
+75-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented
@@ -234,7 +235,9 @@ materialization path are implemented separately from initialization.
   parent rather than a stored role and multiple roots per family are legal).
   There is no role field, no `invocation_address`, and no branch field;
   pre-graph project/index files are unsupported (fresh application, no backward
-  compatibility). The legacy path-bound origin resolver is gone.
+  compatibility); a pre-migration `agent_inventory` naming retired agent IDs
+  fails closed under the migrated registry (accepted residual, upgrade procedure
+  in `decisions.md`). The legacy path-bound origin resolver is gone.
   `resolve_local_instance` in `src/harpia/config/project_origin.py` is the
   single local discovery path: it climbs from the supplied path (a file
   contributes its parent) to the nearest ancestor `.harpia/project.yml` and
@@ -345,7 +348,8 @@ materialization path are implemented separately from initialization.
   context-reviewer and independent reviewer pair. Starter-only projects
   materialize planner as the primary onboarding agent; projects with existing
   code materialize adopter as primary. `harpia init` does not materialize
-  `architect`, `concept-tester`, or the five registered optional gates;
+  `architect`, `feasibility-tester`, `solution-explorer`, `screen-explorer`, or
+  the 13 registered optional gates;
   `implement_stack` and `harpia dev setup` retain that canonical materialization.
   OpenCode emits the corresponding native primary/subagent modes; Codex and
   Claude Code omit unsupported mode fields. The selected onboarding agent uses
@@ -375,8 +379,9 @@ materialization path are implemented separately from initialization.
   while any existing file invalid under the current model — including
   pre-graph shapes, with no schema-v1 replacement peek — or a symlinked
   file fails closed without overwriting), materializes the
-  curated eleven-agent contributor profile—including user-facing `architect`
-  and `concept-tester`, delegated implementation/reviewer roles, all five
+  curated 21-agent contributor profile—including user-facing `architect`,
+  `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
+  implementation/reviewer roles, all 13
   optional gates, and excluding `adopter`/`planner`—and its registry-backed
   skills for the selected harness; `reviewer`/`reviewer-2` receive the shared assignment from installation
   preferences sliced `[:2]` (one model shared when only one exists, omitted
@@ -438,7 +443,13 @@ materialization path are implemented separately from initialization.
   materialization validates agent resources and resolves role skills through the
   strict registries. It renders native agent formats and portable skill sources
   for OpenCode, Codex, and Claude Code. `project-discovery` is a role definition
-  skill bound to adopter and separately materialized with planner. Initialization
+  skill bound to adopter and separately materialized with planner; it is also
+  the single owning source of the shared planner/adopter context-reviewer
+  handoff protocol (neither agent restates a private copy). Planner is a
+  registered, delegated canonical agent whose frontmatter carries the shared
+  `exposure`/`permission_profile` fields (effective profile stays `architect`),
+  with no legacy planner inventory allowance in project-config validation.
+  Initialization
   materializes the canonical `reviewer`/`reviewer-2` pair in each harness's native format,
   using project models before installation preferences, assigning
   one model to both reviewers when only one is available, and omitting model
@@ -449,7 +460,7 @@ materialization path are implemented separately from initialization.
   an accepted imprecise planner label). Unsupported policy restrictions are explicit
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
-- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 73
+- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 75
   portable `SKILL.md` resources. The loader supports repository and installed
   roots and validates metadata, classifications, activation boundaries,
   relationships, and registered source paths. Agent role bindings, explicit
@@ -543,27 +554,42 @@ materialization path are implemented separately from initialization.
   deterministic recovery paths. Project initialization uses this writer.
 - Resource lookup supports repository, installed, or `HARPIA_DATA_DIR` content;
   package data-files declare the libraries, catalog marker, and templates.
-- The current canonical planner, `project-discovery` skill, expanded 73-resource
+- The current canonical planner, `project-discovery` skill, expanded 75-resource
   skill library, project/global starter templates, architecture guidance, and
   task templates are present and package-declared. Generic skill composition is
   explicit and typed; it is not inferred from free-form text. The
   repository-root `.opencode/` directory is ignored local harness output, not a
   canonical source, and may contain local materializations.
-- The canonical agent registry and portable resources include planner, adopter,
-  architect,
-  concept-tester, delegated implementation roles including
-  `database-specialist`, the independent reviewer pair, read-only governance
-  gates (`qa-engineer`, `security-reviewer`, `mcp-specialist`,
-  `database-reviewer`, and `design-reviewer`), and the context-writing
-  `context-reviewer`.
+- The canonical agent registry and portable resources include delegated
+  `planner`/`adopter`, user-facing `architect`, `feasibility-tester` (renamed
+  from `concept-tester`; bounded single-hypothesis disposable experiments
+  only, never production implementation), `solution-explorer` (solution
+  alternatives A/B/C under criteria fixed before testing, equal inputs/budget),
+  and `screen-explorer` (rendered screen alternatives A/B on identical
+  content/viewports, recommendation labeled exploratory), delegated
+  implementation roles including `database-specialist` and the production-only
+  `design-specialist` (tokens, assets, and annotated specs/states for
+  `frontend-developer`; visual exploration lives with `screen-explorer` /
+  `visual-exploration`), the independent reviewer pair, the 13 specific
+  read-only governance gates (`http-api-reviewer`, `mcp-protocol-reviewer`,
+  `dba-reviewer`, `screen-design-reviewer`, `system-design-reviewer`,
+  `qa-regression-reviewer`, `auth-and-secrets-reviewer`, `cli-reviewer`,
+  `performance-reviewer`, `concurrency-reviewer`, `observability-reviewer`,
+  `filesystem-reviewer`, and retained broad `security-reviewer`), and the
+  context-writing `context-reviewer`.
   `catalog-curator` is removed; no data or Big Data reviewer is registered.
   The canonical materializer derives native exposure from the registry:
-  `architect` and `concept-tester` are user-facing primaries, while all five
-  governance gates are subagents. Agent instructions remain harness-neutral;
+  `architect`, `feasibility-tester`, `solution-explorer`, and `screen-explorer`
+  are user-facing primaries, while all 13 governance gates are subagents.
+  Agent instructions remain harness-neutral;
   typed permission plans are the authority, while native
   harness enforcement and the broader agent workflow remain incomplete.
   `database-specialist` remains a delegated implementation role with the
-  `implementation` profile; `database-reviewer` is a separate read-only gate.
+  `implementation` profile (now also binding `schema-migrations` and
+  `transactions-and-concurrency`); `dba-reviewer` is a separate read-only gate.
+  Backend/frontend developers carry explicit required-inspection and
+  contract/failure focus; frontend treats explorer/design artifacts as named
+  inputs with accessibility/responsive/visual-evidence duties.
   The `reviewer` and `reviewer-2` identities each bind `project-governance` and
   `review-contract`; `context-reviewer` binds `project-governance`,
   `context-review`, and `context-maintenance`.
@@ -790,12 +816,17 @@ materialization path are implemented separately from initialization.
   gates using enriched
   per-gate scope/guardrail questions (data in the use case, derived from the
   canonical gate descriptions because `AgentEntry` carries no description).
-  Question labels are descriptive (`QA acceptance and regression`,
-  `security threat and unsafe side effect`, `MCP protocol`,
-  `database integrity and persistence`, `visual/screen design`) while
-  canonical gate IDs and registry roles remain the five generic IDs
-  (`qa-engineer`, `security-reviewer`, `mcp-specialist`,
-  `database-reviewer`, `design-reviewer`).
+  Canonical gate IDs and registry roles are the specific-13 palette
+  (`http-api-reviewer`, `mcp-protocol-reviewer`, `dba-reviewer`,
+  `screen-design-reviewer`, `system-design-reviewer`, `qa-regression-reviewer`,
+  `auth-and-secrets-reviewer`, `cli-reviewer`, `performance-reviewer`,
+  `concurrency-reviewer`, `observability-reviewer`, `filesystem-reviewer`,
+  retained broad `security-reviewer`); question labels/scopes use the
+  stage 5–7 tested wordings (neutral suffix; D-pruned scopes for
+  observability/concurrency/filesystem; broad current security scope). No
+  api-contracts or docs gate exists. New participant submissions validate only
+  these canonical IDs; `resume_findings` still resumes legacy participant
+  reports stored under retired IDs.
   Decision state is the header plus, when available, at most 4096 characters
   from the fixed `.harpia/context/objectives.md` (separator-guarded so the
   excerpt never fuses with the closing `---`); missing, empty, unreadable,
@@ -814,9 +845,11 @@ materialization path are implemented separately from initialization.
   filters its project model declarations by the installation-wide global
   harness, and returns the ordered reviewer/reviewer-2 pair with per-slot
   source (`project`/`installation`/`none`), distinct/shared/none semantics,
-  and per-slot materialized status (`matched`/`drifted`/`absent`/
-  `unparseable`; `materialized_drift` is true only for a parseable
-  disagreement). Precedence is positional and single-source: project
+  and per-slot materialized status (`matched`/`drifted`/`model_absent`/`absent`/
+  `unparseable`; a parseable model-less native file while a live model exists
+  reports `model_absent` as decoupled evidence, not drift, and
+  `materialized_drift` is true only for a present-but-different model).
+  Precedence is positional and single-source: project
   declarations for that harness win outright (1st → `reviewer`, 2nd →
   `reviewer-2`; more than two project models fail), installation
   `harness.model_preferences` sliced to at most two apply only when the
@@ -862,7 +895,7 @@ materialization path are implemented separately from initialization.
   waves on the merged tree are architect-verified by 1138 passed full-suite
   tests (merged tree, 2026-12-10), with Ruff, mypy, and `git diff --check`
   clean in the task record. CORR-002 reviews: `reviewer` Approve,
-  `reviewer-2` Accept, `qa-engineer` PASS; finding analysis was
+  `reviewer-2` Accept, `qa-engineer` (ID registered at that time) PASS; finding analysis was
   `human_review_required` / unavailable (`review_context_unavailable`),
   recorded in the task as unavailable advisory evidence, not a clearance.
   Verification was deterministic with synthetic/fake boundaries only; no live
@@ -950,7 +983,7 @@ materialization path are implemented separately from initialization.
 - The 2026-12-02 installer-staging corrective
   task records fresh results: 29 focused tests, 287 full-suite tests, Ruff,
   mypy (74 source files), and `git diff --check` all passed; `reviewer-2` and
-  `qa-engineer` independently reran all five commands with matching results.
+  `qa-engineer` (ID registered at that time) independently reran all five commands with matching results.
   The current resilience task separately records 63 focused resilience tests,
   78 related installer/harness tests, Ruff, mypy for 82 source files, and
   `git diff --check` passing; its full-suite run recorded 537 passed and 2

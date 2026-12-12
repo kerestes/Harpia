@@ -209,12 +209,12 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(
     native_agents = target / ".opencode" / "agents"
     for agent_id in (
         "architect",
-        "concept-tester",
-        "qa-engineer",
+        "feasibility-tester",
+        "qa-regression-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
     ):
         assert not (native_agents / f"{agent_id}.md").exists()
     assert result.coordination == "registered"
@@ -319,12 +319,12 @@ def test_init_installs_adopter_as_entry_agent_for_existing_code(tmp_path: Path) 
     assert "mode: primary" in (agents / "adopter.md").read_text(encoding="utf-8")
     for agent_id in (
         "architect",
-        "concept-tester",
-        "qa-engineer",
+        "feasibility-tester",
+        "qa-regression-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
     ):
         assert not (agents / f"{agent_id}.md").exists()
 

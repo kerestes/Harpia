@@ -7,10 +7,10 @@ shared positional single-source precedence from ``agents.reviewer_models``
 (project declarations first; installation preferences sliced to at most two
 only when the project declares none for that harness), validates the
 selected identifiers with the existing config rules, and reports each
-native materialized file as matched, drifted, absent, or unparseable
-against the live resolution. Materialized ``model:`` fields are generated
-evidence only and are never trusted over this live result. The operation
-is read-only: it writes nothing and launches no reviewer.
+native materialized file as matched, drifted, model_absent, absent, or
+unparseable against the live resolution. Materialized ``model:`` fields are
+generated evidence only and are never trusted over this live result. The
+operation is read-only: it writes nothing and launches no reviewer.
 """
 
 from __future__ import annotations
@@ -51,8 +51,10 @@ class ResolveReviewerModelsResult:
     """Ordered reviewer/reviewer-2 assignment with per-slot provenance.
 
     ``materialized_drift`` is true only when a parseable native reviewer
-    file disagrees with the live resolution; absent and unparseable slots
-    are reported per-slot and are never treated as matched evidence.
+    file declares a different model than the live resolution; a parseable
+    model-less file reports ``model_absent`` and is not drift. Absent and
+    unparseable slots are reported per-slot and are never treated as
+    matched evidence.
     """
 
     harness: str

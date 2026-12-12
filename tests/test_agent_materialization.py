@@ -182,7 +182,9 @@ def test_canonical_user_agents_are_primary_and_all_gates_are_subagents(
         if "/agents/" in item.path.as_posix()
     }
     assert _frontmatter(by_id["architect"].content)["mode"] == "primary"
-    assert _frontmatter(by_id["concept-tester"].content)["mode"] == "primary"
+    assert _frontmatter(by_id["feasibility-tester"].content)["mode"] == "primary"
+    assert _frontmatter(by_id["solution-explorer"].content)["mode"] == "primary"
+    assert _frontmatter(by_id["screen-explorer"].content)["mode"] == "primary"
     for gate_id in OPTIONAL_GATE_AGENT_IDS:
         assert _frontmatter(by_id[gate_id].content)["mode"] == "subagent"
 
@@ -324,12 +326,12 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
     assert "backend-developer" not in result.agent_ids
     assert {
         "architect",
-        "concept-tester",
-        "qa-engineer",
+        "feasibility-tester",
+        "qa-regression-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
     } <= set(result.agent_ids)
     selected_folder = {
         "OpenCode": ".opencode",
@@ -361,15 +363,14 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
         artifact = project / folder / "agents" / f"{agent_id}{suffix}"
         content = artifact.read_text(encoding="utf-8")
         if harness == "OpenCode":
-            if agent_id in {"architect", "concept-tester"}:
-                assert "mode: primary" in content
-            elif agent_id in {
-                "qa-engineer",
-                "security-reviewer",
-                "mcp-specialist",
-                "database-reviewer",
-                "design-reviewer",
+            if agent_id in {
+                "architect",
+                "feasibility-tester",
+                "solution-explorer",
+                "screen-explorer",
             }:
+                assert "mode: primary" in content
+            elif agent_id in set(OPTIONAL_GATE_AGENT_IDS):
                 assert "mode: subagent" in content
         else:
             assert "mode:" not in content
@@ -563,15 +564,25 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
 
     base = {
         "architect",
-        "concept-tester",
+        "feasibility-tester",
+        "solution-explorer",
+        "screen-explorer",
         "reviewer",
         "reviewer-2",
         "context-reviewer",
-        "qa-engineer",
+        "http-api-reviewer",
+        "mcp-protocol-reviewer",
+        "dba-reviewer",
+        "screen-design-reviewer",
+        "system-design-reviewer",
+        "qa-regression-reviewer",
+        "auth-and-secrets-reviewer",
+        "cli-reviewer",
+        "performance-reviewer",
+        "concurrency-reviewer",
+        "observability-reviewer",
+        "filesystem-reviewer",
         "security-reviewer",
-        "mcp-specialist",
-        "database-reviewer",
-        "design-reviewer",
     }
     backend = set(select_stack_agents(ApprovedStackPlan(backend_language="python")))
     assert "backend-developer" in backend
@@ -599,9 +610,9 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
     assert {
         "backend-developer",
         "frontend-developer",
-        "design-reviewer",
+        "screen-design-reviewer",
         "database-specialist",
-        "database-reviewer",
+        "dba-reviewer",
     } <= combined
 
 

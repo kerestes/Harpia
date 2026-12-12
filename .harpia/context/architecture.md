@@ -30,8 +30,9 @@ MCP implement_stack(plan, directory)
   -> engine dispatcher / implement_stack use case
   -> resolve_local_instance(directory) (exact instance; before planning)
   -> installation-wide global harness selection
-  -> canonical stack-agent selection (including architect, concept-tester,
-     and all five optional gates) and role-skill resolution
+  -> canonical stack-agent selection (including architect, feasibility-tester,
+     solution-explorer, screen-explorer, and all 13 optional gates) and
+     role-skill resolution
   -> selected-harness agent/skill write plans anchored at the resolved root
   -> bounded project writer and merged .harpia/project.yml inventory
   -> best-effort identity-only coordination registration (no rollback)
@@ -84,14 +85,18 @@ MCP resolve_reviewer_models(directory)
      (project single-source > installation sliced [:2] > explicit none;
       positional 1->reviewer / 2->reviewer-2; one model shared)
   -> per-slot source/semantics + materialized status assessment
-     (matched/drifted/absent/unparseable against native files for that harness)
+     (matched/drifted/model_absent/absent/unparseable against native files for
+     that harness; parseable model-less evidence is decoupled, not drift)
   -> structured MCP result (identity + drift flag); writes nothing, launches nobody
 ```
 
 Materialized native `model:` fields are generated evidence only; the live
 result is the launch-time source of truth and drift is reported, never
-silently trusted. The same shared resolver backs `agents.materialization`
-reviewer rendering, so the two paths cannot diverge by construction. The
+silently trusted. Overall materialized drift is true only for a
+present-but-different model; `model_absent` is decoupled evidence. Generic
+`create_worktree` flow and semantics are unchanged. The same shared resolver
+backs `agents.materialization` reviewer rendering, so the two paths cannot
+diverge by construction. The
 canonical architect contract resolves through this MCP function before
 launching the pair in a new session (session reuse allowed, default call on
 none, requested-vs-attested recording, session-failure
@@ -154,7 +159,7 @@ typed task or invocation selection / typed verification selection
      -> optional native materialization through the bounded project writer
 ```
 
-The schema-version-1 `libraries/skills/registry.yml` allowlist contains 73
+The schema-version-1 `libraries/skills/registry.yml` allowlist contains 75
 portable `SKILL.md` resources. The loader validates resource metadata, safe
 registered paths, classifications, activations, dependencies, conflicts, and
 references from repository or installed roots. Agent role resources are joined
@@ -471,12 +476,17 @@ pending results. Caller-supplied `available_gate_ids` are kept (operator
 decision Q6) and validated against the canonical registry. Questions are
 enriched per gate with scope/guardrail wording held in the use case (derived
 from canonical gate descriptions; `AgentEntry` carries no description).
-Question prefixes use descriptive labels (`QA acceptance and regression`,
-`security threat and unsafe side effect`, `MCP protocol`,
-`database integrity and persistence`, `visual/screen design`) while
-canonical gate IDs and registry roles remain the five generic IDs; the
-visual gate is labelled visual/screen design and the MCP gate MCP protocol,
-never HTTP-on-stdio. Decision state appends at most 4096 characters from the
+Canonical gate IDs and registry roles are the specific-13 palette
+(`http-api-reviewer`, `mcp-protocol-reviewer`, `dba-reviewer`,
+`screen-design-reviewer`, `system-design-reviewer`, `qa-regression-reviewer`,
+`auth-and-secrets-reviewer`, `cli-reviewer`, `performance-reviewer`,
+`concurrency-reviewer`, `observability-reviewer`, `filesystem-reviewer`,
+retained broad `security-reviewer`); question prefixes use the stage 5–7
+tested descriptive labels/scopes (neutral suffix; D-pruned
+observability/concurrency/filesystem scopes; broad security scope), with no
+api-contracts or docs gate. Legacy participant reports under retired IDs
+still resume; new submissions validate only canonical IDs. Decision state
+appends at most 4096 characters from the
 fixed `.harpia/context/objectives.md` after the header with a separator guard.
 Missing, empty, unreadable, invalid, symlinked (including loops), or
 non-regular objectives fall back to header-only state and never fail or pend
@@ -527,7 +537,8 @@ context-reviewer and reviewer-pair artifacts, and only the mode-selected
 onboarding agent for the selected harness. Starter-only projects materialize
 planner as the primary onboarding agent; adoption-mode projects materialize
 adopter as primary. `harpia init` does not materialize `architect`,
-`concept-tester`, or the five registered optional gates. Those canonical agents
+`feasibility-tester`, `solution-explorer`, `screen-explorer`, or the 13
+registered optional gates. Those canonical agents
 remain materialized by `implement_stack` and `harpia dev setup`. OpenCode emits
 primary/subagent modes from registry exposure; Codex and Claude Code do not
 receive unsupported native mode fields. The selected
@@ -638,8 +649,9 @@ file or any existing file invalid under the current model — there is no
 schema-v1 replacement peek; preserved-identity family-mismatch and
 duplicate-copy conflicts also fail before writes). `dev setup` is
 checkout-only and never a generic healing trigger. It materializes the
-eleven-agent contributor profile—including user-facing `architect` and
-`concept-tester`, all five optional gates, and
+21-agent contributor profile—including user-facing `architect`,
+`feasibility-tester`, `solution-explorer`, and `screen-explorer`, all 13
+optional gates, and
 excluding `adopter` and `planner`—and its registered skills for the configured
 OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a model, from installation preferences sliced `[:2]` through the shared assignment (one shared when only one exists, omitted when none). It then registers best-effort in the
 central coordination index. The profile uses one explicit fixed Harpia
@@ -735,7 +747,7 @@ and unsupported native capabilities remain disclosed as best-effort. The
 focused persistence equality gap for distinct outside values is also accepted.
 These are residual limitations, not corrected findings. Harness-specific planner
 degradation checks are a separate initialization boundary and do not constitute
-full runtime permission enforcement. Concept-tester invocations may carry
+full runtime permission enforcement. Feasibility-tester invocations may carry
 separately typed, bounded experiment-artifact, future-task, and temporary-workspace
 scopes; delegated plans intersect those scopes with the parent and cannot broaden
 write authority. Relative repository scopes do not match absolute paths, so
@@ -1256,10 +1268,16 @@ not invoked in this environment.
   policy projection and materialization, canonical project-agent materialization,
   and materializing the independent reviewer pair and resolved skills into native
   OpenCode, Codex, and Claude Code files through bounded no-overwrite plans. The
-  registry includes read-only
-  `qa-engineer`, `security-reviewer`, `mcp-specialist`, `database-reviewer`,
-  and `design-reviewer` gates, while `database-specialist` remains delegated
-  implementation authority and `catalog-curator` is absent. Concept-tester
+  registry includes the 13 specific read-only gates (`http-api-reviewer`,
+  `mcp-protocol-reviewer`, `dba-reviewer`, `screen-design-reviewer`,
+  `system-design-reviewer`, `qa-regression-reviewer`, `auth-and-secrets-reviewer`,
+  `cli-reviewer`, `performance-reviewer`, `concurrency-reviewer`,
+  `observability-reviewer`, `filesystem-reviewer`, retained broad
+  `security-reviewer`), while `database-specialist` remains delegated
+  implementation authority and `catalog-curator` is absent. User-facing
+  `feasibility-tester`/`solution-explorer`/`screen-explorer` and the
+  production-only `design-specialist` share the same registry-driven exposure
+  model. Feasibility-tester
   delegation and its typed artifact, future-task, and temporary-workspace
   scopes are resolved by the shared permission layer.
 - `.harpia/` and `libraries/` remain tracked, harness-neutral sources.
@@ -1335,7 +1353,7 @@ review findings and operator disposition.
 ## Persistence
 
 There is no database. Canonical planner sources remain in `libraries/agents/`,
-and the 73-resource portable skill library and registry remain in
+and the 75-resource portable skill library and registry remain in
 `libraries/skills/`; native copies are project-local and are not
 ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration, the installation-local

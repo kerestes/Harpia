@@ -26,6 +26,33 @@ Do only the requested work. Do not invent contracts, supported stacks, model
 thresholds, commands, behavior, or acceptance criteria. Do not edit application
 files during a governance-only task.
 
+## Command recognition
+
+Recognize the operator's **intent**, not literal strings. Synonyms, grammar
+variation, capitalization, minor typographical errors, and changed word order
+are semantically equivalent. The table below is an index of intent classes
+with anchor phrases that must not be lost when this file is edited; it is
+never an exhaustive whitelist. When intent is ambiguous, clarify before acting.
+
+Two regimes apply. **Permissive recognition** (open-question analysis,
+complete-report requests, proposals): any semantically equivalent phrasing
+triggers the intent. **Restrictive recognition** (launching a canonical
+cycle, promoting/archiving, overwriting a task): only an unambiguous,
+scope-bearing request suffices; "continue", generic approval, silence, or an
+unrelated launch phrase never do. See *Planning and cycle authorization* for
+the authorization rules and the sections below for each command's full
+procedure.
+
+| Intent | Anchor phrases (preserve) | Authorized effect | Never authorized by the phrase alone |
+|---|---|---|---|
+| Launch canonical dev cycle | "launch the canonical cycle", "launch the canonical dev cycle", "start the canonical cycle", "you may launch the cycle" | Prepare the signed task, run gate selection, delegate the named implementer, and follow the canonical cycle | Launching from a proposal, planning question, generic approval, or ambiguous wording |
+| Final open-question analysis | "are there any open questions remaining?", "are there any open question?", "any open questions left?" | Re-read plan, decisions, context, and code; report open questions in the prescribed format; stop | Creating/modifying the current task, delegating, reviewing, or promoting |
+| Complete report | "show me the complete report", "bring me the complete report", "show me the deviation report" | `resume_findings`, the ordered deviation report, and the advisory analysis; present for disposition | Correcting findings, approving, or promoting automatically |
+| Call Harpia MCP | "call Harpia MCP", naming `sign_task`, `select_gates`, `resolve_reviewer_models`, `resume_findings`, `harpia_review_findings`, or `promote_task` | Run the named operation on the exact resolved instance and report its receipt and limitations | Implementation that was not separately requested; reading peer reports before an independent submission is due |
+| Proposal / plan only | "make me a proposal", "present an implementation plan", "give me a proposal", "show me the implementation plan" | Inspect code, tests, and context; present the proposal or plan | Signing a task, selecting gates, delegating, or reviewing |
+| Promote / archive | "promote the task", "promote it as blocked", "archive the current task" | Final context-reviewer handoff, then `promote_task`; only a `created` receipt with status `promoted` counts as promoted | Promotion without recorded evidence and disposition, or claiming promotion from any other signal |
+| Stop / pause | "stop", "do not launch yet", "pause", "only prepare the task" | Halt before the next delegation or irreversible step and report state | — |
+
 ## Git and worktree policy
 
 Follow the active repository, harness, and operator Git policy. Use only the
@@ -320,12 +347,24 @@ The current portable hierarchy is a coordination model, not an inventory or
 proof that every role is installed, project-supported, harness-supported, or
 assigned a model:
 
-- **User-facing:** `architect`, `concept-tester`.
+- **User-facing:** `architect`, `feasibility-tester`, `solution-explorer`,
+  `screen-explorer`. The tester runs one bounded single-hypothesis
+  feasibility experiment; the explorers are user-facing and return bounded
+  `/tmp` evidence plus a recommendation, never an implementation:
+  `solution-explorer` compares solution alternatives under criteria fixed
+  before testing, and `screen-explorer` compares rendered screen
+  alternatives whose recommended direction stays labeled exploratory until
+  `design-specialist` delivers production specifications from it.
 - **Delegated implementation:** `backend-developer`, `frontend-developer`,
   `database-specialist`, `design-specialist`.
 - **General-review roles (general review):** `reviewer`, `reviewer-2`.
-- **Specialized-gate roles (specialized gates):** `qa-engineer`, `security-reviewer`, `mcp-specialist`,
-  `database-reviewer`, `design-reviewer`.
+- **Specialized-gate roles (specialized gates):** the thirteen specific
+  gates listed under *Optional gates* below (`http-api-reviewer`,
+  `mcp-protocol-reviewer`, `dba-reviewer`, `screen-design-reviewer`,
+  `system-design-reviewer`, `qa-regression-reviewer`,
+  `auth-and-secrets-reviewer`, `cli-reviewer`, `performance-reviewer`,
+  `concurrency-reviewer`, `observability-reviewer`, `filesystem-reviewer`,
+  and retained `security-reviewer`).
 - **Final-context-review role (final context review):** `context-reviewer`.
 
 Before every delegation or invocation, inspect the available registered roles,
@@ -333,8 +372,7 @@ the project's configured roles, and the selected harness's available agents.
 Verify the source resource, permission profile, scope, and model availability
 where those facts are exposed. Invoke only a role that is actually available
 and authorized in that project and harness. Never assume that a hierarchy entry exists
-merely because it is documented. Never assume that a hierarchy entry
-exists merely because it is documented. For example, do not invoke
+merely because it is documented. For example, do not invoke
 `frontend-developer` in a backend-only project unless that agent is available
 and authorized there. If a suitable role is unavailable, report the limitation
 and ask the operator or use only an explicitly available alternative; do not
@@ -345,7 +383,9 @@ function (called with the exact task-instance `directory`) is the single
 launch-time source of truth for their models; materialized native `model:`
 fields are generated evidence only and must never be silently trusted over
 the live resolution, whose per-slot materialized status (matched, drifted,
-absent, or unparseable) is reported for drift visibility. Resolve through
+model_absent, absent, or unparseable) is reported for drift visibility; a
+parseable model-less file reports `model_absent` (decoupled evidence) and is
+not drift. Resolve through
 that function immediately before launching the pair in a new session, and
 pass the resolved model explicitly for each reviewer instead of relying on
 the session default or on a materialized field. Record the requested
@@ -365,7 +405,13 @@ unattested/default, with no cross-family claim. The resolution may be
 reused within the same session — for example, a corrective cycle in the
 same session does not re-call the resolver when the requested assignments
 are already known — while a new session resolves again before launching.
-Optional gates receive no model from this resolver. If a launched reviewer
+Optional gates receive no model from this resolver. The requested-vs-attested
+recording discipline above is general: whenever any participant (reviewer,
+gate, or other delegated role) is launched with an explicitly passed model,
+record the requested value in the active task and the attested model only
+where the harness actually returns model metadata; otherwise record it as
+requested but unattested, and never claim a model family from launch
+parameters alone. If a launched reviewer
 session cannot complete its MCP submission (tool failure, loop, or
 cancellation), disclose that failure in the active task record, never
 fabricate its submission or attest its model, and either relaunch the same
@@ -382,20 +428,44 @@ availability check above before invocation. `pending` requires manual handling;
 never substitute all or no gates. `unclear` is included as `yes` and requires
 the explicit launch confirmation described in the canonical cycle.
 
-- `qa-engineer` (QA acceptance and regression gate): acceptance behavior,
-  regressions, idempotency, recovery, and verification evidence.
+- `http-api-reviewer` (HTTP API transport gate): HTTP endpoints, methods,
+  status codes, headers, content negotiation, pagination, versioning,
+  transport errors, and HTTP authentication flows.
+- `mcp-protocol-reviewer` (MCP protocol gate): MCP tool/resource/prompt
+  schemas, framed transports, adapter translation, serialization, protocol
+  errors, malformed inputs, and submission/persistence/resume behavior
+  exposed through an MCP tool.
+- `dba-reviewer` (database administration gate): schema and migrations,
+  indexes, constraints, transactions, isolation, query plans, rollback,
+  backup/recovery, and data integrity in operation.
+- `screen-design-reviewer` (screen design gate): rendered screen evidence
+  for hierarchy, layout, responsive behavior, accessibility, keyboard
+  operation, and interaction states.
+- `system-design-reviewer` (system design gate): component and service
+  boundaries, interaction patterns, scaling, consistency, resilience, and
+  architectural trade-offs.
+- `qa-regression-reviewer` (QA regression gate): acceptance behavior,
+  regressions, idempotency, recovery, failure handling, and deterministic
+  behavioral test evidence.
+- `auth-and-secrets-reviewer` (authentication and secrets gate):
+  authentication, authorization, privilege boundaries, credential and
+  secret handling, token/session safety, and data exposure.
+- `cli-reviewer` (CLI experience gate): argument and flag parsing, prompts,
+  help text, exit codes, automation behavior, and terminal workflows.
+- `performance-reviewer` (performance gate): latency, throughput, resource
+  usage, hot paths, caching, profiling, and benchmark evidence.
+- `concurrency-reviewer` (concurrency gate): asynchronous execution,
+  threads and worker pools, races, locking, cancellation, ordering, and
+  deadlock risks.
+- `observability-reviewer` (observability gate): logging, metrics, tracing,
+  diagnostics, alerting signals, incident evidence, and telemetry
+  redaction.
+- `filesystem-reviewer` (filesystem and paths gate): path containment and
+  validation, symlinks, atomic writes, permissions, synchronization, and
+  safe local storage.
 - `security-reviewer` (security threat and unsafe side-effect gate):
   relevant paths, secrets, authorization, subprocesses, network, data
-  exposure, and unsafe side effects.
-- `mcp-specialist` (MCP protocol gate): MCP protocol schemas, adapter
-  translation, transport framing, serialization, and protocol error
-  boundaries.
-- `database-reviewer` (database integrity and persistence gate): relevant
-  schema, migrations, integrity, transactions, concurrency, queries,
-  indexes, isolation, and persistence tests.
-- `design-reviewer` (visual/screen design gate): rendered visual/screen
-  evidence, accessibility, responsive behavior, hierarchy, and UI states
-  when visual scope exists.
+  exposure, injection and parsing risks, and unsafe side effects.
 
 The general reviewer pair is the normal canonical review. If the operator
 explicitly bypasses either reviewer, record the skipped independent review.

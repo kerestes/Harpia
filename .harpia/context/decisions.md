@@ -34,7 +34,8 @@
   adopter as the onboarding primary. Both modes also materialize the
   context-reviewer and independent reviewer pair, with the selected onboarding
   agent's role skills. `harpia init` does not materialize the canonical
-  user-facing `architect`/`concept-tester` agents or optional gates;
+  user-facing `architect`/`feasibility-tester`/`solution-explorer`/`screen-explorer`
+  agents or the 13 optional gates;
   `implement_stack` and `harpia dev setup` retain that canonical project-agent
   set and merge its resolved skills and inventory entries.
   The selected onboarding agent reads repository evidence through the permissive
@@ -73,8 +74,9 @@
   index lookup only), create normalized local `.harpia/project.yml`
   (preserved valid new-model v2 identity exactly; any existing file invalid
   under the current model fails closed without overwriting), materialize the curated
-  eleven-agent contributor profile (including user-facing `architect` and
-  `concept-tester`, delegated roles, reviewers, context handoff, and all five
+  21-agent contributor profile (including user-facing `architect`,
+  `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
+  roles, reviewers, context handoff, and all 13
   optional gates) and registry-backed skills for the configured harness, and
   register best-effort in the central coordination index. Use bounded writes,
   preserve unrelated native files, require explicit replacement confirmation;
@@ -172,9 +174,13 @@
   uncertain or unavailable evidence without correcting, reprioritizing, or
   promoting a task. MCP engine behavior remains outside this materialization
   decision.
-- Keep governance roles explicit in the portable registry: `qa-engineer`,
-  `security-reviewer`, `mcp-specialist`, `database-reviewer`, and
-  `design-reviewer` are read-only gates using `read_only_review`;
+- Keep governance roles explicit in the portable registry as the specific-13
+  palette: `http-api-reviewer`, `mcp-protocol-reviewer`, `dba-reviewer`,
+  `screen-design-reviewer`, `system-design-reviewer`, `qa-regression-reviewer`,
+  `auth-and-secrets-reviewer`, `cli-reviewer`, `performance-reviewer`,
+  `concurrency-reviewer`, `observability-reviewer`, `filesystem-reviewer`,
+  and retained broad `security-reviewer` are read-only gates using
+  `read_only_review`; there are no separate api-contracts or docs gates.
   `database-specialist` remains a delegated implementation role using
   `implementation`. The hierarchy is a coordination model and availability
   must be checked before delegation.
@@ -182,7 +188,7 @@
   document-oriented, and auxiliary key-value/cache storage. It must identify
   the family and technology, consume approved future skills without inventing a
   loader, stop on missing or contradictory contracts, and use bounded TDD and
-  persistence-safety practices. Keep `database-reviewer` separate as a gate.
+  persistence-safety practices. Keep `dba-reviewer` separate as a gate.
 - Remove `catalog-curator` from the distributable registry and resources. Do not
   create data or Big Data reviewer roles; catalog implementation and validation
   remain unchanged.
@@ -375,7 +381,8 @@
   reviewer pair during `harpia init` for the selected OpenCode, Codex, or Claude
   Code harness. The portable skill source uses required `name` and `description`
   metadata and is copied without dynamic frontmatter rewriting. The canonical
-  `architect`, `concept-tester`, and five optional gates remain materialized by
+  `architect`, `feasibility-tester`, `solution-explorer`, `screen-explorer`,
+  and the 13 optional gates remain materialized by
   `implement_stack` and `harpia dev setup`; Codex and Claude Code omit
   unsupported native mode fields.
 - Keep the catalog boundary declarative and typed: versioned YAML questions and
@@ -530,8 +537,14 @@
   when the project declares none, one model is shared by both reviewers, and
   no source yields explicit none semantics in both slots. Return per-slot
   source (`project`/`installation`/`none`), distinct/shared/none semantics,
-  and per-slot materialized status (`matched`/`drifted`/`absent`/
-  `unparseable`); materialized native `model:` fields are generated evidence
+  and per-slot materialized status (`matched`/`drifted`/`model_absent`/
+  `absent`/`unparseable`); a parseable model-less native file while a live
+  model exists reports `model_absent` as decoupled evidence, not drift, and
+  overall drift stays true only for a present-but-different model (task
+  `HARPIA-SPECIFIC-GATE-PALETTE-013`; generic `create_worktree` unchanged;
+  this leaves room for a future config-only provider-setting change, and no
+  such CLI exists).
+  Materialized native `model:` fields are generated evidence
   only and drift is reported, never silently trusted. One shared resolver
   (`agents.reviewer_models.resolve_reviewer_model_assignment`) backs both
   native materialization and this live operation. The architect contract
@@ -546,17 +559,33 @@
   launches no reviewer; model identifiers keep the existing config
   validation rules (non-empty, no whitespace/control) with declared case
   preserved and no local catalog.
-- Keep the five canonical gate IDs and registry roles unchanged
-  (`qa-engineer`, `security-reviewer`, `mcp-specialist`, `database-reviewer`,
-  `design-reviewer`) and change only descriptive labels/wording (task
-  `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`): decider-facing labels are QA
-  acceptance and regression; security threat and unsafe side effect; MCP
-  protocol (never HTTP-on-stdio); database integrity and persistence; and
-  visual/screen design (requires rendered visual evidence, excluding
-  non-visual MCP/documentation work). No ID rename or aliases were introduced
-  in that cycle. The specific-13 palette is a recorded future direction for
-  replacement task `HARPIA-SPECIFIC-GATE-PALETTE-013`, not implemented state
-  (see Open below).
+- Register the specific-13 gate palette (task
+  `HARPIA-SPECIFIC-GATE-PALETTE-013`, operator-approved, superseding the
+  labelling-only generic-five retention of task 012): canonical IDs/roles are
+  `http-api-reviewer`, `mcp-protocol-reviewer`, `dba-reviewer`,
+  `screen-design-reviewer`, `system-design-reviewer`, `qa-regression-reviewer`,
+  `auth-and-secrets-reviewer`, `cli-reviewer`, `performance-reviewer`,
+  `concurrency-reviewer`, `observability-reviewer`, `filesystem-reviewer`,
+  and retained broad `security-reviewer` (enabled to catch
+  injection/subprocess-class essentials at defensible false-positive cost);
+  no api-contracts or docs gate exists. `select_gates` labels/scopes use the
+  stage 5–7 tested wordings (neutral suffix; D-pruned
+  observability/concurrency/filesystem scopes; broad current security scope)
+  under an asymmetric criterion preferring false positives over a missed
+  essential gate within a reasonable margin. Those stage 5–7 Jev experiments
+  remain `/tmp/opencode/012-gate-exp/` non-repository evidence behind this
+  palette decision; live-Jev routine tests are NOT repository evidence and
+  must not be cited as such. New participant submissions validate only
+  canonical IDs (retired IDs fail closed); legacy participant reports under
+  retired IDs still resume. The user-facing roster is `architect`,
+  `feasibility-tester` (renamed from `concept-tester`; single-hypothesis
+  experiments only), `solution-explorer` (A/B/C comparison under pre-fixed
+  criteria/equal budget), and
+  `screen-explorer` (rendered A/B prototypes, exploratory recommendation);
+  `design-specialist` is production design delivery only. Planner is
+  registered/delegated with consistent shared frontmatter, and the
+  planner/adopter context-reviewer handoff protocol is single-sourced in the
+  `project-discovery` skill.
 - Expose thin MCP adapters over shared typed requests: `decide_stack` accepts
   only `description` (project-independent), while the project-independent
   `list_stack_catalog` and `check_stack_compatibility` tools expose catalog
@@ -604,9 +633,10 @@
   and no native harness receives a complete permission manifest from this MVP.
 - Keep canonical agent resources portable and harness-neutral, with registry
   metadata defining stable roles and exposure while typed permission plans remain
-  the authority for effective access. The concept-tester role may delegate only
+  the authority for effective access. The feasibility-tester role (and the
+  solution/screen explorers sharing its bounded profile) may delegate only
   through parent/child intersections and may write only explicitly bounded
-  experiment artifacts, future tasks, or temporary workspaces; it does not gain
+  experiment artifacts, future tasks, or temporary workspaces; they do not gain
   production implementation authority.
 - Keep the context index as the authoritative catalog for optional context
   documents. Initialization creates the five core documents marked Core
@@ -622,7 +652,7 @@
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-1 registry with 73
+- Keep the skill library as a strict schema-version-1 registry with 75
   harness-neutral portable resources. Validate metadata, activations,
   classifications, relationships, and registered source paths; load only
   explicitly selected resources from repository or installed roots.
@@ -1188,6 +1218,20 @@
   resolution is unaffected because live models come from project/global
   config, not materialized files; only the drift evidence for that malformed
   file can be wrong.
+- F-01 (Critical, `reviewer`, task `HARPIA-SPECIFIC-GATE-PALETTE-013`) is an
+  operator-accepted residual, closed by operator mitigation plus policy
+  acceptance and NOT by code change: pre-migration project inventories naming
+  retired agent IDs in `.harpia/project.yml` `agent_inventory` fail closed
+  under the migrated registry, by the project's declared
+  no-backward-compatibility policy. No loader tolerance and no `dev_setup`
+  salvage exists or was added. Recorded upgrade procedure (operator action):
+  back up or remove the local `project.yml`, run `harpia update`, run
+  `harpia dev setup` (which derives a new `instance_id` under the same
+  family), reload the harness, and delete stale `.opencode/agents` copies of
+  retired agents. This Harpia checkout was so migrated by the operator and
+  verified resolving via venv and live MCP `select_gates` (derived instance
+  `inst_fcdde3ecbb114856b2296cc61e4cd3e6` under the `harpia` family, per the
+  task record).
 
 ## Open
 
@@ -1246,26 +1290,3 @@
   selecting a data model without a concrete database/store, database agents remain
   unselected. The task record contains exact review evidence and residual
   dispositions; these observations are not claims of fixed behavior.
-- Replacement task `HARPIA-SPECIFIC-GATE-PALETTE-013` carries the superseded
-  taxonomy direction from task `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`,
-  none of it implemented in current code (the generic five gate IDs/roles and
-  their descriptive labels above still stand): implement a specific-13 gate
-  palette (`http-api-reviewer`, `mcp-protocol-reviewer`, `dba-reviewer`,
-  `screen-design-reviewer`, `system-design-reviewer`,
-  `qa-regression-reviewer`, `auth-and-secrets-reviewer`, `cli-reviewer`,
-  `performance-reviewer`, `concurrency-reviewer`, `observability-reviewer`,
-  `filesystem-reviewer`, plus retained broad `security-reviewer`; api-contracts
-  and docs have no separate gates) under an asymmetric selection criterion
-  that prefers false positives over a missed essential gate within a
-  reasonable margin; decouple drift semantics so a parseable materialized
-  file with no model field is reported as decoupled/model-absent evidence
-  rather than drift when a live model exists (a present-but-different model
-  still drifts), leaving room for a future CLI that sets the provider via
-  local/global terminal config only (no such CLI exists); and close the
-  carried QA-001/002/003 test-evidence gaps. The stage 1–7 Jev experiments
-  behind this direction live only in `/tmp/opencode/012-gate-exp/` and
-  live-Jev routine tests are NOT repository evidence and must not be cited
-  as such. Task 012 itself is archived blocked/superseded via `promote_task`
-  `status=deprecated` with replacement
-  `HARPIA-SPECIFIC-GATE-PALETTE-013`, not approved as complete and not a
-  corrective cycle.

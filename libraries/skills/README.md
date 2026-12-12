@@ -48,6 +48,8 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `software-architecture` | identity | Applies software architecture principles, SOLID, modularity, dependency direction, and design-pattern tradeoffs to real systems. |
 | `backend-development` | identity | Builds backend behavior by following a request through transport, application logic, and owned side effects without coupling rules to a framework. |
 | `concept-testing` | identity | Runs a bounded read-only experiment when an approved task needs to test an uncertain concept without treating the result as production approval. |
+| `solution-exploration` | identity | Compares solution alternatives A/B/C under criteria fixed before testing with equal inputs and budgets, returning evidence and a recommendation without implementing. |
+| `visual-exploration` | identity | Explores rendered screen alternatives with disposable prototypes on identical content and viewports, returning comparison evidence and an exploratory recommendation. |
 | `context-review` | identity | Audits maintained project context against verified repository state and proposes precise updates before maintenance. |
 | `database-review` | identity | Reviews database tasks for data integrity, migration safety, concurrency, and evidence quality. |
 | `design-review` | identity | Evaluates interface hierarchy, interaction clarity, responsive behavior, accessibility, and evidence. |
@@ -85,10 +87,10 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `project-discovery` | definition | Collect a concise structured brief before stack decisions. |
 | `queue-processing` | contextual | Designs asynchronous job delivery and processing semantics, including acknowledgement, idempotency, retry, ordering, and terminal failure handling. |
 | `schema-migration-change` | contextual | Teaches how to evolve application mappings and persisted data together without breaking readers, writers, or domain meaning. |
-| `schema-migrations` | contextual | Teaches schema-evolution strategies, migration failure modes, compatibility, backfills, DDL costs, and recovery. |
+| `schema-migrations` | definition | Teaches schema-evolution strategies, migration failure modes, compatibility, backfills, DDL costs, and recovery. |
 | `security-sensitive-change` | contextual | Implements security-sensitive behavior by translating trust-boundary risks into concrete controls, failure behavior, and boundary-level verification. |
 | `task-authoring` | contextual | Turns approved work into a bounded, machine-searchable task record with explicit scope, lineage, verification, corrective cycles, and operator bypass events. |
-| `transactions-and-concurrency` | contextual | Teaches invariant-centered transaction design, isolation anomalies, locking, conflict handling, retries, and cross-system consistency. |
+| `transactions-and-concurrency` | definition | Teaches invariant-centered transaction design, isolation anomalies, locking, conflict handling, retries, and cross-system consistency. |
 | `verification` | contextual | Evaluates whether fresh, scoped evidence actually supports a software-quality claim, including what the evidence cannot establish. |
 | `visual-regression-testing` | contextual | Detects unintended visual changes by comparing the same approved UI states under controlled viewport, data, and rendering conditions. |
 | `java` | definition | Java release compatibility, type design, resource ownership, and exception semantics. |
@@ -121,4 +123,4 @@ select technologies, grant permissions, or imply complete stack implementation.
 
 ## Packaging and provenance
 
-The registry contains exactly 73 schema-version-1 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.
+The registry contains exactly 75 schema-version-1 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.

@@ -72,22 +72,52 @@ def test_valid_selection_resolves_only_explicit_contextual_task_skills() -> None
     assert all(skill.entry.classification == "contextual" for skill in resolved.skills)
 
 
-def test_database_migration_and_transaction_skills_are_selectable_by_any_role() -> None:
-    skill_ids = ["schema-migrations", "schema-migration-change",
-                 "transactions-and-concurrency"]
-
+def test_database_migration_change_skill_is_selectable_by_any_role() -> None:
     for role in ("architect", "database-specialist", "backend-developer"):
         resolved = resolve_contextual_skills(
-            ContextualSkillSelection(role=role, skill_ids=skill_ids),
+            ContextualSkillSelection(
+                role=role, skill_ids=["schema-migration-change"]
+            ),
             resource_root=ROOT,
         )
 
-        assert resolved.skill_ids == tuple(skill_ids)
-        assert [skill.metadata.name for skill in resolved.skills] == skill_ids
-        assert all(
-            skill.entry.classification == "contextual" for skill in resolved.skills
-        )
-        assert all(not skill.entry.compatible_roles for skill in resolved.skills)
+        assert resolved.skill_ids == ("schema-migration-change",)
+        assert resolved.skills[0].entry.classification == "contextual"
+        assert not resolved.skills[0].entry.compatible_roles
+
+
+def test_database_role_skills_are_definition_bindings_not_contextual() -> None:
+    # Task 013: schema-migrations and transactions-and-concurrency are
+    # role-bound definition skills of database-specialist (the DBA and
+    # concurrency gates bind them too); they are no longer task-selectable
+    # contextual skills for arbitrary roles.
+    from harpia.agents.loader import AgentLoader
+    from harpia.skills.loader import load_skill_registry
+
+    registry = load_skill_registry(ROOT)
+    for skill_id in ("schema-migrations", "transactions-and-concurrency"):
+        entry = registry.by_id(skill_id)
+        assert entry.classification == "definition"
+        assert "role" in entry.activations
+        with pytest.raises(
+            ContextualSkillSelectionError, match="not contextual"
+        ):
+            resolve_contextual_skills(
+                ContextualSkillSelection(
+                    role="database-specialist", skill_ids=[skill_id]
+                ),
+                resource_root=ROOT,
+            )
+
+    loaded = AgentLoader(ROOT).load("database-specialist")
+    assert [skill.metadata.name for skill in loaded.skills] == [
+        "project-governance",
+        "test-driven-development",
+        "persistence-testing",
+        "testing-strategy",
+        "schema-migrations",
+        "transactions-and-concurrency",
+    ]
 
 
 def test_fastmcp_implementation_skill_is_selectable_by_implementing_roles() -> None:
@@ -120,7 +150,7 @@ def test_new_contextual_stubs_and_playwright_have_approved_role_compatibility() 
     for role in (
         "frontend-developer",
         "design-specialist",
-        "design-reviewer",
+        "screen-design-reviewer",
         "reviewer",
         "reviewer-2",
     ):

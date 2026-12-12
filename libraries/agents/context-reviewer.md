@@ -73,6 +73,4 @@ effective typed scope; native harness output is denied by this role. The
 initiating planner/adopter owns the independent post-handoff reviews; do not
 replace those reviews with your own assertion that the context is correct.
 Permission enforcement remains the responsibility of the effective typed
-`context_review` plan. A materialized Codex or Claude Code agent may additionally
-state that native per-agent path enforcement is best-effort rather than
-guaranteed.
+`context_review` plan.

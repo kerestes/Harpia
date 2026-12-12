@@ -143,7 +143,7 @@ def test_resume_returns_present_participants_level_ordered_from_front_matter_onl
     submitted, _ = _submit(tmp_path, "reviewer", low, crit)
     _submit(
         tmp_path,
-        "qa-engineer",
+        "qa-regression-reviewer",
         _finding("F-med", "Medium", position=0),
         choices=["inconsistent", "within", "reachable", "proportionate", "aligned"],
     )
@@ -159,7 +159,7 @@ def test_resume_returns_present_participants_level_ordered_from_front_matter_onl
     result = resume_findings(ResumeFindingsRequest(tmp_path))
 
     assert [item.participant_id for item in result.participants] == [
-        "qa-engineer",
+        "qa-regression-reviewer",
         "reviewer",
     ]
     reviewer = result.participants[1]
@@ -368,3 +368,91 @@ def test_resume_provider_none_config_is_irrelevant_to_read_path(tmp_path: Path) 
     assert config.decider.provider == "none"
     result = resume_findings(ResumeFindingsRequest(tmp_path))
     assert len(result.participants) == 1
+
+
+def test_legacy_participant_report_still_resumes_after_palette_migration(
+    tmp_path: Path,
+) -> None:
+    # Task 013: reports persisted under superseded gate IDs (written before
+    # the specific-13 palette) must keep resuming, while new submissions
+    # validate only canonical IDs. The fixture is produced by submitting
+    # under the new ID and then rewriting the stored identity to the legacy
+    # filename/front matter a pre-migration report carries; resume reads
+    # front matter only and never consults the registry.
+    _setup(tmp_path)
+    submitted, _ = _submit(
+        tmp_path,
+        "qa-regression-reviewer",
+        _finding("F-legacy", "Medium", position=0),
+        choices=["inconsistent", "within", "reachable", "proportionate", "aligned"],
+    )
+    findings_dir = tmp_path / ".harpia/tasks/findings/TASK-1"
+    legacy = findings_dir / "qa-engineer.md"
+    text = submitted.report_path.read_text(encoding="utf-8")
+    legacy.write_text(
+        text.replace("qa-regression-reviewer", "qa-engineer"), encoding="utf-8"
+    )
+    submitted.report_path.unlink()
+
+    result = resume_findings(ResumeFindingsRequest(tmp_path))
+
+    assert [item.participant_id for item in result.participants] == ["qa-engineer"]
+    assert result.participants[0].report_path == legacy.resolve()
+    assert [
+        entry.finding_id for entry in result.participants[0].findings
+    ] == ["F-legacy"]
+
+
+def test_all_superseded_gate_participant_reports_resume(tmp_path: Path) -> None:
+    # QA013-002: legacy tolerance must hold for every retired gate ID, not
+    # only qa-engineer. One stored report is rewritten under each retired
+    # filename/front-matter identity; resume reads front matter only.
+    _setup(tmp_path)
+    submitted, _ = _submit(
+        tmp_path,
+        "qa-regression-reviewer",
+        _finding("F-legacy-all", "Medium", position=0),
+        choices=["inconsistent", "within", "reachable", "proportionate", "aligned"],
+    )
+    findings_dir = tmp_path / ".harpia/tasks/findings/TASK-1"
+    text = submitted.report_path.read_text(encoding="utf-8")
+    legacy_ids = (
+        "qa-engineer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+        "concept-tester",
+    )
+    for legacy_id in legacy_ids:
+        (findings_dir / f"{legacy_id}.md").write_text(
+            text.replace("qa-regression-reviewer", legacy_id), encoding="utf-8"
+        )
+    submitted.report_path.unlink()
+
+    result = resume_findings(ResumeFindingsRequest(tmp_path))
+
+    assert {item.participant_id for item in result.participants} == set(legacy_ids)
+    assert all(
+        [entry.finding_id for entry in item.findings] == ["F-legacy-all"]
+        for item in result.participants
+    )
+
+
+@pytest.mark.parametrize(
+    "superseded_id",
+    [
+        "qa-engineer",
+        "mcp-specialist",
+        "database-reviewer",
+        "design-reviewer",
+        "concept-tester",
+    ],
+)
+def test_new_submission_with_superseded_gate_id_is_rejected(
+    tmp_path: Path, superseded_id: str
+) -> None:
+    from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
+
+    _setup(tmp_path)
+    with pytest.raises(ParticipantSubmissionError):
+        _submit(tmp_path, superseded_id, _finding("F-new", "Low", position=0))

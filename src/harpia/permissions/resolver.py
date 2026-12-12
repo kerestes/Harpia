@@ -416,7 +416,7 @@ def _profile(name: str) -> PermissionProfile:
                 }
             ),
         )
-    if name == "concept_tester":
+    if name == "feasibility_tester":
         return PermissionProfile(
             name=name,
             capabilities=frozenset(
@@ -524,7 +524,7 @@ _MINIMUM_OPERATIONS: dict[str, frozenset[str]] = {
     ),
     "adopter": frozenset({"filesystem.read", "mcp", "git.inspection"}),
     "read_only_review": frozenset({"filesystem.read", "git.inspection"}),
-    "concept_tester": frozenset(
+    "feasibility_tester": frozenset(
         {"filesystem.read", "filesystem.write", "shell", "git.inspection"}
     ),
     "design": frozenset(
@@ -807,7 +807,7 @@ def build_effective_permission_plan(
         )
         experiment_artifact_paths = _intersect((".",), artifacts or ())
         write_paths = experiment_artifact_paths
-    if role.name == "concept_tester" and invocation_scope is not None:
+    if role.name == "feasibility_tester" and invocation_scope is not None:
         temporary_workspace_paths = invocation_scope.temporary_workspace_paths or ()
         future_task_paths = invocation_scope.future_task_paths or ()
         write_paths = tuple(dict.fromkeys((*write_paths, *future_task_paths)))
