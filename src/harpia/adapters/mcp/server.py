@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from fastmcp import FastMCP
@@ -27,7 +28,11 @@ from harpia.decider import runtime
 from harpia.decider.factory import DecisionUnavailableError
 from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
-from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
+from harpia.engine.requests import (
+    COMPATIBILITY_CATEGORIES,
+    CompatibilityCategory,
+    ListStackCatalogRequest,
+)
 from harpia.engine.use_cases.create_worktree import WorktreeError
 from harpia.engine.use_cases.promote_task import PromoteTaskError
 from harpia.engine.use_cases.resolve_reviewer_models import (
@@ -38,6 +43,7 @@ from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
 from harpia.engine.use_cases.search_past_tasks import SearchPastTasksError
 from harpia.engine.use_cases.sign_task import SignTaskError
 from harpia.logging import log_process_start
+from harpia.skills.models import RenderingMode
 
 from .contracts import (
     CheckStackCompatibilityInput,
@@ -124,9 +130,24 @@ class _ValidationErrorBoundary(Middleware):
         except FastMCPValidationError:
             _log_tool_event(logging.WARNING, "failed", name)
             if name == "check_stack_compatibility":
+                arguments = getattr(
+                    getattr(context, "message", None), "arguments", None
+                )
+                category_concern = False
+                if isinstance(arguments, Mapping):
+                    category = arguments.get("category")
+                    category_concern = (
+                        not isinstance(category, str)
+                        or category not in COMPATIBILITY_CATEGORIES
+                    )
+                if category_concern:
+                    raise ToolError(
+                        "Invalid check_stack_compatibility arguments: category must be "
+                        "one of language, framework, database, "
+                        "auxiliary_store, frontend_technology"
+                    ) from None
                 raise ToolError(
-                    "Invalid check_stack_compatibility arguments: category must be "
-                    "one of language, framework, database, auxiliary_store"
+                    "Invalid check_stack_compatibility arguments"
                 ) from None
             if name == "MCP tool":
                 raise ToolError("Invalid MCP tool arguments") from None
@@ -199,6 +220,7 @@ _LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
                     "framework",
                     "database",
                     "auxiliary_store",
+                    "frontend_technology",
                 )
             },
             "required": [
@@ -206,6 +228,7 @@ _LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
                 "framework",
                 "database",
                 "auxiliary_store",
+                "frontend_technology",
             ],
             "additionalProperties": False,
         }
@@ -219,7 +242,13 @@ _CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "category": {
             "type": "string",
-            "enum": ["language", "framework", "database", "auxiliary_store"],
+            "enum": [
+                "language",
+                "framework",
+                "database",
+                "auxiliary_store",
+                "frontend_technology",
+            ],
         },
         "name": {"type": "string"},
         "supported": {"type": "boolean"},
@@ -825,9 +854,8 @@ def implement_stack(
     backend_language: str | None = None,
     runtime: str | None = None,
     framework: str | None = None,
-    frontend_rendering_mode: str | None = None,
+    frontend_rendering_mode: RenderingMode | None = None,
     frontend_technology: str | None = None,
-    primary_database_model: str | None = None,
     primary_database: str | None = None,
     auxiliary_store: str | None = None,
 ) -> dict[str, Any]:
@@ -848,7 +876,6 @@ def implement_stack(
                 framework,
                 frontend_rendering_mode,
                 frontend_technology,
-                primary_database_model,
                 primary_database,
                 auxiliary_store,
             )

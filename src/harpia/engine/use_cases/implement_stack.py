@@ -70,8 +70,7 @@ def select_stack_agents(plan: ApprovedStackPlan) -> tuple[str, ...]:
     if plan.frontend_rendering_mode is not None:
         agents.extend(COMPONENT_AGENT_MAP["frontend"])
     has_storage = any(
-        value is not None and value not in {"no-primary-database", "no-auxiliary-store"}
-        for value in (plan.primary_database, plan.auxiliary_store)
+        value is not None for value in (plan.primary_database, plan.auxiliary_store)
     )
     if has_storage:
         agents.extend(COMPONENT_AGENT_MAP["storage"])

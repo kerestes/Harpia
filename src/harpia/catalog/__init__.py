@@ -6,7 +6,6 @@ from harpia.catalog.loader import (
     UnknownAliasError,
     load_catalog,
     normalize_alias,
-    resolve_alias,
     resolve_question_options,
 )
 from harpia.catalog.models import Catalog
@@ -18,6 +17,5 @@ __all__ = [
     "UnknownAliasError",
     "load_catalog",
     "normalize_alias",
-    "resolve_alias",
     "resolve_question_options",
 ]

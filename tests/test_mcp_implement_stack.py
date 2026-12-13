@@ -233,3 +233,65 @@ def test_implement_stack_coordination_failure_never_rolls_back(
     assert result.coordination_diagnostic == "index_corrupt"
     assert (root / ".opencode/agents/reviewer.md").is_file()
     assert index.read_bytes() == b"\xff\xfe corrupt"
+
+
+@pytest.mark.asyncio
+async def test_implement_stack_schema_has_no_primary_database_model() -> None:
+    tool = await server.mcp.get_tool("implement_stack")
+    assert "primary_database_model" not in tool.parameters["properties"]
+
+
+@pytest.mark.asyncio
+async def test_implement_stack_schema_publishes_closed_rendering_mode_enum() -> None:
+    tool = await server.mcp.get_tool("implement_stack")
+    prop = tool.parameters["properties"]["frontend_rendering_mode"]
+
+    assert prop == {
+        "anyOf": [
+            {
+                "enum": ["server-rendered", "client-rendered", "hybrid"],
+                "type": "string",
+            },
+            {"type": "null"},
+        ],
+        "default": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_implement_stack_invalid_rendering_mode_rejected_pre_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[object] = []
+    monkeypatch.setattr(
+        server.dispatcher, "dispatch", lambda request: seen.append(request)
+    )
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool(
+                "implement_stack",
+                {
+                    "directory": "/tmp/project",
+                    "frontend_technology": "react",
+                    "frontend_rendering_mode": "ssr-SECRET_MODE",
+                },
+            )
+    assert str(error.value) == "Invalid implement_stack arguments"
+    assert "ssr-SECRET_MODE" not in str(error.value)
+    assert seen == []
+
+
+def test_implement_stack_translator_rejects_invalid_rendering_mode_directly() -> None:
+    from typing import cast
+
+    from harpia.adapters.mcp.contracts import ImplementStackInput
+    from harpia.adapters.mcp.translator import to_implement_stack_request
+    from harpia.skills.models import RenderingMode
+
+    with pytest.raises(ValueError, match="frontend_rendering_mode is invalid"):
+        to_implement_stack_request(
+            ImplementStackInput(
+                "/tmp/project",
+                frontend_rendering_mode=cast(RenderingMode, "ssr-SECRET_MODE"),
+            )
+        )

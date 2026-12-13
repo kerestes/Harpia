@@ -6,6 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from harpia.catalog.models import (
+    COMPATIBILITY_CATEGORIES as COMPATIBILITY_CATEGORIES,
+)
+from harpia.catalog.models import (
+    CompatibilityCategory as CompatibilityCategory,
+)
 from harpia.config.global_config import HarnessName
 from harpia.config.project_config import (
     AgentModelDeclaration,
@@ -119,19 +125,9 @@ class DecideStackRequest:
     description: str
 
 
-CompatibilityCategory = Literal["language", "framework", "database", "auxiliary_store"]
-TechnologySupportCategory = CompatibilityCategory
-COMPATIBILITY_CATEGORIES: tuple[str, ...] = (
-    "language",
-    "framework",
-    "database",
-    "auxiliary_store",
-)
-
-
 @dataclass(frozen=True)
 class ListStackCatalogRequest:
-    """Request for the four compatibility catalog categories."""
+    """Request for the five compatibility catalog categories."""
 
 
 @dataclass(frozen=True)
@@ -142,14 +138,13 @@ class CheckStackCompatibilityRequest:
     name: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.category, str) or self.category not in {
-            "language",
-            "framework",
-            "database",
-            "auxiliary_store",
-        }:
+        if (
+            not isinstance(self.category, str)
+            or self.category not in COMPATIBILITY_CATEGORIES
+        ):
             raise ValueError(
-                "category must be one of language, framework, database, auxiliary_store"
+                "category must be one of language, framework, database, "
+                "auxiliary_store, frontend_technology"
             )
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("name must not be blank")

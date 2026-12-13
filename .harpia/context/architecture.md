@@ -50,8 +50,17 @@ omission; model IDs remain opaque with no format/catalog validation. The
 same shared resolver also backs the live MCP `resolve_reviewer_models`
 operation (see below), so materialization and launch-time resolution share
 one precedence implementation.
-Server-rendered mode is accepted only when the selected framework
-explicitly declares support. It writes agent and skill artifacts plus project
+The rendering mode is plan context (the closed `RenderingMode` enum
+`server-rendered` / `client-rendered` / `hybrid`), typed as
+`RenderingMode` at the MCP boundary (the `implement_stack` server
+parameter and `ImplementStackInput`), with the translator
+membership-checking the single runtime `RENDERING_MODES` tuple beside
+the literal in `skills/models.py` (a test pins the `questions.yml`
+`frontend_rendering_mode` choice ids to that tuple; the published MCP
+input schema shows exactly the three values); there is no
+framework `server_rendering` support declaration. In card 003 a
+`frontend_technology` selection still requires a rendering mode, and the
+rendering mode selects no skill and imposes no further validation. It writes agent and skill artifacts plus project
 inventory metadata, not application source or starter files. This is not complete
 stack compatibility approval or application scaffolding. Existing native
 agent/skill targets are preserved, and repeated inventory updates merge
@@ -173,10 +182,16 @@ in the registry, but remains available only through explicit contextual
 selection.
 
 Approved stack planning validates catalog skill references and resolves only
-explicit canonical technology IDs. Relational and document data-model catalog
-entries resolve their family modeling skills; selection sentinels do not load
-skills. Runtime descriptors remain validated catalog metadata, but selecting a
-runtime does not select or load a skill. The boundary does not infer a complete
+explicit canonical technology IDs, with no `primary_database_model` plan
+field. Framework and runtime selections are validated through graph edges
+(`implemented_under`, `runs_on`), database and auxiliary selections by
+entity presence (absence means none; framework absence means a pure
+language), and sentinel IDs fail as unknown entities. Rendering-mode,
+renderer, and data-modeling skills are not selected in card 003; skill IDs
+resolve in language, framework, frontend-technology, primary-database,
+auxiliary-store order from the transitional entity `skill_references` only
+until card 004 replaces that link with skill-side `applies_to`. Selecting
+the selectable `nodejs` runtime selects no skill. The boundary does not infer a complete
 stack from descriptions, aliases, candidates, or model output.
 
 Direct materialization supports OpenCode, Codex, and Claude Code native skill
@@ -205,10 +220,18 @@ The decision use case is project-independent: it accepts only a description,
 with no directory, local-instance resolution, installation registry, or
 `invocation_address` check, and its typed result and MCP payload carry no
 project origin or instance.
-It keeps backend language/framework, frontend mode/technology, data model/database,
-and auxiliary-store proposals separate; nested branches require their selected
-context, and explicit no-database/no-auxiliary sentinels remain distinct from
-unresolved answers. It performs no filesystem or configuration writes and does not
+Over the schema-v2 graph it keeps backend language/framework, frontend
+mode/technology, primary-database, and auxiliary proposals separate:
+languages by category, frameworks via the incoming `implemented_under`
+edges of each scored language, the rendering mode from static choices,
+frontend technologies by category, primary databases scored directly (no
+data-model branch, no auto-select), and the auxiliary store by choice.
+The result carries `backend_languages`, `backend_frameworks`,
+`frontend_modes`, `frontend_technologies`, `primary_databases`,
+`auxiliary_stores`, `evidence`, `missing_information`, and
+`next_questions` — no `data_models`, `assumptions`, or `selection_kind`.
+Unresolved axes surface in `missing_information`/`next_questions`; there
+are no sentinel selections. It performs no filesystem or configuration writes and does not
 approve compatibility or generate a complete stack.
 
 The shared decider factory in `decider.factory` constructs the configured
@@ -369,17 +392,36 @@ MCP check_stack_compatibility(category, name)
   -> closed compatibility MCP result
 ```
 
-`list_stack_catalog` is argument-free and projects exactly the four compatibility
-categories with canonical string `id`/`label` entries. Both tools publish explicit
+The catalog is schema-version-2 flat YAML: shallow `entities` plus typed
+`relations` (6 `implemented_under`, 1 `runs_on` in the current 20-entity
+catalog), loaded by `catalog.loader` into validation over duplicate IDs,
+alias hygiene, relation endpoints/category pairs/triples, framework/runtime
+relation presence, and closed question options sources, with loader-private
+adjacency and no public graph type. Both catalog roots require
+exact-integer `schema_version` `2`; the outgoing/incoming helpers rebuild
+that adjacency per call and fail closed with `CatalogValidationError` on
+an unknown relation endpoint instead of yielding partial neighbors on an
+unvalidated catalog. `list_stack_catalog` is argument-free
+and projects exactly the five compatibility categories (`language`,
+`framework`, `database` → `primary_database`, `auxiliary_store`,
+`frontend_technology` appended last) with canonical string `id`/`label`
+entries in entity file order. Both tools publish explicit
 closed output schemas: every output object rejects undeclared properties, and the
 compatibility result declares its nullable fields and string-array
 `available_ids`. The lookup accepts exactly one non-blank name in `language`,
-`framework`, `database`, or `auxiliary_store`; it does not require or accept
+`framework`, `database`, `auxiliary_store`, or `frontend_technology`; it does not require or accept
 project identity, policy, version, or stack-combination context. Catalog IDs and
 curated aliases are case-insensitive and normalized by removing punctuation and
 spacing. Unknown and ambiguous names are returned as unsupported without
-selecting an entry. The language lookup maps the Node.js runtime aliases to the
-canonical JavaScript language, and the auxiliary-store catalog includes Redis.
+selecting an entry. The language lookup also matches runtimes reachable via
+`runs_on`, mapping the Node.js runtime aliases to the canonical JavaScript
+language; substrate names, sentinel names, and rendering-mode names in
+`frontend_technology` are unsupported, and the auxiliary-store catalog
+includes Redis.
+The MCP validation middleware applies its category-enumerating message for
+`check_stack_compatibility` only when the failure concerns `category`;
+missing/wrongly-typed `name` and unexpected arguments get the generic
+sanitized message (no category attribution, no echoed values).
 These are individual catalog/support discovery tools, not complete compatibility
 approval.
 
@@ -1252,9 +1294,18 @@ not invoked in this environment.
   against per-harness enforcement capabilities, reports degradations, and
   requires explicit confirmation before writing when restrictions cannot be
   enforced.
-- `catalog` loads and validates versioned YAML question and technology resources,
-  including cross-resource and skill references, aliases, contextual sources, and
-  explicit selection sentinels. Its category-scoped support resolver normalizes
+- `catalog` loads and validates schema-version-2 YAML question and technology
+  resources: flat shallow entities plus typed relations for technologies and
+  file-ordered closed `options_source`/`choices` questions. It validates
+  duplicate IDs, alias hygiene, relation endpoints/category pairs/triples,
+  framework/runtime relation presence, and question sources; both roots
+  require exact-integer `schema_version` `2`; builds
+  loader-private adjacency during validation (helpers
+  `entities_by_category`, `outgoing_entities`, `incoming_entities` rebuild
+  it per call and fail closed on unknown relation endpoints); and carries the
+  transitional entity `skill_references` until card 004. There are no
+  sentinel, substrate-runtime, data-model, or rendering-mode entities.
+  Its category-scoped support resolver normalizes
   aliases and detects ambiguity; it does not define complete stack combinations.
 - `skills` owns the strict canonical skill registry, typed activation-specific
   selection, approved-plan catalog resolution, deterministic hierarchical
@@ -1386,11 +1437,34 @@ outside this correction and are not resolved by the semantic resolver.
 
 ## Decision and MCP residual boundaries
 
-The support lookup intentionally retains two accepted behaviors: the auxiliary
-`no-auxiliary-store` selection sentinel may resolve as supported, and runtime
-aliases beyond Node.js may resolve through their parent language. These choices do
+The support lookup no longer retains the former sentinel/runtime-alias
+behaviors: sentinel and substrate names are unsupported, and only runtime
+entities reachable via `runs_on` (Node.js today) resolve through their
+parent language. These choices do
 not constitute complete stack compatibility. The lookup remains read-only and
 does not evaluate combinations or versions.
+
+Catalog-graph card 003 plus corrective cycle
+`HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001` are implemented only in the
+`dev/stack-skill-schema-evolution` working tree and are not yet
+promoted/merged to `main` (single trail-branch merge only after card
+006); the operator approved the corrective cycle with one accepted
+residual. Implemented: `MCP-001` (category-enumerating middleware
+message only for a `category` failure; generic sanitized message
+otherwise), `MCP-002`/`SYS-001` (`RenderingMode` at the MCP boundary
+plus the `RENDERING_MODES` runtime tuple and `questions.yml` equality
+test), `SYS-004` (adjacency helpers fail closed on unknown endpoints),
+`SEC-001` (exact-integer `schema_version` on both catalog roots),
+`SYS-003` (dead constant aliases deleted), and `QA-001`–`QA-004` test
+strengthening with pinning tests. Architect-recorded verification for
+the corrective tree: perimeter 124 passed (architect rerun); full
+`pytest` 1501 passed; ruff and mypy clean. Accepted residual
+`HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001-QA-001` (Low) is a
+test-evidence residual on the `QA-002` segment-slicing assertion;
+production behavior is correct. `SYS-002`/`MCP-003` (duplicate
+five-category facade literals in MCP server schemas/messages and the
+loader map, no current mismatch) are deferred unchanged, revisited when
+the facade changes or card 005 touches those schemas.
 
 The final review accepted two unimplemented Medium residuals: post-return FastMCP
 serialization is tracked by `BACKLOG-MCP-POST-RETURN-SERIALIZATION`, and missing

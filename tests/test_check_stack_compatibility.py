@@ -49,6 +49,15 @@ def test_supported_framework_database_and_auxiliary_store_are_catalog_backed() -
         ).canonical_id
         == "redis"
     )
+    assert (
+        check_stack_compatibility(
+            CheckStackCompatibilityRequest(
+                category="frontend_technology", name="react.js"
+            ),
+            catalog=catalog,
+        ).canonical_id
+        == "react"
+    )
 
 
 def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
@@ -64,7 +73,6 @@ def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
         canonical_id=None,
         reason="Technology is not supported in the requested category.",
         available_ids=(
-            "no-framework",
             "spring-boot",
             "aspnet-core-mvc",
             "django",
@@ -77,8 +85,11 @@ def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
 
 def test_ambiguous_alias_never_selects_an_entry() -> None:
     catalog = load_catalog(ROOT)
-    catalog.technologies.backend_languages[0].frameworks[1].aliases.append("shared")
-    catalog.technologies.backend_languages[1].frameworks[1].aliases.append("shared")
+    frameworks = [
+        item for item in catalog.technologies.entities if item.category == "framework"
+    ]
+    frameworks[0].aliases.append("shared")
+    frameworks[1].aliases.append("shared")
 
     with pytest.raises(AmbiguousAliasError):
         resolve_technology(catalog, "framework", "shared")
@@ -106,7 +117,6 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
     )
     assert result.supported is False
     assert result.available_ids == (
-        "no-framework",
         "spring-boot",
         "aspnet-core-mvc",
         "django",
@@ -114,3 +124,43 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
         "symfony",
         "laravel",
     )
+
+
+@pytest.mark.parametrize(
+    "category,name",
+    [
+        ("frontend_technology", "server-rendered"),
+        ("frontend_technology", "client-rendered"),
+        ("frontend_technology", "hybrid"),
+        ("frontend_technology", "ssr"),
+        ("framework", "no framework"),
+        ("framework", "no-framework"),
+        ("database", "no-primary-database"),
+        ("auxiliary_store", "no-auxiliary-store"),
+        ("language", "jvm"),
+        ("language", "java virtual machine"),
+        ("language", "dotnet"),
+        ("language", "cpython"),
+        ("language", "php-runtime"),
+        ("language", "php interpreter"),
+    ],
+)
+def test_removed_names_are_unsupported_in_their_categories(
+    category: str, name: str
+) -> None:
+    result = check_stack_compatibility(
+        CheckStackCompatibilityRequest(category=category, name=name),  # type: ignore[arg-type]
+        catalog=load_catalog(ROOT),
+    )
+    assert result.supported is False
+    assert result.canonical_id is None
+    assert result.reason == "Technology is not supported in the requested category."
+
+
+def test_frontend_technology_unknown_exposes_new_available_ids() -> None:
+    result = check_stack_compatibility(
+        CheckStackCompatibilityRequest(category="frontend_technology", name="missing"),
+        catalog=load_catalog(ROOT),
+    )
+    assert result.supported is False
+    assert result.available_ids == ("vanilla-web", "react", "nextjs")

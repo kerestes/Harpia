@@ -11,29 +11,14 @@ def test_catalog_skill_references_resolve_to_loadable_approved_plan_resources() 
     catalog = yaml.safe_load(
         (ROOT / "catalog/stacks/technologies.yml").read_text(encoding="utf-8")
     )
+    entities = catalog["entities"]
     skill_ids: set[str] = set()
     runtime_ids: set[str] = set()
 
-    for language in catalog["backend_languages"]:
-        skill_ids.update(language.get("skill_references", []))
-        runtime = language.get("runtime")
-        if runtime is not None:
-            runtime_ids.add(runtime["id"])
-        for framework in language["frameworks"]:
-            skill_ids.update(framework.get("skill_references", []))
-            rendering = framework.get("server_rendering")
-            if rendering:
-                skill_ids.update(rendering.get("renderer_references", []))
-
-    for section in (
-        catalog["frontend"]["rendering_modes"],
-        catalog["frontend"]["technologies"],
-        catalog["databases"]["data_models"],
-        catalog["databases"]["primary"],
-        catalog["databases"]["auxiliary"],
-    ):
-        for item in section:
-            skill_ids.update(item.get("skill_references", []))
+    for entity in entities:
+        skill_ids.update(entity.get("skill_references", []))
+        if entity["category"] == "runtime":
+            runtime_ids.add(entity["id"])
 
     registry = yaml.safe_load(
         (ROOT / "libraries/skills/registry.yml").read_text(encoding="utf-8")

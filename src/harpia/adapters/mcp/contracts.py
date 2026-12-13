@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from harpia.skills.models import RenderingMode
+
 
 @dataclass(frozen=True)
 class DecideStackInput:
@@ -29,9 +31,8 @@ class ImplementStackInput:
     backend_language: str | None = None
     runtime: str | None = None
     framework: str | None = None
-    frontend_rendering_mode: str | None = None
+    frontend_rendering_mode: RenderingMode | None = None
     frontend_technology: str | None = None
-    primary_database_model: str | None = None
     primary_database: str | None = None
     auxiliary_store: str | None = None
 

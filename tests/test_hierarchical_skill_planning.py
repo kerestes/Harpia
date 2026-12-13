@@ -23,9 +23,7 @@ def test_backend_stack_and_context_are_composed_in_hierarchy() -> None:
         resource_root=ROOT,
         approved_stack_plan=ApprovedStackPlan(
             backend_language="java",
-            runtime="jvm",
             framework="spring-boot",
-            primary_database_model="relational_sql",
             primary_database="postgresql",
         ),
         contextual_selection=ContextualSkillSelection(
@@ -43,7 +41,6 @@ def test_backend_stack_and_context_are_composed_in_hierarchy() -> None:
         "testing-strategy",
         "java",
         "spring-boot",
-        "relational-data-modeling",
         "postgresql",
         "api-contract-change",
     )
@@ -162,7 +159,7 @@ def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order() 
     catalog = load_catalog(ROOT)
     java = next(
         item
-        for item in catalog.technologies.backend_languages
+        for item in catalog.technologies.entities
         if item.id == "java"
     )
     java.skill_references.append("backend-architecture")

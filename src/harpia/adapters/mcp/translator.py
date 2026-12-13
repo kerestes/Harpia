@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from harpia.engine.requests import (
+    COMPATIBILITY_CATEGORIES,
     CheckStackCompatibilityRequest,
     CreateWorktreeRequest,
     DecideStackRequest,
@@ -23,7 +24,6 @@ from harpia.engine.requests import (
     SearchSkillsRequest,
     SelectGatesRequest,
     SignTaskRequest,
-    TechnologySupportCategory,
 )
 from harpia.engine.use_cases.check_stack_compatibility import (
     CheckStackCompatibilityResult,
@@ -31,7 +31,7 @@ from harpia.engine.use_cases.check_stack_compatibility import (
 from harpia.engine.use_cases.decide_stack import DecideStackResult
 from harpia.engine.use_cases.implement_stack import ImplementStackResult
 from harpia.engine.use_cases.list_stack_catalog import ListStackCatalogResult
-from harpia.skills.models import ApprovedStackPlan
+from harpia.skills.models import RENDERING_MODES, ApprovedStackPlan, RenderingMode
 from harpia.tasks.review_report import LEVELS
 
 from .contracts import (
@@ -64,17 +64,15 @@ def to_check_stack_compatibility_request(
 ) -> CheckStackCompatibilityRequest:
     """Translate MCP support lookup arguments into the shared request."""
 
-    if not isinstance(arguments.category, str) or arguments.category not in {
-        "language",
-        "framework",
-        "database",
-        "auxiliary_store",
-    }:
+    if (
+        not isinstance(arguments.category, str)
+        or arguments.category not in COMPATIBILITY_CATEGORIES
+    ):
         raise ValueError("category is invalid")
     if not isinstance(arguments.name, str) or not arguments.name.strip():
         raise ValueError("name must not be blank")
     return CheckStackCompatibilityRequest(
-        category=cast(TechnologySupportCategory, arguments.category),
+        category=arguments.category,
         name=arguments.name,
     )
 
@@ -101,12 +99,10 @@ def result_payload(result: DecideStackResult) -> dict[str, Any]:
         "backend_frameworks": _jsonable(result.backend_frameworks),
         "frontend_modes": _jsonable(result.frontend_modes),
         "frontend_technologies": _jsonable(result.frontend_technologies),
-        "data_models": _jsonable(result.data_models),
         "primary_databases": _jsonable(result.primary_databases),
         "auxiliary_stores": _jsonable(result.auxiliary_stores),
         "evidence": _jsonable(result.evidence),
         "missing_information": list(result.missing_information),
-        "assumptions": list(result.assumptions),
         "next_questions": list(result.next_questions),
     }
 
@@ -136,13 +132,16 @@ def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStack
         raise ValueError("directory is invalid") from None
     if not directory.is_absolute():
         raise ValueError("directory must be absolute")
+    raw_rendering_mode = arguments.frontend_rendering_mode
+    if raw_rendering_mode is not None and raw_rendering_mode not in RENDERING_MODES:
+        raise ValueError("frontend_rendering_mode is invalid")
+    rendering_mode: RenderingMode | None = raw_rendering_mode
     plan = ApprovedStackPlan(
         backend_language=arguments.backend_language,
         runtime=arguments.runtime,
         framework=arguments.framework,
-        frontend_rendering_mode=arguments.frontend_rendering_mode,
+        frontend_rendering_mode=rendering_mode,
         frontend_technology=arguments.frontend_technology,
-        primary_database_model=arguments.primary_database_model,
         primary_database=arguments.primary_database,
         auxiliary_store=arguments.auxiliary_store,
     )

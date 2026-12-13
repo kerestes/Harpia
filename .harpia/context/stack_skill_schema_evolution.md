@@ -66,9 +66,11 @@
 ## Catalog graph target
 
 Entities share one shallow schema — `id`, `category`, `label`,
-`aliases`, plus category-specific data only where current catalog data
-requires it (for example `supported_roles`) — with globally unique ids
-across categories, so a relation endpoint id is never ambiguous.
+`aliases`, transitional `skill_references` (card 003; removed in card
+004), plus `data_category` only on `primary_database` — with globally
+unique ids across categories, so a relation endpoint id is never
+ambiguous. (`supported_roles` from the early target sketch was cut in
+card 003.)
 
 Categories (stack entities only):
 
@@ -83,7 +85,8 @@ Categories (stack entities only):
 - `primary_database` — concrete databases carrying a `data_category`
   tag (`relational` / `document` today; the tag is data, not an entity,
   and modeling skills select by tag).
-- `auxiliary_store` — auxiliary stores and their supported roles.
+- `auxiliary_store` — auxiliary stores (`redis` today; no
+  `supported_roles` field).
 
 Relations in the initial target (closed set, endpoints validated by
 category pair; duplicates, self-relations, and unknown ids fail at load):
@@ -104,14 +107,18 @@ Decided removals from the current nested tree:
   and `check` deltas are recorded under the public-contract decision.
 - No data-model entities and no `no-primary-database` entity: the
   concrete database carries `data_category`; absence of a primary
-  database in the plan means no primary database. The
-  `primary_database_model` plan axis is therefore derived, not asked.
+  database in the plan means no primary database. Card 003 went further
+  than this early sketch: the `primary_database_model` question, plan
+  field, and MCP input are removed outright (not derived).
 - No substrate runtime entities (`jvm`, `cpython`, `dotnet`,
-  `php-runtime`): substrate names become aliases on the language
-  entities. `check(language, "jvm")` remains ambiguous and fails closed
-  because the alias matches two languages. This is an explicit delta
-  against the E0 wording "one `jvm` runtime" with canonical id `jvm`
-  preserved as a node; the alias-preserved behavior is retained.
+  `php-runtime`): **superseded by card-003 decision D1 (expanded)** —
+  substrate runtime names are neither entities nor aliases on the
+  language entities. `jvm`, `java virtual machine`, `dotnet`, `cpython`,
+  `php-runtime`, and `php interpreter` are all unsupported in
+  `language`; `check(language, "jvm")` is unsupported here and in card
+  006 (not ambiguous). Only selectable runtime entities exist — `nodejs`
+  today, resolved to `javascript` via `runs_on`. This supersedes the
+  earlier substrate-alias expectation recorded here.
 - Rendering modes are plan context (an enum in the approved plan), not
   graph entities, and there is no framework-to-rendering relation: the
   same language+framework pair serves API-only, server-rendered, and
@@ -159,21 +166,24 @@ Skills live outside the stack graph, in their own layer:
   provenance field. Verbatim copying of external text or code remains
   prohibited regardless.
 
-## Public contract target (Decision 4 still open)
+## Public contract target (Decision 4 adopted in card 003)
 
-Proposed facade over the graph, keeping the two existing tools'
+Facade over the graph, keeping the two existing tools'
 shapes (closed output schemas, `{id, label}` entries,
 project-independent single-category lookup):
 
 - Categories: `language`, `framework`, `database`,
-  `auxiliary_store`, `frontend_technology`. Rendering modes and
+  `auxiliary_store`, `frontend_technology` (appended last, including in
+  the MCP list schema `required`). Rendering modes and
   runtimes are not public categories.
-- Recorded intentional deltas to confirm in Decision 4: the framework
+- Intentional deltas implemented in card 003: the framework
   and auxiliary-store lists lose their sentinels, so
   `check(framework, "no framework")` and the auxiliary equivalent
   become unsupported (absence in a plan replaces them);
-  `frontend_technology` is added; `check(language, "jvm")` stays
-  ambiguous via aliases; ordering follows entity order.
+  `frontend_technology` is added and rendering-mode names there are
+  unsupported; `check(language, "jvm")` is unsupported (D1 substrate
+  names are not aliases — superseding the earlier ambiguous-alias
+  delta); ordering follows entity order.
 
 ## Recreated execution sequence
 
@@ -220,14 +230,15 @@ the same loader; no consumer changes.
   in this migration; version predicates, if ever needed, live only in
   skill selectors and enter with a concrete case. No catalog version is
   pinned by the catalog itself.
-- Decision 3 (plan axes): final field semantics, including the
-  `runtime` plan field outside JavaScript, the removal/derivation of
-  `primary_database_model`, and where rendering-mode compatibility
-  lives (recommended: nowhere in 003; solver-stage constraints only on
-  concrete evidence).
-- Decision 4 (public contract): adopt the five-category facade and the
-  recorded delta list above, including whether the auxiliary-store
-  sentinel removal is confirmed for consistency with the framework axis.
+- Decision 3 (plan axes): partially closed by card 003 — `runtime` is a
+  plan field validated via `runs_on` (only `nodejs` reachable today),
+  `primary_database_model` is removed outright, and rendering-mode
+  compatibility lives nowhere in 003 beyond the retained D6 presence
+  rule (a `frontend_technology` still requires a rendering mode);
+  generic axes and solver-stage constraints remain card 005.
+- Decision 4 (public contract): closed by card 003 — the five-category
+  facade and recorded deltas above are adopted, including auxiliary-store
+  sentinel removal for consistency with the framework axis.
 - Decision 5 (skill manifest): selector syntax and version-predicate
   placement, category terminology exposed by the listing operation,
   conditional provenance confirmation, and the binding store's file
@@ -237,3 +248,59 @@ the same loader; no consumer changes.
 - Data-category multiplicity: today's databases each carry one
   category; whether the tag stays single-valued or becomes a list is
   decided only if a multi-model database enters the catalog.
+
+## Card 003 implementation status and corrective carry
+
+- Card 003 (`HARPIA-CATALOG-GRAPH-MIGRATION-003`) plus corrective cycle
+  `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001` are implemented in the
+  `dev/stack-skill-schema-evolution` working tree: schema-v2 flat
+  entities/relations (20 entities, 7 relations), loader validation with
+  loader-private adjacency, the five-category facade including
+  `frontend_technology`, `decide_stack` without
+  `data_models`/`assumptions`/`selection_kind`, approved-plan graph
+  validation with transitional `skill_references`, and the
+  substrate/sentinel/data-model removals above. Architect-recorded
+  verification for the corrective tree: perimeter 124 passed (architect
+  rerun); full `pytest` 1501 passed; ruff and mypy clean. (The card-003
+  tree evidence recorded earlier — perimeter 175 passed; full `pytest`
+  1482 passed — predates the corrective cycle.) It is not yet
+  promoted/merged to `main` (single trail-branch merge only after card
+  006); the operator approved the corrective cycle with one accepted
+  residual, and 003 is to be deprecated in its favor after the final
+  context handoff.
+- Corrective fixes implemented (not pending): `MCP-001` (the MCP
+  validation middleware enumerates categories for
+  `check_stack_compatibility` only when the failure concerns
+  `category`; missing/wrongly-typed `name` and unexpected arguments get
+  the generic sanitized message, with no category attribution and no
+  echoed values), `MCP-002`/`SYS-001` (merged rendering-enum seam:
+  `RenderingMode` typed at the MCP boundary in the server parameter and
+  `ImplementStackInput`, the runtime `RENDERING_MODES` tuple beside the
+  literal in `skills/models.py`, the translator membership-checking that
+  tuple, the published `implement_stack` schema showing exactly
+  `{server-rendered, client-rendered, hybrid}`, and a test pinning the
+  `questions.yml` `frontend_rendering_mode` choice ids equal to the
+  tuple), `SYS-004` (loader `_adjacency` and its helpers fail closed
+  with `CatalogValidationError` on unknown relation endpoints instead of
+  yielding partial neighbors on unvalidated catalogs), `SEC-001`
+  (exact-integer `schema_version` `2` on both catalog roots; `2.0`,
+  `"2"`, and `true` rejected), `SYS-003` (dead `ENTITY_CATEGORIES`,
+  `RELATION_TYPES`, `TechnologyCategory`,
+  `TechnologySupportCategory`, and the loader's
+  `COMPATIBILITY_CATEGORIES` re-export deleted; canonical
+  `CompatibilityCategory`/`COMPATIBILITY_CATEGORIES` kept), and
+  `QA-001`–`QA-004` test strengthening (exact sorted all-noul
+  `missing_information`; per-language `backend_framework`
+  score-candidate recording; engine-level real-catalog
+  `list_stack_catalog` key order/ids with `frontend_technology` last;
+  parametrized empty-options-source loader cases over all five sources),
+  each production fix pinned by focused tests. Accepted residual:
+  `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001-QA-001` (Low), a
+  test-evidence residual on the `QA-002` segment-slicing assertion;
+  current production behavior is correct. Deferred unchanged:
+  `SYS-002`/`MCP-003` (duplicate five-category facade literals in MCP
+  server schemas/messages and the loader map; no current mismatch;
+  revisit when the facade changes or card 005 touches those schemas).
+- This temporary document is intentionally not transferred or closed by
+  the card-003 handoff; durable transfer and deletion remain card 006
+  trail closure.

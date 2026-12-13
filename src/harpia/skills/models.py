@@ -11,6 +11,12 @@ SkillClassification = Literal["identity", "definition", "contextual"]
 SkillActivation = Literal[
     "role", "approved-plan", "task", "invocation", "verification"
 ]
+RenderingMode = Literal["server-rendered", "client-rendered", "hybrid"]
+RENDERING_MODES: tuple[RenderingMode, ...] = (
+    "server-rendered",
+    "client-rendered",
+    "hybrid",
+)
 
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _CATALOG_IDENTIFIER = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*\Z")
@@ -165,9 +171,8 @@ class ApprovedStackPlan(BaseModel):
     backend_language: str | None = Field(default=None, min_length=1, max_length=64)
     runtime: str | None = Field(default=None, max_length=64)
     framework: str | None = Field(default=None, max_length=64)
-    frontend_rendering_mode: str | None = Field(default=None, max_length=64)
+    frontend_rendering_mode: RenderingMode | None = None
     frontend_technology: str | None = Field(default=None, max_length=64)
-    primary_database_model: str | None = Field(default=None, max_length=64)
     primary_database: str | None = Field(default=None, max_length=64)
     auxiliary_store: str | None = Field(default=None, max_length=64)
 
@@ -175,9 +180,7 @@ class ApprovedStackPlan(BaseModel):
         "backend_language",
         "runtime",
         "framework",
-        "frontend_rendering_mode",
         "frontend_technology",
-        "primary_database_model",
         "primary_database",
         "auxiliary_store",
     )

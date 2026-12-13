@@ -602,7 +602,6 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
             ApprovedStackPlan(
                 backend_language="python",
                 frontend_rendering_mode="client-rendered",
-                primary_database_model="relational_sql",
                 primary_database="postgresql",
             )
         )
