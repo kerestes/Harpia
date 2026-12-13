@@ -53,6 +53,7 @@ out of optional context files.
 | `operations.md` | Deployment, runtime operation, recovery, and maintenance procedures | When operational practice is substantial and stable | Not created |
 | `security.md` | Security boundaries, controls, threats, and trust assumptions | When security facts need focused treatment | Not created |
 | `observability.md` | Logging behavior, diagnostic boundaries, and verified limitations (owner: application maintainers) | When logging and diagnostics have a stable cross-module contract | Created |
+| `cli_mcp_adapter_evolution.md` | Temporary design record for the CLI/MCP adapter evolution trail: target layout, module size budget and verified exceptions, preservation inventories (owner: operator/architect) | While the `cli-mcp-adapter-evolution` trail is active on its branch; deleted at trail closure (card 008) | Created (temporary) |
 | `testing.md` | Test strategy, test boundaries, and verified coverage | When testing facts exceed concise current state | Not created |
 | `design.md` | Product or interaction design principles and decisions | When design guidance is substantial and maintained | Not created |
 | `configuration.md` | Configuration sources, defaults, and ownership | When configuration behavior needs focused documentation | Not created |
