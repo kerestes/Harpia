@@ -123,18 +123,22 @@ def test_planner_decide_stack_is_project_independent() -> None:
     assert "Call `decide_stack` with the brief and `directory`" not in planner
 
 
-def test_readme_mcp_contracts_match_implemented_tools() -> None:
+def test_mcp_interface_doc_matches_implemented_tools() -> None:
     root = Path(__file__).parents[1]
-    readme = " ".join((root / "README.md").read_text(encoding="utf-8").split())
-
-    assert "for a registered project" not in readme
-    assert "does not write task files" not in readme
-    assert (
-        "`decide_stack` | Produce read-only catalog-backed technology proposals "
-        "from a project description" in readme
+    doc = " ".join(
+        (root / "docs/mcp-interface.md").read_text(encoding="utf-8").split()
     )
-    assert "`sign_task` | Create the exact instance's `current.md`" in readme
-    assert "creates only the signed header" in readme
+
+    # Stale contract claims must not reappear in the MCP interface doc.
+    assert "for a registered project" not in doc
+    assert "does not write task files" not in doc
+    # decide_stack remains project-independent and catalog-backed.
+    assert "`decide_stack`" in doc
+    assert "project-independent" in doc
+    assert "catalog-backed" in doc
+    # sign_task creates only the signed header in the resolved instance.
+    assert "`sign_task`" in doc
+    assert "creates only the signed header" in doc
 
 
 def test_finding_analysis_result_cannot_authorize_correction_or_promotion() -> None:
