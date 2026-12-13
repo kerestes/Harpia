@@ -901,6 +901,20 @@
   only and report the surviving worktree and branch. Central coordination
   registration is best-effort after the local preparation commit and never
   rolls it back. Generic branch/path semantics are unchanged.
+- External contributions require a signed and promoted Harpia task
+  (`CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`): the contributor
+  installs Harpia and runs `harpia dev setup`, completes the canonical cycle
+  as operator with the materialized architect, and opens a
+  `task/<task-id>` pull request referencing the archived promoted task
+  (`.harpia/tasks/past/<date>-<task_id>.md`) and its findings bundle. Local
+  instance state (`.harpia/project.yml`, `.harpia/tasks/current.md`,
+  `.harpia/tasks/future/*`, harness materialization directories) is
+  gitignored and must never enter a pull request. Submitted task records are
+  imported evidence from a foreign instance, so the maintainer re-runs the
+  complete repository test suite on the merge candidate before merge and
+  records the disposition. Confirmed decisions change only via explicit
+  maintainer-recorded decisions; a contributor declares any proposed change
+  in the pull request and never changes a confirmed decision silently.
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low
   risks: `REV-007-01` (some malformed discovery identifiers surface as a model
@@ -1156,7 +1170,9 @@
   `HARPIA-ARCHITECTURE-REORGANIZATION-001-LOW-001` records stale planner
   ownership wording in `architecture.md`,
   `HARPIA-ARCHITECTURE-REORGANIZATION-001-LOW-002` records the README
-  resource-ownership heading's incorrect Quick Start hierarchy position, and
+  resource-ownership heading's incorrect Quick Start hierarchy position
+  (superseded by the later lean-README restructure, which moved repository
+  structure to its own top-level section), and
   `HARPIA-ARCHITECTURE-REORGANIZATION-001-LOW-003` records duplicate `__all__`
   declarations in the consolidated agent materializer. Other agents may address
   them separately, but that work is outside this task and is not evidence of
