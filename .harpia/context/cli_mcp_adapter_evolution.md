@@ -79,9 +79,9 @@ Recorded interim exceptions (expire at their grouping card):
 
 | Module (interim shape) | Expected size | Reason | Expiry |
 |---|---|---|---|
-| `adapters/mcp/server.py` after schema extraction | ~650 | Tools stay registered centrally until domain registration exists | Card 005 |
-| `adapters/mcp/translator.py` after findings extraction | ~740 | Remaining translators colocate by domain only in 005 | Card 005 |
-| `adapters/mcp/schemas.py` central module | ~575 | Interim home for all output schemas before colocation | Card 005 |
+| `adapters/mcp/server.py` after schema extraction | ~612 | Tools stay registered centrally until domain registration exists | Card 005 |
+| `adapters/mcp/translator.py` after findings extraction | ~737 | Remaining translators colocate by domain only in 005 | Card 005 |
+| `adapters/mcp/schemas.py` central module | ~595 | Interim home for all output schemas before colocation | Card 005 |
 
 No permanent in-scope exception is anticipated after card 005. Any new
 exception must be added to this table with reason and expiry before the
