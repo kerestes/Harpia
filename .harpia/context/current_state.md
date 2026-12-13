@@ -1079,6 +1079,20 @@ materialization path are implemented separately from initialization.
   installer lifecycle root retargeting. The uninstaller is stderr-only.
   Accepted hard-link, FIFO, writer-serialization, and coverage limitations
   remain; see `observability.md`.
+- Public documentation is documentation-only and does not change runtime
+  behavior: `README.md` is the lean English orientation document (with
+  language flags) linking to seven deep dives in `docs/` (`installation.md`,
+  `project-setup.md`, `architecture.md`, `development-cycle.md`,
+  `mcp-interface.md`, `system-one.md`, `governance.md`), while historical
+  operator test reports live in `docs/reports/`. `CONTRIBUTING.md` and
+  `.github/PULL_REQUEST_TEMPLATE.md` define the external contribution
+  protocol recorded in `decisions.md`. PT-BR and FR translations exist by
+  suffix for the README, CONTRIBUTING, and all seven `docs/` pages
+  (`*.pt-BR.md`, `*.fr.md`); `docs/reports/` is excluded as historical
+  evidence, and the HARPIA acronym tagline stays in English in all versions.
+  For this documentation task the complete suite and independent reviewer
+  pair were skipped by explicit operator override; the archived task records
+  operator personal review in EN/PT-BR/FR as the verification evidence.
 
 ## Scaffolded or not implemented
 

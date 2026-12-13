@@ -1341,12 +1341,14 @@ not invoked in this environment.
 
 Canonical planner materialization is implemented in `agents.materialization`,
 and the obsolete planner package is absent from the source tree. The final
-architecture change nevertheless retains three operator-accepted Low residuals:
-`architecture.md` contains stale neighboring planner ownership wording,
-`README.md` has a resource-ownership heading placed within the Quick Start
-subsections, and `agents.materialization` contains duplicate `__all__`
-declarations. These are documentation/consolidation deviations, not corrected
-findings; they do not change the runtime boundary or behavior.
+architecture change nevertheless retains two operator-accepted Low residuals:
+`architecture.md` contains stale neighboring planner ownership wording, and
+`agents.materialization` contains duplicate `__all__` declarations. (The
+former README resource-ownership heading hierarchy residual was superseded
+by the later lean-README restructure, which moved repository structure to
+its own top-level section.) These are documentation/consolidation
+deviations, not corrected findings; they do not change the runtime boundary
+or behavior.
 
 ## Decisions and side effects
 
