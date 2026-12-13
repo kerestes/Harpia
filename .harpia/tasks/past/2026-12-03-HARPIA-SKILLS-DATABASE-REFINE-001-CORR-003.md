@@ -1,3 +1,31 @@
+---
+signature_version: 2
+task_id: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-003
+kind: corrective
+status: promoted
+date: '2026-12-03'
+module: portable-skills
+objective: Correct the accepted review findings by removing prose-fragment assertions
+  from agent tests and cleaning only empty directories left by deleted skill resources.
+scope_summary: Correct HARPIA-SKILLS-REVIEW-MED-001 and HARPIA-SKILLS-REVIEW-LOW-001
+  only.
+keywords:
+- cleanup
+- corrective
+- skill-library
+- test-contract
+origin_task: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-002
+replacement_task: null
+accepted_findings:
+- harpia-skills-review-low-001
+- harpia-skills-review-med-001
+result_summary: Corrected F01 and F02; promoted with CORR-003-HIGH-001 and CORR-003-MEDIUM-001
+  accepted as unresolved residuals.
+verification_summary: Focused 15 tests, Ruff, full 320-test suite, directory checks,
+  structural validation, git diff --check, independent reviews, QA, and final context
+  handoff completed.
+source_path: .harpia/tasks/current.md
+---
 # Task: Remove prose assertions and empty skill directories
 
 ## Signature metadata

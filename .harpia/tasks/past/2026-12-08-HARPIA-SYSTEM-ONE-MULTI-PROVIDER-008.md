@@ -20,10 +20,10 @@ keywords:
 origin_task: null
 replacement_task: .harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-MULTI-PROVIDER-008-CORR-001.md
 accepted_findings: []
-result_summary: Two Medium findings were accepted for a corrective cycle; the
-  Low Retry-After parsing finding was accepted as residual risk.
-verification_summary: The original cycle passed 740 tests, Ruff, mypy, and diff
-  checks before review findings blocked promotion.
+result_summary: Two Medium findings were accepted for a corrective cycle; the Low
+  Retry-After parsing finding was accepted as residual risk.
+verification_summary: The original cycle passed 740 tests, Ruff, mypy, and diff checks
+  before review findings blocked promotion.
 source_path: .harpia/tasks/future/system-one-evolution/008-multi-provider-hardening-and-regression.md
 ---
 

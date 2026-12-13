@@ -14,6 +14,18 @@ def test_status_tool_reports_scaffold_state() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mcp_resume_findings_rejects_relative_directory(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    async with Client(mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool("resume_findings", {"directory": "project"})
+    assert str(error.value) == "Invalid resume_findings arguments"
+    assert str(tmp_path) not in str(error.value)
+
+
+@pytest.mark.asyncio
 async def test_mcp_status_tool_is_callable_over_in_memory_transport() -> None:
     async with Client(mcp) as client:
         result = await client.call_tool("harpia_status", {})

@@ -20,8 +20,16 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Project-policy defaults, permission resolution, and init interaction contracts now align on permissive secrets and subagent spawning while systemic sensitive-path guards remain. F-2-01 was corrected directly by the architect under explicit operator override. The operator approved promotion with F-2-02/F-2-03 accepted as Low residuals; informational observations were recorded.
-verification_summary: Focused CLI/init 38 passed; focused policy suite 163 passed; correction-focused tests 17 passed; full suite 670 passed. Ruff, mypy (20 source files), and git diff --check passed. Context handoff reviewed. Operator-authorized skips: implementation subagent and fresh reviewer/reviewer-2/QA after the architect correction. No commit/push.
+result_summary: Project-policy defaults, permission resolution, and init interaction
+  contracts now align on permissive secrets and subagent spawning while systemic sensitive-path
+  guards remain. F-2-01 was corrected directly by the architect under explicit operator
+  override. The operator approved promotion with F-2-02/F-2-03 accepted as Low residuals;
+  informational observations were recorded.
+verification_summary: 'Focused CLI/init 38 passed; focused policy suite 163 passed;
+  correction-focused tests 17 passed; full suite 670 passed. Ruff, mypy (20 source
+  files), and git diff --check passed. Context handoff reviewed. Operator-authorized
+  skips: implementation subagent and fresh reviewer/reviewer-2/QA after the architect
+  correction. No commit/push.'
 source_path: .harpia/tasks/future/019-project-policy-and-agent-permission-defaults.md
 ---
 

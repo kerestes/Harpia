@@ -5,32 +5,31 @@ kind: corrective
 status: promoted
 date: '2026-12-02'
 module: install
-objective: Correct the three accepted Low installer-staging review findings without changing lifecycle behavior.
-scope_summary: Centralize the shared config filename and install seams, remove Any from staging runner typing, and preserve continuation fields via dataclasses.replace.
+objective: Correct the three accepted Low installer-staging review findings without
+  changing lifecycle behavior.
+scope_summary: Centralize the shared config filename and install seams, remove Any
+  from staging runner typing, and preserve continuation fields via dataclasses.replace.
 keywords:
+- continuation
+- contracts
 - corrective
 - installer
 - staging
-- contracts
-- continuation
 origin_task: .harpia/tasks/past/2026-12-02-HARPIA-INSTALL-STAGING-LIFECYCLE-001.md
 replacement_task: null
 accepted_findings:
 - harpia-staging-low-001
 - harpia-staging-low-002
 - harpia-staging-low-003
-result_summary: >-
-  Corrected the three accepted Low staging lifecycle findings. The operator
-  approved promotion after review; no acceptance deviations remain. The
-  accepted OpenCode multi-layer rollback residual remains unresolved. Final
-  context handoff completed and reviewed.
-verification_summary: >-
-  Focused installer suite: 29 passed; full suite: 287 passed; Ruff, mypy
-  (74 source files), and git diff --check passed. Reviewer-2 and QA
-  independently reran all five; security-reviewer ran the focused suite and
-  diff check; reviewer relied on recorded fresh evidence. Context reviewer
-  could not run shell checks; architect reviewed the context diff and
-  git diff --check passed after handoff.
+result_summary: Corrected the three accepted Low staging lifecycle findings. The operator
+  approved promotion after review; no acceptance deviations remain. The accepted OpenCode
+  multi-layer rollback residual remains unresolved. Final context handoff completed
+  and reviewed.
+verification_summary: 'Focused installer suite: 29 passed; full suite: 287 passed;
+  Ruff, mypy (74 source files), and git diff --check passed. Reviewer-2 and QA independently
+  reran all five; security-reviewer ran the focused suite and diff check; reviewer
+  relied on recorded fresh evidence. Context reviewer could not run shell checks;
+  architect reviewed the context diff and git diff --check passed after handoff.'
 source_path: .harpia/tasks/past/2026-12-02-HARPIA-INSTALL-STAGING-LIFECYCLE-001.md
 ---
 

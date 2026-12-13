@@ -21,8 +21,21 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: 'Implemented optional Harpia-prepared worktree derivation (none|recreate|copy): CLI --prepare, one optional MCP preparation parameter with compact receipt, server-side derived identity from the explicit source instance under the graph model, source-harness recreate/copy, Q4 fail-closed tracked identity file, preparation-only rollback, best-effort coordination registration. F-001 (adopter primary) corrected directly by the architect under explicit operator override; F-002 deferred (future mechanism to remove planner/adopter after initialization, design pending); F-003-F-012 accepted residuals.'
-verification_summary: 'Implementer perimeter 141 passed; architect full suite pre-correction 1159 passed exit 0 and post-F-001-correction 1160 passed exit 0, ruff/mypy/git diff --check clean; isolated reviewer pair (both Request changes on pre-correction code) + mcp-specialist PASS with findings; harpia_review_findings returned human_review_required with review_context_unavailable (unavailable advisory evidence, not a clearance); final context-reviewer handoff reviewed by architect before promotion. No live MCP-client or native-harness interoperability run.'
+result_summary: 'Implemented optional Harpia-prepared worktree derivation (none|recreate|copy):
+  CLI --prepare, one optional MCP preparation parameter with compact receipt, server-side
+  derived identity from the explicit source instance under the graph model, source-harness
+  recreate/copy, Q4 fail-closed tracked identity file, preparation-only rollback,
+  best-effort coordination registration. F-001 (adopter primary) corrected directly
+  by the architect under explicit operator override; F-002 deferred (future mechanism
+  to remove planner/adopter after initialization, design pending); F-003-F-012 accepted
+  residuals.'
+verification_summary: Implementer perimeter 141 passed; architect full suite pre-correction
+  1159 passed exit 0 and post-F-001-correction 1160 passed exit 0, ruff/mypy/git diff
+  --check clean; isolated reviewer pair (both Request changes on pre-correction code)
+  + mcp-specialist PASS with findings; harpia_review_findings returned human_review_required
+  with review_context_unavailable (unavailable advisory evidence, not a clearance);
+  final context-reviewer handoff reviewed by architect before promotion. No live MCP-client
+  or native-harness interoperability run.
 source_path: .harpia/tasks/future/mcp_functions/005-harpia-worktree-preparation.md
 ---
 

@@ -18,8 +18,13 @@ origin_task: HARPIA-INIT-PERMISSION-UX-001
 replacement_task: null
 accepted_findings:
 - r2-002
-result_summary: Corrected the direct_agent_installation_access summary description and added a regression assertion. Operator accepted R2-001 as residual; it remains unresolved.
-verification_summary: "Focused tests: 36 passed; full suite: reviewer-2 reports 462 passed; Ruff and git diff --check passed. QA/MCP gates and independent reviewers reported no blocking findings. Context handoff updated current_state.md, architecture.md, and decisions.md; architect reviewed the context diff."
+result_summary: Corrected the direct_agent_installation_access summary description
+  and added a regression assertion. Operator accepted R2-001 as residual; it remains
+  unresolved.
+verification_summary: 'Focused tests: 36 passed; full suite: reviewer-2 reports 462
+  passed; Ruff and git diff --check passed. QA/MCP gates and independent reviewers
+  reported no blocking findings. Context handoff updated current_state.md, architecture.md,
+  and decisions.md; architect reviewed the context diff.'
 source_path: .harpia/tasks/current.md
 ---
 

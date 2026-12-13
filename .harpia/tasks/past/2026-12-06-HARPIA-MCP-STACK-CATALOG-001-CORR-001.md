@@ -17,8 +17,10 @@ origin_task: .harpia/tasks/past/2026-12-06-HARPIA-MCP-STACK-CATALOG-001.md
 replacement_task: null
 accepted_findings:
 - harpia-mcp-stack-catalog-001-med-001
-result_summary: Corrected the accepted Medium MCP output-schema finding by publishing explicit closed schemas for both catalog tools.
-verification_summary: 15 focused tests, 54 extended tests, 623 full-suite tests, Ruff, mypy, diff check, independent reviews, and final context handoff passed.
+result_summary: Corrected the accepted Medium MCP output-schema finding by publishing
+  explicit closed schemas for both catalog tools.
+verification_summary: 15 focused tests, 54 extended tests, 623 full-suite tests, Ruff,
+  mypy, diff check, independent reviews, and final context handoff passed.
 source_path: .harpia/tasks/past/2026-12-06-HARPIA-MCP-STACK-CATALOG-001.md
 ---
 

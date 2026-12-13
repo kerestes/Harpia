@@ -18,10 +18,10 @@ keywords:
 origin_task: null
 replacement_task: HARPIA-HERMETIC-TEST-ISOLATION-001-CORR-001
 accepted_findings:
-- H1
-- M1
-- L1
-- L4
+- h1
+- l1
+- l4
+- m1
 result_summary: null
 verification_summary: null
 source_path: .harpia/tasks/current.md

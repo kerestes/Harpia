@@ -6,22 +6,27 @@ status: promoted
 date: '2026-12-02'
 module: install
 objective: Correct the accepted installer MCP registration review findings.
-scope_summary: Make OpenCode tests independent of its CLI, validate continuation registration outcomes, improve safe diagnostics, and avoid overstating verification in CLI output.
+scope_summary: Make OpenCode tests independent of its CLI, validate continuation registration
+  outcomes, improve safe diagnostics, and avoid overstating verification in CLI output.
 keywords:
+- corrective
 - installer
 - mcp
-- corrective
 - opencode
 - protocol
 origin_task: .harpia/tasks/past/2026-12-02-HARPIA-INSTALL-MCP-OBSERVABILITY-001.md
 replacement_task: null
 accepted_findings:
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-HIGH-001
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-MED-001
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-LOW-001
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-LOW-002
-result_summary: Corrected the four accepted origin findings. Operator approved promotion with the target-path observation informational, selected-result omission deferred as Low, and pre-existing raw failure output accepted as Low.
-verification_summary: Focused 57 passed; OpenCode-absent PATH tests 2 passed; full suite 323 passed; Ruff, mypy (77 files), and diff check passed. Context handoff reviewed by architect.
+- harpia-install-mcp-observability-001-high-001
+- harpia-install-mcp-observability-001-low-001
+- harpia-install-mcp-observability-001-low-002
+- harpia-install-mcp-observability-001-med-001
+result_summary: Corrected the four accepted origin findings. Operator approved promotion
+  with the target-path observation informational, selected-result omission deferred
+  as Low, and pre-existing raw failure output accepted as Low.
+verification_summary: Focused 57 passed; OpenCode-absent PATH tests 2 passed; full
+  suite 323 passed; Ruff, mypy (77 files), and diff check passed. Context handoff
+  reviewed by architect.
 source_path: .harpia/tasks/past/2026-12-02-HARPIA-INSTALL-MCP-OBSERVABILITY-001.md
 ---
 

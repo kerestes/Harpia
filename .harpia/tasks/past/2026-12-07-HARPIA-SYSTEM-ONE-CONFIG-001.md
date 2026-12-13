@@ -17,8 +17,11 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Implemented explicit provider-none configuration and promoted with the endpoint-validation Medium finding accepted as unresolved residual risk.
-verification_summary: 35 focused tests passed; Ruff and mypy (7 source files) passed; git diff check passed; independent reviews, QA, advisory analysis, and final context handoff completed; full suite not run.
+result_summary: Implemented explicit provider-none configuration and promoted with
+  the endpoint-validation Medium finding accepted as unresolved residual risk.
+verification_summary: 35 focused tests passed; Ruff and mypy (7 source files) passed;
+  git diff check passed; independent reviews, QA, advisory analysis, and final context
+  handoff completed; full suite not run.
 source_path: .harpia/tasks/current.md
 ---
 

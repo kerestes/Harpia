@@ -16,7 +16,7 @@ keywords:
 - mcp
 - subprocess
 origin_task: null
-replacement_task: .harpia/tasks/current.md
+replacement_task: .harpia/tasks/past/2026-12-07-HARPIA-GENERIC-GIT-WORKTREE-001-CORR-001.md
 accepted_findings:
 - harpia-generic-git-worktree-001-low-001
 - harpia-generic-git-worktree-001-low-002

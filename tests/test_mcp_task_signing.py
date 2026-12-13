@@ -135,6 +135,57 @@ async def test_sign_task_sanitizes_invalid_input_and_dispatch_failure(
 
 
 @pytest.mark.asyncio
+async def test_sign_task_rejects_relative_directory_before_dispatch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_index: Path,
+) -> None:
+    root = tmp_path / "project"
+    _write_instance(root)
+    monkeypatch.chdir(tmp_path)
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool("sign_task", _args("project"))  # type: ignore[arg-type]
+    assert str(error.value) == "Invalid sign_task arguments"
+    assert str(tmp_path) not in str(error.value)
+    assert not (root / ".harpia/tasks/current.md").exists()
+
+
+@pytest.mark.asyncio
+async def test_sign_task_rejects_string_overwrite_without_writes(
+    tmp_path: Path, isolated_index: Path
+) -> None:
+    root = tmp_path / "project"
+    _write_instance(root)
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool("sign_task", _args(root, overwrite="yes"))
+    assert str(error.value) == "Invalid sign_task arguments"
+    assert str(tmp_path) not in str(error.value)
+    assert not (root / ".harpia/tasks/current.md").exists()
+
+
+@pytest.mark.asyncio
+async def test_sign_task_boolean_overwrite_true_still_works(
+    tmp_path: Path, isolated_index: Path
+) -> None:
+    root = tmp_path / "project"
+    _write_instance(root)
+    target = root / ".harpia/tasks/current.md"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "---\ntask_id: OLD\n---\nSENTINEL_BODY\nline\nline\nline\n",
+        encoding="utf-8",
+    )
+    async with Client(server.mcp) as client:
+        result = await client.call_tool(
+            "sign_task", _args(root, overwrite=True)
+        )
+    assert result.data["outcome"] == "overwritten"
+    assert "task_id: TASK-1" in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
 async def test_mcp_tool_descriptions_disclose_scope() -> None:
     async with Client(server.mcp) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}

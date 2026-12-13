@@ -5,34 +5,34 @@ kind: corrective
 status: promoted
 date: '2026-12-02'
 module: install
-objective: Correct the six accepted onboarding review findings from the original onboarding cycle.
-scope_summary: Fix retry choice behavior, add deterministic interactive coverage, and tighten the onboarding module boundary and shared endpoint constant.
+objective: Correct the six accepted onboarding review findings from the original onboarding
+  cycle.
+scope_summary: Fix retry choice behavior, add deterministic interactive coverage,
+  and tighten the onboarding module boundary and shared endpoint constant.
 keywords:
 - corrective
 - installer
-- onboarding
 - ollaya
+- onboarding
 - retry
 origin_task: .harpia/tasks/past/2026-12-02-HARPIA-SELECTABLE-OLLAYA-ONBOARDING-001.md
 replacement_task: null
 accepted_findings:
-- harpia-onboarding-medium-001
-- harpia-onboarding-medium-002
-- harpia-onboarding-medium-003
 - harpia-onboarding-low-001
 - harpia-onboarding-low-002
 - harpia-onboarding-low-003
-result_summary: >-
-  Corrected the six accepted onboarding review findings. The operator approved
-  promotion with three recorded residuals accepted; they remain unresolved and
-  are not described as fixed. Final context handoff completed and reviewed.
-verification_summary: >-
-  Focused installer suite: 45 passed; full suite: 282 passed; Ruff, mypy
-  (73 source files), and git diff --check passed. Reviewer-2 independently
-  reran all five; QA independently reran all five; security-reviewer ran the
-  onboarding tests (13 passed) and diff check; reviewer independently checked
-  diff check. Context reviewer could not run shell checks; architect reviewed
-  the context diff and git diff --check passed after handoff.
+- harpia-onboarding-medium-001
+- harpia-onboarding-medium-002
+- harpia-onboarding-medium-003
+result_summary: Corrected the six accepted onboarding review findings. The operator
+  approved promotion with three recorded residuals accepted; they remain unresolved
+  and are not described as fixed. Final context handoff completed and reviewed.
+verification_summary: 'Focused installer suite: 45 passed; full suite: 282 passed;
+  Ruff, mypy (73 source files), and git diff --check passed. Reviewer-2 independently
+  reran all five; QA independently reran all five; security-reviewer ran the onboarding
+  tests (13 passed) and diff check; reviewer independently checked diff check. Context
+  reviewer could not run shell checks; architect reviewed the context diff and git
+  diff --check passed after handoff.'
 source_path: .harpia/tasks/past/2026-12-02-HARPIA-SELECTABLE-OLLAYA-ONBOARDING-001.md
 ---
 

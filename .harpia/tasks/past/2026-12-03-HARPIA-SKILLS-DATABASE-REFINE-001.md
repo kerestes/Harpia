@@ -1,3 +1,29 @@
+---
+signature_version: 2
+task_id: HARPIA-SKILLS-DATABASE-REFINE-001
+kind: standard
+status: deprecated
+date: '2026-12-03'
+module: portable-skills
+objective: Remove redundant database skill resources and refocus the remaining database
+  skills on reusable domain knowledge.
+scope_summary: Architect-authored database skill and registry changes for operator
+  review.
+keywords:
+- database-skills
+- governance
+- skill-library
+origin_task: null
+replacement_task: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-001
+accepted_findings:
+- database review needs actionable reasoning about schema consistency, established
+  invariants, procedural sql, and business logic placement.
+- the prior rewrite remained too procedural and generic; skills must teach useful
+  database expertise, not task-control behavior.
+result_summary: null
+verification_summary: null
+source_path: null
+---
 # Task: Refine database skills
 
 ## Signature metadata

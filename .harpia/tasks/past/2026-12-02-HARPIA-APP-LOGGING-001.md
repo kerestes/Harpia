@@ -18,12 +18,12 @@ keywords:
 origin_task: null
 replacement_task: .harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001-CORR-001.md
 accepted_findings:
-- harpia-app-logging-001-med-001
-- harpia-app-logging-001-med-002
-- harpia-app-logging-001-med-003
 - harpia-app-logging-001-low-001
 - harpia-app-logging-001-low-002
 - harpia-app-logging-001-low-003
+- harpia-app-logging-001-med-001
+- harpia-app-logging-001-med-002
+- harpia-app-logging-001-med-003
 result_summary: null
 verification_summary: null
 source_path: null

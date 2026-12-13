@@ -23,14 +23,12 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: >-
-  Promoted the narrowed agent/materialization scope: architect and
-  concept-tester are primary, all five optional gates are subagents, project
-  inventories are updated, and the canonical advisory finding-analysis
-  documentation is aligned without changing MCP engine behavior.
-verification_summary: >-
-  101 focused tests and 626 full-suite tests passed; Ruff, mypy, git diff
-  checks, independent reviews, selected gates, and final context handoff
+result_summary: 'Promoted the narrowed agent/materialization scope: architect and
+  concept-tester are primary, all five optional gates are subagents, project inventories
+  are updated, and the canonical advisory finding-analysis documentation is aligned
+  without changing MCP engine behavior.'
+verification_summary: 101 focused tests and 626 full-suite tests passed; Ruff, mypy,
+  git diff checks, independent reviews, selected gates, and final context handoff
   completed.
 source_path: .harpia/tasks/current.md
 ---

@@ -5,19 +5,25 @@ kind: corrective
 status: promoted
 date: '2026-12-02'
 module: libraries/skills
-objective: Correct the stale human-readable index descriptions for the five revised frontend skills identified by HARPIA-FRONT-SKILLS-MED-001.
-scope_summary: Update only five frontend skill rows in libraries/skills/README.md; preserve the six skill resources and registry; verify, then promote under the operator's explicit review bypass.
+objective: Correct the stale human-readable index descriptions for the five revised
+  frontend skills identified by HARPIA-FRONT-SKILLS-MED-001.
+scope_summary: Update only five frontend skill rows in libraries/skills/README.md;
+  preserve the six skill resources and registry; verify, then promote under the operator's
+  explicit review bypass.
 keywords:
 - corrective
 - frontend-skills
-- README-index
+- readme-index
 - skill-library
-origin_task: .harpia/tasks/past/2026-12-02-HARPIA-FRONT-SKILLS-EVOLUTION-001.md
+origin_task: .harpia/tasks/past/2026-12-02-HARPIA-FRONT-SKILLS-20261202.md
 replacement_task: null
 accepted_findings:
-- HARPIA-FRONT-SKILLS-MED-001
-result_summary: Updated the five stale frontend-skill summaries in libraries/skills/README.md. The six skills, registry, and agent bindings were unchanged.
-verification_summary: uv run pytest tests/test_skill_loader.py (9 passed); uv run pytest tests/test_skill_packaging.py (1 passed); git diff --check (passed). No review or context handoff was run by explicit operator override.
+- harpia-front-skills-med-001
+result_summary: Updated the five stale frontend-skill summaries in libraries/skills/README.md.
+  The six skills, registry, and agent bindings were unchanged.
+verification_summary: uv run pytest tests/test_skill_loader.py (9 passed); uv run
+  pytest tests/test_skill_packaging.py (1 passed); git diff --check (passed). No review
+  or context handoff was run by explicit operator override.
 source_path: operator-correction-2026-12-02
 ---
 

@@ -2,7 +2,7 @@
 signature_version: 2
 task_id: HARPIA-LOCAL-MCP-CONTRACTS-006
 kind: standard
-status: active
+status: deprecated
 date: '2026-12-10'
 module: mcp-contracts
 objective: Rebind MCP functions to exact local instance resolution and evolve sign_task
@@ -19,7 +19,7 @@ keywords:
 - select_gates
 - sign_task
 origin_task: null
-replacement_task: null
+replacement_task: .harpia/tasks/past/2026-12-10-HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001.md
 accepted_findings: []
 result_summary: null
 verification_summary: null

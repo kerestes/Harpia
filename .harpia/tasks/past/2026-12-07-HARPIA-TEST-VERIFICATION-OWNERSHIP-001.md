@@ -17,8 +17,14 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Canonical agent and task-governance instructions now assign task-perimeter testing to implementers, full-suite verification to the architect, and post-suite repository-suite avoidance to reviewers/gates. Reviewers retain permission for supplemental custom tests in isolated /tmp/opencode task workspaces.
-verification_summary: Structural checks confirmed all four implementation roles, seven review/gate roles, context-reviewer, architect, task template, task README, and task-authoring guidance carry the required boundaries. git diff --check passed. No application tests run per governance-only override.
+result_summary: Canonical agent and task-governance instructions now assign task-perimeter
+  testing to implementers, full-suite verification to the architect, and post-suite
+  repository-suite avoidance to reviewers/gates. Reviewers retain permission for supplemental
+  custom tests in isolated /tmp/opencode task workspaces.
+verification_summary: Structural checks confirmed all four implementation roles, seven
+  review/gate roles, context-reviewer, architect, task template, task README, and
+  task-authoring guidance carry the required boundaries. git diff --check passed.
+  No application tests run per governance-only override.
 source_path: null
 ---
 

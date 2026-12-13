@@ -19,8 +19,13 @@ keywords:
 origin_task: .harpia/tasks/past/2026-12-02-HARPIA-SKILLS-EVOLUTION-001-CORR-001.md
 replacement_task: null
 accepted_findings: []
-result_summary: 'Promoted with operator-accepted residual findings M1, M2, and L1-L3. README-wide skill refactoring is deferred; development-repository lifecycle-event gaps and record/example inconsistencies are accepted. No corrective edits were made.'
-verification_summary: 'Implementation and full verification passed: 31 focused signer/MCP/template tests; 269 full-suite tests; Ruff; mypy (70 source files); wheel build; and git diff --check. Reviewer, reviewer-2, QA, catalog-curator, and context-reviewer handoffs completed. The context diff was inspected.'
+result_summary: Promoted with operator-accepted residual findings M1, M2, and L1-L3.
+  README-wide skill refactoring is deferred; development-repository lifecycle-event
+  gaps and record/example inconsistencies are accepted. No corrective edits were made.
+verification_summary: 'Implementation and full verification passed: 31 focused signer/MCP/template
+  tests; 269 full-suite tests; Ruff; mypy (70 source files); wheel build; and git
+  diff --check. Reviewer, reviewer-2, QA, catalog-curator, and context-reviewer handoffs
+  completed. The context diff was inspected.'
 source_path: operator-directed-backend-skill-evolution-2026-12-02
 ---
 

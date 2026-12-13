@@ -1,3 +1,33 @@
+---
+signature_version: 2
+task_id: HARPIA-INIT-ADOPTION-001
+kind: standard
+status: deprecated
+date: '2026-12-03'
+module: engine.use_cases.initialize_project
+objective: Extend harpia init with safe classification and confirmed native-file replacement,
+  and materialize an inert adopter placeholder for repositories containing non-starter
+  content.
+scope_summary: Refactor init planning; hard-stop on .harpia or CLAUDE.md; classify
+  non-starter content for adoption; confirm AGENTS.md and exact harness agent/skill
+  replacements; materialize selected-harness adopter placeholder only for adoption
+  mode.
+keywords:
+- adoption
+- agents
+- harness
+- init
+- scaffolding
+origin_task: null
+replacement_task: .harpia/tasks/past/2026-12-03-HARPIA-INIT-ADOPTION-001-CORR-001.md
+accepted_findings:
+- harpia-init-med-001
+result_summary: Implemented and reviewed; the operator accepted HARPIA-INIT-MED-001
+  for a narrow corrective cycle. Other review observations remain unresolved.
+verification_summary: Focused pytest 53 passed; full pytest 378 passed; Ruff, mypy
+  (79 source files), and git diff --check passed.
+source_path: null
+---
 # Task: Safe init classification and adopter placeholder
 
 ## Signature metadata

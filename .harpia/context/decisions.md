@@ -135,7 +135,7 @@
   fixed-value prompts show only their permitted value. The accepted `R2-001`
   residual remains unresolved: focused tests do not assert all permission
   descriptions or prompt/summary spacing.
-- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree dormant (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init`, `harpia dev setup`, or `harpia reconcile`; the creation flows decide identity from the coordination index and register best-effort with no rollback, reconcile reads local identities plus the index projection (with no legacy category in its report), `select_gates`/`implement_stack`/`sign_task`/`harpia_review_findings` bind through `resolve_local_instance` (`implement_stack` and `sign_task` also attempt best-effort identity-only coordination, recorded below), and `decide_stack` consults neither. Deletion of the legacy registry is deferred to migration card 011 after the operator's fresh reinstall.
+- Keep the schema-version-1 installation-local registry module at `<managed-root>/runtime/projects.yml` in tree dormant (distinct from schema-version-2 project config and the central coordination index) but do not use it in `harpia init`, `harpia dev setup`, or `harpia reconcile`; the creation flows decide identity from the coordination index and register best-effort with no rollback, reconcile reads local identities plus the index projection (with no legacy category in its report), `select_gates`/`implement_stack`/`sign_task`/`harpia_review_findings` bind through `resolve_local_instance` (`implement_stack` and `sign_task` also attempt best-effort identity-only coordination, recorded below), and `decide_stack` consults neither. Deletion of the legacy registry remains owed: the module is still present and dormant in tree (not deleted at migration closure).
 - Replace the stored-role identity model with a rootless local derivation graph: identity carries `created_at` and a nullable `derived_from_instance_id` edge (self-derivation forbidden; `None` may occur for any node, and multiple roots per family are legal and informational, never a conflict — no second-root conflict class). Prepared-worktree derivation uses the explicitly resolved source instance (card 005); manual derivation parents to the newest known instance. The coordination index is a projection of local identity storing edges and `created_at` snapshots (schema version stays literal `2` for project config and index). Healable-from-local fields are `locator`, `family_name` snapshot, `derived_from_instance_id` edge, and `created_at` snapshot; the immutable/conflict case is the same `instance_id` indexed under a different `family_id` (zero-write conflict). Edge divergence heals from local but is never silent: typed `edge_updated` diagnostic with previous/new values, surfaced by the creation flows and the reconcile report. A duplicate presented copy takes precedence over locator/edge healing and is reported, not rewritten. The stored index rejects duplicate instance IDs and derivation cycles on strict load (`unavailable`).
 - Add CLI-only `harpia reconcile [DIRECTORY]` (apply by default, `--check` read-only) over the pure `config` reconciliation report and the shared engine use case; do not add an MCP `reconcile` tool. Reconciliation is family-scoped to the presented instance (preserving cross-family mismatch evidence for a presented `instance_id`, with both family IDs exposed and never healed). Apply heals only `moved` locators and divergent edges for locally presented matching-family instances, surfaces failed healings with typed outcome/diagnostic, and recomputes the post-heal report; it never auto-registers `pending`, deletes `stale`, or rewrites `duplicate` entries. Exit 1 while any non-`matched` or edge-divergent entry remains, otherwise 0 (informational orphan/cycle anomalies alone do not fail). Snapshot-only divergence is invisible to reconcile and `matched` does not claim snapshot equality. `dev setup` is Harpia-checkout-only and never a generic healing trigger; `harpia reconcile` is the generic trigger. Distributed/multi-machine sync remains a non-goal, and the graph model must not preclude revisiting it later. No Git authority is consulted.
 - Keep `src/harpia/scaffolding/writer.py` as the reusable bounded project-file
@@ -804,7 +804,7 @@
   card-009 review (receipt echo derivation, lookup finalization
   comparison, destination-bundle classification hygiene, error-state text,
   TOCTOU snapshot recheck, and test-evidence strengthening) are deferred
-  to card 011 closure or the next archive-touching change and are not
+  to the next archive-touching change and are not
   described as corrected; see `current_state.md`.
 - Card 010 `search_past_tasks` (operator decisions, 2026-12-11, superseding
   the future card's optional-keyword, metadata-only, cross-instance, and
@@ -1315,34 +1315,41 @@
 
 ## Open
 
-- The architectural migration remains in progress under the temporary
-  `architectural_migration.md` until its card-011 closure; the sequence now
-  stands after card 010, with card 008 skipped by operator decision
-  (2026-12-11, deferred) and card 011 remaining. Cards 001–003, the
-  004-equivalent work, card 005, and card 006 implement local identity under
-  the rootless derivation-graph model, the schema-version-2 central
-  coordination index in `config` (edges and `created_at` snapshots),
-  derivation-aware `harpia init`/`dev setup` creation flows
-  (newest-instance parent; best-effort registration), the pure
-  reconciliation report plus CLI-only `harpia reconcile` (family-scoped,
-  heal-only moved/edge for presented instances; `pending` is never
-  auto-registered, so there is still no automatic re-registration of an
-  unpresented or pending instance — rerunning `dev setup` retries its own
-  checkout), the card-006 local MCP contracts (`decide_stack`
-  project-independent; `sign_task` controlled creation with Q1–Q7 above;
-  `implement_stack`/`select_gates` exact-instance-bound, with identity-only
-  best-effort coordination from `implement_stack`/`sign_task` and no MCP
-  `reconcile` tool), and card 007/CORR-001 findings submission plus
-  `resume_findings` (dual-mode `harpia_review_findings`, participant Markdown
-  persistence, no session/expected-participant registry; see the card-007
-  decision above), and card 009 `promote_task` (no participant validation,
-  no central-index interaction, header-date archive naming; see the
-  card-009 decision above), and card 010 `search_past_tasks` (instance-only
-  strict-v2 full-text retrieval, required keywords, tiered ranking in
-  decider lots of 20 over a 200-candidate window, `limit`/`offset`
-  pagination, `decider_unavailable` fallback; see the card-010 decision
-  above). Decisions still listed there as open inside their cards remain
-  unresolved.
+- The architectural migration sequence is closed at the final
+  integrative-review corrective handoff (2026-12-13). The temporary
+  migration record has been removed from context; its durable facts
+  live in the permanent context documents (the Confirmed decisions
+  above, `current_state.md`, `architecture.md`, and `modules.md`).
+  Cards 001–003, the 004-equivalent rootless derivation-graph
+  reconciliation work, card 005, card 006, card 007 plus its
+  corrective, card 009, and card 010 are implemented as recorded
+  above; card 008 was skipped by operator decision (2026-12-11,
+  deferred). Closure does not complete the still-open items below.
+- Deletion of the legacy installation-local registry module
+  (`src/harpia/config/project_registry.py`, schema-version-1 YAML at
+  `<managed-root>/runtime/projects.yml`) remains owed: the module is
+  still present in tree and dormant, unused by `harpia init`,
+  `harpia dev setup`, and `harpia reconcile`; it was not deleted at
+  migration closure.
+- Real coordination-index adoption remains unresolved: a read-only
+  `harpia reconcile --check` against the real index showed 2 stale +
+  2 matched entries. No adoption write was authorized or performed
+  at closure and the real index was not touched; how the stale
+  entries are adopted or healed (reconcile never deletes `stale`)
+  remains an operator decision.
+- Card 012 part B — the update lifecycle versus a long-running MCP
+  server / dirty tree — remains open and lands nowhere yet: it was
+  excluded from card 012, and no contract for it has been decided or
+  implemented.
+- Card 008 (reviewer/gate permission narrowing and agent-contract
+  materialization) remains deferred by operator decision
+  (2026-12-11); the Stage 2 reviewer/gate/architect instructions
+  from card 007 stand, and no permission narrowing is claimed.
+- Same-display-name `init` when several families match: current
+  behavior fails explicitly before writes (Q1), but the selection
+  UX among multiple same-name families remains an open decision.
+- How the current task reaches reviewers running in a derived
+  instance remains an open decision.
 - Jev onboarding currently aborts on invalid authentication without same-run
   re-entry or automatic replacement. No broader recovery flow has been approved.
 - The origin `HARPIA-INIT-MED-002` concurrent replacement/rollback observation

@@ -1,3 +1,29 @@
+---
+signature_version: 2
+task_id: HARPIA-CLI-UPDATE-001
+kind: standard
+status: deprecated
+date: '2026-12-06'
+module: install.update
+objective: Add a fail-safe harpia update CLI command that promotes a verified replacement
+  virtual environment without exposing update through MCP.
+scope_summary: Implement CLI-only source checkout update with candidate venv creation,
+  dependency/import verification, rollback-safe promotion, focused tests, and documentation.
+keywords:
+- cli
+- dependencies
+- fail-safe
+- import
+- rollback
+- update
+- virtual-environment
+origin_task: null
+replacement_task: .harpia/tasks/past/2026-12-06-HARPIA-CLI-UPDATE-001-CORR-001.md
+accepted_findings: []
+result_summary: null
+verification_summary: null
+source_path: src/harpia/install/updater.py
+---
 # Task: Fail-safe CLI update
 
 ## Signature metadata

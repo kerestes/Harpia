@@ -22,12 +22,12 @@ origin_task: null
 replacement_task: .harpia/tasks/past/2026-12-03-HARPIA-OLLAYA-GATE-SELECTION-001-CORR-001.md
 accepted_findings:
 - harpia-gate-high-001
+- harpia-gate-low-001
 - harpia-gate-med-001
 - harpia-gate-med-002
 - harpia-gate-med-003
 - harpia-gate-med-004
 - harpia-gate-med-005
-- harpia-gate-low-001
 result_summary: null
 verification_summary: null
 source_path: null

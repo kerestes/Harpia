@@ -18,7 +18,7 @@ keywords:
 - secret service
 - secret storage
 origin_task: null
-replacement_task: .harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-CORR-001.md
+replacement_task: .harpia/tasks/past/2026-12-07-HARPIA-SYSTEM-ONE-CREDENTIAL-STORAGE-005-CORR-001.md
 accepted_findings: []
 result_summary: Implemented keyring-backed Linux Secret Service storage and updated
   uv.lock; promoted with LOW-001 accepted as residual.

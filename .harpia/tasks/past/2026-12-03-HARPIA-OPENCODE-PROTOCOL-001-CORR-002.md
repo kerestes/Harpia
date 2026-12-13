@@ -1,3 +1,32 @@
+---
+signature_version: 2
+task_id: HARPIA-OPENCODE-PROTOCOL-001-CORR-002
+kind: corrective
+status: deprecated
+date: '2026-12-03'
+module: adapters/harness/opencode
+objective: Close OpenCode configuration integrity and registration lifecycle findings
+scope_summary: Prevent JSONC token fusion, concurrent edit loss, and stale-layer continuation;
+  add missing safety tests
+keywords:
+- concurrency
+- correction
+- jsonc
+- mcp
+- opencode
+- protocol
+origin_task: .harpia/tasks/past/2026-12-02-HARPIA-OPENCODE-PROTOCOL-001-CORR-001.md
+replacement_task: .harpia/tasks/past/2026-12-03-HARPIA-OPENCODE-PROTOCOL-001-CORR-003.md
+accepted_findings:
+- harpia-opencode-low-001
+- harpia-opencode-low-002
+- harpia-opencode-medium-001
+- harpia-opencode-medium-002
+- harpia-opencode-medium-003
+result_summary: null
+verification_summary: null
+source_path: .harpia/tasks/past/2026-12-02-HARPIA-OPENCODE-PROTOCOL-001-CORR-001.md
+---
 # Task: Correct OpenCode protocol registration integrity
 
 ## Signature metadata

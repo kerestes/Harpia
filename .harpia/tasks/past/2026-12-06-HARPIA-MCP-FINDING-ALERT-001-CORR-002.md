@@ -5,8 +5,10 @@ kind: corrective
 status: promoted
 date: '2026-12-06'
 module: mcp-review
-objective: Correct no-ID finding position handling and degenerate probability fallback without changing the approved advisory contract.
-scope_summary: Preserve array position for findings without IDs, isolate malformed records, and require two probabilities for confident alert classification.
+objective: Correct no-ID finding position handling and degenerate probability fallback
+  without changing the approved advisory contract.
+scope_summary: Preserve array position for findings without IDs, isolate malformed
+  records, and require two probabilities for confident alert classification.
 keywords:
 - alert
 - corrective
@@ -14,13 +16,16 @@ keywords:
 - mcp
 - position
 - review
-origin_task: .harpia/tasks/past/2026-12-06-HARPIA-MCP-FINDING-ALERT-001-CORR-001.md
+origin_task: .harpia/tasks/past/2026-12-05-HARPIA-MCP-FINDING-ALERT-001-CORR-001.md
 replacement_task: null
 accepted_findings:
 - harpia-mcp-finding-alert-001-corr-low-003
 - harpia-mcp-finding-alert-001-corr-med-003
-result_summary: Corrected position-preserving no-ID fallback and degenerate probability handling; promoted with accepted Low and Informational residuals.
-verification_summary: Focused 19 tests, related 15 tests, full 597-test suite, Ruff, mypy, git diff check, independent reviews, QA, MCP gate, and final context handoff passed.
+result_summary: Corrected position-preserving no-ID fallback and degenerate probability
+  handling; promoted with accepted Low and Informational residuals.
+verification_summary: Focused 19 tests, related 15 tests, full 597-test suite, Ruff,
+  mypy, git diff check, independent reviews, QA, MCP gate, and final context handoff
+  passed.
 source_path: .harpia/tasks/current.md
 ---
 

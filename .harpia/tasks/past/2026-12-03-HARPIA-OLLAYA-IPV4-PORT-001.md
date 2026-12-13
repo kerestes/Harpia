@@ -17,18 +17,18 @@ keywords:
 origin_task: null
 replacement_task: HARPIA-OLLAYA-IPV4-PORT-001-CORR-001
 accepted_findings:
-- HARPIA-OLLAYA-IPV4-PORT-001-MED-001
-- HARPIA-OLLAYA-IPV4-PORT-001-LOW-001
-- HARPIA-OLLAYA-IPV4-PORT-001-LOW-002
-- HARPIA-OLLAYA-IPV4-PORT-001-INFO-001
-- HARPIA-OLLAYA-IPV4-PORT-001-INFO-002
-- HARPIA-OLLAYA-IPV4-PORT-001-INFO-003
-result_summary: Implemented bare IPv4 endpoint normalization and promoted with
-  accepted residuals; later deprecated when the operator requested correction
-  of MED-001, LOW-001, and LOW-002.
-verification_summary: 'Architect fresh verification: focused tests 33 passed,
-  full tests 383 passed, Ruff, mypy (79 files), and diff check passed. QA gate
-  reported accepted residual findings.'
+- harpia-ollaya-ipv4-port-001-info-001
+- harpia-ollaya-ipv4-port-001-info-002
+- harpia-ollaya-ipv4-port-001-info-003
+- harpia-ollaya-ipv4-port-001-low-001
+- harpia-ollaya-ipv4-port-001-low-002
+- harpia-ollaya-ipv4-port-001-med-001
+result_summary: Implemented bare IPv4 endpoint normalization and promoted with accepted
+  residuals; later deprecated when the operator requested correction of MED-001, LOW-001,
+  and LOW-002.
+verification_summary: 'Architect fresh verification: focused tests 33 passed, full
+  tests 383 passed, Ruff, mypy (79 files), and diff check passed. QA gate reported
+  accepted residual findings.'
 source_path: src/harpia/install/contracts.py
 ---
 

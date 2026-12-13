@@ -1,3 +1,32 @@
+---
+signature_version: 2
+task_id: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-001
+kind: corrective
+status: deprecated
+date: '2026-12-03'
+module: portable-skills
+objective: Rewrite database review, schema migration, migration-change, and transaction
+  skills as specific reusable expertise that teaches agents how to reason about database
+  changes without task-control instructions.
+scope_summary: Correct the rejected database skill content only; retain prior removals
+  and stop for operator review.
+keywords:
+- corrective
+- database-skills
+- migrations
+- review
+- transactions
+origin_task: HARPIA-SKILLS-DATABASE-REFINE-001
+replacement_task: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-002
+accepted_findings:
+- database review lacked actionable checks for schema consistency, established invariants,
+  procedural sql, and business logic placement
+- the prior rewrite still included generic review/process instructions rather than
+  sufficiently concrete database expertise
+result_summary: null
+verification_summary: null
+source_path: .harpia/tasks/current.md
+---
 # Task: Correct database skill expertise
 
 ## Signature metadata

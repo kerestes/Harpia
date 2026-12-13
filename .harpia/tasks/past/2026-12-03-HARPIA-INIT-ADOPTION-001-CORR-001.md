@@ -1,3 +1,31 @@
+---
+signature_version: 2
+task_id: HARPIA-INIT-ADOPTION-001-CORR-001
+kind: corrective
+status: promoted
+date: '2026-12-03'
+module: scaffolding.writer
+objective: Reject symlinked lexical parent components before resolving project-file
+  write paths.
+scope_summary: Correct only HARPIA-INIT-MED-001 with writer and init regression tests;
+  preserve all other behavior.
+keywords:
+- filesystem
+- init
+- symlink
+- writer
+origin_task: .harpia/tasks/past/2026-12-03-HARPIA-INIT-ADOPTION-001.md
+replacement_task: null
+accepted_findings:
+- harpia-init-med-001
+result_summary: Corrected HARPIA-INIT-MED-001. Operator approved promotion with HARPIA-INIT-CORR-LOW-001
+  accepted as a non-blocking residual; HARPIA-INIT-MED-002 remains unresolved outside
+  this correction.
+verification_summary: 'Focused pytest: 30 passed; full pytest: 381 passed; Ruff, mypy
+  (79 source files), and git diff --check passed. Independent reviewer pair, QA, security,
+  and final context handoff completed.'
+source_path: .harpia/tasks/past/2026-12-03-HARPIA-INIT-ADOPTION-001.md
+---
 # Task: Reject symlinked ancestors in project writes
 
 ## Signature metadata

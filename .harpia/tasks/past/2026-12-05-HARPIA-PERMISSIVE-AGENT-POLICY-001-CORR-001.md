@@ -5,32 +5,29 @@ kind: corrective
 status: promoted
 date: '2026-12-05'
 module: permissions-and-agent-materialization
-objective: Correct the bounded MVP permission deviations accepted from the
-  permissive-agent policy review without attempting complete native harness
-  enforcement.
-scope_summary: Correct secret/system read guards, preserve semantic permissions
-  when a harness lacks native enforcement, and fix overlapping OpenCode Git
-  rule precedence. Execute the correction in three sequential reviewable axes.
+objective: Correct the bounded MVP permission deviations accepted from the permissive-agent
+  policy review without attempting complete native harness enforcement.
+scope_summary: Correct secret/system read guards, preserve semantic permissions when
+  a harness lacks native enforcement, and fix overlapping OpenCode Git rule precedence.
+  Execute the correction in three sequential reviewable axes.
 keywords:
-- permissions
-- corrective
-- secrets
 - best-effort
+- corrective
 - git-precedence
 - native-materialization
+- permissions
+- secrets
 origin_task: .harpia/tasks/past/2026-12-05-HARPIA-PERMISSIVE-AGENT-POLICY-001.md
 replacement_task: null
 accepted_findings:
-- PERM-REV2-HIGH-001
-- PERM-REV2-MED-002
-- PERM-REV2-MED-001
-- PERM-REV2-MED-004
-result_summary: >-
-  Promoted with the operator-accepted MVP residuals recorded in the corrective
-  deviation report.
-verification_summary: >-
-  126 focused tests, 573 full-suite tests, Ruff, mypy, git diff check, and
-  opencode debug agents passed.
+- perm-rev2-high-001
+- perm-rev2-med-001
+- perm-rev2-med-002
+- perm-rev2-med-004
+result_summary: Promoted with the operator-accepted MVP residuals recorded in the
+  corrective deviation report.
+verification_summary: 126 focused tests, 573 full-suite tests, Ruff, mypy, git diff
+  check, and opencode debug agents passed.
 source_path: .harpia/tasks/current.md
 ---
 

@@ -15,9 +15,10 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
-from pydantic import StrictInt
+from pydantic import StrictBool, StrictInt
 
 from harpia import __version__
+from harpia.config.global_config import GlobalConfigError
 from harpia.config.project_origin import (
     LocalInstanceInvalidError,
     LocalInstanceNotFoundError,
@@ -761,6 +762,10 @@ def decide_stack(description: str) -> dict[str, Any]:
             raise ToolError(
                 "Function unavailable: no System One provider is configured."
             ) from None
+        except GlobalConfigError:
+            raise ToolError(
+                "Function unavailable: no System One provider is configured."
+            ) from None
         except ValueError:
             raise ToolError(
                 "Unable to decide stack for the supplied description"
@@ -929,7 +934,7 @@ def sign_task(
     accepted_findings: list[str] | None = None,
     keywords: list[str] | None = None,
     source_path: str | None = None,
-    overwrite: bool = False,
+    overwrite: StrictBool = False,
 ) -> dict[str, Any]:
     """Instance-bound: create the exact instance's current task header.
 

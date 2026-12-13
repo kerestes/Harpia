@@ -19,8 +19,14 @@ origin_task: .harpia/tasks/past/2026-12-08-HARPIA-SYSTEM-ONE-FILE-SECRET-CACHE-0
 replacement_task: null
 accepted_findings:
 - harpia-corr-secret-path-collision-001
-result_summary: Corrected the High XDG secret-path collision by rejecting equal or overlapping durable-secret and managed-root domains before secret creation or uninstall removal. The remaining Low test-evidence gap was accepted as residual risk.
-verification_summary: 773 full-suite tests passed with exit code 0 in 102.73 seconds; focused perimeter, Ruff, mypy, and diff checks passed; reviewers and selected gates found no functional or security defect; live select_gates confirmation returned qa-engineer=yes, security-reviewer=yes, mcp-specialist=no; final context handoff made no changes under the operator override; advisory finding analysis was unavailable.
+result_summary: Corrected the High XDG secret-path collision by rejecting equal or
+  overlapping durable-secret and managed-root domains before secret creation or uninstall
+  removal. The remaining Low test-evidence gap was accepted as residual risk.
+verification_summary: 773 full-suite tests passed with exit code 0 in 102.73 seconds;
+  focused perimeter, Ruff, mypy, and diff checks passed; reviewers and selected gates
+  found no functional or security defect; live select_gates confirmation returned
+  qa-engineer=yes, security-reviewer=yes, mcp-specialist=no; final context handoff
+  made no changes under the operator override; advisory finding analysis was unavailable.
 source_path: .harpia/tasks/current.md
 ---
 

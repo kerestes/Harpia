@@ -1,3 +1,39 @@
+---
+signature_version: 2
+task_id: HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-001
+kind: corrective
+status: promoted
+date: '2026-12-09'
+module: installer-lifecycle
+objective: Ensure managed onboarding selects a provider before provider-specific imports
+  or validation and reports only actionable sanitized failure categories
+scope_summary: Fix pre-selection managed imports, preserve provider-neutral staging
+  validation, and add deterministic unit coverage for the managed protocol
+keywords:
+- corrective
+- dependencies
+- diagnostics
+- installer
+- managed-runtime
+- onboarding
+- provider-selection
+- unit-tests
+origin_task: .harpia/tasks/past/2026-12-09-HARPIA-INSTALL-MANAGED-ONBOARDING-010.md
+replacement_task: null
+accepted_findings:
+- every managed-child startup error is currently presented as a provider failure
+- managed onboarding can fail before provider selection because provider-specific
+  installer imports happen first
+- the existing tests do not cover provider=none through the managed onboarding selection
+  boundary
+result_summary: Corrected managed onboarding provider selection and sanitized failure
+  categories. Provider-specific imports are lazy, omitted provider selection is explicit,
+  and the affected legacy test fixture now states Ollaya explicitly.
+verification_summary: Focused tests and the complete suite passed; Ruff, mypy, and
+  diff checks passed. No live provider, real credential, real TTY, network, or external
+  program was used.
+source_path: .harpia/tasks/past/2026-12-09-HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-001.md
+---
 # Task: Correct managed onboarding provider selection and diagnostics
 
 ## Signature metadata

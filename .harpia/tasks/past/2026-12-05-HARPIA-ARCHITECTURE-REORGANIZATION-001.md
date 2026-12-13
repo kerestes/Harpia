@@ -22,11 +22,11 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Architecture reorganization implemented and promoted with three
-  operator-accepted Low residual deviations.
+result_summary: Architecture reorganization implemented and promoted with three operator-accepted
+  Low residual deviations.
 verification_summary: Focused 78 passed; full suite 539 passed; Ruff, mypy, wheel
-  build/inspection, and git diff checks passed; independent reviewers and final
-  context handoff completed.
+  build/inspection, and git diff checks passed; independent reviewers and final context
+  handoff completed.
 source_path: .harpia/tasks/current.md
 ---
 

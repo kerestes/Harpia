@@ -20,14 +20,14 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Implemented Jev installer onboarding with fixed reference jev,
-  explicit discovered-model selection, authenticated typed readiness, secure
-  credential enrollment, non-secret continuation/configuration, and preserved
-  Ollaya/none lifecycle behavior; promoted with two accepted Low residual risks.
-verification_summary: 168 perimeter tests passed; Ruff, mypy, and git diff check
-  passed; independent reviews and security gate completed; final context review
-  updated four context documents; advisory finding analysis returned
-  human_review_required with finding_malformed diagnostics.
+result_summary: Implemented Jev installer onboarding with fixed reference jev, explicit
+  discovered-model selection, authenticated typed readiness, secure credential enrollment,
+  non-secret continuation/configuration, and preserved Ollaya/none lifecycle behavior;
+  promoted with two accepted Low residual risks.
+verification_summary: 168 perimeter tests passed; Ruff, mypy, and git diff check passed;
+  independent reviews and security gate completed; final context review updated four
+  context documents; advisory finding analysis returned human_review_required with
+  finding_malformed diagnostics.
 source_path: .harpia/tasks/future/system-one-evolution/007-jev-installation-onboarding.md
 ---
 
