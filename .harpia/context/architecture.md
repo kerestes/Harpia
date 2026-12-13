@@ -169,10 +169,26 @@ typed task or invocation selection / typed verification selection
      -> optional native materialization through the bounded project writer
 ```
 
-The schema-version-1 `libraries/skills/registry.yml` allowlist contains 75
-portable `SKILL.md` resources. The loader validates resource metadata, safe
-registered paths, classifications, activations, dependencies, conflicts, and
-references from repository or installed roots. Agent role resources are joined
+The schema-version-2 `libraries/skills/registry.yml` allowlist (exact
+integer `2`) contains 75 portable skill packages. Each package is one
+`SKILL.md` body (frontmatter remains name/description only) plus an
+optional contained `references/` directory; no production package ships
+`references/` files today. Every registry entry carries an explicit,
+mandatory technology-only `applies_to` (19 concrete `entity` selectors,
+2 `category: primary_database` selectors with a `data_category` tag for
+the data-modeling skills, and `[]` — not stack-derived — for the other
+54); the catalog carries no skill references. The loader validates
+resource metadata, safe registered paths, classifications, activations,
+dependencies, conflicts, selector structure, and references from
+repository or installed roots, derives each package root from its
+registered source, and enumerates contained reference files
+deterministically (regular files only; symlink escapes rejected;
+single-file packages load unchanged). The internal body-free projection
+`SkillLoader.list_all_metadata()` -> `SkillSummary` (id, name,
+description, classification, activations, compatible_roles,
+applicability, dependencies, conflicts) is frozen for card 004B; there
+is no MCP list/bind operation, binding store, bound composition group,
+or planner/adopter contract yet. Agent role resources are joined
 with only explicit canonical approved-plan selections and typed contextual
 selections. Composition preserves role, approved-plan, contextual, and trailing
 verification group order, deduplicates resources, checks cross-group
@@ -181,29 +197,53 @@ relationships, and does not alter the effective permission plan.
 in the registry, but remains available only through explicit contextual
 selection.
 
-Approved stack planning validates catalog skill references and resolves only
-explicit canonical technology IDs, with no `primary_database_model` plan
-field. Framework and runtime selections are validated through graph edges
-(`implemented_under`, `runs_on`), database and auxiliary selections by
-entity presence (absence means none; framework absence means a pure
-language), and sentinel IDs fail as unknown entities. Rendering-mode,
-renderer, and data-modeling skills are not selected in card 003; skill IDs
-resolve in language, framework, frontend-technology, primary-database,
-auxiliary-store order from the transitional entity `skill_references` only
-until card 004 replaces that link with skill-side `applies_to`. Selecting
-the selectable `nodejs` runtime selects no skill. The boundary does not infer a complete
-stack from descriptions, aliases, candidates, or model output.
+Approved stack planning resolves only explicit canonical technology IDs
+through the skill-side `applies_to` declarations, with no
+`primary_database_model` plan field. Framework and runtime selections
+are validated through graph edges (`implemented_under`, `runs_on`),
+database and auxiliary selections by entity presence (absence means
+none; framework absence means a pure language), and sentinel IDs fail as
+unknown entities. Selector structure is validated at registry load
+(exactly one of `entity`/`category`; `data_category` only with
+`category: primary_database`); at approved-plan resolution every
+non-empty `applies_to` is cross-validated against the catalog
+fail-closed (unknown entity/category/tag, a runtime reference, or a
+non-definition / not-approved-plan-activatable skill all reject). Skill
+IDs resolve in language, framework, frontend-technology,
+primary-database-category, primary-database-entity, auxiliary-store
+anchor order. The stack system selects technologies only, not mode of
+use: rendering-mode and renderer skills carry `applies_to: []`, are not
+selected by stack planning, and are captured later by planner/adopter in
+card 004B; `frontend_rendering_mode` selects no skill. The sole delta
+from the card-003 parity sets is that the data-modeling skills now enter
+approved-plan selection when a primary database is selected (matched by
+`data_category` at the primary-database-category anchor); with no
+primary database, or Redis only as auxiliary store, none is selected. A
+plan holds a single `primary_database`; plural storage selections are
+deferred to card 005. Selecting the selectable `nodejs` runtime selects
+no skill. The boundary does not infer a complete stack from
+descriptions, aliases, candidates, or model output.
 
-Direct materialization supports OpenCode, Codex, and Claude Code native skill
-destinations. It copies portable bytes, preserves existing targets and
-unrelated files, and writes new files through `scaffolding.writer`. Immediately
-before reading, it rechecks the caller-provided source root, canonical
-registered path, containment, regular-file status, and symlink state. This is
-not independent provenance authentication and is not an atomic
-no-follow/descriptor-relative read; the accepted residual findings
-`HARPIA-SEC-CORRECTIVE-MEDIUM-001` and
-`HARPIA-SEC-CORRECTIVE-MEDIUM-002` remain unresolved. Initialization does not
-automatically materialize a resolved stack skill plan.
+Direct materialization supports OpenCode, Codex, and Claude Code native
+skill destinations. It copies whole packages (the `SKILL.md` body plus
+any contained `references/` files), preserves each existing target file
+and unrelated files, and writes new files through `scaffolding.writer`.
+Immediately before reading, it rechecks the caller-provided source root,
+canonical registered paths, containment, regular-file status, and
+symlink state for every package file. This is not independent provenance
+authentication and is not an atomic no-follow/descriptor-relative read;
+the accepted residual findings `HARPIA-SEC-CORRECTIVE-MEDIUM-001` and
+`HARPIA-SEC-CORRECTIVE-MEDIUM-002` remain unresolved, as do the
+card-004A accepted residuals `DEV-MED-001` (symlink package-root
+substitution), `DEV-LOW-001` (deep-`references/` recursion crash),
+`DEV-LOW-002` (flat wheel `references/*` glob gap for nested/hidden
+files, guarded by the packaging test), `DEV-LOW-003` (forged-`Skill`
+package-file path set), `DEV-LOW-004` (hardlink path-only checks),
+`DEV-LOW-005`/`006`/`007` (test-evidence gaps), `DEV-INF-001`
+(snapshot/check-to-read TOCTOU), and `DEV-INF-002` (unbounded free-text
+provenance, currently 0/75 entries) — see `current_state.md` for the
+plain residual descriptions. Initialization does not automatically
+materialize a resolved stack skill plan.
 
 ## Implemented read-only decision flow
 
@@ -1302,16 +1342,23 @@ not invoked in this environment.
   require exact-integer `schema_version` `2`; builds
   loader-private adjacency during validation (helpers
   `entities_by_category`, `outgoing_entities`, `incoming_entities` rebuild
-  it per call and fail closed on unknown relation endpoints); and carries the
-  transitional entity `skill_references` until card 004. There are no
+  it per call and fail closed on unknown relation endpoints); and carries
+  no skill references (the canonical technology-to-skill link is the
+  skill-side `applies_to` in the skills registry). There are no
   sentinel, substrate-runtime, data-model, or rendering-mode entities.
   Its category-scoped support resolver normalizes
   aliases and detects ambiguity; it does not define complete stack combinations.
-- `skills` owns the strict canonical skill registry, typed activation-specific
-  selection, approved-plan catalog resolution, deterministic hierarchical
-  composition, and direct native skill materialization. It does not infer skills
-  from free-form text, grant permissions, or make initialization a complete
-  stack workflow.
+- `skills` owns the strict schema-version-2 canonical skill registry
+  (mandatory skill-side `applies_to`, versioned packages of one body plus
+  optional contained `references/` files, the internal body-free
+  `list_all_metadata`/`SkillSummary` projection frozen for card 004B),
+  typed activation-specific selection, approved-plan resolution through
+  `applies_to` fail-closed against the catalog, deterministic
+  hierarchical composition (dependencies/conflicts enforced there and in
+  contextual selection; production registry relations are all empty), and
+  direct native whole-package materialization. It does not infer skills
+  from free-form text, grant permissions, or make initialization a
+  complete stack workflow, and it exposes no MCP list/bind operation yet.
 - `scaffolding` validates and applies bounded approved project-file writes
   through `writer.py`. Planner rendering and materialization are implemented for
   the three supported harnesses; general stack planning and general scaffolding
@@ -1488,8 +1535,10 @@ review findings and operator disposition.
 ## Persistence
 
 There is no database. Canonical planner sources remain in `libraries/agents/`,
-and the 75-resource portable skill library and registry remain in
-`libraries/skills/`; native copies are project-local and are not
+and the 75 portable skill packages (one `SKILL.md` body plus optional
+contained `references/` files) and their schema-version-2 registry
+remain in `libraries/skills/`, declared as wheel package data; native
+copies are project-local and are not
 ownership-tracked. Resolved skill materialization is separate from
 `harpia init`. Project/global configuration, the installation-local
 legacy project registry (module retained, unused by creation flows), and the

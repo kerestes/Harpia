@@ -49,7 +49,6 @@ class TechnologyEntity(CatalogModel):
     category: EntityCategory
     label: str
     aliases: list[str] = Field(default_factory=list)
-    skill_references: list[str] = Field(default_factory=list)
     data_category: DataCategory | None = None
 
     @model_validator(mode="after")

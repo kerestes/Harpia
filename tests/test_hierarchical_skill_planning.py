@@ -41,6 +41,7 @@ def test_backend_stack_and_context_are_composed_in_hierarchy() -> None:
         "testing-strategy",
         "java",
         "spring-boot",
+        "relational-data-modeling",
         "postgresql",
         "api-contract-change",
     )
@@ -153,20 +154,29 @@ def test_dependencies_and_conflicts_are_checked_across_all_groups(
         )
 
 
-def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order() -> None:
+def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order(
+    tmp_path: Path,
+) -> None:
+    import yaml
+
     from harpia.catalog import load_catalog
 
-    catalog = load_catalog(ROOT)
-    java = next(
-        item
-        for item in catalog.technologies.entities
-        if item.id == "java"
+    shutil.copytree(ROOT / "libraries", tmp_path / "libraries")
+    registry_path = tmp_path / "libraries/skills/registry.yml"
+    registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+    for entry in registry["skills"]:
+        if entry["id"] == "backend-architecture":
+            # A role-bound definition skill also selected by the java entity:
+            # composition must keep exactly one copy, in the role group.
+            entry["applies_to"] = [{"entity": "java"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
     )
-    java.skill_references.append("backend-architecture")
+
     resolved = resolve_agent_plan(
         "backend-developer",
-        resource_root=ROOT,
-        catalog=catalog,
+        resource_root=tmp_path,
+        catalog=load_catalog(ROOT),
         approved_stack_plan=ApprovedStackPlan(backend_language="java"),
         verification_selection=VerificationSkillSelection(
             role="backend-developer", skill_ids=["verification"]

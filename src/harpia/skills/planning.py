@@ -13,10 +13,10 @@ from harpia.catalog.loader import (
     load_catalog,
     outgoing_entities,
 )
-from harpia.catalog.models import Catalog
+from harpia.catalog.models import Catalog, TechnologyEntity
 
 from .loader import Skill, SkillLoader, SkillResourceError
-from .models import ApprovedStackPlan
+from .models import ApprovedStackPlan, SkillApplicabilitySelector
 
 
 class ApprovedStackPlanError(ValueError):
@@ -45,35 +45,133 @@ def _append_unique(target: list[str], values: Iterable[str]) -> None:
             target.append(value)
 
 
-def _catalog_skill_ids(catalog: Catalog) -> tuple[str, ...]:
-    """Return all skill references declared by catalog technology resources."""
-
-    references: list[str] = []
-    for entity in catalog.technologies.entities:
-        _append_unique(references, entity.skill_references)
-    return tuple(references)
-
-
-def _validate_catalog_skill_references(
+def _validate_applies_to_against_catalog(
     catalog: Catalog, loader: SkillLoader
 ) -> None:
-    """Validate catalog references against typed registry metadata."""
+    """Fail closed on unknown entities, categories, or data tags.
 
-    for skill_id in _catalog_skill_ids(catalog):
-        try:
-            entry = loader.registry.by_id(skill_id)
-        except KeyError as exc:
-            raise ApprovedStackPlanError(
-                f"Catalog contains unknown skill reference: {skill_id}"
-            ) from exc
+    Every skill declaring a non-empty ``applies_to`` must also be a
+    definition skill activatable by an approved plan, mirroring the former
+    catalog-reference validation scope.
+    """
+
+    entities = catalog.technologies.entities
+    entity_ids = {entity.id for entity in entities}
+    entity_by_id = {entity.id: entity for entity in entities}
+    categories = {entity.category for entity in entities}
+    data_tags = {
+        entity.data_category
+        for entity in entities
+        if entity.category == "primary_database" and entity.data_category is not None
+    }
+    for entry in loader.registry.skills:
+        if not entry.applies_to:
+            continue
         if entry.classification != "definition":
             raise ApprovedStackPlanError(
-                f"Catalog skill reference is not a definition skill: {skill_id}"
+                f"Skill with applies_to is not a definition skill: {entry.id}"
             )
         if "approved-plan" not in entry.activations:
             raise ApprovedStackPlanError(
-                f"Catalog skill reference is not approved-plan activatable: {skill_id}"
+                f"Skill with applies_to is not approved-plan activatable: {entry.id}"
             )
+        for selector in entry.applies_to:
+            if selector.entity is not None and selector.entity not in entity_ids:
+                raise ApprovedStackPlanError(
+                    f"Skill {entry.id} applies_to references unknown entity: "
+                    f"{selector.entity}"
+                )
+            if selector.entity is not None:
+                selected_entity = entity_by_id.get(selector.entity)
+                if (
+                    selected_entity is not None
+                    and selected_entity.category == "runtime"
+                ):
+                    raise ApprovedStackPlanError(
+                        f"Skill {entry.id} applies_to must not reference a "
+                        f"runtime entity: {selector.entity}"
+                    )
+            if selector.category == "runtime":
+                raise ApprovedStackPlanError(
+                    f"Skill {entry.id} applies_to must not reference the "
+                    "runtime category"
+                )
+            if selector.category is not None and selector.category not in categories:
+                raise ApprovedStackPlanError(
+                    f"Skill {entry.id} applies_to references unknown category: "
+                    f"{selector.category}"
+                )
+            if (
+                selector.data_category is not None
+                and selector.data_category not in data_tags
+            ):
+                raise ApprovedStackPlanError(
+                    f"Skill {entry.id} applies_to references unknown "
+                    f"data_category: {selector.data_category}"
+                )
+
+
+def _selector_matches_entity(
+    selector: SkillApplicabilitySelector, entity: TechnologyEntity
+) -> bool:
+    if selector.entity is not None:
+        return selector.entity == entity.id
+    if selector.category != entity.category:
+        return False
+    if selector.data_category is None:
+        return True
+    return entity.data_category == selector.data_category
+
+
+def _skills_for_entity(
+    loader: SkillLoader, entity: TechnologyEntity | None
+) -> list[str]:
+    """Return registry-ordered skill IDs whose selector matches ``entity``."""
+
+    if entity is None:
+        return []
+    return [
+        entry.id
+        for entry in loader.registry.skills
+        if any(
+            _selector_matches_entity(selector, entity) for selector in entry.applies_to
+        )
+    ]
+
+
+def _skills_for_primary_database_category(
+    loader: SkillLoader, database: TechnologyEntity
+) -> list[str]:
+    """Return skills selected by category at the primary-database anchor.
+
+    Only category selectors (with or without a data tag) participate here;
+    concrete entity selectors for the database run at the following anchor.
+    """
+
+    return [
+        entry.id
+        for entry in loader.registry.skills
+        if any(
+            selector.category == "primary_database"
+            and (
+                selector.data_category is None
+                or selector.data_category == database.data_category
+            )
+            for selector in entry.applies_to
+        )
+    ]
+
+
+def _skills_for_primary_database_entity(
+    loader: SkillLoader, database: TechnologyEntity
+) -> list[str]:
+    return [
+        entry.id
+        for entry in loader.registry.skills
+        if any(
+            selector.entity == database.id for selector in entry.applies_to
+        )
+    ]
 
 
 def _by_id(
@@ -106,15 +204,18 @@ def resolve_approved_stack_plan(
 
     Missing optional fields remain missing.  No alias, description, model
     output, or candidate list is consulted by this function.  Rendering
-    mode is plan context only in this card: it selects no skill and imposes
-    no compatibility validation.
+    mode is plan context only: it selects no skill and imposes no
+    compatibility validation.  Skill selection follows ``applies_to`` in
+    anchor order language, framework, frontend technology, primary
+    database category (data-modeling), primary database entity, and
+    auxiliary store; the selectable runtime selects no skill.
     """
 
     if not isinstance(plan, ApprovedStackPlan):
         raise ApprovedStackPlanError("approved stack plan must be a typed plan")
     selected_catalog = catalog or load_catalog(resource_root)
     loader = SkillLoader(resource_root)
-    _validate_catalog_skill_references(selected_catalog, loader)
+    _validate_applies_to_against_catalog(selected_catalog, loader)
     skill_ids: list[str] = []
 
     language = (
@@ -127,7 +228,7 @@ def resolve_approved_stack_plan(
         else None
     )
     if language is not None:
-        _append_unique(skill_ids, language.skill_references)
+        _append_unique(skill_ids, _skills_for_entity(loader, language))
 
     if plan.runtime is not None:
         if language is None:
@@ -150,7 +251,7 @@ def resolve_approved_stack_plan(
             plan.framework,
             "framework",
         )
-        _append_unique(skill_ids, framework.skill_references)
+        _append_unique(skill_ids, _skills_for_entity(loader, framework))
 
     if plan.frontend_technology is not None:
         frontend_technology = _by_id(
@@ -158,7 +259,7 @@ def resolve_approved_stack_plan(
             plan.frontend_technology,
             "frontend technology",
         )
-        _append_unique(skill_ids, frontend_technology.skill_references)
+        _append_unique(skill_ids, _skills_for_entity(loader, frontend_technology))
 
     if plan.primary_database is not None:
         database = _by_id(
@@ -166,7 +267,12 @@ def resolve_approved_stack_plan(
             plan.primary_database,
             "primary database",
         )
-        _append_unique(skill_ids, database.skill_references)
+        _append_unique(
+            skill_ids, _skills_for_primary_database_category(loader, database)
+        )
+        _append_unique(
+            skill_ids, _skills_for_primary_database_entity(loader, database)
+        )
 
     if plan.auxiliary_store is not None:
         store = _by_id(
@@ -174,7 +280,7 @@ def resolve_approved_stack_plan(
             plan.auxiliary_store,
             "auxiliary store",
         )
-        _append_unique(skill_ids, store.skill_references)
+        _append_unique(skill_ids, _skills_for_entity(loader, store))
 
     skills = _load_selected(loader, skill_ids)
     for skill in skills:

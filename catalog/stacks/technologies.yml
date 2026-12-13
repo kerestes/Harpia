@@ -2,112 +2,91 @@ schema_version: 2
 
 # Flat stack-only graph: shallow entities plus typed relations.
 # Identifiers are catalog references, not paths to skill files.
-# skill_references is an explicit transitional field, removed in card 004.
 entities:
   - id: java
     category: language
     label: Java
     aliases: [java language]
-    skill_references: [java]
   - id: csharp
     category: language
     label: C#
     aliases: ["c#"]
-    skill_references: [csharp]
   - id: python
     category: language
     label: Python
     aliases: [python 3, py]
-    skill_references: [python]
   - id: javascript
     category: language
     label: JavaScript (Node.js)
     aliases: [js, ecmascript]
-    skill_references: [javascript]
   - id: php
     category: language
     label: PHP
     aliases: [php language]
-    skill_references: [php]
   - id: spring-boot
     category: framework
     label: Spring Boot
     aliases: [java spring, spring]
-    skill_references: [spring-boot]
   - id: aspnet-core-mvc
     category: framework
     label: ASP.NET Core MVC
     aliases: []
-    skill_references: [aspnet-core-mvc]
   - id: django
     category: framework
     label: Django
     aliases: []
-    skill_references: [django]
   - id: express
     category: framework
     label: Express
     aliases: [express.js]
-    skill_references: [express]
   - id: symfony
     category: framework
     label: Symfony
     aliases: []
-    skill_references: [symfony]
   - id: laravel
     category: framework
     label: Laravel
     aliases: []
-    skill_references: [laravel]
   - id: nodejs
     category: runtime
     label: Node.js
     aliases: [node]
-    skill_references: []
   - id: vanilla-web
     category: frontend_technology
     label: Vanilla Web
     aliases: [vanilla javascript, vanilla js]
-    skill_references: [vanilla-web]
   - id: react
     category: frontend_technology
     label: React
     aliases: [react.js]
-    skill_references: [react]
   - id: nextjs
     category: frontend_technology
     label: Next.js
     aliases: [next]
-    skill_references: [nextjs]
   - id: postgresql
     category: primary_database
     label: PostgreSQL
     aliases: [postgres, postgres sql]
-    skill_references: [postgresql]
     data_category: relational
   - id: sqlite
     category: primary_database
     label: SQLite
     aliases: [sqlite3]
-    skill_references: [sqlite]
     data_category: relational
   - id: mongodb
     category: primary_database
     label: MongoDB
     aliases: [mongo]
-    skill_references: [mongodb]
     data_category: document
   - id: mysql
     category: primary_database
     label: MySQL
     aliases: []
-    skill_references: [mysql]
     data_category: relational
   - id: redis
     category: auxiliary_store
     label: Redis
     aliases: [redis cache]
-    skill_references: [redis]
 
 relations:
   - type: implemented_under

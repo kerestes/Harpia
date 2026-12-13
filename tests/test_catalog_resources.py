@@ -80,7 +80,10 @@ def test_catalog_is_flat_schema_v2_with_preserved_inventory() -> None:
         {"type": "implemented_under", "source": "laravel", "target": "php"},
         {"type": "runs_on", "source": "javascript", "target": "nodejs"},
     ]
-    assert by_id["nodejs"].get("skill_references", []) == []
+    assert all(
+        set(entry) <= {"id", "category", "label", "aliases", "data_category"}
+        for entry in entities
+    )
 
 
 def test_removed_catalog_concepts_do_not_remain() -> None:
@@ -147,26 +150,15 @@ def test_aliases_are_pruned_present_and_unambiguous() -> None:
         assert normalize_alias(entry["id"]) not in normalized, entry["id"]
 
 
-def test_catalog_skill_references_resolve_in_registry() -> None:
+def test_catalog_entities_carry_exactly_the_shallow_fields() -> None:
     catalog = _load()
     entities = catalog["entities"]
     assert isinstance(entities, list)
-    skill_ids = {
-        skill_id
-        for entry in entities
-        for skill_id in entry.get("skill_references", [])
-    }
-    registry = yaml.safe_load(
-        (ROOT / "libraries/skills/registry.yml").read_text(encoding="utf-8")
-    )
-    entries = {entry["id"]: entry for entry in registry["skills"]}
-    assert skill_ids <= entries.keys()
-    for skill_id in skill_ids:
-        entry = entries[skill_id]
-        assert entry["classification"] == "definition"
-        assert "approved-plan" in entry["activations"]
-        assert entry["source"] == f"{skill_id}/SKILL.md"
-        assert (ROOT / "libraries/skills" / entry["source"]).is_file()
+    for entry in entities:
+        expected_keys = {"id", "category", "label", "aliases"}
+        if entry["category"] == "primary_database":
+            expected_keys.add("data_category")
+        assert set(entry) == expected_keys
 
 
 def test_frontend_rendering_mode_choices_equal_rendering_modes_tuple() -> None:

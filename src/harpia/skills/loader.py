@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,14 @@ from pydantic import ValidationError
 
 from harpia.config.resources import resource_root
 
-from .models import SkillEntry, SkillMetadata, SkillRegistry
+from .models import (
+    SkillActivation,
+    SkillApplicabilitySelector,
+    SkillClassification,
+    SkillEntry,
+    SkillMetadata,
+    SkillRegistry,
+)
 
 REGISTRY_FILENAME = "registry.yml"
 
@@ -34,6 +42,30 @@ class ContextualSkillMetadata:
 
 
 @dataclass(frozen=True)
+class SkillPackageFile:
+    """One contained file of a loaded skill package (body or reference)."""
+
+    relative_path: str
+    source: Path
+    content: str
+
+
+@dataclass(frozen=True)
+class SkillSummary:
+    """Internal all-metadata projection of one skill, without its body."""
+
+    id: str
+    name: str
+    description: str
+    classification: SkillClassification
+    activations: tuple[SkillActivation, ...]
+    compatible_roles: tuple[str, ...]
+    applies_to: tuple[SkillApplicabilitySelector, ...]
+    dependencies: tuple[str, ...]
+    conflicts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Skill:
     """One selected skill and its validated registry metadata."""
 
@@ -42,6 +74,13 @@ class Skill:
     source: Path
     entry: SkillEntry
     source_root: Path | None = None
+    package_files: tuple[SkillPackageFile, ...] = ()
+
+    @property
+    def package_root(self) -> Path:
+        """Return the package root derived from the registered source."""
+
+        return self.source.parent
 
 
 def _skills_root(root: Path | None) -> Path:
@@ -141,6 +180,103 @@ def _parse_skill_metadata(path: Path) -> SkillMetadata:
         raise SkillResourceError(f"Invalid skill resource: {path}") from exc
 
 
+def _read_package_text(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SkillResourceError(f"Invalid skill package file: {path}") from exc
+
+
+def _collect_reference_files(
+    package_root: Path, references_dir: Path
+) -> list[tuple[str, Path]]:
+    """Enumerate regular files under references/ in deterministic order.
+
+    Symlinks (files or directories) and non-regular entries are rejected;
+    every collected file must resolve inside the package root.
+    """
+
+    collected: list[tuple[str, Path]] = []
+
+    def walk(directory: Path, parts: tuple[str, ...]) -> None:
+        try:
+            entries = sorted(directory.iterdir(), key=lambda item: item.name)
+        except OSError as exc:
+            raise SkillResourceError(
+                f"Cannot read skill package references: {directory}"
+            ) from exc
+        for entry_path in entries:
+            try:
+                mode = entry_path.lstat().st_mode
+            except OSError as exc:
+                raise SkillResourceError(
+                    f"Cannot inspect skill package file: {entry_path}"
+                ) from exc
+            if stat.S_ISLNK(mode):
+                raise SkillResourceError(
+                    f"Skill package reference is an unsafe symlink and escapes "
+                    f"package containment: {entry_path}"
+                )
+            relative_parts = (*parts, entry_path.name)
+            if stat.S_ISDIR(mode):
+                walk(entry_path, relative_parts)
+            elif stat.S_ISREG(mode):
+                resolved = entry_path.resolve()
+                try:
+                    resolved.relative_to(package_root)
+                except ValueError as exc:
+                    raise SkillResourceError(
+                        f"Skill package reference escapes package root: {entry_path}"
+                    ) from exc
+                collected.append(("/".join(relative_parts), resolved))
+            else:
+                raise SkillResourceError(
+                    f"Skill package reference is not a regular file: {entry_path}"
+                )
+
+    walk(references_dir, ("references",))
+    collected.sort(key=lambda item: item[0])
+    return collected
+
+
+def _load_package_files(
+    skills_root: Path, entry: SkillEntry, source: Path
+) -> tuple[SkillPackageFile, ...]:
+    """Load the SKILL.md body file plus any contained references/ files."""
+
+    package_root = source.parent.resolve()
+    try:
+        package_root.relative_to(skills_root.resolve())
+    except ValueError as exc:
+        raise SkillResourceError(
+            f"Skill source escapes library root: {entry.source}"
+        ) from exc
+    files: list[SkillPackageFile] = [
+        SkillPackageFile(Path(entry.source).name, source, _read_package_text(source))
+    ]
+    references_dir = package_root / "references"
+    try:
+        references_mode = references_dir.lstat().st_mode
+    except FileNotFoundError:
+        return tuple(files)
+    except OSError as exc:
+        raise SkillResourceError(
+            f"Cannot inspect skill package references: {references_dir}"
+        ) from exc
+    if stat.S_ISLNK(references_mode) or not stat.S_ISDIR(references_mode):
+        raise SkillResourceError(
+            f"Skill package references is an unsafe symlink or non-directory "
+            f"and escapes package containment: {references_dir}"
+        )
+    for relative_path, resolved in _collect_reference_files(
+        package_root, references_dir
+    ):
+        files.append(
+            SkillPackageFile(relative_path, resolved, _read_package_text(resolved))
+        )
+    return tuple(files)
+
+
 class SkillLoader:
     """Resolve explicitly selected skill IDs from one repository/installed root."""
 
@@ -174,6 +310,37 @@ class SkillLoader:
                 results.append(ContextualSkillMetadata(entry.id, metadata, entry))
         return tuple(results)
 
+    def list_all_metadata(self) -> tuple[SkillSummary, ...]:
+        """Project every registered skill's metadata, without any bodies."""
+
+        results: list[SkillSummary] = []
+        for entry in self.registry.skills:
+            try:
+                source = _resolved_source(self.skills_root, entry)
+            except SkillRegistryError as exc:
+                raise SkillResourceError(str(exc)) from exc
+            if not source.is_file():
+                raise SkillResourceError(f"Missing registered skill resource: {source}")
+            metadata = _parse_skill_metadata(source)
+            if metadata.name != entry.id:
+                raise SkillResourceError(
+                    f"Skill metadata does not match registry: {source}"
+                )
+            results.append(
+                SkillSummary(
+                    id=entry.id,
+                    name=metadata.name,
+                    description=metadata.description,
+                    classification=entry.classification,
+                    activations=tuple(entry.activations),
+                    compatible_roles=tuple(entry.compatible_roles),
+                    applies_to=tuple(entry.applies_to),
+                    dependencies=tuple(entry.dependencies),
+                    conflicts=tuple(entry.conflicts),
+                )
+            )
+        return tuple(results)
+
     def load_contextual(self, skill_id: str) -> Skill:
         try:
             entry = self.registry.by_id(skill_id)
@@ -205,6 +372,7 @@ class SkillLoader:
             source=source,
             entry=entry,
             source_root=self.skills_root.resolve(),
+            package_files=_load_package_files(self.skills_root, entry, source),
         )
 
     def load_many(self, skill_ids: list[str] | tuple[str, ...]) -> tuple[Skill, ...]:
@@ -227,6 +395,8 @@ __all__ = [
     "REGISTRY_FILENAME",
     "ContextualSkillMetadata",
     "Skill",
+    "SkillPackageFile",
+    "SkillSummary",
     "SkillEntry",
     "SkillLoader",
     "SkillRegistry",

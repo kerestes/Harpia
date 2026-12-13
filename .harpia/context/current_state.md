@@ -465,10 +465,36 @@ materialization path are implemented separately from initialization.
   an accepted imprecise planner label). Unsupported policy restrictions are explicit
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
-- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 75
-  portable `SKILL.md` resources. The loader supports repository and installed
-  roots and validates metadata, classifications, activation boundaries,
-  relationships, and registered source paths. Agent role bindings, explicit
+- `libraries/skills/registry.yml` is a strict schema-version-2 allowlist
+  (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 75
+  portable skill packages (46 definition, 15 identity, 14 contextual; the
+  prior classifications and activations are unchanged). Every entry carries
+  an explicit, mandatory `applies_to`: 19 skills declare a concrete `entity`
+  selector for a catalog technology, `relational-data-modeling` and
+  `document-data-modeling` declare `category: primary_database` with the
+  matching `data_category` tag (`relational` / `document`), and the other
+  54 entries declare `[]` (not stack-derived, distinct from agent
+  bindability), including the rendering-mode skills (`server-rendered`,
+  `client-rendered`, `hybrid`) and renderer template skills (`jsp`, `razor`,
+  `django-templates`, `twig`, `blade`). A selector sets exactly one of
+  `entity` / `category`; `data_category` is allowed only with
+  `category: primary_database`, and an untagged category selector matches
+  any entity of that category. `SKILL.md` frontmatter remains name/
+  description only. Provenance (`source` + `license` + `adaptation_note`,
+  all-or-nothing) is present on 0 of 75 production entries. Each skill is a
+  package: one `SKILL.md` body plus an optional contained `references/`
+  directory (no production package ships `references/` files today); the
+  loader derives the package root from the registered source, enumerates
+  reference files deterministically (regular files only; symlink escapes
+  and non-regular entries rejected), and single-file packages load
+  unchanged. `SkillLoader.list_all_metadata()` returns an internal
+  body-free `SkillSummary` projection (id, name, description,
+  classification, activations, compatible_roles, applicability,
+  dependencies, conflicts) frozen for card 004B; no MCP list/bind
+  operation, binding store, or planner/adopter contract exists yet. The
+  loader supports repository and installed roots and validates metadata,
+  classifications, activation boundaries, relationships, applicability
+  structure, and registered source paths. Agent role bindings, explicit
   approved catalog plans, typed task/invocation selections, and typed
   verification selections compose deterministically as role, approved-plan,
   contextual, and trailing verification groups without changing permission
@@ -488,18 +514,36 @@ materialization path are implemented separately from initialization.
   card. `skills/planning.py` validates framework and runtime selections
   through graph edges (`implemented_under` / `runs_on`) and database or
   auxiliary selections by entity presence; absence means none (or a pure
-  language), sentinel IDs are unknown entities and fail closed, and
-  rendering-mode, renderer, and data-modeling skills are not selected here.
-  Skill IDs resolve in language, framework, frontend-technology,
-  primary-database, auxiliary-store order from the transitional entity
-  `skill_references` only (removed in card 004 in favor of skill-side
-  `applies_to`); the selectable `nodejs` runtime carries no skill references
-  and selecting a runtime selects no skill. Direct skill
+  language), and sentinel IDs are unknown entities and fail closed.
+  Approved-plan skill selection is technology-only and resolves through
+  the skill-side `applies_to` declarations (catalog `skill_references` is
+  fully removed from the model, the resource, and every code/test
+  consumer): at approved-plan resolution every non-empty `applies_to` is
+  cross-validated against the catalog fail-closed (unknown
+  entity/category/data-category tag, a runtime entity or the `runtime`
+  category, or a skill that is not a definition skill activatable by an
+  approved plan all reject). Skill IDs resolve in language, framework,
+  frontend-technology, primary-database-category (the category selectors,
+  i.e. data-modeling), primary-database-entity, auxiliary-store order.
+  Rendering-mode and renderer skills carry `applies_to: []` and are not
+  selected by stack planning (they are usage-mode skills for card 004B);
+  `frontend_rendering_mode` still selects no skill by itself, and
+  selecting the `nodejs` runtime selects no skill. The one intentional
+  delta from the card-003 parity sets is recorded in the parity tests:
+  when a primary database is selected, the matching data-modeling skill
+  (`relational-data-modeling` / `document-data-modeling`) enters the
+  approved-plan set through its `data_category` selector; with no primary
+  database, or with Redis only as auxiliary store, no data-modeling skill
+  is selected. A plan holds a single `primary_database`, so two
+  simultaneous relational primaries are not representable yet (plural
+  storage is deferred to card 005). Direct skill
   materialization supports OpenCode, Codex, and Claude Code destinations,
-  preserves existing targets, and applies new files through the bounded writer.
-  The materializer rechecks caller-provided source provenance, canonical root
-  containment, regular-file status, and symlink state immediately before a
-  read, but does not provide independent provenance authentication or an atomic
+  copies whole packages (`SKILL.md` plus contained `references/` files)
+  through the bounded writer, and preserves each existing target file
+  independently. The materializer rechecks caller-provided source
+  provenance, canonical root containment, regular-file status, and
+  symlink state for every package file immediately before reading, but
+  does not provide independent provenance authentication or an atomic
   descriptor-relative read guarantee (see accepted residual risks).
 - Project initialization uses typed CLI-to-engine request dispatch. Its local
   `ProjectPolicy` is semantic and repository-specific: it groups filesystem and
@@ -642,14 +686,16 @@ materialization path are implemented separately from initialization.
   validated by strict typed models and cross-resource reference checks. In
   the `dev/stack-skill-schema-evolution` working tree (not yet
   promoted/merged to `main`), `technologies.yml` carries 20 shallow entities
-  (`id`, `category`, `label`, `aliases`, transitional `skill_references`, plus
+  (`id`, `category`, `label`, `aliases`, plus
   `data_category` only on `primary_database`: 5 languages, 6 frameworks,
   the selectable `nodejs` runtime, 3 frontend technologies, 4 primary
   databases, and `redis`) and 7 relations (6 `implemented_under`
   framework→language edges — one canonical `spring-boot` entity — and one
   `runs_on` `javascript -> nodejs` edge). There are no sentinel, data-model,
   substrate-runtime, rendering-mode, `supported_roles`, or `server_rendering`
-  entities/fields. `questions.yml` (schema version 2, file order governs) has
+  entities/fields, and no `skill_references` (the canonical
+  technology-to-skill link is the skill-side `applies_to` in the skills
+  registry). `questions.yml` (schema version 2, file order governs) has
   no `primary_database_model` question, static rendering-mode choices, and
   closed category-based `options_source` values. The loader fails closed on
   duplicate entity IDs, alias-hygiene violations, unknown or wrong-category
@@ -1040,8 +1086,9 @@ materialization path are implemented separately from initialization.
   and isolated lifecycle behavior, launcher conflicts and migration, supported
   harness adapters, OpenCode JSONC fixtures, registration rollback, and
   disposable uninstall behavior, focused support-lookup regressions,
-  reviewer/governance-resource contracts, skill loading, composition, catalog
-  references, materialization, packaging, task-signature/MCP-signing behavior,
+  reviewer/governance-resource contracts, skill loading, composition,
+  `applies_to` approved-plan parity, whole-package materialization,
+  packaging, task-signature/MCP-signing behavior,
   gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
   `test_mcp_gate_selection.py`), and Git-free instance reconciliation /
   reconcile CLI behavior (`test_instance_reconciliation.py` and
@@ -1368,6 +1415,31 @@ materialization path are implemented separately from initialization.
   descriptor-relative no-follow read. A concurrent replacement can race the
   validation before the read. Neither accepted finding is described as
   corrected.
+- Skill-package schema 004A accepted residuals (operator-approved with
+  residuals; none described as fixed): `DEV-MED-001` — the package root is
+  derived from the resolved registered source, so a symlinked `SKILL.md`
+  or package directory inside the skills library can substitute the
+  package root and adopt a foreign package's files. `DEV-LOW-001` — a
+  `references/` tree nested beyond roughly 1000 levels crashes the loader
+  with an uncaught `RecursionError` instead of a typed error.
+  `DEV-LOW-002` — the wheel's flat per-package `references/*` globs cannot
+  ship loader-valid nested or hidden reference files; the tree ships no
+  `references/` files today and the dynamic expected-set packaging test
+  guards the current tree. `DEV-LOW-003` — materializer revalidation of a
+  forged/hand-built `Skill` accepts any in-package relative path in its
+  package-file set, not only `SKILL.md` and `references/**`.
+  `DEV-LOW-004` — hardlinked reference files pass because containment
+  checks are path-based only; content identity is not verified.
+  `DEV-LOW-005`/`006`/`007` — test-evidence gaps (the `applies_to`
+  classification/activation cross-validation branches have no test, the
+  non-regular-references test exercises only symlinks despite its name,
+  and the frontend anchor's position has no combined-plan test).
+  `DEV-INF-001` — package enumeration/revalidation is snapshot-based:
+  post-load additions are silently omitted and check-to-read remains
+  path-based (TOCTOU). `DEV-INF-002` — provenance fields are
+  unauthenticated, length-unbounded free text with no verifying consumer;
+  the production registry carries none (audit 0/75), so the field is
+  currently inert.
 - Reviewer materialization has an accepted residual coverage gap:
   `HARPIA-CORRECTION-MEDIUM-001` remains accepted because focused tests do not
   assert every Codex metadata field or parameterize preservation across all
@@ -1405,7 +1477,11 @@ materialization path are implemented separately from initialization.
   Inherited agent-foundation path/symlink and execution-boundary observations,
   the mixed working-tree scope mistake, and existing registry/concurrency risks
   remain accepted or deferred outside this correction.
-- The skill library is package-declared and wheel-verified.
+- The skill library is package-declared (`pyproject.toml` data-files carry
+  each `SKILL.md` plus a flat per-package `references/*` glob) and
+  wheel-verified for the current tree, which ships no `references/` files;
+  the nested/hidden-reference wheel gap is an accepted residual below
+  (`DEV-LOW-002`).
 - The operator accepted the contextual-skill corrective task's remaining Low
   coverage limitation: the MCP dispatcher-routing test stubs the `search_skills`
   and `load_skill` use cases, so their implementation bodies are not exercised

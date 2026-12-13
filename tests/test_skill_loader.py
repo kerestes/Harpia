@@ -20,27 +20,37 @@ def _entry(
     source: str | None = None,
     classification: str = "contextual",
     activations: list[str] | None = None,
+    applies_to: list[dict[str, object]] | None = None,
     references: list[str] | None = None,
     dependencies: list[str] | None = None,
     conflicts: list[str] | None = None,
+    provenance: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    return {
+    entry: dict[str, object] = {
         "id": skill_id,
         "source": source or f"{skill_id}/SKILL.md",
         "classification": classification,
         "activations": activations or ["task"],
+        "applies_to": applies_to if applies_to is not None else [],
         "references": references or [],
         "dependencies": dependencies or [],
         "conflicts": conflicts or [],
     }
+    if provenance is not None:
+        entry["provenance"] = provenance
+    return entry
 
 
 def _write_registry(
-    root: Path, entries: list[dict[str, object]], **extra: object
+    root: Path,
+    entries: list[dict[str, object]],
+    *,
+    schema_version: object = 2,
+    **extra: object,
 ) -> Path:
     skills_root = root / "libraries" / "skills"
     skills_root.mkdir(parents=True, exist_ok=True)
-    document: dict[str, object] = {"schema_version": 1, "skills": entries}
+    document: dict[str, object] = {"schema_version": schema_version, "skills": entries}
     document.update(extra)
     path = skills_root / "registry.yml"
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
@@ -56,7 +66,8 @@ def _write_skill(skills_root: Path, skill_id: str, content: str) -> None:
 def test_repository_registry_loads_and_selected_skill_has_typed_metadata() -> None:
     registry = load_skill_registry(ROOT)
 
-    assert registry.schema_version == 1
+    assert registry.schema_version == 2
+    assert type(registry.schema_version) is int
     assert registry.by_id("software-architecture").classification == "identity"
     assert registry.by_id("backend-architecture").classification == "definition"
     assert registry.by_id("api-contract-change").classification == "contextual"
@@ -319,3 +330,270 @@ def test_contextual_metadata_keyword_search_uses_or_semantics(tmp_path: Path) ->
 
     assert [item.id for item in one_keyword_matches] == ["python"]
     assert no_keywords_match == ()
+
+
+def test_registry_requires_exact_integer_schema_version_2(tmp_path: Path) -> None:
+    for schema_version in (1, "2", 2.0, True):
+        _write_registry(tmp_path, [_entry("sample")], schema_version=schema_version)
+        with pytest.raises(SkillRegistryError, match="Invalid skill registry"):
+            load_skill_registry(tmp_path)
+
+
+def test_registry_requires_explicit_applies_to_on_every_entry(tmp_path: Path) -> None:
+    entry = _entry("sample")
+    del entry["applies_to"]
+    _write_registry(tmp_path, [entry])
+
+    with pytest.raises(SkillRegistryError, match="Invalid skill registry"):
+        load_skill_registry(tmp_path)
+
+
+def test_selector_model_rejects_ambiguous_and_misplaced_fields(
+    tmp_path: Path,
+) -> None:
+    invalid_selectors: list[list[dict[str, object]]] = [
+        # both entity and category
+        [{"entity": "python", "category": "language"}],
+        # neither entity nor category
+        [{}],
+        # data_category with a concrete entity
+        [{"entity": "postgresql", "data_category": "relational"}],
+        # data_category outside primary_database
+        [{"category": "language", "data_category": "relational"}],
+        # unknown selector field
+        [{"entity": "python", "rendering_mode": "server-rendered"}],
+        # duplicate selectors within one entry
+        [{"entity": "python"}, {"entity": "python"}],
+        # blank / malformed entity identifier
+        [{"entity": "Python 3"}],
+    ]
+    for applies_to in invalid_selectors:
+        _write_registry(tmp_path, [_entry("sample", applies_to=applies_to)])
+        with pytest.raises(SkillRegistryError, match="Invalid skill registry"):
+            load_skill_registry(tmp_path)
+
+
+def test_selector_model_accepts_entity_and_tagged_category(tmp_path: Path) -> None:
+    _write_registry(
+        tmp_path,
+        [
+            _entry(
+                "concrete",
+                classification="definition",
+                activations=["approved-plan"],
+                applies_to=[{"entity": "python"}],
+            ),
+            _entry(
+                "tagged",
+                classification="definition",
+                activations=["approved-plan"],
+                applies_to=[
+                    {"category": "primary_database", "data_category": "relational"}
+                ],
+            ),
+            _entry(
+                "untagged",
+                classification="definition",
+                activations=["approved-plan"],
+                applies_to=[{"category": "primary_database"}],
+            ),
+        ],
+    )
+
+    registry = load_skill_registry(tmp_path)
+
+    assert registry.by_id("concrete").applies_to[0].entity == "python"
+    assert registry.by_id("concrete").applies_to[0].category is None
+    tagged = registry.by_id("tagged").applies_to[0]
+    assert tagged.category == "primary_database"
+    assert tagged.data_category == "relational"
+    assert registry.by_id("untagged").applies_to[0].data_category is None
+
+
+def test_registry_rejects_duplicate_sources(tmp_path: Path) -> None:
+    _write_registry(
+        tmp_path,
+        [
+            _entry("one", source="shared/SKILL.md"),
+            _entry("two", source="shared/SKILL.md"),
+        ],
+    )
+
+    with pytest.raises(SkillRegistryError, match="duplicate sources"):
+        load_skill_registry(tmp_path)
+
+
+def test_provenance_is_all_or_nothing(tmp_path: Path) -> None:
+    valid = {
+        "source": "https://example.org/source",
+        "license": "MIT",
+        "adaptation_note": "Rewritten in Harpia own words; no verbatim text copied.",
+    }
+    _write_registry(tmp_path, [_entry("derived", provenance=valid)])
+    registry = load_skill_registry(tmp_path)
+    provenance = registry.by_id("derived").provenance
+    assert provenance is not None
+    assert provenance.source == valid["source"]
+    assert provenance.license == "MIT"
+
+    for broken in (
+        {"source": "https://example.org/source", "license": "MIT"},
+        {"source": "   ", "license": "MIT", "adaptation_note": "Note."},
+        {**valid, "unexpected": "extra"},
+        {"license": "MIT", "adaptation_note": "Note."},
+    ):
+        _write_registry(tmp_path, [_entry("derived", provenance=broken)])
+        with pytest.raises(SkillRegistryError, match="Invalid skill registry"):
+            load_skill_registry(tmp_path)
+
+    _write_registry(tmp_path, [_entry("own-work")])
+    assert load_skill_registry(tmp_path).by_id("own-work").provenance is None
+
+
+def test_package_files_enumerate_references_deterministically(tmp_path: Path) -> None:
+    skills_root = _write_registry(tmp_path, [_entry("packed")])
+    _write_skill(
+        skills_root,
+        "packed",
+        "---\nname: packed\ndescription: Packed skill.\n---\n\n# Packed\n",
+    )
+    references = skills_root / "packed" / "references"
+    (references / "sub").mkdir(parents=True)
+    (references / "b.md").write_text("B reference.\n", encoding="utf-8")
+    (references / "a.md").write_text("A reference.\n", encoding="utf-8")
+    (references / "sub" / "c.md").write_text("C reference.\n", encoding="utf-8")
+
+    skill = load_skill("packed", tmp_path)
+
+    assert [item.relative_path for item in skill.package_files] == [
+        "SKILL.md",
+        "references/a.md",
+        "references/b.md",
+        "references/sub/c.md",
+    ]
+    assert skill.package_files[0].content == skill.source.read_text(encoding="utf-8")
+    assert skill.package_files[1].content == "A reference.\n"
+    assert skill.package_files[3].content == "C reference.\n"
+    assert skill.package_root == skill.source.parent
+    assert skill.package_root.name == "packed"
+
+
+def test_single_file_skill_loads_with_only_the_body_file(tmp_path: Path) -> None:
+    skills_root = _write_registry(tmp_path, [_entry("plain")])
+    _write_skill(
+        skills_root,
+        "plain",
+        "---\nname: plain\ndescription: Plain skill.\n---\n\n# Plain\n",
+    )
+
+    skill = load_skill("plain", tmp_path)
+
+    assert [item.relative_path for item in skill.package_files] == ["SKILL.md"]
+
+
+def test_package_rejects_symlink_escapes_and_non_regular_references(
+    tmp_path: Path,
+) -> None:
+    skills_root = _write_registry(tmp_path, [_entry("packed")])
+    _write_skill(
+        skills_root,
+        "packed",
+        "---\nname: packed\ndescription: Packed skill.\n---\n\n# Packed\n",
+    )
+    outside = tmp_path / "outside.md"
+    outside.write_text("outside\n", encoding="utf-8")
+    references = skills_root / "packed" / "references"
+    references.mkdir(parents=True)
+    (references / "escape.md").symlink_to(outside)
+
+    with pytest.raises(SkillResourceError, match="escapes|symlink|unsafe"):
+        load_skill("packed", tmp_path)
+
+    (references / "escape.md").unlink()
+    (references / "inside.md").write_text("inside\n", encoding="utf-8")
+    (references / "alias.md").symlink_to(references / "inside.md")
+    with pytest.raises(SkillResourceError, match="escapes|symlink|unsafe"):
+        load_skill("packed", tmp_path)
+
+
+def test_package_rejects_symlinked_references_directory(tmp_path: Path) -> None:
+    skills_root = _write_registry(tmp_path, [_entry("packed")])
+    _write_skill(
+        skills_root,
+        "packed",
+        "---\nname: packed\ndescription: Packed skill.\n---\n\n# Packed\n",
+    )
+    outside_dir = tmp_path / "outside-references"
+    outside_dir.mkdir()
+    (outside_dir / "leaked.md").write_text("leaked\n", encoding="utf-8")
+    (skills_root / "packed" / "references").symlink_to(
+        outside_dir, target_is_directory=True
+    )
+
+    with pytest.raises(SkillResourceError, match="escapes|symlink|unsafe"):
+        load_skill("packed", tmp_path)
+
+
+def test_all_metadata_projection_covers_every_skill_without_bodies(
+    tmp_path: Path,
+) -> None:
+    from harpia.skills.loader import SkillLoader
+
+    skills_root = _write_registry(
+        tmp_path,
+        [
+            _entry("identity-skill", classification="identity", activations=["role"]),
+            _entry(
+                "python-skill",
+                classification="definition",
+                activations=["approved-plan"],
+                applies_to=[{"entity": "python"}],
+                dependencies=["identity-skill"],
+            ),
+        ],
+    )
+    _write_skill(
+        skills_root,
+        "identity-skill",
+        "---\nname: identity-skill\ndescription: Identity summary.\n"
+        "---\n\nSECRET BODY\n",
+    )
+    _write_skill(
+        skills_root,
+        "python-skill",
+        "---\nname: python-skill\ndescription: Python summary.\n---\n\nSECRET BODY\n",
+    )
+
+    summaries = SkillLoader(tmp_path).list_all_metadata()
+
+    assert [item.id for item in summaries] == ["identity-skill", "python-skill"]
+    assert summaries[0].name == "identity-skill"
+    assert summaries[0].description == "Identity summary."
+    assert summaries[0].classification == "identity"
+    assert summaries[0].activations == ("role",)
+    assert summaries[0].applies_to == ()
+    assert summaries[1].classification == "definition"
+    assert [selector.entity for selector in summaries[1].applies_to] == ["python"]
+    assert summaries[1].dependencies == ("identity-skill",)
+    assert summaries[1].conflicts == ()
+    assert all("SECRET BODY" not in repr(item) for item in summaries)
+    assert not hasattr(summaries[0], "body")
+
+
+def test_production_registry_metadata_projection_is_complete() -> None:
+    from harpia.skills.loader import SkillLoader
+
+    registry = load_skill_registry(ROOT)
+    summaries = SkillLoader(ROOT).list_all_metadata()
+
+    assert len(summaries) == len(registry.skills) == 75
+    assert [item.id for item in summaries] == [entry.id for entry in registry.skills]
+    by_id = {item.id: item for item in summaries}
+    assert [s.entity for s in by_id["python"].applies_to] == ["python"]
+    relational = by_id["relational-data-modeling"].applies_to[0]
+    assert relational.category == "primary_database"
+    assert relational.data_category == "relational"
+    assert relational.entity is None
+    assert by_id["document-data-modeling"].applies_to[0].data_category == "document"
+    assert by_id["server-rendered"].applies_to == ()
+    assert by_id["redis"].applies_to[0].entity == "redis"

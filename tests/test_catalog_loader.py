@@ -106,6 +106,13 @@ def test_no_sentinel_substrate_or_rendering_entities_remain() -> None:
     assert "supported_roles" not in TechnologyEntity.model_fields
     assert "server_rendering" not in TechnologyEntity.model_fields
     assert "selection_kind" not in TechnologyEntity.model_fields
+    assert set(TechnologyEntity.model_fields) == {
+        "id",
+        "category",
+        "label",
+        "aliases",
+        "data_category",
+    }
 
 
 def test_resolve_technology_over_graph_and_runtime_aliases() -> None:
@@ -233,7 +240,6 @@ def test_data_category_iff_primary_database() -> None:
             category="primary_database",
             label="Example DB",
             aliases=[],
-            skill_references=[],
         )
     with pytest.raises(ValidationError):
         TechnologyEntity(
@@ -241,7 +247,6 @@ def test_data_category_iff_primary_database() -> None:
             category="language",
             label="Java",
             aliases=[],
-            skill_references=[],
             data_category="relational",  # type: ignore[arg-type]
         )
     catalog = load_catalog(ROOT)
@@ -460,7 +465,6 @@ def test_entity_model_is_strict() -> None:
             category="language",
             label="Java",
             aliases=[],
-            skill_references=[],
             runtime="jvm",  # type: ignore[call-arg]
         )
 

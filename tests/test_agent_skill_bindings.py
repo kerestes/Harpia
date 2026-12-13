@@ -113,6 +113,7 @@ def _skill_entry(skill_id: str) -> dict[str, object]:
         "source": f"{skill_id}/SKILL.md",
         "classification": "identity",
         "activations": ["role"],
+        "applies_to": [],
         "references": [],
         "dependencies": [],
         "conflicts": [],
@@ -161,7 +162,7 @@ def _write_minimal_resources(
     )
     entries = skill_entries or [_skill_entry(skill_id) for skill_id in agent_skills]
     (skills / "registry.yml").write_text(
-        yaml.safe_dump({"schema_version": 1, "skills": entries}, sort_keys=False),
+        yaml.safe_dump({"schema_version": 2, "skills": entries}, sort_keys=False),
         encoding="utf-8",
     )
     for entry in entries:

@@ -240,3 +240,128 @@ def test_materialization_revalidates_symlinked_source_immediately_before_read(
 
     with pytest.raises(SkillCompositionError, match="provenance|root|symlink"):
         plan_skill_materialization(tmp_path, "OpenCode", resolved.skill_plan)
+
+
+def _copy_libraries(tmp_path: Path) -> Path:
+    shutil.copytree(ROOT / "libraries", tmp_path / "libraries")
+    return tmp_path
+
+
+def test_materialization_copies_whole_package_including_references(
+    tmp_path: Path,
+) -> None:
+    resource_root = _copy_libraries(tmp_path)
+    references = (
+        resource_root / "libraries/skills/project-governance/references"
+    )
+    (references / "sub").mkdir(parents=True)
+    (references / "notes.md").write_text("Package notes.\n", encoding="utf-8")
+    (references / "sub" / "deep.md").write_text("Deep note.\n", encoding="utf-8")
+
+    resolved = resolve_agent_plan("reviewer", resource_root=resource_root)
+    target_root = tmp_path / "project"
+    target_root.mkdir()
+
+    planned, transaction = materialize_skill_plan(
+        target_root, "OpenCode", resolved.skill_plan
+    )
+
+    planned_relatives = [
+        item.path.relative_to(target_root).as_posix() for item in planned.files
+    ]
+    assert (
+        ".opencode/skills/project-governance/references/notes.md"
+        in planned_relatives
+    )
+    assert (
+        ".opencode/skills/project-governance/references/sub/deep.md"
+        in planned_relatives
+    )
+    assert transaction is not None
+    assert (
+        target_root / ".opencode/skills/project-governance/references/notes.md"
+    ).read_text(encoding="utf-8") == "Package notes.\n"
+    assert (
+        target_root
+        / ".opencode/skills/project-governance/references/sub/deep.md"
+    ).read_text(encoding="utf-8") == "Deep note.\n"
+    assert (
+        target_root / ".opencode/skills/project-governance/SKILL.md"
+    ).is_file()
+
+
+def test_materialization_preserves_existing_targets_per_package_file(
+    tmp_path: Path,
+) -> None:
+    resource_root = _copy_libraries(tmp_path)
+    references = (
+        resource_root / "libraries/skills/project-governance/references"
+    )
+    references.mkdir(parents=True)
+    (references / "notes.md").write_text("Package notes.\n", encoding="utf-8")
+
+    resolved = resolve_agent_plan("reviewer", resource_root=resource_root)
+    skill_target = tmp_path / ".opencode/skills/project-governance/SKILL.md"
+    skill_target.parent.mkdir(parents=True)
+    skill_target.write_text("user skill body", encoding="utf-8")
+    reference_target = (
+        tmp_path / ".opencode/skills/project-governance/references/notes.md"
+    )
+    reference_target.parent.mkdir(parents=True)
+    reference_target.write_text("user notes", encoding="utf-8")
+
+    planned = plan_skill_materialization(tmp_path, "OpenCode", resolved.skill_plan)
+
+    assert skill_target in planned.preserved
+    assert reference_target in planned.preserved
+    assert all(
+        item.path not in {skill_target, reference_target} for item in planned.files
+    )
+    assert skill_target.read_text(encoding="utf-8") == "user skill body"
+    assert reference_target.read_text(encoding="utf-8") == "user notes"
+
+
+def test_materialization_preserves_only_the_existing_file_of_a_package(
+    tmp_path: Path,
+) -> None:
+    resource_root = _copy_libraries(tmp_path)
+    references = (
+        resource_root / "libraries/skills/project-governance/references"
+    )
+    references.mkdir(parents=True)
+    (references / "notes.md").write_text("Package notes.\n", encoding="utf-8")
+
+    resolved = resolve_agent_plan("reviewer", resource_root=resource_root)
+    skill_target = tmp_path / ".opencode/skills/project-governance/SKILL.md"
+    skill_target.parent.mkdir(parents=True)
+    skill_target.write_text("user skill body", encoding="utf-8")
+
+    planned = plan_skill_materialization(tmp_path, "OpenCode", resolved.skill_plan)
+
+    reference_target = (
+        tmp_path / ".opencode/skills/project-governance/references/notes.md"
+    )
+    assert skill_target in planned.preserved
+    assert reference_target in {item.path for item in planned.files}
+    assert reference_target not in planned.preserved
+
+
+def test_hand_built_skill_without_package_files_materializes_single_file(
+    tmp_path: Path,
+) -> None:
+    resolved = resolve_agent_plan("reviewer", resource_root=ROOT)
+    skill = resolved.skill_plan.skills[0]
+    single = replace(skill, package_files=())
+    plan = replace(
+        resolved.skill_plan,
+        skills=(single, *resolved.skill_plan.skills[1:]),
+    )
+
+    planned = plan_skill_materialization(tmp_path, "Codex", plan)
+
+    skill_files = [
+        item.path
+        for item in planned.files
+        if skill.metadata.name in item.path.parts
+    ]
+    assert [item.name for item in skill_files] == ["SKILL.md"]
