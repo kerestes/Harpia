@@ -26,11 +26,11 @@ accepted_findings:
 - l4
 - m1
 - operator-test-simulation-rule
-result_summary: Corrective isolation, audit, testing-skill, Ruff, and authorized
-  mypy findings were resolved. C1 was corrected directly by the architect; C2
-  remains an accepted non-blocking observation.
-verification_summary: Full suite 468 passed in an isolated sandbox; C1 final
-  verification preserved real user configuration and pre-existing build artifacts.
+result_summary: Corrective isolation, audit, testing-skill, Ruff, and authorized mypy
+  findings were resolved. C1 was corrected directly by the architect; C2 remains an
+  accepted non-blocking observation.
+verification_summary: Full suite 468 passed in an isolated sandbox; C1 final verification
+  preserved real user configuration and pre-existing build artifacts.
 source_path: .harpia/tasks/current.md
 ---
 

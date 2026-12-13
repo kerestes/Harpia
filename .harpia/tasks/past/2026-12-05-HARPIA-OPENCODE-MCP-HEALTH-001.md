@@ -1,3 +1,28 @@
+---
+signature_version: 2
+task_id: HARPIA-OPENCODE-MCP-HEALTH-001
+kind: standard
+status: deprecated
+date: '2026-12-05'
+module: install.harness-health
+objective: Replace OpenCode human-readable MCP health parsing with structured API
+  verification and bounded readiness retries.
+scope_summary: Use OpenCode V2 MCP JSON status, retry cold-location startup, preserve
+  guarded protocol fallback.
+keywords:
+- api
+- health
+- mcp
+- opencode
+- pending
+- protocol
+origin_task: null
+replacement_task: .harpia/tasks/past/2026-12-05-HARPIA-OPENCODE-MCP-HEALTH-001-CORR-001.md
+accepted_findings: []
+result_summary: null
+verification_summary: null
+source_path: null
+---
 # Task: Resilient OpenCode MCP health verification
 
 ## Signature metadata

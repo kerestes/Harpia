@@ -18,8 +18,12 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Implemented selected-only harness materialization using the central installation configuration. Operator approved promotion with three unresolved test-evidence gaps accepted as residuals; no runtime defect was observed.
-verification_summary: Focused 53 passed; full suite 462 passed; Ruff, mypy (81 source files), and git diff checks passed. Reviewer pair and selected QA/MCP gates completed. Context handoff reviewed before promotion.
+result_summary: Implemented selected-only harness materialization using the central
+  installation configuration. Operator approved promotion with three unresolved test-evidence
+  gaps accepted as residuals; no runtime defect was observed.
+verification_summary: Focused 53 passed; full suite 462 passed; Ruff, mypy (81 source
+  files), and git diff checks passed. Reviewer pair and selected QA/MCP gates completed.
+  Context handoff reviewed before promotion.
 source_path: .harpia/tasks/current.md
 ---
 

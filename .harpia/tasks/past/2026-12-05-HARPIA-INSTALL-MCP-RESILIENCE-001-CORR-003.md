@@ -31,11 +31,11 @@ accepted_findings:
 - harpia-corr2-medium-005
 - harpia-corr2-medium-006
 - harpia-corr2-medium-007
-result_summary: Corrective implementation completed and promoted after supervised audit and final context review.
-verification_summary: >-
-  63 resilience tests, 78 related tests, Ruff, mypy for 82 files, and
-  git diff --check passed; full suite recorded 537 passed and 2 excluded
-  project-fixture failures.
+result_summary: Corrective implementation completed and promoted after supervised
+  audit and final context review.
+verification_summary: 63 resilience tests, 78 related tests, Ruff, mypy for 82 files,
+  and git diff --check passed; full suite recorded 537 passed and 2 excluded project-fixture
+  failures.
 source_path: .harpia/tasks/current.md
 ---
 

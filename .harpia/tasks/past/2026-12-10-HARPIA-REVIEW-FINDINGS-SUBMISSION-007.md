@@ -2,7 +2,7 @@
 signature_version: 2
 task_id: HARPIA-REVIEW-FINDINGS-SUBMISSION-007
 kind: standard
-status: active
+status: deprecated
 date: '2026-12-10'
 module: review-findings
 objective: Evolve harpia_review_findings into participant submission with persisted
@@ -17,7 +17,7 @@ keywords:
 - review-findings
 - system-one-review
 origin_task: null
-replacement_task: null
+replacement_task: .harpia/tasks/past/2026-12-10-HARPIA-REVIEW-FINDINGS-SUBMISSION-007-CORR-001.md
 accepted_findings: []
 result_summary: null
 verification_summary: null

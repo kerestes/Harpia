@@ -28,15 +28,13 @@ accepted_findings:
 - harpia-install-managed-onboarding-010-corr-med-002
 - harpia-install-managed-onboarding-010-corr-med-003
 - harpia-install-managed-onboarding-010-corr-med-005
-result_summary: >-
-  Restored inherited terminal interaction for managed onboarding (dedicated
-  control pipe, protocol-only stdout), corrected diagnostic categories and
-  endpoint pre-validation, and made legacy provider fixtures explicit.
-  Promoted with documented accepted residuals for the MVP interactive scope.
-verification_summary: >-
-  Focused 217 and complete suite 839 tests passed; Ruff, mypy (89 files), and
-  git diff check passed. Operator manual install.sh --apply registered Jev
-  successfully. Independent reviews completed (Security gate cleared).
+result_summary: Restored inherited terminal interaction for managed onboarding (dedicated
+  control pipe, protocol-only stdout), corrected diagnostic categories and endpoint
+  pre-validation, and made legacy provider fixtures explicit. Promoted with documented
+  accepted residuals for the MVP interactive scope.
+verification_summary: Focused 217 and complete suite 839 tests passed; Ruff, mypy
+  (89 files), and git diff check passed. Operator manual install.sh --apply registered
+  Jev successfully. Independent reviews completed (Security gate cleared).
 source_path: .harpia/tasks/past/2026-12-09-HARPIA-INSTALL-MANAGED-ONBOARDING-010-CORR-002.md
 ---
 

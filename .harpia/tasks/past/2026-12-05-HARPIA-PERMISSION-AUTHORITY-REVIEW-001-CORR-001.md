@@ -17,7 +17,7 @@ keywords:
 - policy
 - shell
 origin_task: HARPIA-PERMISSION-AUTHORITY-REVIEW-001
-replacement_task: .harpia/tasks/current.md
+replacement_task: .harpia/tasks/past/2026-12-05-HARPIA-PERMISSION-AUTHORITY-REVIEW-001-CORR-002.md
 accepted_findings:
 - harpia-init-policy-high-001
 - harpia-init-policy-high-002

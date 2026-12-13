@@ -1,3 +1,31 @@
+---
+signature_version: 2
+task_id: HARPIA-OPENCODE-MCP-HEALTH-001-CORR-002
+kind: corrective
+status: promoted
+date: '2026-12-06'
+module: install.staging-managed-environment
+objective: Prevent checkout PYTHONPATH leakage from masking missing Harpia wheel installation.
+scope_summary: Isolate managed subprocesses, preserve dated OpenCode registration,
+  and complete regression verification.
+keywords:
+- installer
+- managed-environment
+- opencode
+- pythonpath
+- wheel
+origin_task: .harpia/tasks/past/2026-12-05-HARPIA-OPENCODE-MCP-HEALTH-001-CORR-001.md
+replacement_task: null
+accepted_findings:
+- harpia-opencode-mcp-health-001-corr-002-high-001
+- harpia-opencode-mcp-health-001-corr-002-medium-001
+result_summary: Managed subprocess environment isolation corrected; package-origin
+  diagnostics added; OpenCode compatibility and dated protocol behavior preserved;
+  reviewed residuals accepted and retired health-check cleanup recorded as backlog.
+verification_summary: 595 tests passed; focused suites passed; Ruff, Mypy, and git
+  diff --check passed; context handoff completed and reviewed.
+source_path: .harpia/tasks/past/2026-12-06-HARPIA-OPENCODE-MCP-HEALTH-001-CORR-002.md
+---
 # Task: Correct managed interpreter environment isolation
 
 ## Signature metadata

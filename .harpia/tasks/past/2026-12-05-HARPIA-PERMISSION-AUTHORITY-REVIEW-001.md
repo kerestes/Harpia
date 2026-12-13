@@ -1,7 +1,7 @@
 ---
 signature_version: 2
 task_id: HARPIA-PERMISSION-AUTHORITY-REVIEW-001
-kind: governance
+kind: standard
 status: deprecated
 date: '2026-12-05'
 module: permissions, agents, cli, project-policy
@@ -18,11 +18,11 @@ keywords:
 - init
 - permissions
 origin_task: null
-replacement_task: .harpia/tasks/current.md
+replacement_task: .harpia/tasks/past/2026-12-05-HARPIA-PERMISSION-AUTHORITY-REVIEW-001-CORR-001.md
 accepted_findings:
-- HARPIA-INIT-POLICY-HIGH-001
-- HARPIA-INIT-POLICY-HIGH-002
-- HARPIA-INIT-POLICY-MEDIUM-001
+- harpia-init-policy-high-001
+- harpia-init-policy-high-002
+- harpia-init-policy-medium-001
 result_summary: null
 verification_summary: null
 source_path: .harpia/tasks/current.md

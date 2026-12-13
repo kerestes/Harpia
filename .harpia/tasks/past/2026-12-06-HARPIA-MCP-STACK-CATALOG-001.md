@@ -17,9 +17,9 @@ keywords:
 - schema
 - stack-catalog
 origin_task: null
-replacement_task: .harpia/tasks/current.md (corrective replacement)
+replacement_task: .harpia/tasks/past/2026-12-06-HARPIA-MCP-STACK-CATALOG-001-CORR-001.md
 accepted_findings:
-- HARPIA-MCP-STACK-CATALOG-001-MED-001
+- harpia-mcp-stack-catalog-001-med-001
 result_summary: null
 verification_summary: null
 source_path: null

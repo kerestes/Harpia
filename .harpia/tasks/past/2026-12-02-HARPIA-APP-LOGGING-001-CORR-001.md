@@ -25,16 +25,13 @@ accepted_findings:
 - harpia-app-logging-001-med-001
 - harpia-app-logging-001-med-002
 - harpia-app-logging-001-med-003
-result_summary: >-
-  Implemented application logging and the corrective changes; promoted with
-  operator-accepted residual findings preserved in this task and project context.
-verification_summary: >-
-  Architect verification: focused groups 26 and 32 passed; full suite 306
-  passed; Ruff, mypy (75 source files), and git diff --check passed.
-  Reviewer-2 independently reran the verification suite; QA ran focused tests
-  and probes. Context reviewer updated and architect reviewed six context
-  documents; final git diff --check passed. Residual findings are accepted, not
-  described as corrected.
+result_summary: Implemented application logging and the corrective changes; promoted
+  with operator-accepted residual findings preserved in this task and project context.
+verification_summary: 'Architect verification: focused groups 26 and 32 passed; full
+  suite 306 passed; Ruff, mypy (75 source files), and git diff --check passed. Reviewer-2
+  independently reran the verification suite; QA ran focused tests and probes. Context
+  reviewer updated and architect reviewed six context documents; final git diff --check
+  passed. Residual findings are accepted, not described as corrected.'
 source_path: .harpia/tasks/past/2026-12-02-HARPIA-APP-LOGGING-001.md
 ---
 

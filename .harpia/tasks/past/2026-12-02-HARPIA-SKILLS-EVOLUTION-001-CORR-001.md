@@ -1,5 +1,5 @@
 ---
-signature_version: 1
+signature_version: 2
 task_id: HARPIA-SKILLS-EVOLUTION-001-CORR-001
 kind: corrective
 status: promoted
@@ -12,26 +12,23 @@ scope_summary: Rewrite three skills from concrete technical knowledge; rename ar
   to software-architecture and update source, registry, agent, package, README, test
   references; no reviews until operator approves task.
 keywords:
+- api-contract-change
 - architecture-governance
 - aspnet-core-mvc
-- api-contract-change
 - corrective
 - software-architecture
 origin_task: .harpia/tasks/past/2026-12-02-HARPIA-SKILLS-EVOLUTION-001.md
 replacement_task: null
-corrective_loop_subject: null
 accepted_findings:
 - harpia-skills-evolution-001-content-001
 - harpia-skills-evolution-001-verification-001
-result_summary: >-
-  The operator accepted completion of the three-skill evolution with an explicit
-  review and context-handoff bypass. No reviewers, optional gates, or context
-  reviewer were run; this is operator-approved bypass, not independent review
+result_summary: The operator accepted completion of the three-skill evolution with
+  an explicit review and context-handoff bypass. No reviewers, optional gates, or
+  context reviewer were run; this is operator-approved bypass, not independent review
   evidence.
-verification_summary: >-
-  Recorded verification remains: 281 tests passed; Ruff, mypy, wheel build, and
-  git diff --check passed. These checks are historical evidence for that
-  changeset; no fresh verification was run for this closure.
+verification_summary: 'Recorded verification remains: 281 tests passed; Ruff, mypy,
+  wheel build, and git diff --check passed. These checks are historical evidence for
+  that changeset; no fresh verification was run for this closure.'
 source_path: operator-correction-2026-12-02
 ---
 

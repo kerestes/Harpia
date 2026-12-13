@@ -21,12 +21,12 @@ replacement_task: null
 accepted_findings:
 - harpia-008-rev2-med-001
 - t008-retry-001
-result_summary: Corrected the two accepted Medium findings from Task 008:
-  provider retry classification is phase-safe and valid existing timeout values
-  are preserved. Promoted with the accepted Low Retry-After parsing residual.
-verification_summary: 133 corrective-perimeter tests and 751 full-suite tests
-  passed; Ruff, mypy, repository diff checks, two independent corrective reviews,
-  advisory analysis, and final context review completed.
+result_summary: 'Corrected the two accepted Medium findings from Task 008: provider
+  retry classification is phase-safe and valid existing timeout values are preserved.
+  Promoted with the accepted Low Retry-After parsing residual.'
+verification_summary: 133 corrective-perimeter tests and 751 full-suite tests passed;
+  Ruff, mypy, repository diff checks, two independent corrective reviews, advisory
+  analysis, and final context review completed.
 source_path: .harpia/tasks/future/system-one-evolution/008-multi-provider-hardening-and-regression.md
 ---
 

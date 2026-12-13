@@ -19,16 +19,13 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: >-
-  Promoted the init-onboarding scope correction: harpia init now materializes
-  only planner or adopter onboarding plus the existing reviewer and context
-  scaffolding, while implement_stack and harpia dev setup retain canonical
-  agent materialization. Three non-blocking test-coverage limitations were
-  accepted as residuals.
-verification_summary: >-
-  78 focused tests and 650 full-suite tests passed; Ruff, mypy for 81 source
-  files, and git diff checks passed. Independent reviewers and selected gates
-  completed, advisory finding analysis returned human_review_required without
+result_summary: 'Promoted the init-onboarding scope correction: harpia init now materializes
+  only planner or adopter onboarding plus the existing reviewer and context scaffolding,
+  while implement_stack and harpia dev setup retain canonical agent materialization.
+  Three non-blocking test-coverage limitations were accepted as residuals.'
+verification_summary: 78 focused tests and 650 full-suite tests passed; Ruff, mypy
+  for 81 source files, and git diff checks passed. Independent reviewers and selected
+  gates completed, advisory finding analysis returned human_review_required without
   automatic action, and final context handoff completed.
 source_path: .harpia/tasks/current.md
 ---

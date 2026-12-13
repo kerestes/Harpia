@@ -5,8 +5,10 @@ kind: standard
 status: deprecated
 date: '2026-12-05'
 module: mcp-review
-objective: Implement a read-only MCP finding-alert analyzer that evaluates supplied findings sequentially against the current task context.
-scope_summary: Add harpia_review_findings with filesystem-backed task context, sequential per-finding Ollaya analysis, deterministic alert mapping, and closed MCP serialization.
+objective: Implement a read-only MCP finding-alert analyzer that evaluates supplied
+  findings sequentially against the current task context.
+scope_summary: Add harpia_review_findings with filesystem-backed task context, sequential
+  per-finding Ollaya analysis, deterministic alert mapping, and closed MCP serialization.
 keywords:
 - alert
 - finding
@@ -15,7 +17,7 @@ keywords:
 - qa
 - review
 origin_task: null
-replacement_task: .harpia/tasks/current.md
+replacement_task: .harpia/tasks/past/2026-12-05-HARPIA-MCP-FINDING-ALERT-001-CORR-001.md
 accepted_findings: []
 result_summary: null
 verification_summary: null

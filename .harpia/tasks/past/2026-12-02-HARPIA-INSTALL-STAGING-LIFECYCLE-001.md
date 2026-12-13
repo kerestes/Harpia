@@ -5,14 +5,16 @@ kind: standard
 status: deprecated
 date: '2026-12-02'
 module: install
-objective: Extract the installer's staging, promotion, backup cleanup, and failure recovery lifecycle into a focused component without changing behavior.
-scope_summary: Isolate managed venv/package staging and rollback while preserving Installer coordination, injected seams, and disposable-root safety.
+objective: Extract the installer's staging, promotion, backup cleanup, and failure
+  recovery lifecycle into a focused component without changing behavior.
+scope_summary: Isolate managed venv/package staging and rollback while preserving
+  Installer coordination, injected seams, and disposable-root safety.
 keywords:
-- installer
-- staging
-- rollback
-- lifecycle
 - continuation
+- installer
+- lifecycle
+- rollback
+- staging
 origin_task: null
 replacement_task: .harpia/tasks/past/2026-12-02-HARPIA-INSTALL-STAGING-LIFECYCLE-001-CORR-001.md
 accepted_findings:

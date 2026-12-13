@@ -21,13 +21,12 @@ origin_task: HARPIA-PERMISSION-AUTHORITY-REVIEW-001-CORR-001
 replacement_task: null
 accepted_findings:
 - harpia-permission-authority-review-001-corr-001-high-001
-result_summary: Integrated the harpia init outside-filesystem policy with the
-  parallel agent-permission resolver and native materialization, preserving
-  role/scope/systemic intersections and accepting documented best-effort native
-  enforcement residuals.
+result_summary: Integrated the harpia init outside-filesystem policy with the parallel
+  agent-permission resolver and native materialization, preserving role/scope/systemic
+  intersections and accepting documented best-effort native enforcement residuals.
 verification_summary: Focused 151 passed; full suite 577 passed; conflict checks,
-  Ruff, mypy, and git diff checks passed; reviewer pair and qa/mcp gates
-  completed; final context handoff completed.
+  Ruff, mypy, and git diff checks passed; reviewer pair and qa/mcp gates completed;
+  final context handoff completed.
 source_path: .harpia/tasks/current.md
 ---
 

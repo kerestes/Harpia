@@ -2,25 +2,27 @@
 signature_version: 2
 task_id: HARPIA-INIT-AGENT-ROUTING-001
 kind: standard
-status: authorized
+status: active
 date: '2026-12-06'
 module: engine.use_cases.initialize_project, engine.use_cases.implement_stack, agents
 objective: Correct project-agent materialization so harpia init selects exactly one
   onboarding agent by repository mode and implement_stack always materializes the
   architect.
-scope_summary: Materialize only planner for starter-only repositories or adopter
-  for repositories with existing project content, add architect to every approved
-  stack materialization, and update affected handoff contracts and tests.
+scope_summary: Materialize only planner for starter-only repositories or adopter for
+  repositories with existing project content, add architect to every approved stack
+  materialization, and update affected handoff contracts and tests.
 keywords:
-- init
-- adoption
-- planner
 - adopter
+- adoption
 - architect
 - implement-stack
+- init
+- planner
 origin_task: null
 replacement_task: null
 accepted_findings: []
+result_summary: null
+verification_summary: null
 source_path: null
 ---
 

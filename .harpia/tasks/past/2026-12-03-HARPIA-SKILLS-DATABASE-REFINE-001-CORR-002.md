@@ -1,3 +1,35 @@
+---
+signature_version: 2
+task_id: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-002
+kind: corrective
+status: deprecated
+date: '2026-12-03'
+module: portable-skills
+objective: Teach portable database expertise in the database review, schema migration,
+  migration change, and transaction skills while making migration and concurrency
+  skills selectable by any agent.
+scope_summary: Deepen the database skill content and adjust contextual selection so
+  relevant skills are available across agent roles; retain database-review as a database-reviewer
+  identity skill.
+keywords:
+- corrective
+- database-skills
+- migrations
+- portable
+- transactions
+origin_task: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-001
+replacement_task: HARPIA-SKILLS-DATABASE-REFINE-001-CORR-003
+accepted_findings:
+- technical skill content must be portable across agents and must not impose task-control
+  behavior
+- tests should verify skill selection and registry behavior, not prose keywords or
+  line counts
+- the previous rewrite remained insufficiently instructional for complex schema-migration
+  expertise
+result_summary: null
+verification_summary: null
+source_path: .harpia/tasks/current.md
+---
 # Task: Teach portable database skills
 
 ## Signature metadata

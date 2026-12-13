@@ -18,8 +18,11 @@ origin_task: .harpia/tasks/past/2026-12-04-HARPIA-OLLAYA-MODEL-LIVENESS-001.md
 replacement_task: null
 accepted_findings:
 - harpia-ollaya-model-liveness-001-low-001
-result_summary: Corrected the selected-model MODEL_NOT_FOUND diagnostic. Operator approved promotion and accepted the untested negative-control rejection paths as a Low residual.
-verification_summary: 18 focused tests and 462 full-suite tests passed; Ruff, mypy (81 source files), and git diff --check passed.
+result_summary: Corrected the selected-model MODEL_NOT_FOUND diagnostic. Operator
+  approved promotion and accepted the untested negative-control rejection paths as
+  a Low residual.
+verification_summary: 18 focused tests and 462 full-suite tests passed; Ruff, mypy
+  (81 source files), and git diff --check passed.
 source_path: null
 ---
 

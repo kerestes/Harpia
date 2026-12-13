@@ -5,21 +5,21 @@ kind: standard
 status: deprecated
 date: '2026-12-05'
 module: permissions-and-agent-materialization
-objective: Replace uniform restrictive permission intersection with a permissive
-  agent policy model based on one systemic guard, project restrictions, and
-  protected minimum-agent guards.
-scope_summary: Build the systemic guard first, then protected minimum-agent
-  guards, then reconstruct agent planning and native materialization. Work in
-  three independently reviewed ping-pong phases.
+objective: Replace uniform restrictive permission intersection with a permissive agent
+  policy model based on one systemic guard, project restrictions, and protected minimum-agent
+  guards.
+scope_summary: Build the systemic guard first, then protected minimum-agent guards,
+  then reconstruct agent planning and native materialization. Work in three independently
+  reviewed ping-pong phases.
 keywords:
-- permissions
-- systemic-guard
-- permissive-policy
 - agent-materialization
-- project-policy
 - dev-setup
+- permissions
+- permissive-policy
+- project-policy
+- systemic-guard
 origin_task: null
-replacement_task: .harpia/tasks/current.md
+replacement_task: .harpia/tasks/past/2026-12-05-HARPIA-PERMISSIVE-AGENT-POLICY-001-CORR-001.md
 accepted_findings: []
 result_summary: null
 verification_summary: null

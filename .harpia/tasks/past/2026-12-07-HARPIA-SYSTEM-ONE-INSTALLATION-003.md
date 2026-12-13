@@ -18,8 +18,13 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Implemented and verified explicit no-decider installer mode; operator approved promotion with the Low archive-scope finding accepted as a non-blocking residual.
-verification_summary: 153 focused installer tests passed; Ruff, mypy (15 source files), and diff checks passed; reviewer-2 and QA found no defects; reviewer Low archive-scope finding accepted; advisory analysis required human review; final context handoff completed.
+result_summary: Implemented and verified explicit no-decider installer mode; operator
+  approved promotion with the Low archive-scope finding accepted as a non-blocking
+  residual.
+verification_summary: 153 focused installer tests passed; Ruff, mypy (15 source files),
+  and diff checks passed; reviewer-2 and QA found no defects; reviewer Low archive-scope
+  finding accepted; advisory analysis required human review; final context handoff
+  completed.
 source_path: .harpia/tasks/current.md
 ---
 

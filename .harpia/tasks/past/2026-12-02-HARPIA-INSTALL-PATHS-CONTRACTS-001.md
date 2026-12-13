@@ -19,10 +19,10 @@ keywords:
 origin_task: null
 replacement_task: null
 accepted_findings: []
-result_summary: Implementation, verification, independent reviews, and final
-  context handoff completed; operator approved promotion.
-verification_summary: Focused 94 tests and full 276 tests passed; Ruff, mypy,
-  import-boundary, diff checks, and context review passed.
+result_summary: Implementation, verification, independent reviews, and final context
+  handoff completed; operator approved promotion.
+verification_summary: Focused 94 tests and full 276 tests passed; Ruff, mypy, import-boundary,
+  diff checks, and context review passed.
 source_path: .harpia/tasks/future/012-installer-paths-and-contracts.md
 ---
 

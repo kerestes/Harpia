@@ -5,28 +5,28 @@ kind: standard
 status: promoted
 date: '2026-12-02'
 module: install
-objective: Verify and integrate the installer module boundaries while preserving
-  the distinct network-free shell dry-run and gateway-backed planning contracts.
+objective: Verify and integrate the installer module boundaries while preserving the
+  distinct network-free shell dry-run and gateway-backed planning contracts.
 scope_summary: Remove only superseded installer wiring, preserve approved imports
   and endpoint selection, test dry-run/planner side effects, and refresh verified
   installer context.
 keywords:
+- context
 - dry-run
 - installer
 - integration
 - ollaya
 - planning
-- context
 origin_task: null
 replacement_task: null
 accepted_findings: []
 result_summary: Integrated and documented the installer boundaries; retained flow.py
-  as the gateway-backed planner and compatibility re-export owner; accepted two
-  test-coverage residuals explicitly.
+  as the gateway-backed planner and compatibility re-export owner; accepted two test-coverage
+  residuals explicitly.
 verification_summary: bash -n install.sh; focused 96 passed; full suite 293 passed;
   Ruff, mypy (76 source files), and git diff --check passed. reviewer-2 reran all
-  five; QA and MCP gates completed. Context handoff reviewed by architect. D-001
-  and D-002 remain accepted, unresolved test-coverage residuals.
+  five; QA and MCP gates completed. Context handoff reviewed by architect. D-001 and
+  D-002 remain accepted, unresolved test-coverage residuals.
 source_path: .harpia/tasks/future/016-installer-integration-and-context.md
 ---
 

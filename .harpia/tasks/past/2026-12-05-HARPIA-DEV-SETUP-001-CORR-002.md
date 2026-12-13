@@ -20,8 +20,10 @@ accepted_findings:
 - harpia-dev-setup-001-corr-low-001
 - harpia-dev-setup-001-corr-med-001
 - harpia-dev-setup-001-corr-med-002
-result_summary: Corrected backend edit authority and architect OpenCode Git inspection rendering; promoted with explicit operator disposition of native-harness residuals.
-verification_summary: 57 focused tests and 475 full-suite tests passed; Ruff, mypy, git diff check, independent reviews, QA, security, and final context handoff completed.
+result_summary: Corrected backend edit authority and architect OpenCode Git inspection
+  rendering; promoted with explicit operator disposition of native-harness residuals.
+verification_summary: 57 focused tests and 475 full-suite tests passed; Ruff, mypy,
+  git diff check, independent reviews, QA, security, and final context handoff completed.
 source_path: .harpia/tasks/current.md
 ---
 

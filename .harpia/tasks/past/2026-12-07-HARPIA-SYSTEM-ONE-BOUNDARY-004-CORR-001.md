@@ -17,8 +17,11 @@ origin_task: HARPIA-SYSTEM-ONE-BOUNDARY-004
 replacement_task: null
 accepted_findings:
 - r2
-result_summary: Corrected R2 by introducing provider-neutral decider failure categories and preserving legacy finding diagnostics.
-verification_summary: 33 focused tests and 690 full-suite tests passed; Ruff, mypy, and diff checks passed; independent reviews found no R2 deviations; final context review completed.
+result_summary: Corrected R2 by introducing provider-neutral decider failure categories
+  and preserving legacy finding diagnostics.
+verification_summary: 33 focused tests and 690 full-suite tests passed; Ruff, mypy,
+  and diff checks passed; independent reviews found no R2 deviations; final context
+  review completed.
 source_path: .harpia/tasks/current.md
 ---
 

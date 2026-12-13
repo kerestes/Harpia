@@ -1,8 +1,8 @@
 ---
-signature_version: 1
+signature_version: 2
 task_id: HARPIA-SKILLS-EVOLUTION-001
 kind: governance
-status: active
+status: deprecated
 date: '2026-12-02'
 module: skills
 objective: Evolve the portable skill library into operational, phased procedures with
@@ -17,8 +17,7 @@ keywords:
 - task-authoring
 - verification
 origin_task: null
-replacement_task: null
-corrective_loop_subject: null
+replacement_task: .harpia/tasks/past/2026-12-02-HARPIA-SKILLS-EVOLUTION-001-CORR-001.md
 accepted_findings: []
 result_summary: null
 verification_summary: null

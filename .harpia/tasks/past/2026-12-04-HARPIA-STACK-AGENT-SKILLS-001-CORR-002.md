@@ -23,9 +23,9 @@ accepted_findings:
 - harpia-stack-agent-skills-001-high-001
 - harpia-stack-agent-skills-001-med-003
 result_summary: Implemented approved-stack validation and the end-to-end implement_stack
-  engine/MCP workflow, three-harness agent/skill materialization, inventory/init
-  integration, and tests. Operator promoted with listed Low/Informational
-  residuals accepted; no residual is described as corrected.
+  engine/MCP workflow, three-harness agent/skill materialization, inventory/init integration,
+  and tests. Operator promoted with listed Low/Informational residuals accepted; no
+  residual is described as corrected.
 verification_summary: 'Final architect checks: focused 127 passed; MCP 3 passed; full
   suite 453 passed; Ruff passed; mypy 81 source files passed; wheel build passed;
   staged/unstaged diff checks passed; no unmerged index entries or conflict markers.

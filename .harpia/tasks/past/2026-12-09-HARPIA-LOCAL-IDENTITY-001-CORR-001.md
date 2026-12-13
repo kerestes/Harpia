@@ -23,8 +23,14 @@ accepted_findings:
 - f-01
 - f-02
 - f-03
-result_summary: 'F-01, F-02, and F-03 corrected and unanimously verified: lexical fail-closed marker presence, strict-int schema_version in loader and dev-setup peek, and find_project_root deleted. Origin clean schema-v2 identity work promoted with recorded Informational residuals only.'
-verification_summary: 'Architect complete suite .venv/bin/python -m pytest -q = 886 passed exit 0 in 245.74s no warnings; implementer perimeter 126 passed with Ruff and mypy clean; four isolated corrective reviews found no findings above Informational; final context-reviewer handoff reviewed by architect before promotion.'
+result_summary: 'F-01, F-02, and F-03 corrected and unanimously verified: lexical
+  fail-closed marker presence, strict-int schema_version in loader and dev-setup peek,
+  and find_project_root deleted. Origin clean schema-v2 identity work promoted with
+  recorded Informational residuals only.'
+verification_summary: Architect complete suite .venv/bin/python -m pytest -q = 886
+  passed exit 0 in 245.74s no warnings; implementer perimeter 126 passed with Ruff
+  and mypy clean; four isolated corrective reviews found no findings above Informational;
+  final context-reviewer handoff reviewed by architect before promotion.
 source_path: null
 ---
 

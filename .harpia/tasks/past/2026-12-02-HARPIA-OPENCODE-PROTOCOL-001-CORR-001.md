@@ -1,3 +1,30 @@
+---
+signature_version: 2
+task_id: HARPIA-OPENCODE-PROTOCOL-001-CORR-001
+kind: corrective
+status: deprecated
+date: '2026-12-02'
+module: adapters/harness/opencode
+objective: Safely persist and verify OpenCode's explicit 2026-07-28 protocol for Harpia
+  registration
+scope_summary: Correct accepted OpenCode JSONC integrity and registration postcondition
+  findings while adding the operator-approved protocol setting
+keywords:
+- jsonc
+- mcp
+- opencode
+- protocol
+- registration
+- tests
+origin_task: .harpia/tasks/past/2026-11-28-HARPIA-LAUNCHER-HARNESS-REGISTRATION-CORRECTION.md
+replacement_task: .harpia/tasks/past/2026-12-03-HARPIA-OPENCODE-PROTOCOL-001-CORR-002.md
+accepted_findings:
+- harpia-cycle7-medium-001
+- harpia-cycle7-medium-003
+result_summary: null
+verification_summary: null
+source_path: .harpia/tasks/past/2026-11-28-HARPIA-LAUNCHER-HARNESS-REGISTRATION-CORRECTION.md
+---
 # Task: Safe OpenCode MCP protocol registration
 
 ## Signature metadata

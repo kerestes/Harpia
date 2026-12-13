@@ -17,10 +17,10 @@ keywords:
 origin_task: null
 replacement_task: .harpia/tasks/past/2026-12-02-HARPIA-INSTALL-MCP-OBSERVABILITY-001-CORR-001.md
 accepted_findings:
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-HIGH-001
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-MED-001
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-LOW-001
-- HARPIA-INSTALL-MCP-OBSERVABILITY-001-LOW-002
+- harpia-install-mcp-observability-001-high-001
+- harpia-install-mcp-observability-001-low-001
+- harpia-install-mcp-observability-001-low-002
+- harpia-install-mcp-observability-001-med-001
 result_summary: null
 verification_summary: null
 source_path: .harpia/tasks/future/017-installer-mcp-registration-observability.md

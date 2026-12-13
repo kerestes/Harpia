@@ -5,7 +5,8 @@ kind: corrective
 status: promoted
 date: '2026-12-04'
 module: skills/mcp
-objective: Correct the accepted MCP contextual-skill response-contract and test-coverage findings.
+objective: Correct the accepted MCP contextual-skill response-contract and test-coverage
+  findings.
 scope_summary: Declare closed MCP response schemas, restrict search to skill header
   fields, and test dispatch integration and multi-keyword OR semantics.
 keywords:

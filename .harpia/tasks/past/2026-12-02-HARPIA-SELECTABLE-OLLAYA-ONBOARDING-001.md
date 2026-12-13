@@ -5,23 +5,25 @@ kind: standard
 status: deprecated
 date: '2026-12-02'
 module: install
-objective: Extract Ollaya onboarding and require explicit endpoint selection without silently preferring localhost.
-scope_summary: Isolate onboarding; make selected endpoints authoritative; preserve local bootstrap authorization and typed readiness.
+objective: Extract Ollaya onboarding and require explicit endpoint selection without
+  silently preferring localhost.
+scope_summary: Isolate onboarding; make selected endpoints authoritative; preserve
+  local bootstrap authorization and typed readiness.
 keywords:
-- installer
-- onboarding
-- ollaya
-- endpoint
 - authorization
+- endpoint
+- installer
+- ollaya
+- onboarding
 origin_task: null
 replacement_task: .harpia/tasks/past/2026-12-02-HARPIA-SELECTABLE-OLLAYA-ONBOARDING-001-CORR-001.md
 accepted_findings:
-- harpia-onboarding-medium-001
-- harpia-onboarding-medium-002
-- harpia-onboarding-medium-003
 - harpia-onboarding-low-001
 - harpia-onboarding-low-002
 - harpia-onboarding-low-003
+- harpia-onboarding-medium-001
+- harpia-onboarding-medium-002
+- harpia-onboarding-medium-003
 result_summary: null
 verification_summary: null
 source_path: .harpia/tasks/future/013-selectable-ollaya-onboarding.md

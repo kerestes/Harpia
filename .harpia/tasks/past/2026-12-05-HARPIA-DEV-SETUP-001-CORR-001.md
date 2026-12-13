@@ -14,7 +14,7 @@ keywords:
 - native-materialization
 - opencode-permissions
 origin_task: .harpia/tasks/past/2026-12-05-HARPIA-DEV-SETUP-001.md
-replacement_task: .harpia/tasks/current.md
+replacement_task: .harpia/tasks/past/2026-12-05-HARPIA-DEV-SETUP-001-CORR-002.md
 accepted_findings:
 - harpia-dev-setup-med-004
 - harpia-dev-setup-med-006

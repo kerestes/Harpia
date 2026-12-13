@@ -1,3 +1,41 @@
+---
+signature_version: 2
+task_id: HARPIA-CLI-UPDATE-001-CORR-001
+kind: corrective
+status: promoted
+date: '2026-12-06'
+module: install.update
+objective: Harden the CLI-only Harpia update promotion and verification boundaries
+  without expanding the local MVP into a general concurrency transaction.
+scope_summary: Correct source identity/overlap, managed-path and interpreter preflight,
+  isolated import checks, interruption-safe rollback, recovery reporting, CLI error
+  channel, and affected context.
+keywords:
+- cli
+- corrective
+- import-isolation
+- rollback
+- source-validation
+- update
+origin_task: .harpia/tasks/past/2026-12-06-HARPIA-CLI-UPDATE-001.md
+replacement_task: null
+accepted_findings:
+- f-001
+- f-003
+- hrv-2r-02
+- hrv-2r-03
+- hrv-2r-05
+- qa-cli-update-001
+- sec-cli-update-001
+- sec-cli-update-002
+- sec-cli-update-003
+- sec-cli-update-005
+result_summary: Promoted after corrective implementation, independent verification,
+  reviewer pair, QA/security gates, and final context handoff.
+verification_summary: 31 focused tests and 622 full-suite tests passed; Ruff, mypy,
+  and diff checks passed.
+source_path: src/harpia/install/updater.py
+---
 # Task: CLI update corrective hardening
 
 ## Signature metadata

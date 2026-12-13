@@ -1,3 +1,27 @@
+---
+signature_version: 2
+task_id: HARPIA-OPENCODE-PROTOCOL-001-CORR-003
+kind: corrective
+status: promoted
+date: '2026-12-03'
+module: tests/harness-adapters
+objective: Make task-signature tests reproducible from clean checkouts
+scope_summary: Replace test reads of ignored local task files with temporary fixtures
+keywords:
+- clean-checkout
+- correction
+- task-metadata
+- test
+origin_task: .harpia/tasks/past/2026-12-03-HARPIA-OPENCODE-PROTOCOL-001-CORR-002.md
+replacement_task: null
+accepted_findings:
+- harpia-corr2-low-001
+result_summary: Corrected the task-signature test to use isolated temporary fixtures;
+  accepted HARPIA-CORR2-MED-001 as residual.
+verification_summary: 334 tests, the clean-cwd regression, Ruff, mypy, and diff check
+  passed.
+source_path: .harpia/tasks/past/2026-12-03-HARPIA-OPENCODE-PROTOCOL-001-CORR-002.md
+---
 # Task: Make OpenCode task-signature tests portable
 
 ## Signature metadata

@@ -19,8 +19,17 @@ origin_task: HARPIA-GATE-SELECTION-CONTEXT-012-CORR-001
 replacement_task: null
 accepted_findings:
 - c-01
-result_summary: 'C-01 corrected: AgentModelDeclaration.agent is the single-sourced closed HarnessName literal shared with HarnessSettings.name; whitespace validator applies only to model. Claude Code declarations now construct, load, round-trip the registry, are accepted by init, and reach F-02 matching precedence. Approved with K-01 fail-closed narrowing residual accepted.'
-verification_summary: 'Architect full suite 928 passed exit 0; perimeter 94 passed; Ruff clean; mypy clean on config files plus implement_stack/initialize_project and cli/requests (D-01 typing-only extension); git diff --check clean. Reviews: reviewer Approve, reviewer-2 Accept, qa-engineer PASS; finding analysis human_review_required/review_context_unavailable recorded as unavailable. Final context-reviewer handoff reviewed by architect before promotion.'
+result_summary: 'C-01 corrected: AgentModelDeclaration.agent is the single-sourced
+  closed HarnessName literal shared with HarnessSettings.name; whitespace validator
+  applies only to model. Claude Code declarations now construct, load, round-trip
+  the registry, are accepted by init, and reach F-02 matching precedence. Approved
+  with K-01 fail-closed narrowing residual accepted.'
+verification_summary: 'Architect full suite 928 passed exit 0; perimeter 94 passed;
+  Ruff clean; mypy clean on config files plus implement_stack/initialize_project and
+  cli/requests (D-01 typing-only extension); git diff --check clean. Reviews: reviewer
+  Approve, reviewer-2 Accept, qa-engineer PASS; finding analysis human_review_required/review_context_unavailable
+  recorded as unavailable. Final context-reviewer handoff reviewed by architect before
+  promotion.'
 source_path: null
 ---
 
