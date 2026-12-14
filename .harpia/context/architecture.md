@@ -186,13 +186,54 @@ deterministically (regular files only; symlink escapes rejected;
 single-file packages load unchanged). The internal body-free projection
 `SkillLoader.list_all_metadata()` -> `SkillSummary` (id, name,
 description, classification, activations, compatible_roles,
-applicability, dependencies, conflicts) is frozen for card 004B; there
-is no MCP list/bind operation, binding store, bound composition group,
-or planner/adopter contract yet. Agent role resources are joined
-with only explicit canonical approved-plan selections and typed contextual
-selections. Composition preserves role, approved-plan, contextual, and trailing
-verification group order, deduplicates resources, checks cross-group
-relationships, and does not alter the effective permission plan.
+applicability, dependencies, conflicts) is exposed through the
+project-independent `list_skills` MCP operation without bodies.
+`bind_skills(directory, agent_id, skill_ids)` resolves the exact local
+instance, validates explicit non-identity skill IDs and the target agent,
+loads the installation-wide harness, resolves a bound selection, persists
+`skill_bindings` and derived `agent_inventory` in the project config, and
+materializes the target agent and selected packages through the bounded
+writer. Its receipt directs a harness restart and selection of
+`architect`. `applies_to` and `compatible_roles` remain discovery metadata;
+dependency and conflict checks belong to typed composition. The implemented
+phase boundary is sequential: `implement_stack` creates the baseline,
+`bind_skills` retains the target's approved-stack inventory while adding the
+confirmed bound group, and a completed binding marker rejects a later
+`implement_stack`.
+
+Binding ownership now uses the renderer that owns the target:
+planner/adopter baselines are rendered through the dedicated planner and
+adopter materializers (the same planners `harpia init` uses), other agents
+through the stack-agent renderer, and an existing target must byte-match
+that baseline or binding fails closed before writes. Native reads walk
+descriptor-relative no-follow parents and open the final component with
+`O_NOFOLLOW|O_NONBLOCK`, `fstat`-checking regular-file identity before
+reading; the planned replacement carries the verified baseline as
+`expected_bytes` to the bounded writer. Binding resolves the exact instance
+first with `no_follow_metadata=True` and anchors the config replacement to
+the same semantic snapshot bytes in one combined bounded transaction. The
+receipt lists only newly created paths as created and unchanged paths as
+preserved (the rewritten `project.yml` is no longer misclassified); the
+engine reports the one-time-binding rule for a different target after
+completion, and composition evidence asserts observable phase-group
+ordering. These are deterministic-path guarantees, not concurrent
+linearizability: the expected-byte check is a pre-replacement comparison,
+not a serialized atomic compare-and-swap against uncoordinated writers.
+Accepted residuals remain: the writer replace-open and project-config open
+lack `O_NONBLOCK` for a special file swapped in after the type check
+(`CORR002-SPECIAL-BLOCK-001`); the MCP adapter collapses engine diagnostics
+to `Unable to bind skills` (`CORR002-MCP-DIAGNOSTIC-001`); repository init
+evidence calls the dedicated renderers directly rather than
+`initialize_project` (`CORR002-EVIDENCE-INIT-001`); a native-target write
+conflict is misreported as a project-config failure
+(`CORR002-DIAGNOSTIC-PATH-001`); and rewritten paths appear in neither
+receipt array (`CORR002-RECEIPT-CHANGED-001`).
+
+The operator retained the sequential lifecycle and explicitly accepted
+concurrency lock/journal work and power-loss/process-kill durable recovery as
+out of scope for this correction. Ordinary bounded-writer rollback is the
+available recovery for caught write failures; no durable recovery protocol is
+claimed.
 `fastmcp-development` is task activated and has no compatible-role restriction
 in the registry, but remains available only through explicit contextual
 selection.
@@ -1348,7 +1389,7 @@ not invoked in this environment.
   sentinel, substrate-runtime, data-model, or rendering-mode entities.
   Its category-scoped support resolver normalizes
   aliases and detects ambiguity; it does not define complete stack combinations.
-- `skills` owns the strict schema-version-2 canonical skill registry
+ - `skills` owns the strict schema-version-2 canonical skill registry
   (mandatory skill-side `applies_to`, versioned packages of one body plus
   optional contained `references/` files, the internal body-free
   `list_all_metadata`/`SkillSummary` projection frozen for card 004B),
@@ -1356,9 +1397,12 @@ not invoked in this environment.
   `applies_to` fail-closed against the catalog, deterministic
   hierarchical composition (dependencies/conflicts enforced there and in
   contextual selection; production registry relations are all empty), and
-  direct native whole-package materialization. It does not infer skills
-  from free-form text, grant permissions, or make initialization a
-  complete stack workflow, and it exposes no MCP list/bind operation yet.
+   direct native whole-package materialization. It also owns the typed
+   project-bound selection and bound composition group used by the
+   `list_skills`/`bind_skills` engine paths. It does not infer skills from
+   free-form text, grant permissions, or make initialization a complete stack
+   workflow. The current binding path's phase-two and overwrite limitations
+   are recorded above rather than treated as guarantees.
 - `scaffolding` validates and applies bounded approved project-file writes
   through `writer.py`. Planner rendering and materialization are implemented for
   the three supported harnesses; general stack planning and general scaffolding
@@ -1458,9 +1502,18 @@ Decisions are explainable and typed. The decider must not generate arbitrary
 code or silently choose when required project facts are missing.
 
 The scaffolder writer is the component that writes generated project files. It
-rejects paths escaping the project root, preserves unowned user files, and
-reports rollback recovery paths. General planner safeguards and overwrite/merge
-behavior are not implemented.
+rejects paths escaping the project root, preserves existing files unless a
+caller explicitly marks a replacement, and reports rollback recovery paths.
+The `bind_skills` caller reads an existing native agent target through
+descriptor-relative no-follow semantics, byte-compares it to the
+renderer-owned baseline, and carries that baseline as `expected_bytes` so
+the writer rechecks it at the replacement boundary; deterministic symlink,
+special-file, and user-edit targets fail closed. This remains a
+pre-replacement comparison, not a serialized atomic compare-and-swap, and
+does not close the accepted swap-in special-file blocking race in the
+writer/config opens or the misreported native-conflict diagnostic (see the
+skill-planning flow above). General planner safeguards and merge behavior
+are not implemented.
 
 The installer is separately authorized to write its disposable managed root,
 the two exact external launchers when safe, global configuration, and the

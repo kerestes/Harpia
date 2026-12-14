@@ -98,6 +98,20 @@ class ImplementStackRequest:
 
 
 @dataclass(frozen=True)
+class ListSkillsRequest:
+    """Project-independent request for body-free canonical skill metadata."""
+
+
+@dataclass(frozen=True)
+class BindSkillsRequest:
+    """Bind confirmed non-identity skills to one exact local agent."""
+
+    directory: Path
+    agent_id: str
+    skill_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SelectGatesRequest:
     """Available optional gate IDs and trusted repository location."""
 

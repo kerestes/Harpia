@@ -490,17 +490,64 @@ materialization path are implemented separately from initialization.
   unchanged. `SkillLoader.list_all_metadata()` returns an internal
   body-free `SkillSummary` projection (id, name, description,
   classification, activations, compatible_roles, applicability,
-  dependencies, conflicts) frozen for card 004B; no MCP list/bind
-  operation, binding store, or planner/adopter contract exists yet. The
-  loader supports repository and installed roots and validates metadata,
+  dependencies, conflicts). The project-independent `list_skills` MCP
+  operation exposes that projection without bodies. The exact-instance-bound
+  `bind_skills` operation accepts explicit non-identity definition or
+  contextual skill IDs for one target agent, persists `skill_bindings` in
+  `.harpia/project.yml`, updates the derived `agent_inventory`, and
+  materializes the target agent and selected skill packages through the
+  bounded writer. `applies_to` and `compatible_roles` are discovery metadata
+  rather than binding rejection rules; dependency and conflict validation
+  remains in the typed composition boundary. The receipt requires a harness
+  restart and selection of `architect`. The project config has an explicit
+  `skill_binding_completed` marker, validates that the marker agrees with the
+  presence of bindings, preserves an identical retry, rejects divergent
+  reconfiguration, and rejects a later `implement_stack` in the sequential
+  `implement_stack` -> `bind_skills` lifecycle. Phase two retains the
+  existing inventory's approved-stack skill IDs for the target agent. The
+  composition layer orders role, approved-stack, bound, contextual, and
+  verification groups without changing permission plans.
+  Corrected binding safety (CORR-002): the planner/adopter ownership
+  baseline (`_binding_baseline_file` in `agents/materialization.py`) is
+  rendered with the dedicated planner/adopter materializers, matching the
+  renderers `harpia init` uses, while other agents keep the stack-agent
+  baseline; a pristine renderer-produced target binds successfully and a
+  modified one fails closed before writes. Existing native targets are read
+  through descriptor-relative no-follow traversal
+  (`_read_native_regular_bytes`, final open with `O_NOFOLLOW|O_NONBLOCK`,
+  `fstat`/`samestat` regular-file check before any read), and the planned
+  replacement carries the verified baseline as `expected_bytes` to the
+  bounded writer's write-boundary check. Binding resolves the exact instance
+  first with `no_follow_metadata=True`; project metadata is read
+  descriptor-relatively without following symlinks, and the same semantic
+  snapshot bytes (`LocalInstance.metadata_bytes`) are the `expected_bytes`
+  for the single combined native-plus-config bounded transaction. The
+  receipt no longer reports the rewritten `project.yml` as preserved:
+  `created_files` lists only creations and `preserved_files` only unchanged
+  paths. The engine's different-target refusal after completion reports the
+  one-time-binding rule, and the composition evidence asserts observable
+  phase-group ordering rather than a function signature.
+  The operator explicitly retained the sequential lifecycle and accepted
+  lock/journal work and power-loss/process-kill durable recovery as out of
+  scope for the current correction; ordinary bounded-writer rollback remains
+  available for caught write failures, and the expected-byte check is a
+  pre-replacement comparison, not a serialized atomic compare-and-swap
+  against uncoordinated writers. Accepted CORR-002 residuals remain (see
+  Accepted residual risks): two sibling opens still lack `O_NONBLOCK` for
+  the swap-in special-file interleaving, the MCP adapter collapses engine
+  diagnostics to one generic message, repository init evidence exercises the
+  dedicated renderers rather than `initialize_project`, a native-target
+  write conflict is misreported as a config failure, and rewritten paths
+  appear in neither receipt array.
+  The loader supports repository and installed roots and validates metadata,
   classifications, activation boundaries, relationships, applicability
   structure, and registered source paths. Agent role bindings, explicit
-  approved catalog plans, typed task/invocation selections, and typed
+  approved catalog plans, typed project-bound, task/invocation, and typed
   verification selections compose deterministically as role, approved-plan,
-  contextual, and trailing verification groups without changing permission
-  plans. `fastmcp-development` is task-activated with no restricted
-  compatible-role list and remains
-  explicitly selected rather than automatically bound to an agent.
+  bound, contextual, and trailing verification groups without changing
+  permission plans. `fastmcp-development` is task-activated with no
+  restricted compatible-role list and remains explicitly selected rather than
+  automatically bound to an agent.
 - Approved catalog plans resolve only explicit canonical technology IDs.
   `ApprovedStackPlan` has no `primary_database_model` field;
   `frontend_rendering_mode` is the closed `RenderingMode` enum
@@ -1219,9 +1266,12 @@ materialization path are implemented separately from initialization.
   resources and the individual support lookup; `implement_stack` applies an
   explicit approved plan to native agent/skill resources.
 - CLI still exposes no project-management decision command beyond the initial
-  `init` command. MCP exposes read-only `decide_stack` and the individual
-  `check_stack_compatibility` lookup in addition to status; there is no complete
-  compatibility tool; MCP exposes `implement_stack` for approved plans.
+  `init` command. MCP exposes read-only `decide_stack`, the individual
+  `check_stack_compatibility` lookup, body-free `list_skills`, and
+  instance-bound `bind_skills` in addition to status; there is no complete
+  compatibility tool. MCP exposes `implement_stack` for approved plans and
+  `bind_skills` for the explicit second-phase project binding, subject to the
+  limitations recorded above.
 - Init-time stack-selected agent/skill rendering or import, project library
   installation/upgrades, and broader generated native harness configuration are
   not implemented. Stack-selected agent/skill materialization is exposed through
@@ -1713,5 +1763,39 @@ materialization path are implemented separately from initialization.
   inheritance remain accepted non-blocking residuals. Stale test names and the
   guarded-write behavior were informational observations. The retired health
   cleanup is deferred to the backlog card above.
+
+- Skill-binding CORR-002 (`HARPIA-SKILL-BINDING-MCP-004B-CORR-002`) was
+  operator-approved for promotion on 2026-12-14 with five accepted
+  residuals, none described as corrected:
+  `CORR002-SPECIAL-BLOCK-001` (Low) — the bounded-writer replace open
+  (`scaffolding/writer.py`) and the no-follow project-config open
+  (`config/project_config.py`) lack `O_NONBLOCK`, so a special file swapped
+  in between the regular-file check and the open can block indefinitely;
+  deterministic special files fail closed and the native-agent reader is
+  hardened, but this theoretical swap interleaving is not solved.
+  `CORR002-MCP-DIAGNOSTIC-001` (Low) — engine binding diagnostics are
+  specific, but the MCP `bind_skills` adapter maps every dispatch-phase
+  `ValueError` to the single generic `Unable to bind skills` text
+  (translator-phase failures use `Invalid bind_skills arguments`), so the
+  one-time refusal and other safe domain distinctions are not observable at
+  the MCP wire. `CORR002-EVIDENCE-INIT-001` (Low) — planner/adopter
+  regression evidence binds against files written by directly calling
+  `plan_planner_materialization`/`plan_adopter_materialization`, not by
+  invoking `initialize_project`/`harpia init`; renderer-byte matching is
+  proven, init-orchestration divergence is not directly covered by that
+  test. `CORR002-DIAGNOSTIC-PATH-001` (Informational) — a write-boundary
+  conflict on the native agent target is wrapped as `Project config
+  conflict: write failed for .../project.yml`, naming the wrong
+  file/category; behavior stays fail-closed and user bytes are preserved.
+  `CORR002-RECEIPT-CHANGED-001` (Informational) — the receipt accurately
+  lists only created and unchanged paths (the rewritten `project.yml` is no
+  longer reported as preserved) but has no changed/updated field, so the
+  replaced native agent target and rewritten `project.yml` appear in
+  neither array (identical retry: both empty). Architect verification for
+  the frozen tree: full `pytest` 1548 passed, `ruff check .` clean, `mypy`
+  clean (102 source files); the dedicated FIFO deadline test was removed by
+  operator decision while the native reader's `O_NONBLOCK` hardening
+  remains. Concurrency overlap and abrupt process termination remain
+  documented limitations, not guarantees.
 
 This document is a factual snapshot, not a changelog.

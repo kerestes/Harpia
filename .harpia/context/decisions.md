@@ -435,7 +435,7 @@
   whole-package materialization, wheel packaging, catalog
   `skill_references` removal after parity); card 004B owns MCP
   list/bind, the binding store, the bound composition group, and
-  planner/adopter contracts (none implemented; the internal body-free
+  planner/adopter contracts; the internal body-free
   `SkillSummary`/`list_all_metadata` projection is frozen for 004B). (2)
   Stack-vs-usage-mode boundary — the stack system is responsible for
   technologies only, not mode of use: rendering-mode skills
@@ -797,6 +797,45 @@
   the dispatcher integration test stubs the use cases, leaving their bodies
   outside that routing test (loader and adapter behavior are tested separately).
   This limitation is accepted, not corrected.
+- The 004B binding boundary is project-owned and exact-instance-bound:
+  `list_skills` exposes the body-free `SkillSummary` projection without a
+  project, while `bind_skills` accepts explicit non-identity definition or
+  contextual skills for one target agent. `applies_to` and
+  `compatible_roles` are advisory discovery metadata, while declared
+  dependencies and conflicts remain composition checks. The binding is stored
+  in `.harpia/project.yml` and the selected native target is materialized
+  through the existing bounded writer; `implement_stack` is the first phase,
+  binding is the second, and the receipt requires a harness restart followed
+  by selection of `architect`. `harpia init` and `dev setup` do not consume
+  project bindings. The implemented sequential lifecycle preserves identical
+  retries, rejects divergent reconfiguration, preserves the target's
+  approved-stack inventory during binding, and blocks a later
+  `implement_stack` through the persisted completion marker.
+- Correction cycle `HARPIA-SKILL-BINDING-MCP-004B-CORR-002`
+  (operator-approved for promotion on 2026-12-14) implements the three
+  CORR-001 axes: planner/adopter ownership baselines use the dedicated
+  planner/adopter renderers used by `harpia init` (other agents keep the
+  stack baseline); native-target reads use descriptor-relative no-follow
+  semantics with `fstat` regular-file checks, native replacements carry
+  write-boundary `expected_bytes`, metadata is resolved first with
+  `no_follow_metadata=True` and anchored to the same semantic snapshot in
+  one combined bounded transaction; and receipts no longer report the
+  rewritten `project.yml` as preserved, the engine reports the
+  one-time-binding rule for a different target after completion, and
+  composition evidence asserts observable phase-group ordering. Architect
+  verification on the frozen tree: full `pytest` 1548 passed, `ruff` and
+  `mypy` clean. Five residuals are accepted, not corrected (see Accepted
+  residual risks): `CORR002-SPECIAL-BLOCK-001`,
+  `CORR002-MCP-DIAGNOSTIC-001`, `CORR002-EVIDENCE-INIT-001`,
+  `CORR002-DIAGNOSTIC-PATH-001`, and `CORR002-RECEIPT-CHANGED-001`.
+- The operator explicitly retained the sequential lifecycle and accepted
+  general concurrency lock/journal work and power-loss/process-kill durable
+  recovery as out of scope for this corrective cycle. The bounded writer's
+  ordinary exception rollback remains the only recovery guarantee; no
+  concurrent linearizability or durable interruption recovery is decided.
+  Governance records remain task-owned for corrective archival, including the
+  reviewer-model normalization to `mimo/mimo-v2.6-pro` and the absence of
+  harness attestation.
 - Require tests to be simulations over synthetic data, test-owned temporary
   roots or copies, and isolated `HOME`/XDG paths. Tests must not read, write,
   mutate, or depend on real developer/user/local-project state as fixtures,
@@ -1129,6 +1168,28 @@
   `DEV-INF-002` (provenance is unbounded unauthenticated free text with
   no verifying consumer). Plain descriptions are in `current_state.md`.
   `DEV-INF-003` was a no-deviation record, not a residual.
+- `HARPIA-SKILL-BINDING-MCP-004B-CORR-002` was operator-approved for
+  promotion on 2026-12-14 with five residuals accepted, none described as
+  corrected: `CORR002-SPECIAL-BLOCK-001` (Low — the bounded-writer
+  replace-open and the project-config no-follow open lack `O_NONBLOCK`; a
+  special file swapped between the regular-file check and the open can
+  block indefinitely; deterministic specials fail closed and the
+  native-agent reader is hardened, but the swap interleaving is not
+  solved); `CORR002-MCP-DIAGNOSTIC-001` (Low — the MCP `bind_skills`
+  adapter maps every dispatch-phase `ValueError` to `Unable to bind
+  skills`, so engine one-time/divergent/conflict and correctable-input
+  distinctions are lost on the wire even though engine diagnostics are
+  specific); `CORR002-EVIDENCE-INIT-001` (Low — planner/adopter regression
+  evidence writes files via `plan_planner_materialization`/
+  `plan_adopter_materialization` directly, not via
+  `initialize_project`/`harpia init`); `CORR002-DIAGNOSTIC-PATH-001`
+  (Informational — a native-target write-boundary conflict is misreported
+  as `Project config conflict` for `project.yml`, naming the wrong
+  file/category while staying fail-closed); `CORR002-RECEIPT-CHANGED-001`
+  (Informational — no changed/updated receipt field; the replaced native
+  target and rewritten `project.yml` appear in neither `created_files` nor
+  `preserved_files`). The sequential lifecycle, no-lock/journal, and
+  no-durable-recovery limits above remain in force.
 - FastMCP post-return serialization can still expose framework diagnostics for
   unsupported internal objects; this is tracked as open
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`.
@@ -1445,11 +1506,13 @@
 
 ## Open
 
-- The architectural migration sequence is closed at the final
-  integrative-review corrective handoff (2026-12-13). The temporary
-  migration record has been removed from context; its durable facts
-  live in the permanent context documents (the Confirmed decisions
-  above, `current_state.md`, `architecture.md`, and `modules.md`).
+- The architectural migration sequence's durable facts live in the permanent
+  context documents (the Confirmed decisions above, `current_state.md`,
+  `architecture.md`, and `modules.md`). The temporary
+  `stack_skill_schema_evolution.md` record remains available until the
+  card-006 trail closure; its current 004B section records the implemented
+  binding boundary, the CORR-002 corrected behavior, and its accepted
+  residuals rather than authorizing further work.
   Cards 001–003, the 004-equivalent rootless derivation-graph
   reconciliation work, card 005, card 006, card 007 plus its
   corrective, card 009, and card 010 are implemented as recorded
@@ -1480,9 +1543,14 @@
   promoted/merged; it was operator-approved with the accepted residuals
   recorded above. Card 004B (MCP skill list/bind, binding store, bound
   composition group, planner/adopter contracts — the usage-mode capture
-  path for rendering/renderer skills) and card 005 (generic stack plan /
-  solver, including plural storage selections beyond the single
-  `primary_database`) are not implemented.
+  path for rendering/renderer skills) plus CORR-001/CORR-002 are
+  implemented on the same trail working tree; CORR-002 was
+  operator-approved for promotion on 2026-12-14 with five accepted
+  residuals (see Accepted residual risks) and is pending only its final
+  context handoff and promotion. It is likewise not yet promoted/merged;
+  the single trail-branch merge happens only after card 006. Card 005 (generic stack plan / solver, including
+  plural storage selections beyond the single `primary_database`) is not
+  implemented.
 - Deletion of the legacy installation-local registry module
   (`src/harpia/config/project_registry.py`, schema-version-1 YAML at
   `<managed-root>/runtime/projects.yml`) remains owed: the module is

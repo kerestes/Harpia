@@ -11,7 +11,7 @@ from .project_config import (
     ProjectConfig,
     ProjectConfigError,
     ProjectIdentity,
-    load_project_config,
+    load_project_config_with_bytes,
 )
 
 
@@ -27,6 +27,7 @@ class LocalInstanceInvalidError(ValueError):
 class LocalInstance:
     directory: Path
     metadata: ProjectConfig
+    metadata_bytes: bytes | None = None
 
     @property
     def identity(self) -> ProjectIdentity:
@@ -49,7 +50,9 @@ class LocalInstance:
         return self.identity.derived_from_instance_id
 
 
-def resolve_local_instance(directory: Path) -> LocalInstance:
+def resolve_local_instance(
+    directory: Path, *, no_follow_metadata: bool = False
+) -> LocalInstance:
     """Resolve the nearest ancestor carrying valid Harpia local metadata.
 
     Discovery climbs from the supplied path (a file contributes its parent)
@@ -74,9 +77,9 @@ def resolve_local_instance(directory: Path) -> LocalInstance:
 
         # Marker presence is lexical: a `.harpia` entry that exists (including
         # a symlink) but is not a directory, or is unreadable, is invalid
-        # metadata at this ancestor and must never be climbed past. Symlinks
-        # are followed for type checks, so a `.harpia` symlink to a directory
-        # and a `project.yml` symlink to a regular file count as their targets.
+        # metadata at this ancestor and must never be climbed past. The binding
+        # path requests the stricter no-follow variant so neither the metadata
+        # directory nor its marker can redirect a read outside the instance.
         try:
             os.lstat(harpia_dir)
         except FileNotFoundError:
@@ -84,9 +87,16 @@ def resolve_local_instance(directory: Path) -> LocalInstance:
         except OSError as exc:
             raise LocalInstanceInvalidError(invalid_message) from exc
         try:
-            harpia_stat = os.stat(harpia_dir)
+            harpia_stat = os.lstat(harpia_dir)
         except OSError as exc:
             raise LocalInstanceInvalidError(invalid_message) from exc
+        if no_follow_metadata and stat.S_ISLNK(harpia_stat.st_mode):
+            raise LocalInstanceInvalidError(invalid_message)
+        if not no_follow_metadata:
+            try:
+                harpia_stat = os.stat(harpia_dir)
+            except OSError as exc:
+                raise LocalInstanceInvalidError(invalid_message) from exc
         if not stat.S_ISDIR(harpia_stat.st_mode):
             raise LocalInstanceInvalidError(invalid_message)
 
@@ -97,17 +107,26 @@ def resolve_local_instance(directory: Path) -> LocalInstance:
         except OSError as exc:
             raise LocalInstanceInvalidError(invalid_message) from exc
         try:
-            marker_stat = os.stat(marker)
+            marker_stat = os.lstat(marker)
         except OSError as exc:
             raise LocalInstanceInvalidError(invalid_message) from exc
+        if no_follow_metadata and stat.S_ISLNK(marker_stat.st_mode):
+            raise LocalInstanceInvalidError(invalid_message)
+        if not no_follow_metadata:
+            try:
+                marker_stat = os.stat(marker)
+            except OSError as exc:
+                raise LocalInstanceInvalidError(invalid_message) from exc
         if not stat.S_ISREG(marker_stat.st_mode):
             raise LocalInstanceInvalidError(invalid_message)
 
         try:
-            metadata = load_project_config(marker)
+            metadata, metadata_bytes = load_project_config_with_bytes(
+                marker, no_follow=no_follow_metadata
+            )
         except ProjectConfigError as exc:
             raise LocalInstanceInvalidError(str(exc)) from exc
-        return LocalInstance(ancestor, metadata)
+        return LocalInstance(ancestor, metadata, metadata_bytes)
     raise LocalInstanceNotFoundError(
         f"No Harpia local instance metadata found for: {supplied}"
     )

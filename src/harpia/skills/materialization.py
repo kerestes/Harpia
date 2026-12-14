@@ -44,6 +44,7 @@ def _validate_plan(plan: ResolvedSkillPlan) -> tuple[Skill, ...]:
     group_ids = (
         *plan.role_skill_ids,
         *plan.approved_stack_skill_ids,
+        *plan.bound_skill_ids,
         *plan.contextual_skill_ids,
         *plan.verification_skill_ids,
     )

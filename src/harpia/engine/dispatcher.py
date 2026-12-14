@@ -7,6 +7,7 @@ from typing import Any
 from harpia.decider.service import DecisionService
 
 from .requests import (
+    BindSkillsRequest,
     CheckStackCompatibilityRequest,
     CreateWorktreeRequest,
     DecideStackRequest,
@@ -14,6 +15,7 @@ from .requests import (
     FinalizeTaskRequest,
     ImplementStackRequest,
     InitializeProjectRequest,
+    ListSkillsRequest,
     ListStackCatalogRequest,
     LoadSkillRequest,
     PromoteTaskRequest,
@@ -26,6 +28,7 @@ from .requests import (
     SelectGatesRequest,
     SignTaskRequest,
 )
+from .use_cases.bind_skills import bind_skills
 from .use_cases.check_stack_compatibility import check_stack_compatibility
 from .use_cases.contextual_skills import load_skill, search_skills
 from .use_cases.create_worktree import create_worktree
@@ -33,6 +36,7 @@ from .use_cases.decide_stack import decide_stack
 from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.implement_stack import implement_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
+from .use_cases.list_skills import list_skills
 from .use_cases.list_stack_catalog import list_stack_catalog
 from .use_cases.promote_task import promote_task
 from .use_cases.reconcile_instances import reconcile_instances
@@ -53,6 +57,10 @@ def dispatch(
         return create_worktree(request)
     if isinstance(request, ListStackCatalogRequest):
         return list_stack_catalog(request)
+    if isinstance(request, ListSkillsRequest):
+        return list_skills(request)
+    if isinstance(request, BindSkillsRequest):
+        return bind_skills(request)
     if isinstance(request, SearchSkillsRequest):
         return search_skills(request)
     if isinstance(request, LoadSkillRequest):

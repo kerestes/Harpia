@@ -46,10 +46,12 @@ from harpia.logging import log_process_start
 from harpia.skills.models import RenderingMode
 
 from .contracts import (
+    BindSkillsInput,
     CheckStackCompatibilityInput,
     CreateWorktreeInput,
     DecideStackInput,
     ImplementStackInput,
+    ListSkillsInput,
     LoadSkillInput,
     PromoteTaskInput,
     ResolveReviewerModelsInput,
@@ -62,10 +64,12 @@ from .contracts import (
 )
 from .translator import (
     ParticipantFindingValidationError,
+    bind_skills_payload,
     compatibility_result_payload,
     create_worktree_payload,
     gate_selection_payload,
     implement_stack_payload,
+    list_skills_payload,
     list_stack_catalog_payload,
     load_skill_payload,
     promote_task_payload,
@@ -76,9 +80,11 @@ from .translator import (
     search_past_tasks_payload,
     search_skills_payload,
     task_signature_payload,
+    to_bind_skills_request,
     to_check_stack_compatibility_request,
     to_create_worktree_request,
     to_implement_stack_request,
+    to_list_skills_request,
     to_load_skill_request,
     to_promote_task_request,
     to_request,
@@ -122,6 +128,8 @@ class _ValidationErrorBoundary(Middleware):
             "search_past_tasks",
             "search_skills",
             "load_skill",
+            "list_skills",
+            "bind_skills",
         }:
             name = "MCP tool"
         _log_tool_event(logging.INFO, "started", name)
@@ -193,6 +201,89 @@ _LOAD_SKILL_OUTPUT_SCHEMA: dict[str, Any] = {
         "body": {"type": "string"},
     },
     "required": ["id", "name", "description", "classification", "activations", "body"],
+    "additionalProperties": False,
+}
+
+_LIST_SKILLS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "skills": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "description": {"type": "string"},
+                    "classification": {
+                        "type": "string",
+                        "enum": ["identity", "definition", "contextual"],
+                    },
+                    "activations": {"type": "array", "items": {"type": "string"}},
+                    "compatible_roles": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "applicability": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "entity": {"type": "string"},
+                                "category": {"type": "string"},
+                                "data_category": {"type": "string"},
+                            },
+                            "additionalProperties": False,
+                        },
+                    },
+                    "dependencies": {"type": "array", "items": {"type": "string"}},
+                    "conflicts": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "classification",
+                    "activations",
+                    "compatible_roles",
+                    "applicability",
+                    "dependencies",
+                    "conflicts",
+                ],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["skills"],
+    "additionalProperties": False,
+}
+
+_BIND_SKILLS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "agent_id": {"type": "string"},
+        "skill_ids": {"type": "array", "items": {"type": "string"}},
+        "created_files": {"type": "array", "items": {"type": "string"}},
+        "preserved_files": {"type": "array", "items": {"type": "string"}},
+        "restart_harness": {"type": "boolean"},
+        "next_agent": {"type": "string", "enum": ["architect"]},
+        "handoff": {"type": "string"},
+        "family_id": {"type": ["string", "null"]},
+        "instance_id": {"type": ["string", "null"]},
+        "resolved_root": {"type": ["string", "null"]},
+    },
+    "required": [
+        "agent_id",
+        "skill_ids",
+        "created_files",
+        "preserved_files",
+        "restart_harness",
+        "next_agent",
+        "handoff",
+        "family_id",
+        "instance_id",
+        "resolved_root",
+    ],
     "additionalProperties": False,
 }
 
@@ -1274,3 +1365,37 @@ def load_skill(skill_id: str) -> dict[str, Any]:
         raise ToolError("Unable to load contextual skill") from None
     except Exception:
         raise ToolError("Contextual skill loading is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_LIST_SKILLS_OUTPUT_SCHEMA)
+def list_skills() -> dict[str, Any]:
+    """List all canonical skill metadata without loading skill bodies."""
+    try:
+        request = to_list_skills_request(ListSkillsInput())
+    except (TypeError, ValueError):
+        raise ToolError("Invalid list_skills arguments") from None
+    try:
+        return list_skills_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to list skills") from None
+    except Exception:
+        raise ToolError("Skill listing is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_BIND_SKILLS_OUTPUT_SCHEMA)
+def bind_skills(
+    directory: str, agent_id: str, skill_ids: list[str]
+) -> dict[str, Any]:
+    """Bind confirmed project skills and materialize the second phase."""
+    try:
+        request = to_bind_skills_request(
+            BindSkillsInput(directory, agent_id, skill_ids)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid bind_skills arguments") from None
+    try:
+        return bind_skills_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to bind skills") from None
+    except Exception:
+        raise ToolError("Skill binding is temporarily unavailable") from None

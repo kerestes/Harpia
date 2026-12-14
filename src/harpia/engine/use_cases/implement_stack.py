@@ -90,6 +90,11 @@ def implement_stack(
     instance = resolve_local_instance(request.project_root)
     root = instance.directory
     config = instance.metadata
+    if config.skill_binding_completed:
+        raise ValueError(
+            "Cannot implement_stack after skill binding has completed; "
+            "the project is closed for phase-one rebuilds."
+        )
     config_path = root / ".harpia" / "project.yml"
     global_config = load_global_config()
     harness = global_config.harness.name

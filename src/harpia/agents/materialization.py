@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -23,6 +25,7 @@ from harpia.scaffolding.writer import (
     ProjectWriteTransaction,
     write_project_files,
 )
+from harpia.skills.contextual import BoundSkillSelection
 from harpia.skills.materialization import (
     SkillMaterialization,
     materialize_skill_plan,
@@ -620,7 +623,11 @@ def _agent_source_body(identifier: str) -> str:
 
 
 def _stack_agent_file(
-    agent_plan: ResolvedAgentPlan, harness: str, model: str | None = None
+    agent_plan: ResolvedAgentPlan,
+    harness: str,
+    model: str | None = None,
+    *,
+    primary: bool = False,
 ) -> ProjectFile:
     agent = agent_plan.agent
     effective_model = (
@@ -647,7 +654,7 @@ def _stack_agent_file(
         content = (
             "---\n"
             f"description: {agent.metadata.description}\n"
-            f"mode: {_native_mode(agent_plan.agent, False)}\n"
+            f"mode: {_native_mode(agent_plan.agent, primary)}\n"
             + yaml.safe_dump(
                 {"permissions": _opencode_permission_rules(agent_plan)},
                 sort_keys=False,
@@ -688,6 +695,117 @@ def _stack_agent_file(
     else:
         raise ValueError(f"Unsupported selected harness: {harness}")
     return ProjectFile(path, content)
+
+
+def _read_native_regular_bytes(root: Path, path: Path) -> bytes:
+    """Read an existing native target through a no-follow regular descriptor."""
+    parent_descriptor: int | None = None
+    try:
+        relative = path.relative_to(root)
+    except (OSError, ValueError) as exc:
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+        raise ValueError(f"Agent target conflict: cannot inspect {path}") from exc
+    try:
+        parent_descriptor = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(
+                component,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_descriptor,
+            )
+            os.close(parent_descriptor)
+            parent_descriptor = next_descriptor
+        # O_NONBLOCK prevents a FIFO (or other special file) from blocking in
+        # open before the fstat below can reject non-regular targets. The
+        # fstat rejection runs before any read; regular files ignore
+        # O_NONBLOCK, so their reads remain correct.
+        descriptor = os.open(
+            relative.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            dir_fd=parent_descriptor,
+        )
+    except (OSError, ValueError) as exc:
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+        raise ValueError(f"Agent target conflict: cannot read {path}") from exc
+    try:
+        descriptor_stat = os.fstat(descriptor)
+        path_stat = os.stat(
+            relative.name, dir_fd=parent_descriptor, follow_symlinks=False
+        )
+        if not stat.S_ISREG(descriptor_stat.st_mode) or not os.path.samestat(
+            descriptor_stat, path_stat
+        ):
+            raise ValueError(f"Agent target conflict: target changed: {path}")
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except ValueError:
+        raise
+    except OSError as exc:
+        raise ValueError(f"Agent target conflict: cannot read {path}") from exc
+    finally:
+        os.close(descriptor)
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+
+
+def _binding_baseline_file(
+    root: Path,
+    harness: str,
+    agent_id: str,
+    *,
+    project_policy: object | None,
+    primary: bool,
+    approved_stack_skill_ids: tuple[str, ...],
+    model: str | None,
+) -> ProjectFile:
+    """Render the phase-one bytes with the renderer that owns the target."""
+    suffix = ".toml" if harness == "Codex" else ".md"
+    directory = {
+        "OpenCode": ".opencode",
+        "Codex": ".codex",
+        "Claude Code": ".claude",
+    }[harness]
+    target = root / directory / "agents" / f"{agent_id}{suffix}"
+    if agent_id == "planner":
+        planned_planner = plan_planner_materialization(
+            root,
+            harness,
+            project_policy
+            if isinstance(project_policy, ProjectPolicy)
+            else ProjectPolicy.free_with_git_restrictions(),
+            replace_targets=(target,),
+            primary=primary,
+            include_discovery_skill=True,
+        )
+        return next(item for item in planned_planner.files if item.path == target)
+    if agent_id == "adopter":
+        planned_adopter = plan_adopter_materialization(
+            root,
+            harness,
+            replace_targets=(target,),
+            primary=primary,
+            project_policy=project_policy,
+        )
+        return next(item for item in planned_adopter.files if item.path == target)
+    baseline = resolve_agent_plan(
+        agent_id,
+        resource_root=resource_root(),
+        project_policy=project_policy,
+        project_root=root,
+        harness=harness,
+        approved_stack_skill_ids=approved_stack_skill_ids,
+    )
+    return _stack_agent_file(baseline, harness, model=model, primary=primary)
 
 
 DEVELOPER_PROFILE_AGENTS = (
@@ -920,6 +1038,97 @@ def plan_stack_agent_materialization(
     return ReviewerMaterialization(tuple(files), tuple(preserved), degradations)
 
 
+def plan_bound_agent_materialization(
+    root: Path,
+    harness: str,
+    agent_id: str,
+    bound_skill_ids: tuple[str, ...],
+    *,
+    approved_stack_skill_ids: tuple[str, ...] = (),
+    project_models: tuple[str, ...] = (),
+    installation_models: tuple[str, ...] = (),
+    project_policy: object | None = None,
+    replace_targets: tuple[Path, ...] = (),
+    primary: bool | None = None,
+) -> ReviewerMaterialization:
+    """Plan one target agent with its confirmed project-bound skill group.
+
+    The generated agent definition is explicitly replaceable by the binding
+    operation so the native definition records the new required-skill list.
+    Skill package files retain the normal independent no-overwrite behavior.
+    """
+    if harness not in {"OpenCode", "Codex", "Claude Code"}:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    root = root.expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Project root is not a directory: {root}")
+    resolved = resolve_agent_plan(
+        agent_id,
+        resource_root=resource_root(),
+        project_policy=project_policy,
+        project_root=root,
+        harness=harness,
+        bound_selection=BoundSkillSelection(
+            role=AgentLoader(resource_root()).load(agent_id).metadata.role,
+            skill_ids=list(bound_skill_ids),
+        ),
+        approved_stack_skill_ids=approved_stack_skill_ids,
+    )
+    if primary is None:
+        primary = agent_id in {"planner", "adopter"}
+    model_by_id = _reviewer_model_by_id(project_models, installation_models)
+    model = model_by_id.get(agent_id)
+    agent_file = _stack_agent_file(resolved, harness, model=model, primary=primary)
+    baseline_file = _binding_baseline_file(
+        root,
+        harness,
+        agent_id,
+        project_policy=project_policy,
+        primary=primary,
+        approved_stack_skill_ids=approved_stack_skill_ids,
+        model=model,
+    )
+    target = root / agent_file.path
+    files: list[ProjectFile] = []
+    preserved: list[Path] = []
+    try:
+        target_mode = target.lstat().st_mode
+    except FileNotFoundError:
+        target_mode = None
+    except OSError as exc:
+        raise ValueError(f"Agent target conflict: cannot inspect {target}") from exc
+    if target_mode is not None:
+        current = _read_native_regular_bytes(root, target)
+        if current != baseline_file.content.encode("utf-8"):
+            raise ValueError(
+                "Agent target conflict: existing file is modified or unowned: "
+                f"{target}"
+            )
+        if target in replace_targets:
+            files.append(
+                ProjectFile(
+                    target,
+                    agent_file.content,
+                    replace_existing=True,
+                    expected_bytes=baseline_file.content.encode("utf-8"),
+                )
+            )
+        else:
+            preserved.append(target)
+    else:
+        files.append(ProjectFile(target, agent_file.content))
+    skills = plan_agent_skill_materialization(
+        root, harness, resolved, replace_targets=replace_targets
+    )
+    files.extend(skills.files)
+    preserved.extend(skills.preserved)
+    return ReviewerMaterialization(
+        tuple(files),
+        tuple(dict.fromkeys(preserved)),
+        resolved.permissions.degradations,
+    )
+
+
 def plan_agent_skill_materialization(
     root: Path,
     harness: str,
@@ -964,6 +1173,7 @@ __all__ = [
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",
+    "plan_bound_agent_materialization",
     "plan_adopter_materialization",
     "plan_canonical_agent_materialization",
 ]
@@ -1260,6 +1470,7 @@ __all__ = [
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",
+    "plan_bound_agent_materialization",
     "plan_adopter_materialization",
     "plan_canonical_agent_materialization",
     "PlannerMaterialization",

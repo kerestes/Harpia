@@ -10,10 +10,12 @@ from typing import Any, cast
 
 from harpia.engine.requests import (
     COMPATIBILITY_CATEGORIES,
+    BindSkillsRequest,
     CheckStackCompatibilityRequest,
     CreateWorktreeRequest,
     DecideStackRequest,
     ImplementStackRequest,
+    ListSkillsRequest,
     LoadSkillRequest,
     PromoteTaskRequest,
     ResolveReviewerModelsRequest,
@@ -25,20 +27,24 @@ from harpia.engine.requests import (
     SelectGatesRequest,
     SignTaskRequest,
 )
+from harpia.engine.use_cases.bind_skills import BindSkillsResult
 from harpia.engine.use_cases.check_stack_compatibility import (
     CheckStackCompatibilityResult,
 )
 from harpia.engine.use_cases.decide_stack import DecideStackResult
 from harpia.engine.use_cases.implement_stack import ImplementStackResult
+from harpia.engine.use_cases.list_skills import ListSkillsResult
 from harpia.engine.use_cases.list_stack_catalog import ListStackCatalogResult
 from harpia.skills.models import RENDERING_MODES, ApprovedStackPlan, RenderingMode
 from harpia.tasks.review_report import LEVELS
 
 from .contracts import (
+    BindSkillsInput,
     CheckStackCompatibilityInput,
     CreateWorktreeInput,
     DecideStackInput,
     ImplementStackInput,
+    ListSkillsInput,
     LoadSkillInput,
     PromoteTaskInput,
     ResolveReviewerModelsInput,
@@ -273,6 +279,70 @@ def to_load_skill_request(arguments: LoadSkillInput) -> LoadSkillRequest:
     if not isinstance(arguments.skill_id, str) or not arguments.skill_id.strip():
         raise ValueError("skill_id must not be blank")
     return LoadSkillRequest(arguments.skill_id)
+
+
+def to_list_skills_request(arguments: ListSkillsInput) -> ListSkillsRequest:
+    if not isinstance(arguments, ListSkillsInput):
+        raise ValueError("invalid list_skills arguments")
+    return ListSkillsRequest()
+
+
+def to_bind_skills_request(arguments: BindSkillsInput) -> BindSkillsRequest:
+    if not isinstance(arguments.directory, str) or not arguments.directory.strip():
+        raise ValueError("directory must not be blank")
+    if not isinstance(arguments.agent_id, str) or not arguments.agent_id.strip():
+        raise ValueError("agent_id must not be blank")
+    if not isinstance(arguments.skill_ids, list) or any(
+        not isinstance(skill_id, str) for skill_id in arguments.skill_ids
+    ):
+        raise ValueError("skill_ids must be strings")
+    if not arguments.skill_ids:
+        raise ValueError("skill_ids must not be empty")
+    try:
+        directory = Path(arguments.directory).expanduser()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        raise ValueError("directory is invalid") from None
+    if not directory.is_absolute():
+        raise ValueError("directory must be absolute")
+    return BindSkillsRequest(directory, arguments.agent_id, tuple(arguments.skill_ids))
+
+
+def list_skills_payload(result: object) -> dict[str, Any]:
+    if not isinstance(result, ListSkillsResult):
+        raise ValueError("unexpected skill-list result")
+    return {
+        "skills": [
+            {
+                "id": item.id,
+                "name": item.name,
+                "description": item.description,
+                "classification": item.classification,
+                "activations": list(item.activations),
+                "compatible_roles": list(item.compatible_roles),
+                "applicability": [dict(selector) for selector in item.applicability],
+                "dependencies": list(item.dependencies),
+                "conflicts": list(item.conflicts),
+            }
+            for item in result.skills
+        ]
+    }
+
+
+def bind_skills_payload(result: object) -> dict[str, Any]:
+    if not isinstance(result, BindSkillsResult):
+        raise ValueError("unexpected skill-binding result")
+    return {
+        "agent_id": result.agent_id,
+        "skill_ids": list(result.skill_ids),
+        "created_files": [str(path) for path in result.created_files],
+        "preserved_files": [str(path) for path in result.preserved_files],
+        "restart_harness": result.restart_harness,
+        "next_agent": result.next_agent,
+        "handoff": result.handoff,
+        "family_id": result.family_id,
+        "instance_id": result.instance_id,
+        "resolved_root": str(result.resolved_root) if result.resolved_root else None,
+    }
 
 
 def search_skills_payload(result: object) -> dict[str, Any]:

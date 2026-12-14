@@ -14,6 +14,7 @@ from harpia.permissions import (
 )
 from harpia.skills import (
     ApprovedStackPlan,
+    BoundSkillSelection,
     ContextualSkillSelection,
     InvocationSkillSelection,
     ResolvedSkillPlan,
@@ -50,6 +51,8 @@ def resolve_agent_plan(
     project_root: Path | None = None,
     installed_harpia_root: Path | None = None,
     approved_stack_plan: ApprovedStackPlan | None = None,
+    approved_stack_skill_ids: tuple[str, ...] | None = None,
+    bound_selection: BoundSkillSelection | None = None,
     contextual_selection: ContextualSkillSelection | None = None,
     invocation_selection: InvocationSkillSelection | None = None,
     verification_selection: VerificationSkillSelection | None = None,
@@ -70,6 +73,8 @@ def resolve_agent_plan(
         agent.metadata.role,
         agent.skills,
         approved_stack_plan=approved_stack_plan,
+        approved_stack_skill_ids=approved_stack_skill_ids,
+        bound_selection=bound_selection,
         contextual_selection=contextual_selection,
         invocation_selection=invocation_selection,
         verification_selection=verification_selection,

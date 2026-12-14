@@ -12,11 +12,12 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class ProjectFile:
-    """One new project file and the UTF-8 content to materialize."""
+    """One project file and optional replacement precondition."""
 
     path: Path
     content: str
     replace_existing: bool = False
+    expected_bytes: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -238,7 +239,14 @@ def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, .
                 raise ProjectWriteError(
                     f"Replacement target is not a regular file: {target}"
                 )
-        resolved.append(ProjectFile(target, planned.content, planned.replace_existing))
+        resolved.append(
+            ProjectFile(
+                target,
+                planned.content,
+                planned.replace_existing,
+                planned.expected_bytes,
+            )
+        )
     return root, tuple(resolved)
 
 
@@ -268,8 +276,9 @@ def _write_file(
     target: Path,
     content: str,
     replace_existing: bool = False,
+    expected_bytes: bytes | None = None,
 ) -> None:
-    """Create one file without replacing a path that appeared concurrently."""
+    """Write one file atomically without replacing a changed target."""
 
     try:
         target_mode = target.lstat().st_mode
@@ -280,8 +289,25 @@ def _write_file(
             raise FileExistsError(target)
         if not stat.S_ISREG(target_mode):
             raise OSError(f"Replacement target is not a regular file: {target}")
+        descriptor = os.open(target, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            descriptor_mode = os.fstat(descriptor).st_mode
+            if not stat.S_ISREG(descriptor_mode):
+                raise OSError(f"Replacement target is not a regular file: {target}")
+            if not os.path.samestat(os.fstat(descriptor), target.lstat()):
+                raise OSError(f"Replacement target changed: {target}")
+            original = b""
+            while True:
+                chunk = os.read(descriptor, 1024 * 1024)
+                if not chunk:
+                    break
+                original += chunk
+        finally:
+            os.close(descriptor)
+        if expected_bytes is not None and original != expected_bytes:
+            raise OSError(f"Replacement target changed: {target}")
         transaction._replaced_files[target] = (
-            target.read_bytes(),
+            original,
             stat.S_IMODE(target_mode),
         )
 
@@ -321,7 +347,11 @@ def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
             _ensure_parent(transaction, planned.path.parent)
             if planned.replace_existing:
                 _write_file(
-                    transaction, planned.path, planned.content, replace_existing=True
+                    transaction,
+                    planned.path,
+                    planned.content,
+                    replace_existing=True,
+                    expected_bytes=planned.expected_bytes,
                 )
             else:
                 _write_file(transaction, planned.path, planned.content)

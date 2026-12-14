@@ -11,16 +11,18 @@ from harpia.catalog.loader import CatalogValidationError
 from harpia.catalog.models import Catalog
 
 from .contextual import (
+    BoundSkillSelection,
     ContextualSkillSelection,
     ContextualSkillSelectionError,
     InvocationSkillSelection,
     ResolvedContextualSkills,
     VerificationSkillSelection,
+    resolve_bound_skills,
     resolve_contextual_skills,
     resolve_invocation_skills,
     resolve_verification_skills,
 )
-from .loader import Skill, SkillRegistryError, SkillResourceError
+from .loader import Skill, SkillLoader, SkillRegistryError, SkillResourceError
 from .models import ApprovedStackPlan
 from .planning import (
     ApprovedStackPlanError,
@@ -33,6 +35,14 @@ _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 class SkillCompositionError(ValueError):
     """Raised when a hierarchical skill plan cannot be resolved safely."""
+
+
+@dataclass(frozen=True)
+class _ResolvedPersistedApprovedSkills:
+    """The phase-one approved group recovered from project inventory."""
+
+    skill_ids: tuple[str, ...]
+    skills: tuple[Skill, ...]
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,7 @@ class ResolvedSkillPlan:
     skill_ids: tuple[str, ...]
     skills: tuple[Skill, ...]
     verification_skill_ids: tuple[str, ...] = ()
+    bound_skill_ids: tuple[str, ...] = ()
 
     @property
     def identity_skill_ids(self) -> tuple[str, ...]:
@@ -74,6 +85,11 @@ class ResolvedSkillPlan:
             if skill.metadata.name in role_ids
             and skill.entry.classification == "definition"
         )
+
+    @property
+    def project_bound_skill_ids(self) -> tuple[str, ...]:
+        """Return the explicitly confirmed project-bound group."""
+        return self.bound_skill_ids
 
 
 def _validate_role_skills(role: str, role_skills: Sequence[Skill]) -> tuple[Skill, ...]:
@@ -104,7 +120,8 @@ def _validate_role_skills(role: str, role_skills: Sequence[Skill]) -> tuple[Skil
 
 def _merge_groups(
     role_skills: tuple[Skill, ...],
-    approved_stack: ResolvedApprovedStackPlan | None,
+    approved_stack: ResolvedApprovedStackPlan | _ResolvedPersistedApprovedSkills | None,
+    bound: ResolvedContextualSkills | None,
     contextual: Sequence[ResolvedContextualSkills],
     verification: ResolvedContextualSkills | None,
 ) -> ResolvedSkillPlan:
@@ -114,10 +131,11 @@ def _merge_groups(
     groups = (
         role_skills,
         approved_stack.skills if approved_stack is not None else (),
+        bound.skills if bound is not None else (),
         contextual_skills,
         verification.skills if verification is not None else (),
     )
-    group_ids: list[list[str]] = [[], [], [], []]
+    group_ids: list[list[str]] = [[], [], [], [], []]
     ordered: list[Skill] = []
     selected: dict[str, Skill] = {}
     for group_index, group in enumerate(groups):
@@ -157,10 +175,11 @@ def _merge_groups(
     return ResolvedSkillPlan(
         role_skill_ids=tuple(group_ids[0]),
         approved_stack_skill_ids=tuple(group_ids[1]),
-        contextual_skill_ids=tuple(group_ids[2]),
+        contextual_skill_ids=tuple(group_ids[3]),
         skill_ids=tuple(skill.metadata.name for skill in ordered),
         skills=tuple(ordered),
-        verification_skill_ids=tuple(group_ids[3]),
+        verification_skill_ids=tuple(group_ids[4]),
+        bound_skill_ids=tuple(group_ids[2]),
     )
 
 
@@ -169,6 +188,8 @@ def resolve_skill_plan(
     role_skills: Sequence[Skill],
     *,
     approved_stack_plan: ApprovedStackPlan | None = None,
+    approved_stack_skill_ids: Sequence[str] | None = None,
+    bound_selection: BoundSkillSelection | None = None,
     contextual_selection: ContextualSkillSelection | None = None,
     invocation_selection: InvocationSkillSelection | None = None,
     verification_selection: VerificationSkillSelection | None = None,
@@ -190,10 +211,18 @@ def resolve_skill_plan(
         approved_stack_plan, ApprovedStackPlan
     ):
         raise SkillCompositionError("approved stack addition must be a typed plan")
+    if approved_stack_plan is not None and approved_stack_skill_ids is not None:
+        raise SkillCompositionError(
+            "approved stack plan and persisted approved skills are mutually exclusive"
+        )
     if contextual_selection is not None and not isinstance(
         contextual_selection, ContextualSkillSelection
     ):
         raise SkillCompositionError("contextual addition must be a typed selection")
+    if bound_selection is not None and not isinstance(
+        bound_selection, BoundSkillSelection
+    ):
+        raise SkillCompositionError("bound addition must be a typed selection")
     if invocation_selection is not None and not isinstance(
         invocation_selection, InvocationSkillSelection
     ):
@@ -203,6 +232,7 @@ def resolve_skill_plan(
     ):
         raise SkillCompositionError("verification addition must be a typed selection")
     for selection_name, selection in (
+        ("bound", bound_selection),
         ("contextual", contextual_selection),
         ("invocation", invocation_selection),
         ("verification", verification_selection),
@@ -212,7 +242,9 @@ def resolve_skill_plan(
                 f"{selection_name.title()} selection role {selection.role!r} does not "
                 f"match agent role {role.strip()!r}"
             )
-    approved_stack: ResolvedApprovedStackPlan | None = None
+    approved_stack: (
+        ResolvedApprovedStackPlan | _ResolvedPersistedApprovedSkills | None
+    ) = None
     if approved_stack_plan is not None:
         try:
             approved_stack = resolve_approved_stack_plan(
@@ -229,8 +261,40 @@ def resolve_skill_plan(
             raise SkillCompositionError(
                 f"Invalid approved-stack skill composition: {exc}"
             ) from exc
+    elif approved_stack_skill_ids is not None:
+        try:
+            loader = SkillLoader(resource_root)
+            ids = tuple(approved_stack_skill_ids)
+            if len(ids) != len(set(ids)):
+                raise SkillCompositionError(
+                    "Persisted approved-stack skills contain duplicate IDs"
+                )
+            skills = loader.load_many(ids)
+            if any(
+                skill.entry.classification != "definition"
+                or "approved-plan" not in skill.entry.activations
+                for skill in skills
+            ):
+                raise SkillCompositionError(
+                    "Persisted approved-stack skills are not approved definitions"
+                )
+            approved_stack = _ResolvedPersistedApprovedSkills(ids, skills)
+        except (SkillRegistryError, SkillResourceError) as exc:
+            raise SkillCompositionError(
+                f"Invalid persisted approved-stack skill composition: {exc}"
+            ) from exc
 
     contextual: list[ResolvedContextualSkills] = []
+    bound: ResolvedContextualSkills | None = None
+    if bound_selection is not None:
+        try:
+            bound = resolve_bound_skills(
+                bound_selection, resource_root=resource_root
+            )
+        except ContextualSkillSelectionError as exc:
+            raise SkillCompositionError(
+                f"Invalid bound skill composition: {exc}"
+            ) from exc
     if contextual_selection is not None:
         try:
             contextual.append(
@@ -265,7 +329,9 @@ def resolve_skill_plan(
                 f"Invalid verification skill composition: {exc}"
             ) from exc
 
-    return _merge_groups(role_resources, approved_stack, contextual, verification)
+    return _merge_groups(
+        role_resources, approved_stack, bound, contextual, verification
+    )
 
 
 __all__ = ["ResolvedSkillPlan", "SkillCompositionError", "resolve_skill_plan"]

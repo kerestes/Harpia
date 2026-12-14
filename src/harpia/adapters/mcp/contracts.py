@@ -77,6 +77,20 @@ class LoadSkillInput:
 
 
 @dataclass(frozen=True)
+class ListSkillsInput:
+    """No-argument body-free canonical skill listing."""
+
+
+@dataclass(frozen=True)
+class BindSkillsInput:
+    """Confirmed target-agent skill binding for one local project."""
+
+    directory: str
+    agent_id: str
+    skill_ids: list[str]
+
+
+@dataclass(frozen=True)
 class ReviewFindingsInput:
     """Project directory and untrusted finding records supplied to review.
 

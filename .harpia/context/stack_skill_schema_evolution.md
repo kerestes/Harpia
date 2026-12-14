@@ -27,10 +27,12 @@
   delegation, implementation, independent review, the architect-owned
   full-suite run, and the final context-reviewer handoff. Structural
   verification only (read-back and catalog cross-check).
-- Design status: card 001 is a design-decision discussion in progress.
-  Directions below marked as decided were explicitly validated by the
-  operator in that discussion; items under "Decisions still to close"
-  remain open and are not decided facts.
+- Design status: the original card-001 design record has progressed through
+  the card-004B implementation and the CORR-001/CORR-002 corrections;
+  CORR-002 is operator-approved for promotion with five accepted residuals
+  (see `decisions.md`). Directions below marked as decided were explicitly
+  validated by the operator in the design sequence; items under "Decisions
+  still to close" remain open and are not decided facts.
 
 ## Governing principles decided
 
@@ -150,16 +152,35 @@ Skills live outside the stack graph, in their own layer:
   selections resolve through `applies_to` into the approved-plan
   composition group, exactly as today's catalog skill references do.
 - Optional project skills are discovered and bound by planner/adopter
-  through two new MCP operations (operator accepted): a read-only
-  listing of all skill metadata with categories (id, description,
-  classification, activations, applicability summary; no bodies), and an
-  instance-bound binding operation that validates skill existence,
-  category/activation fit for the target agent, dependencies, and
-  conflicts, then persists the binding set in the project
-  deterministically (identical re-binding is idempotent; omitting an
-  item in the next binding for that target removes it). Materialization
-  paths read the persisted bindings and merge them into the existing
-  composition groups without broadening permissions.
+  through the implemented `list_skills` and `bind_skills` MCP operations:
+  the former lists body-free metadata, and the latter resolves one exact
+  local instance, accepts explicit non-identity definition/contextual skills,
+  validates structural relationships, persists `skill_bindings` in the
+  project configuration, and materializes the target agent and skill
+  packages without broadening permissions. The implemented sequential
+  lifecycle uses a persisted completion marker: identical retries are safe,
+  divergent reconfiguration is rejected, phase-two binding retains the
+  target's approved-stack inventory, and later `implement_stack` is refused.
+  It does not provide a general reconfiguration/removal operation.
+  CORR-002 corrected the CORR-001 findings: planner/adopter baselines now
+  use the dedicated planner/adopter renderers, native and metadata reads
+  use descriptor-relative no-follow semantics, replacements carry
+  write-boundary `expected_bytes` anchored to the semantic snapshot in one
+  combined bounded transaction, the receipt no longer reports the rewritten
+  `project.yml` as preserved, the engine reports the one-time-binding rule,
+  and composition evidence asserts observable phase-group ordering.
+  Five residuals remain accepted, not corrected (see `decisions.md`):
+  `CORR002-SPECIAL-BLOCK-001` (writer/config opens lack `O_NONBLOCK` for a
+  swapped-in special file), `CORR002-MCP-DIAGNOSTIC-001` (MCP adapter
+  collapses engine diagnostics to `Unable to bind skills`),
+  `CORR002-EVIDENCE-INIT-001` (evidence calls the dedicated renderers
+  directly, not `initialize_project`), `CORR002-DIAGNOSTIC-PATH-001`
+  (native conflicts misreported as config failures), and
+  `CORR002-RECEIPT-CHANGED-001` (rewritten paths in neither receipt array).
+  General concurrency lock/journal behavior and power-loss/process-kill
+  durable recovery remain explicitly outside this corrective cycle; only
+  ordinary bounded-writer rollback is available for caught failures, and
+  the expected-byte check is not a serialized atomic compare-and-swap.
 - Provenance is conditional (recommended, to close in Decision 5):
   only skills actually derived from external material record source,
   license, and an adaptation note; Harpia-authored skills carry no

@@ -10,7 +10,7 @@ also be launched manually for debugging and communicates over `stdio`.
 |---|---|---|
 | `harpia_status` | Return installed version and service status | No |
 | `decide_stack` | Produce read-only catalog-backed technology proposals from a project description (project-independent; no directory or registration required) | No |
-| `list_stack_catalog` | List the four catalog categories with canonical id/label entries | No |
+| `list_stack_catalog` | List the five catalog categories with canonical id/label entries | No |
 | `check_stack_compatibility` | Look up one technology in the declarative catalog | No |
 | `implement_stack` | Materialize agents and skills for an explicit approved plan | Bounded project writes |
 | `sign_task` | Create the exact instance's signed current-task header; a consented overwrite archives the predecessor first | Bounded project writes |
@@ -23,6 +23,8 @@ also be launched manually for debugging and communicates over `stdio`.
 | `create_worktree` | Create a generic Git worktree with optional Harpia preparation | Git side effects; bounded writes when prepared |
 | `search_skills` | Search contextual skill descriptions and return metadata | No |
 | `load_skill` | Load metadata and the full body of one contextual skill | No |
+| `list_skills` | List all registered skill metadata without skill bodies; project-independent | No |
+| `bind_skills` | Persist one confirmed definition/contextual skill binding for the exact local instance and materialize it | Bounded project writes |
 
 Important boundaries:
 
@@ -53,6 +55,21 @@ Important boundaries:
   materialized model fields are generated evidence, and drift is reported;
 - skill search and loading are contextual resource operations, not
   permission grants.
+- `list_skills` is a body-free, project-independent discovery operation. It
+  returns classification, activation, applicability, advisory role metadata,
+  dependencies, and conflicts without requiring a project instance.
+- `bind_skills` accepts explicit non-identity skill IDs for one target agent
+  after planner/adopter confirmation. It preserves the phase-one approved-stack
+  composition, writes the project-owned binding and derived inventory, and
+  materializes through the bounded writer without broadening permissions.
+  Identical retries retain the binding; divergent reconfiguration and unsafe or
+  user-modified generated targets fail closed. A successful bind completes the
+   second phase, so later `implement_stack` calls refuse rather than rebuilding
+   stale state. The receipt requires a harness restart and selection of
+   `architect`; the current session is not assumed to hot-reload. Its
+   `created_files` and `preserved_files` lists describe only newly created and
+   unchanged materialized paths respectively; the rewritten
+   `.harpia/project.yml` is intentionally not reported as preserved.
 
 ## Findings and review-of-reviews
 
@@ -83,12 +100,12 @@ for architect or operator disposition.
 The stack MCP tools share canonical IDs from the validated catalog:
 
 - `list_stack_catalog` is a no-argument, read-only discovery operation. It
-  lists only `language`, `framework`, `database`, and `auxiliary_store`
-  entries as canonical `id`/`label` pairs. It includes the `no-framework`
-  and `no-auxiliary-store` sentinels, but not the `no-primary-database`
-  data-model sentinel.
+  lists `language`, `framework`, `database`, `auxiliary_store`, and
+  `frontend_technology` entries as canonical `id`/`label` pairs. Optional
+  axes are represented by absence; sentinel entries are not part of the
+  catalog.
 - `check_stack_compatibility` performs one project-independent lookup in
-  one of those four categories. It accepts canonical IDs and existing
+  one of those five categories. It accepts canonical IDs and existing
   aliases and reports unsupported names with deterministic
   `available_ids`; it does not evaluate versions or complete combinations.
 - `decide_stack` uses the catalog to propose technologies and identify
