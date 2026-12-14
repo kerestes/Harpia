@@ -115,7 +115,9 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
     global_config = tmp_path / "global.yml"
     global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
 
-    cli_module = importlib.import_module("harpia.adapters.cli.commands.init")
+    cli_module = importlib.import_module(
+        "harpia.adapters.cli.commands.project_lifecycle.init"
+    )
     initialization_module = importlib.import_module(
         "harpia.engine.use_cases.initialize_project"
     )
@@ -193,7 +195,9 @@ def test_cli_start_logs_command_and_process_without_arguments(tmp_path, monkeypa
 def test_permission_choices_retry_invalid_input_and_map_shortcuts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.interactions import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     answers = iter(("x", "A", "B", "c", "A", "Deny"))
     prompts: list[str] = []
@@ -203,8 +207,14 @@ def test_permission_choices_retry_invalid_input_and_map_shortcuts(
         prompts.append(text)
         return next(answers)
 
-    monkeypatch.setattr("harpia.adapters.cli.interactions.typer.prompt", prompt)
-    monkeypatch.setattr("harpia.adapters.cli.interactions.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        prompt,
+    )
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        messages.append,
+    )
 
     interaction = TerminalInitInteraction()
     git = interaction.choose_git_policy()
@@ -231,13 +241,19 @@ def test_permission_choices_retry_invalid_input_and_map_shortcuts(
 def test_fixed_permission_choices_show_only_available_value(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.interactions import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     messages: list[str] = []
     monkeypatch.setattr(
-        "harpia.adapters.cli.interactions.typer.prompt", lambda *a, **k: "allow"
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        lambda *a, **k: "allow",
     )
-    monkeypatch.setattr("harpia.adapters.cli.interactions.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        messages.append,
+    )
 
     interaction = TerminalInitInteraction()
     interaction.choose_filesystem_outside_read_policy()
@@ -249,13 +265,17 @@ def test_fixed_permission_choices_show_only_available_value(
 def test_permission_empty_answers_preserve_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.interactions import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     monkeypatch.setattr(
-        "harpia.adapters.cli.interactions.typer.prompt", lambda *a, **k: ""
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        lambda *a, **k: "",
     )
     monkeypatch.setattr(
-        "harpia.adapters.cli.interactions.typer.echo", lambda *a, **k: None
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        lambda *a, **k: None,
     )
 
     interaction = TerminalInitInteraction()
@@ -306,7 +326,9 @@ def test_update_failure_is_presented_on_stderr(
 def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.interactions import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     confirmations: list[tuple[str, bool]] = []
     messages: list[str] = []
@@ -317,8 +339,14 @@ def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
         assert any("derived instance" in message for message in messages)
         return False
 
-    monkeypatch.setattr("harpia.adapters.cli.interactions.typer.confirm", confirm)
-    monkeypatch.setattr("harpia.adapters.cli.interactions.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.confirm",
+        confirm,
+    )
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        messages.append,
+    )
 
     interaction = TerminalInitInteraction()
     answer = interaction.confirm_derived_instance("demo", "/tmp/parent", 3)
@@ -362,7 +390,9 @@ def test_init_cli_success_output_reflects_unavailable_coordination(
     global_config = tmp_path / "global.yml"
     global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
 
-    cli_module = importlib.import_module("harpia.adapters.cli.commands.init")
+    cli_module = importlib.import_module(
+        "harpia.adapters.cli.commands.project_lifecycle.init"
+    )
     initialization_module = importlib.import_module(
         "harpia.engine.use_cases.initialize_project"
     )
@@ -430,10 +460,15 @@ def test_coordination_state_output_is_plain_language_with_next_step(
     phrase: str,
     next_step_fragment: str,
 ) -> None:
-    from harpia.adapters.cli.presenters import _echo_coordination_state
+    from harpia.adapters.cli.shared.coordination_presenter import (
+        _echo_coordination_state,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.presenters.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.shared.coordination_presenter.typer.echo",
+        messages.append,
+    )
     coordination = "unavailable" if diagnostic in (
         "index_corrupt",
         "unsupported_schema_version",
@@ -473,10 +508,15 @@ def test_coordination_healing_is_surfaced_when_registered(
     previous_parent: str | None,
     new_parent: str | None,
 ) -> None:
-    from harpia.adapters.cli.presenters import _echo_coordination_state
+    from harpia.adapters.cli.shared.coordination_presenter import (
+        _echo_coordination_state,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.presenters.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.shared.coordination_presenter.typer.echo",
+        messages.append,
+    )
 
     _echo_coordination_state(
         "registered message",
@@ -523,10 +563,15 @@ def test_coordination_retry_promise_is_dev_setup_only(
     coordination: str,
     diagnostic: str,
 ) -> None:
-    from harpia.adapters.cli.presenters import _echo_coordination_state
+    from harpia.adapters.cli.shared.coordination_presenter import (
+        _echo_coordination_state,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.presenters.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.shared.coordination_presenter.typer.echo",
+        messages.append,
+    )
 
     _echo_coordination_state(
         "registered message", coordination, diagnostic, retry_on_rerun=True

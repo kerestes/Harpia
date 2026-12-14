@@ -4,8 +4,12 @@ from pathlib import Path
 
 import typer
 
-from harpia.adapters.cli.interactions import TerminalInitInteraction
-from harpia.adapters.cli.presenters import _echo_coordination_state
+from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+    TerminalInitInteraction,
+)
+from harpia.adapters.cli.shared.coordination_presenter import (
+    _echo_coordination_state,
+)
 from harpia.engine.dispatcher import dispatch
 from harpia.engine.requests import InitializeProjectRequest
 from harpia.engine.use_cases.initialize_project import InitializationError

@@ -5,8 +5,19 @@ from typing import Annotated, Literal
 
 import typer
 
-from harpia.adapters.cli.interactions import TerminalWorktreeInteraction
 from harpia.engine.dispatcher import dispatch
+
+
+class TerminalWorktreeInteraction:
+    """CLI confirmation for the exact resolved worktree target."""
+
+    def confirm_target(self, target: Path) -> bool:
+        typer.echo(f"Worktree target: {target}")
+        return typer.confirm("Create this Git worktree?", default=False)
+
+
+def register_worktree(app: typer.Typer) -> None:
+    app.command("worktree")(create_worktree_cli)
 
 
 def create_worktree_cli(

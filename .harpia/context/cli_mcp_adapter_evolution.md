@@ -61,9 +61,14 @@ Rule: modules under `src/harpia/adapters/cli/**` and
 `src/harpia/adapters/mcp/**` target at most **450 lines** after card 005.
 The budget is scoped to those two adapter trees. A module above the
 target is allowed only as a recorded exception in the table below, with
-a reason and an expiry or owning card. Card 004 adds a layout inventory
-test for the CLI tree and card 005 extends it to the MCP tree, so the
-rule is controlled by test, not by convention alone.
+a reason and an expiry or owning card. Card 004 has added the CLI layout
+inventory test (`tests/test_cli_layout.py`), which asserts every module
+under `src/harpia/adapters/cli/**` is at most 450 physical lines with an
+empty recorded exception set, so no CLI module has a size exception; the
+largest CLI module at this verification is
+`commands/project_lifecycle/interactions.py` at 273 physical lines.
+Card 005 extends the inventory to the MCP tree, so the rule is controlled
+by test, not by convention alone.
 
 Verified inventory (2026-12-13, before decomposition):
 

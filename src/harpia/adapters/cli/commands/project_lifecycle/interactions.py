@@ -16,18 +16,21 @@ from harpia.config.project_config import (
 from harpia.engine.requests import InitInteraction
 
 
+def _confirm_replacement(kind: str, paths: tuple[Path, ...]) -> bool:
+    typer.echo(f"Existing {kind} targets will be replaced:")
+    for path in paths:
+        typer.echo(f"- {path}")
+    return typer.confirm(f"Replace these exact {kind} targets?", default=False)
+
+
 class TerminalDevSetupInteraction:
     """Typer presenter and input boundary for developer setup."""
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
-        typer.echo(f"Existing {kind} targets will be replaced:")
-        for path in paths:
-            typer.echo(f"- {path}")
-        return typer.confirm(f"Replace these exact {kind} targets?", default=False)
+        return _confirm_replacement(kind, paths)
 
     def inform(self, message: str) -> None:
         typer.echo(message)
-
 
 
 class TerminalInitInteraction(InitInteraction):
@@ -231,10 +234,7 @@ class TerminalInitInteraction(InitInteraction):
         typer.echo(message)
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
-        typer.echo(f"Existing {kind} targets will be replaced:")
-        for path in paths:
-            typer.echo(f"- {path}")
-        return typer.confirm(f"Replace these exact {kind} targets?", default=False)
+        return _confirm_replacement(kind, paths)
 
     def confirm_degradations(self, degradations: tuple[str, ...]) -> bool:
         typer.echo("Planner policy degradations:")
@@ -271,12 +271,3 @@ class TerminalInitInteraction(InitInteraction):
             ]
         model = typer.prompt("Project agent model")
         return [AgentModelDeclaration(agent=harness, model=model)]
-
-
-
-class TerminalWorktreeInteraction:
-    """CLI confirmation for the exact resolved worktree target."""
-
-    def confirm_target(self, target: Path) -> bool:
-        typer.echo(f"Worktree target: {target}")
-        return typer.confirm("Create this Git worktree?", default=False)

@@ -3,6 +3,19 @@ from __future__ import annotations
 import typer
 
 
+def register_install_lifecycle(app: typer.Typer) -> None:
+    app.command("update")(update)
+    app.command("uninstall")(uninstall)
+
+
+def update() -> None:
+    """Update the managed runtime from the current Harpia checkout."""
+
+    from harpia.install.updater import main as update_main
+
+    raise typer.Exit(code=update_main())
+
+
 def uninstall(
     apply: bool = typer.Option(
         False, "--apply", help="Confirm and apply safe manifest-owned removal."
