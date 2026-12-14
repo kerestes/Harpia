@@ -8,6 +8,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.contextual_skills import (
     LoadSkillResult,
     SearchSkillsResult,
@@ -33,7 +34,7 @@ async def test_search_skills_translates_optional_keywords_and_returns_metadata(
             )
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool("search_skills", {})
 
@@ -66,7 +67,7 @@ async def test_load_skill_returns_metadata_and_body(
             "# Full skill\n",
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool("load_skill", {"skill_id": "python-skill"})
 
@@ -83,7 +84,7 @@ async def test_load_skill_sanitizes_dispatch_failure(
     def fail(_: object) -> object:
         raise ValueError("/private/path/secret")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
             await client.call_tool("load_skill", {"skill_id": "unknown"})

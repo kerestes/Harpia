@@ -11,6 +11,11 @@ from fastmcp.exceptions import ToolError
 from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
+from harpia.decider import runtime as decider_runtime
+from harpia.decider.factory import DecisionUnavailableError
+from harpia.decider.service import DecisionService
+from harpia.engine import dispatcher
+
 
 def _log_tool_event(level: int, state: str, name: str) -> None:
     try:
@@ -65,3 +70,18 @@ class _ValidationErrorBoundary(Middleware):
 
 
 mcp = FastMCP("Harpia", middleware=[_ValidationErrorBoundary()])
+
+
+def _decision_service() -> DecisionService | None:
+    """Resolve the MCP process cache without changing generic dispatch."""
+
+    try:
+        return decider_runtime.get_decision_service()
+    except DecisionUnavailableError:
+        return None
+    except Exception:
+        return None
+
+
+def _dispatch_decision(request: object) -> Any:
+    return dispatcher.dispatch(request, service=_decision_service())

@@ -7,7 +7,9 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+import harpia.adapters.mcp.status_catalog as status_catalog
 from harpia.decider.factory import DecisionUnavailableError
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.decide_stack import TechnologyProposal
 
 
@@ -42,7 +44,7 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
         seen.append(request)
         return fake_result()
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "decide_stack",
@@ -62,7 +64,7 @@ async def test_decide_stack_rejects_blank_description(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        server.dispatcher, "dispatch", lambda _, **kwargs: fake_result()
+        dispatcher, "dispatch", lambda _, **kwargs: fake_result()
     )
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Invalid decide_stack arguments"):
@@ -77,7 +79,7 @@ async def test_decide_stack_maps_domain_failure_without_raw_details(
         del kwargs
         raise ValueError("secret")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Unable to decide stack") as error:
             await client.call_tool("decide_stack", {"description": "A web app"})
@@ -92,7 +94,7 @@ async def test_decide_stack_maps_missing_provider_to_approved_message(
         del kwargs
         raise DecisionUnavailableError("internal detail")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
             await client.call_tool("decide_stack", {"description": "A web app"})
@@ -135,7 +137,7 @@ async def test_decide_stack_keeps_generic_message_for_configured_provider_failur
         del kwargs
         raise OSError("network detail")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
             await client.call_tool("decide_stack", {"description": "A web app"})
@@ -170,10 +172,10 @@ async def test_decide_stack_sanitizes_result_serialization_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        server.dispatcher, "dispatch", lambda _, **kwargs: fake_result()
+        dispatcher, "dispatch", lambda _, **kwargs: fake_result()
     )
     monkeypatch.setattr(
-        server,
+        status_catalog,
         "result_payload",
         lambda _: (_ for _ in ()).throw(RuntimeError("secret")),
     )

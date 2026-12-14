@@ -2,7 +2,9 @@ import pytest
 from fastmcp import Client
 
 from harpia import __version__
-from harpia.adapters.mcp.server import get_status, mcp
+from harpia.adapters.mcp.server import mcp
+from harpia.adapters.mcp.status_catalog import get_status
+from harpia.engine import dispatcher
 
 
 def test_status_tool_reports_scaffold_state() -> None:
@@ -52,7 +54,7 @@ async def test_mcp_operations_log_generic_events_without_input_or_response(
     def fail(_: object) -> object:
         raise RuntimeError(marker)
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     from fastmcp.exceptions import ToolError
 
     with pytest.raises(ToolError):
@@ -87,7 +89,7 @@ async def test_mcp_success_log_excludes_input_and_keeps_stdout_clean(
     configure_logging(managed_root=tmp_path)
     marker = "PRIVATE_SUCCESS_MARKER_123"
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda request: SimpleNamespace(
             category=request.category,

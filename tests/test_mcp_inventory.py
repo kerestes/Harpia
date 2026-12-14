@@ -2,17 +2,24 @@
 
 Hardcodes only the minimal contract surface: the ordered tool names and
 the mapping of explicit-schema tools to their schema constant attribute
-names on ``harpia.adapters.mcp.server``. Served ``output_schema`` values
+names on their owning modules. Served ``output_schema`` values
 are compared to those constants by identity of value, never to copied
 schema literals.
 """
 
 from __future__ import annotations
 
+from types import ModuleType
+
 import pytest
 from fastmcp import Client
 
+import harpia.adapters.mcp.findings_schemas as findings_schemas
 import harpia.adapters.mcp.server as server
+import harpia.adapters.mcp.skills as skills
+import harpia.adapters.mcp.status_catalog as status_catalog
+import harpia.adapters.mcp.task_finalization as task_finalization
+import harpia.adapters.mcp.worktree as worktree
 
 EXPECTED_TOOL_NAMES: tuple[str, ...] = (
     "harpia_status",
@@ -32,17 +39,29 @@ EXPECTED_TOOL_NAMES: tuple[str, ...] = (
     "load_skill",
 )
 
-EXPLICIT_SCHEMA_TOOLS: dict[str, str] = {
-    "list_stack_catalog": "_LIST_STACK_CATALOG_OUTPUT_SCHEMA",
-    "check_stack_compatibility": "_CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA",
-    "create_worktree": "_WORKTREE_OUTPUT_SCHEMA",
-    "harpia_review_findings": "_REVIEW_FINDINGS_OUTPUT_SCHEMA",
-    "resolve_reviewer_models": "_RESOLVE_REVIEWER_MODELS_OUTPUT_SCHEMA",
-    "resume_findings": "_RESUME_FINDINGS_OUTPUT_SCHEMA",
-    "promote_task": "_PROMOTE_TASK_OUTPUT_SCHEMA",
-    "search_past_tasks": "_SEARCH_PAST_TASKS_OUTPUT_SCHEMA",
-    "search_skills": "_SEARCH_SKILLS_OUTPUT_SCHEMA",
-    "load_skill": "_LOAD_SKILL_OUTPUT_SCHEMA",
+EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
+    "list_stack_catalog": (status_catalog, "_LIST_STACK_CATALOG_OUTPUT_SCHEMA"),
+    "check_stack_compatibility": (
+        status_catalog,
+        "_CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA",
+    ),
+    "create_worktree": (worktree, "_WORKTREE_OUTPUT_SCHEMA"),
+    "harpia_review_findings": (
+        findings_schemas,
+        "_REVIEW_FINDINGS_OUTPUT_SCHEMA",
+    ),
+    "resolve_reviewer_models": (
+        findings_schemas,
+        "_RESOLVE_REVIEWER_MODELS_OUTPUT_SCHEMA",
+    ),
+    "resume_findings": (findings_schemas, "_RESUME_FINDINGS_OUTPUT_SCHEMA"),
+    "promote_task": (task_finalization, "_PROMOTE_TASK_OUTPUT_SCHEMA"),
+    "search_past_tasks": (
+        task_finalization,
+        "_SEARCH_PAST_TASKS_OUTPUT_SCHEMA",
+    ),
+    "search_skills": (skills, "_SEARCH_SKILLS_OUTPUT_SCHEMA"),
+    "load_skill": (skills, "_LOAD_SKILL_OUTPUT_SCHEMA"),
 }
 
 
@@ -59,7 +78,7 @@ async def test_mcp_explicit_output_schemas_match_server_constants() -> None:
     async with Client(server.mcp) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
 
-    for tool_name, attribute_name in EXPLICIT_SCHEMA_TOOLS.items():
+    for tool_name, (module, attribute_name) in EXPLICIT_SCHEMA_TOOLS.items():
         served_schema = tools[tool_name].output_schema
         assert served_schema is not None
-        assert served_schema == getattr(server, attribute_name)
+        assert served_schema == getattr(module, attribute_name)

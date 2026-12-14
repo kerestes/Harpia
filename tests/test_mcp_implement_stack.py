@@ -9,6 +9,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 
 
 @pytest.mark.asyncio
@@ -31,7 +32,7 @@ async def test_implement_stack_translates_and_returns_structured_result(
             coordination_diagnostic=None,
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "implement_stack",
@@ -67,7 +68,7 @@ async def test_implement_stack_rejects_bad_explicit_ids_and_sanitizes_errors(
                 "implement_stack", {"directory": "/tmp/p", "framework": "Spring Boot"}
             )
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda _: (_ for _ in ()).throw(RuntimeError("secret")),
     )

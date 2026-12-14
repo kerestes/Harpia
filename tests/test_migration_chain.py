@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from fastmcp import Client
 
+import harpia.adapters.mcp.runtime as mcp_runtime
 import harpia.adapters.mcp.server as server
 import harpia.engine.use_cases.sign_task as sign_use_case
 from harpia.decider.contracts import ChoiceDecision, MultiChoiceDecision
@@ -113,7 +114,7 @@ async def test_sign_submit_resume_promote_search_chain_on_temporary_instance(
     service = DecisionService(decider)
     # Only the decider seam is faked; the MCP client, translators,
     # dispatcher, engine use cases, and bounded writers all run for real.
-    monkeypatch.setattr(server, "_decision_service", lambda: service)
+    monkeypatch.setattr(mcp_runtime, "_decision_service", lambda: service)
 
     async with Client(server.mcp) as client:
         signed = _payload(

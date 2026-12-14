@@ -6,6 +6,8 @@ from pathlib import Path
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.adapters.mcp.findings_schemas import _RESUME_FINDINGS_OUTPUT_SCHEMA
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.resume_findings import (
     ResumeFindingsResult,
     ResumeFindingSummary,
@@ -95,7 +97,7 @@ async def test_mcp_resume_findings_has_closed_serialized_shape(monkeypatch) -> N
             ),
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         names = {tool.name for tool in await client.list_tools()}
         assert "resume_findings" in names
@@ -119,7 +121,7 @@ async def test_mcp_resume_findings_has_closed_serialized_shape(monkeypatch) -> N
 
 
 def test_resume_output_schema_is_closed() -> None:
-    schema = server._RESUME_FINDINGS_OUTPUT_SCHEMA
+    schema = _RESUME_FINDINGS_OUTPUT_SCHEMA
     assert schema["additionalProperties"] is False
     participant = schema["properties"]["participants"]["items"]
     assert participant["additionalProperties"] is False

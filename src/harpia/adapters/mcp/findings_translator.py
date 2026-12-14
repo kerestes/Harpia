@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from harpia.engine.requests import ReviewFinding, ReviewFindingsRequest
 from harpia.tasks.review_report import LEVELS
@@ -290,3 +291,76 @@ def to_review_findings_request(arguments: ReviewFindingsInput) -> ReviewFindings
         except (TypeError, ValueError):
             translated.append(_malformed_finding(raw, position))
     return ReviewFindingsRequest(directory, tuple(translated))
+
+
+def review_findings_payload(result: object) -> dict[str, Any]:
+    """Present advisory results or a compact participant receipt."""
+    from harpia.engine.use_cases.review_findings import ReviewFindingsResult
+
+    if not isinstance(result, ReviewFindingsResult):
+        raise ValueError("unexpected finding-review result")
+    if result.participant_id is not None:
+        return {
+            "mode": "participant",
+            "status": result.status,
+            "participant_id": result.participant_id,
+            "task_id": result.task_id,
+            "family_id": result.family_id,
+            "instance_id": result.instance_id,
+            "resolved_root": (
+                str(result.resolved_root) if result.resolved_root is not None else None
+            ),
+            "report_path": (
+                str(result.report_path) if result.report_path is not None else None
+            ),
+            "submission_sha256": result.submission_sha256,
+            "outcome": result.outcome,
+            "finding_count": (
+                result.finding_count
+                if result.finding_count is not None
+                else len(result.findings)
+            ),
+            "automatic_correction": False,
+            "automatic_promotion": False,
+        }
+    return {
+        "mode": "advisory",
+        "status": result.status,
+        "finding_results": [
+            {
+                "finding_id": item.finding_id,
+                "position": item.position,
+                "original_content": item.original_content,
+                "content_references": list(item.content_references),
+                "status": item.status,
+                "alerts": [
+                    {
+                        "type": alert.type,
+                        "dimension": alert.dimension,
+                        "requested_check": alert.requested_check,
+                    }
+                    for alert in item.alerts
+                ],
+                "dimensions": {
+                    name: {
+                        "choice": dimension.choice,
+                        "probabilities": dict(dimension.probabilities),
+                        "dominant_probability": dimension.dominant_probability,
+                        "margin": dimension.margin,
+                    }
+                    for name, dimension in item.dimensions.items()
+                },
+                "diagnostics": list(item.diagnostics),
+                "automatic_correction": False,
+                "automatic_promotion": False,
+                "model": item.model,
+                "latency_ms": item.latency_ms,
+                "token_usage": item.token_usage,
+                "timings": item.timings,
+            }
+            for item in result.findings
+        ],
+        "original_findings_preserved": result.original_findings_preserved,
+        "automatic_correction": False,
+        "automatic_promotion": False,
+    }

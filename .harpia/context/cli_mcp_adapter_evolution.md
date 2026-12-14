@@ -67,8 +67,12 @@ under `src/harpia/adapters/cli/**` is at most 450 physical lines with an
 empty recorded exception set, so no CLI module has a size exception; the
 largest CLI module at this verification is
 `commands/project_lifecycle/interactions.py` at 273 physical lines.
-Card 005 extends the inventory to the MCP tree, so the rule is controlled
-by test, not by convention alone.
+Card 005 added the MCP counterpart (`tests/test_mcp_layout.py`), which
+asserts every module under `src/harpia/adapters/mcp/**` is at most 450
+physical lines with an empty recorded exception set; the largest MCP
+module at this verification is `task_finalization.py` at 439 physical
+lines. The budget is now enforced by test on both adapter trees, not by
+convention alone.
 
 Verified inventory (2026-12-13, before decomposition):
 
@@ -80,7 +84,7 @@ In scope, subject to decomposition (not exceptions):
 | `adapters/mcp/translator.py` | 1,017 | Decompose (003), group (005) |
 | `adapters/cli/app.py` | 750 | Decompose (002), group (004) |
 
-Recorded interim exceptions (expire at their grouping card):
+Recorded interim exceptions (expired at card 005; resolved, none remain):
 
 | Module (interim shape) | Expected size | Reason | Expiry |
 |---|---|---|---|
@@ -88,9 +92,19 @@ Recorded interim exceptions (expire at their grouping card):
 | `adapters/mcp/translator.py` after findings extraction | ~737 | Remaining translators colocate by domain only in 005 | Card 005 |
 | `adapters/mcp/schemas.py` central module | ~595 | Interim home for all output schemas before colocation | Card 005 |
 
-No permanent in-scope exception is anticipated after card 005. Any new
+All three interim exceptions expired at card 005 and are resolved: the
+MCP adapter is flat domain modules (`status_catalog`, `implement_stack`,
+`worktree`, `task_authoring`, `findings` with `findings_schemas`,
+`task_finalization`, `skills`) registering deterministically from the
+`server.py` composition root (`__all__` is `main`, `mcp`) over the shared
+`runtime.py` instance, middleware, and dispatch helpers;
+`findings_translator.py` absorbs `review_findings_payload`, `contracts.py`
+is unchanged, and the central `schemas.py`/`translator.py` are deleted.
+The `harpia.adapters.mcp.server:main` entrypoint is unchanged and the
+15-tool inventory (names, order, explicit output schemas) passes
+unchanged. No MCP module has a size exception after card 005. Any new
 exception must be added to this table with reason and expiry before the
-card that creates it is promoted, and the layout inventory test must
+card that creates it is promoted, and the layout inventory tests must
 match this table.
 
 Out of scope (budget does not apply; listed so the rule's scope is

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import harpia.adapters.mcp.server as mcp_server
+import harpia.adapters.mcp.runtime as mcp_runtime
 import harpia.decider.runtime as runtime
 import harpia.engine.dispatcher as dispatcher
 from harpia.engine.requests import (
@@ -89,14 +89,14 @@ def test_mcp_adapter_explicitly_injects_its_process_service(
 ) -> None:
     service = object()
     calls: list[object] = []
-    monkeypatch.setattr(mcp_server.runtime, "get_decision_service", lambda: service)
+    monkeypatch.setattr(runtime, "get_decision_service", lambda: service)
     monkeypatch.setattr(
-        mcp_server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda request, *, service: calls.append(service) or request,
     )
 
-    mcp_server._dispatch_decision(object())
-    mcp_server._dispatch_decision(object())
+    mcp_runtime._dispatch_decision(object())
+    mcp_runtime._dispatch_decision(object())
 
     assert calls == [service, service]

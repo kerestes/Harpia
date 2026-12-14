@@ -8,6 +8,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 
 
 @pytest.mark.asyncio
@@ -26,7 +27,7 @@ async def test_check_stack_compatibility_translates_one_lookup_and_presents_resu
             reason=None,
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "check_stack_compatibility",
@@ -50,7 +51,7 @@ async def test_check_stack_compatibility_translates_one_lookup_and_presents_resu
 async def test_check_stack_compatibility_rejects_invalid_arguments(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(server.dispatcher, "dispatch", lambda _: None)
+    monkeypatch.setattr(dispatcher, "dispatch", lambda _: None)
     async with Client(server.mcp) as client:
         with pytest.raises(
             Exception, match="Invalid check_stack_compatibility arguments"
@@ -82,7 +83,7 @@ async def test_check_stack_compatibility_sanitizes_dispatch_failures(
     def fail(_: object) -> object:
         raise RuntimeError("secret")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(
             Exception, match="Compatibility lookup is temporarily unavailable"

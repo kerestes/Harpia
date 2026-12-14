@@ -14,12 +14,13 @@ import harpia.adapters.mcp.server as server
 import harpia.engine.use_cases.create_worktree as worktree_module
 from harpia.adapters.cli.app import app
 from harpia.adapters.mcp.contracts import CreateWorktreeInput
-from harpia.adapters.mcp.translator import (
+from harpia.adapters.mcp.worktree import (
     create_worktree_payload,
     to_create_worktree_request,
 )
 from harpia.config.project_config import ProjectPolicy, load_project_config
 from harpia.config.project_origin import resolve_local_instance
+from harpia.engine import dispatcher
 from harpia.engine.dispatcher import dispatch
 from harpia.engine.requests import CreateWorktreeRequest
 from harpia.engine.use_cases.create_worktree import WorktreeError, WorktreeResult
@@ -709,7 +710,7 @@ async def test_mcp_server_tool_accepts_preparation_and_returns_receipt(
             coordination="registered",
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fake_dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", fake_dispatch)
 
     async with Client(server.mcp) as client:
         result = await client.call_tool(
