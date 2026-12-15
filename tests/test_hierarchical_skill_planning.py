@@ -22,11 +22,7 @@ def test_backend_stack_and_context_are_composed_in_hierarchy() -> None:
         "backend-developer",
         resource_root=ROOT,
         approved_stack_plan=ApprovedStackPlan(
-            backend_language="java",
-            runtime="jvm",
-            framework="spring-boot",
-            primary_database_model="relational_sql",
-            primary_database="postgresql",
+            technology_ids=("java", "spring-boot", "postgresql"),
         ),
         contextual_selection=ContextualSkillSelection(
             role="backend-developer", skill_ids=["api-contract-change"]
@@ -89,7 +85,7 @@ def test_permission_plan_is_unchanged_by_composition() -> None:
     composed = resolve_agent_plan(
         "backend-developer",
         resource_root=ROOT,
-        approved_stack_plan=ApprovedStackPlan(backend_language="java"),
+        approved_stack_plan=ApprovedStackPlan(technology_ids=("java",)),
         contextual_selection=ContextualSkillSelection(
             role="backend-developer", skill_ids=["api-contract-change"]
         ),
@@ -112,11 +108,11 @@ def test_context_role_mismatch_and_free_form_additions_fail_closed() -> None:
         resolve_agent_plan(
             "backend-developer",
             resource_root=ROOT,
-            approved_stack_plan={"backend_language": "java"},  # type: ignore[arg-type]
+            approved_stack_plan={"technology_ids": ["java"]},  # type: ignore[arg-type]
         )
 
     with pytest.raises(ValidationError):
-        ApprovedStackPlan(backend_language="Use Java for this API")
+        ApprovedStackPlan(technology_ids=("Use Java for this API",))
 
 
 def test_dependencies_and_conflicts_are_checked_across_all_groups(
@@ -156,21 +152,30 @@ def test_dependencies_and_conflicts_are_checked_across_all_groups(
         )
 
 
-def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order() -> None:
+def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order(
+    tmp_path: Path,
+) -> None:
+    import yaml
+
     from harpia.catalog import load_catalog
 
-    catalog = load_catalog(ROOT)
-    java = next(
-        item
-        for item in catalog.technologies.backend_languages
-        if item.id == "java"
+    shutil.copytree(ROOT / "libraries", tmp_path / "libraries")
+    registry_path = tmp_path / "libraries/skills/registry.yml"
+    registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+    for entry in registry["skills"]:
+        if entry["id"] == "backend-architecture":
+            # A role-bound definition skill also selected by the java entity:
+            # composition must keep exactly one copy, in the role group.
+            entry["applies_to"] = [{"entity": "java"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
     )
-    java.skill_references.append("backend-architecture")
+
     resolved = resolve_agent_plan(
         "backend-developer",
-        resource_root=ROOT,
-        catalog=catalog,
-        approved_stack_plan=ApprovedStackPlan(backend_language="java"),
+        resource_root=tmp_path,
+        catalog=load_catalog(ROOT),
+        approved_stack_plan=ApprovedStackPlan(technology_ids=("java",)),
         verification_selection=VerificationSkillSelection(
             role="backend-developer", skill_ids=["verification"]
         ),
@@ -207,7 +212,7 @@ def test_runtime_choice_in_hierarchical_plan_adds_no_runtime_skill() -> None:
         "backend-developer",
         resource_root=ROOT,
         approved_stack_plan=ApprovedStackPlan(
-            backend_language="javascript", runtime="nodejs"
+            technology_ids=("javascript", "nodejs")
         ),
     )
 

@@ -63,6 +63,15 @@ class VerificationSkillSelection(_ContextualSkillSelection):
     activation: Literal["verification"] = "verification"
 
 
+class BoundSkillSelection(_ContextualSkillSelection):
+    """Project-confirmed definition/contextual skills for one agent.
+
+    Applicability and compatible-role metadata are discovery hints only.  The
+    binding boundary still rejects identity skills and leaves dependency and
+    conflict enforcement to composition.
+    """
+
+
 class ContextualSkillSelectionError(ValueError):
     """Raised when an explicit contextual skill selection is invalid."""
 
@@ -222,9 +231,71 @@ def resolve_verification_skills(
     )
 
 
+def resolve_bound_skills(
+    selection: BoundSkillSelection,
+    *,
+    resource_root: Path | None = None,
+) -> ResolvedContextualSkills:
+    """Load project-bound non-identity skills without semantic fit inference."""
+    if not isinstance(selection, BoundSkillSelection):
+        raise ContextualSkillSelectionError(
+            "bound skill selection must be a typed selection"
+        )
+    try:
+        loader = SkillLoader(resource_root)
+    except SkillRegistryError as exc:
+        raise ContextualSkillSelectionError(
+            f"Invalid bound skill registry: {exc}"
+        ) from exc
+    entries = []
+    for skill_id in selection.skill_ids:
+        try:
+            entry = loader.registry.by_id(skill_id)
+        except KeyError as exc:
+            raise ContextualSkillSelectionError(
+                f"Unknown skill ID: {skill_id}"
+            ) from exc
+        if entry.classification == "identity":
+            raise ContextualSkillSelectionError(
+                f"Identity skill cannot be project-bound: {skill_id}"
+            )
+        entries.append(entry)
+    for entry in entries:
+        selected = set(selection.skill_ids)
+        missing = [
+            dependency
+            for dependency in entry.dependencies
+            if dependency not in selected
+        ]
+        if missing:
+            # Dependencies already supplied by the target's role are resolved
+            # by composition; only dependencies missing from both groups fail
+            # there.
+            continue
+        if any(
+            conflict in selected
+            for conflict in entry.conflicts
+        ):
+            raise ContextualSkillSelectionError(
+                f"Selected skills declare a conflict: {entry.id}"
+            )
+    try:
+        skills = loader.load_many(selection.skill_ids)
+    except SkillResourceError as exc:
+        raise ContextualSkillSelectionError(
+            f"Selected bound skill resource is invalid: {exc}"
+        ) from exc
+    return ResolvedContextualSkills(
+        selection=selection,
+        skill_ids=tuple(selection.skill_ids),
+        skills=skills,
+    )
+
+
 __all__ = [
     "ContextualSkillSelection",
     "ContextualSkillSelectionError",
+    "BoundSkillSelection",
     "InvocationSkillSelection",
     "ResolvedContextualSkills",
     "TaskSkillSelection",
@@ -232,4 +303,5 @@ __all__ = [
     "resolve_contextual_skills",
     "resolve_invocation_skills",
     "resolve_verification_skills",
+    "resolve_bound_skills",
 ]

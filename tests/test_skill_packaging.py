@@ -15,6 +15,31 @@ from harpia.skills.loader import load_skill_registry, load_skills
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _expected_package_files() -> set[str]:
+    """Dynamically compute every file the wheel must ship for the skills.
+
+    The expected set is derived from the registered sources plus any
+    regular files under each package's references/ directory, so a future
+    references file breaks this test until packaging covers it.
+    """
+
+    registry = yaml.safe_load(
+        (ROOT / "libraries/skills/registry.yml").read_text(encoding="utf-8")
+    )
+    expected: set[str] = {"README.md", "registry.yml"}
+    skills_root = ROOT / "libraries/skills"
+    for entry in registry["skills"]:
+        expected.add(entry["source"])
+        package_root = skills_root / Path(entry["source"]).parent
+        references_dir = package_root / "references"
+        if references_dir.is_dir():
+            for path in sorted(references_dir.rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    relative = path.relative_to(skills_root).as_posix()
+                    expected.add(relative)
+    return expected
+
+
 def test_wheel_contains_and_loads_every_registered_skill(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -46,6 +71,8 @@ def test_wheel_contains_and_loads_every_registered_skill(
         text=True,
     )
 
+    expected_files = _expected_package_files()
+
     wheels = sorted(wheel_dir.glob("*.whl"))
     assert len(wheels) == 1
     with zipfile.ZipFile(wheels[0]) as archive:
@@ -64,14 +91,16 @@ def test_wheel_contains_and_loads_every_registered_skill(
         skill_root_name = registry_path.removesuffix("registry.yml")
         registry = yaml.safe_load(archive.read(registry_path))
 
-        assert registry["schema_version"] == 1
+        assert registry["schema_version"] == 2
+        assert type(registry["schema_version"]) is int
         assert len(registry["skills"]) == 75
-        assert "README.md" in {
-            name.removeprefix(skill_root_name) for name in names
+
+        wheel_skill_files = {
+            name.removeprefix(skill_root_name)
+            for name in names
             if name.startswith(skill_root_name)
         }
-        for entry in registry["skills"]:
-            assert skill_root_name + entry["source"] in names
+        assert wheel_skill_files == expected_files
 
         archive.extractall(tmp_path / "extracted")
 
@@ -94,3 +123,12 @@ def test_wheel_contains_and_loads_every_registered_skill(
     assert {skill.metadata.name for skill in selected} == {
         entry.id for entry in installed_registry.skills
     }
+    # The installed root loads the same package files as the repository root.
+    for skill in selected:
+        package_relatives = {
+            item.relative_path for item in skill.package_files
+        }
+        assert "SKILL.md" in package_relatives
+        for relative in package_relatives:
+            on_disk = skill.package_root / relative
+            assert on_disk.is_file()

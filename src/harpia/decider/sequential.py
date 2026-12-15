@@ -16,7 +16,6 @@ from .service import DecisionQuestion, DecisionService
 @dataclass(frozen=True)
 class ContextualSelections:
     selected_backend_language: str | None = None
-    selected_database_data_model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,19 +62,13 @@ class SequentialExecutor:
         # The description is sent to the classifier only as the initial context;
         # prior state contains structured answers and never raw responses.
         answers: list[SequentialAnswer] = list(prior_answers)
-        for question in sorted(
-            (
-                item
-                for item in self.catalog.questions.questions
-                if question_ids is None or item.id in question_ids
-            ),
-            key=lambda item: item.order,
-        ):
+        for question in self.catalog.questions.questions:
+            if question_ids is not None and question.id not in question_ids:
+                continue
             options = resolve_question_options(
                 self.catalog,
                 question.id,
                 selected_backend_language=self.contextual.selected_backend_language,
-                selected_database_data_model=self.contextual.selected_database_data_model,
             )
             rendered = [self._option(option) for option in options]
             decision = self.service.answer(

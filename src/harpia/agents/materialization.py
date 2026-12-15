@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -23,6 +25,7 @@ from harpia.scaffolding.writer import (
     ProjectWriteTransaction,
     write_project_files,
 )
+from harpia.skills.contextual import BoundSkillSelection
 from harpia.skills.materialization import (
     SkillMaterialization,
     materialize_skill_plan,
@@ -183,54 +186,17 @@ def plan_reviewer_materialization(
     }
     generated: list[ProjectFile] = []
     for index, identifier in enumerate(("reviewer", "reviewer-2")):
-        metadata, body = _reviewer_source(identifier)
-        model = reviewer_models[index]
-        if harness == "OpenCode":
-            path = root / ".opencode" / "agents" / f"{identifier}.md"
-            lines = [
-                "---",
-                f"description: {metadata['description']}",
-                "mode: subagent",
-                "permissions:",
-            ]
-            lines.extend(
-                f"  - {yaml.safe_dump(rule, default_flow_style=True).strip()}"
-                for rule in _opencode_permission_rules(resolved_plans[identifier])
-            )
-            if model:
-                lines.append(f"model: {_yaml_string(model)}")
-            text = "\n".join(lines) + "\n---\n" + body
-        elif harness == "Codex":
-            path = root / ".codex" / "agents" / f"{identifier}.toml"
-            fields = [
-                f'name = "{identifier}"',
-                f'description = "{_toml_string(metadata["description"])}"',
-            ]
-            if model:
-                fields.append(f'model = "{_toml_string(model)}"')
-            body += _permission_instructions(resolved_plans[identifier])
-            body += _best_effort_path_disclosure(harness)
-            fields.append(f'developer_instructions = "{_toml_string(body)}"')
-            text = "\n".join(fields) + "\n"
-        elif harness == "Claude Code":
-            path = root / ".claude" / "agents" / f"{identifier}.md"
-            lines = [
-                "---",
-                f"name: {identifier}",
-                f"description: {metadata['description']}",
-            ]
-            if model:
-                lines.append(f"model: {_yaml_string(model)}")
-            body += _permission_instructions(resolved_plans[identifier])
-            body += _best_effort_path_disclosure(harness)
-            text = "\n".join(lines) + "\n---\n" + body
-        else:
-            raise ValueError(f"Unsupported selected harness: {harness}")
+        planned = _stack_agent_file(
+            resolved_plans[identifier], harness, model=reviewer_models[index]
+        )
+        path = root / planned.path
         if path.exists() or path.is_symlink():
             if path in replace_targets:
-                generated.append(ProjectFile(path, text, replace_existing=True))
+                generated.append(
+                    ProjectFile(path, planned.content, replace_existing=True)
+                )
             continue
-        generated.append(ProjectFile(path, text))
+        generated.append(ProjectFile(path, planned.content))
     suffix = ".toml" if harness == "Codex" else ".md"
     directory = {
         "OpenCode": ".opencode",
@@ -516,7 +482,6 @@ def _plan_support_agent_materialization(
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
-    agent = AgentLoader().load(agent_id)
     resolved = resolve_agent_plan(
         agent_id,
         harness=harness,
@@ -524,39 +489,9 @@ def _plan_support_agent_materialization(
         project_root=root,
         installed_harpia_root=installed_harpia_root,
     )
-    body = agent.body
-    description = agent.metadata.description
-    mode = _native_mode(agent, primary)
-    if harness == "OpenCode":
-        path = root / f".opencode/agents/{agent_id}.md"
-        metadata = {
-            "description": description,
-            "mode": mode,
-            "permissions": _opencode_permission_rules(resolved),
-        }
-        native_frontmatter = yaml.safe_dump(
-            metadata, sort_keys=False, allow_unicode=True
-        ).rstrip()
-        native = f"---\n{native_frontmatter}\n---\n"
-    elif harness == "Codex":
-        path = root / f".codex/agents/{agent_id}.toml"
-        body += _best_effort_path_disclosure(harness)
-        native = (
-            f'name = "{agent_id}"\n'
-            f'description = "{_toml_string(description)}"\n'
-            f'developer_instructions = "{_toml_string(body)}"\n'
-        )
-    elif harness == "Claude Code":
-        path = root / f".claude/agents/{agent_id}.md"
-        metadata = {"name": agent_id, "description": description}
-        native_frontmatter = yaml.safe_dump(
-            metadata, sort_keys=False, allow_unicode=True
-        ).rstrip()
-        native = f"---\n{native_frontmatter}\n---\n"
-        body += _best_effort_path_disclosure(harness)
-    else:
-        raise ValueError(f"Unsupported selected harness: {harness}")
-    files = [ProjectFile(path, native if harness == "Codex" else native + body)]
+    native = _stack_agent_file(resolved, harness, primary=primary)
+    path = root / native.path
+    files = [ProjectFile(path, native.content)]
     preserved: list[Path] = []
     if path.exists() or path.is_symlink():
         if path in replace_targets:
@@ -620,7 +555,11 @@ def _agent_source_body(identifier: str) -> str:
 
 
 def _stack_agent_file(
-    agent_plan: ResolvedAgentPlan, harness: str, model: str | None = None
+    agent_plan: ResolvedAgentPlan,
+    harness: str,
+    model: str | None = None,
+    *,
+    primary: bool = False,
 ) -> ProjectFile:
     agent = agent_plan.agent
     effective_model = (
@@ -647,7 +586,7 @@ def _stack_agent_file(
         content = (
             "---\n"
             f"description: {agent.metadata.description}\n"
-            f"mode: {_native_mode(agent_plan.agent, False)}\n"
+            f"mode: {_native_mode(agent_plan.agent, primary)}\n"
             + yaml.safe_dump(
                 {"permissions": _opencode_permission_rules(agent_plan)},
                 sort_keys=False,
@@ -658,18 +597,14 @@ def _stack_agent_file(
         )
     elif harness == "Codex":
         path = Path(".codex/agents") / f"{agent.metadata.id}.toml"
-        escaped = (
-            instructions.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-        )
-        description = agent.metadata.description.replace('"', '\\"')
         model_line = (
             f'model = "{_toml_string(effective_model)}"\n' if effective_model else ""
         )
         content = (
             f'name = "{agent.metadata.id}"\n'
-            f'description = "{description}"\n'
+            f'description = "{_toml_string(agent.metadata.description)}"\n'
             + model_line
-            + f'developer_instructions = "{escaped}"\n'
+            + f'developer_instructions = "{_toml_string(instructions)}"\n'
         )
     elif harness == "Claude Code":
         path = Path(".claude/agents") / f"{agent.metadata.id}.md"
@@ -688,6 +623,117 @@ def _stack_agent_file(
     else:
         raise ValueError(f"Unsupported selected harness: {harness}")
     return ProjectFile(path, content)
+
+
+def _read_native_regular_bytes(root: Path, path: Path) -> bytes:
+    """Read an existing native target through a no-follow regular descriptor."""
+    parent_descriptor: int | None = None
+    try:
+        relative = path.relative_to(root)
+    except (OSError, ValueError) as exc:
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+        raise ValueError(f"Agent target conflict: cannot inspect {path}") from exc
+    try:
+        parent_descriptor = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(
+                component,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_descriptor,
+            )
+            os.close(parent_descriptor)
+            parent_descriptor = next_descriptor
+        # O_NONBLOCK prevents a FIFO (or other special file) from blocking in
+        # open before the fstat below can reject non-regular targets. The
+        # fstat rejection runs before any read; regular files ignore
+        # O_NONBLOCK, so their reads remain correct.
+        descriptor = os.open(
+            relative.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            dir_fd=parent_descriptor,
+        )
+    except (OSError, ValueError) as exc:
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+        raise ValueError(f"Agent target conflict: cannot read {path}") from exc
+    try:
+        descriptor_stat = os.fstat(descriptor)
+        path_stat = os.stat(
+            relative.name, dir_fd=parent_descriptor, follow_symlinks=False
+        )
+        if not stat.S_ISREG(descriptor_stat.st_mode) or not os.path.samestat(
+            descriptor_stat, path_stat
+        ):
+            raise ValueError(f"Agent target conflict: target changed: {path}")
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except ValueError:
+        raise
+    except OSError as exc:
+        raise ValueError(f"Agent target conflict: cannot read {path}") from exc
+    finally:
+        os.close(descriptor)
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+
+
+def _binding_baseline_file(
+    root: Path,
+    harness: str,
+    agent_id: str,
+    *,
+    project_policy: object | None,
+    primary: bool,
+    approved_stack_skill_ids: tuple[str, ...],
+    model: str | None,
+) -> ProjectFile:
+    """Render the phase-one bytes with the renderer that owns the target."""
+    suffix = ".toml" if harness == "Codex" else ".md"
+    directory = {
+        "OpenCode": ".opencode",
+        "Codex": ".codex",
+        "Claude Code": ".claude",
+    }[harness]
+    target = root / directory / "agents" / f"{agent_id}{suffix}"
+    if agent_id == "planner":
+        planned_planner = plan_planner_materialization(
+            root,
+            harness,
+            project_policy
+            if isinstance(project_policy, ProjectPolicy)
+            else ProjectPolicy.free_with_git_restrictions(),
+            replace_targets=(target,),
+            primary=primary,
+            include_discovery_skill=True,
+        )
+        return next(item for item in planned_planner.files if item.path == target)
+    if agent_id == "adopter":
+        planned_adopter = plan_adopter_materialization(
+            root,
+            harness,
+            replace_targets=(target,),
+            primary=primary,
+            project_policy=project_policy,
+        )
+        return next(item for item in planned_adopter.files if item.path == target)
+    baseline = resolve_agent_plan(
+        agent_id,
+        resource_root=resource_root(),
+        project_policy=project_policy,
+        project_root=root,
+        harness=harness,
+        approved_stack_skill_ids=approved_stack_skill_ids,
+    )
+    return _stack_agent_file(baseline, harness, model=model, primary=primary)
 
 
 DEVELOPER_PROFILE_AGENTS = (
@@ -893,8 +939,10 @@ def plan_stack_agent_materialization(
     *,
     project_models: tuple[str, ...] = (),
     installation_models: tuple[str, ...] = (),
+    verify_existing: bool = False,
+    baseline_plans: dict[str, ResolvedAgentPlan] | None = None,
 ) -> ReviewerMaterialization:
-    """Plan native definitions for selected agents, preserving existing files."""
+    """Plan stack agents, optionally requiring existing definitions to match."""
     if harness not in {"OpenCode", "Codex", "Claude Code"}:
         raise ValueError(f"Unsupported selected harness: {harness}")
     root = root.expanduser().resolve()
@@ -907,6 +955,25 @@ def plan_stack_agent_materialization(
         )
         target = root / planned.path
         if target.exists() or target.is_symlink():
+            if verify_existing:
+                current = _read_native_regular_bytes(root, target)
+                if current != planned.content.encode("utf-8"):
+                    baseline = (baseline_plans or {}).get(plan.agent.metadata.id)
+                    if baseline is None or current != _stack_agent_file(
+                        baseline, harness,
+                        model=reviewer_model_by_id.get(plan.agent.metadata.id),
+                    ).content.encode("utf-8"):
+                        raise ValueError(
+                            f"Agent target conflict: existing definition does not "
+                            f"match the planned composition or baseline: {target}"
+                        )
+                    files.append(
+                        ProjectFile(
+                            target, planned.content, replace_existing=True,
+                            expected_bytes=current,
+                        )
+                    )
+                    continue
             preserved.append(target)
         else:
             files.append(planned)
@@ -918,6 +985,97 @@ def plan_stack_agent_materialization(
         )
     )
     return ReviewerMaterialization(tuple(files), tuple(preserved), degradations)
+
+
+def plan_bound_agent_materialization(
+    root: Path,
+    harness: str,
+    agent_id: str,
+    bound_skill_ids: tuple[str, ...],
+    *,
+    approved_stack_skill_ids: tuple[str, ...] = (),
+    project_models: tuple[str, ...] = (),
+    installation_models: tuple[str, ...] = (),
+    project_policy: object | None = None,
+    replace_targets: tuple[Path, ...] = (),
+    primary: bool | None = None,
+) -> ReviewerMaterialization:
+    """Plan one target agent with its confirmed project-bound skill group.
+
+    The generated agent definition is explicitly replaceable by the binding
+    operation so the native definition records the new required-skill list.
+    Skill package files retain the normal independent no-overwrite behavior.
+    """
+    if harness not in {"OpenCode", "Codex", "Claude Code"}:
+        raise ValueError(f"Unsupported selected harness: {harness}")
+    root = root.expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Project root is not a directory: {root}")
+    resolved = resolve_agent_plan(
+        agent_id,
+        resource_root=resource_root(),
+        project_policy=project_policy,
+        project_root=root,
+        harness=harness,
+        bound_selection=BoundSkillSelection(
+            role=AgentLoader(resource_root()).load(agent_id).metadata.role,
+            skill_ids=list(bound_skill_ids),
+        ),
+        approved_stack_skill_ids=approved_stack_skill_ids,
+    )
+    if primary is None:
+        primary = agent_id in {"planner", "adopter"}
+    model_by_id = _reviewer_model_by_id(project_models, installation_models)
+    model = model_by_id.get(agent_id)
+    agent_file = _stack_agent_file(resolved, harness, model=model, primary=primary)
+    baseline_file = _binding_baseline_file(
+        root,
+        harness,
+        agent_id,
+        project_policy=project_policy,
+        primary=primary,
+        approved_stack_skill_ids=approved_stack_skill_ids,
+        model=model,
+    )
+    target = root / agent_file.path
+    files: list[ProjectFile] = []
+    preserved: list[Path] = []
+    try:
+        target_mode = target.lstat().st_mode
+    except FileNotFoundError:
+        target_mode = None
+    except OSError as exc:
+        raise ValueError(f"Agent target conflict: cannot inspect {target}") from exc
+    if target_mode is not None:
+        current = _read_native_regular_bytes(root, target)
+        if current != baseline_file.content.encode("utf-8"):
+            raise ValueError(
+                "Agent target conflict: existing file is modified or unowned: "
+                f"{target}"
+            )
+        if target in replace_targets:
+            files.append(
+                ProjectFile(
+                    target,
+                    agent_file.content,
+                    replace_existing=True,
+                    expected_bytes=baseline_file.content.encode("utf-8"),
+                )
+            )
+        else:
+            preserved.append(target)
+    else:
+        files.append(ProjectFile(target, agent_file.content))
+    skills = plan_agent_skill_materialization(
+        root, harness, resolved, replace_targets=replace_targets
+    )
+    files.extend(skills.files)
+    preserved.extend(skills.preserved)
+    return ReviewerMaterialization(
+        tuple(files),
+        tuple(dict.fromkeys(preserved)),
+        resolved.permissions.degradations,
+    )
 
 
 def plan_agent_skill_materialization(
@@ -964,6 +1122,7 @@ __all__ = [
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",
+    "plan_bound_agent_materialization",
     "plan_adopter_materialization",
     "plan_canonical_agent_materialization",
 ]
@@ -1211,6 +1370,17 @@ def plan_planner_materialization(
         include_discovery_skill=include_discovery_skill,
         effective_plan=effective_plan,
     )
+    planner_plan = resolve_agent_plan(
+        "planner",
+        project_policy=policy,
+        project_root=root,
+        harness=harness,
+    )
+    canonical = _stack_agent_file(planner_plan, harness, primary=primary)
+    generated = (
+        ProjectFile(root / canonical.path, canonical.content),
+        *generated[1:],
+    )
     files: list[ProjectFile] = []
     preserved: list[Path] = []
     for item in generated:
@@ -1260,6 +1430,7 @@ __all__ = [
     "plan_agent_skill_materialization",
     "plan_reviewer_materialization",
     "plan_stack_agent_materialization",
+    "plan_bound_agent_materialization",
     "plan_adopter_materialization",
     "plan_canonical_agent_materialization",
     "PlannerMaterialization",

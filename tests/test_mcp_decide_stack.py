@@ -13,20 +13,12 @@ from harpia.engine.use_cases.decide_stack import TechnologyProposal
 
 def fake_result() -> SimpleNamespace:
     return SimpleNamespace(
-        backend_languages=(TechnologyProposal("python", "Python", "technology", 0.9),),
+        backend_languages=(TechnologyProposal("python", "Python", 0.9),),
         backend_frameworks=(),
-        frontend_modes=(),
         frontend_technologies=(),
-        data_models=(
-            TechnologyProposal(
-                "no-primary-database", "None", "selection_sentinel", 0.8
-            ),
-        ),
-        primary_databases=(),
-        auxiliary_stores=(),
+        storage_technologies=(),
         evidence=(),
-        missing_information=("auxiliary store",),
-        assumptions=("No primary database was explicitly selected.",),
+        missing_information=("storage",),
         next_questions=(),
     )
 
@@ -52,9 +44,12 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
     request = seen[0]
     assert request.description == "A web application"
     assert not hasattr(request, "project_directory")
-    assert "origin" not in result.data
-    assert result.data["data_models"][0]["selection_kind"] == "selection_sentinel"
-    assert result.data["missing_information"] == ["auxiliary store"]
+    payload = result.structured_content
+    assert "origin" not in payload
+    assert "data_models" not in payload
+    assert "assumptions" not in payload
+    assert "selection_kind" not in payload["backend_languages"][0]
+    assert payload["missing_information"] == ["storage"]
 
 
 @pytest.mark.asyncio

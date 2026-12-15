@@ -18,13 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_valid_explicit_plan_resolves_only_selected_definition_skills() -> None:
     plan = ApprovedStackPlan(
-        backend_language="java",
-        runtime="jvm",
-        framework="spring-boot",
-        frontend_rendering_mode="server-rendered",
-        primary_database_model="relational_sql",
-        primary_database="postgresql",
-        auxiliary_store="redis",
+        technology_ids=("java", "spring-boot", "postgresql", "redis"),
     )
 
     resolved = resolve_approved_stack_plan(plan, resource_root=ROOT)
@@ -32,257 +26,412 @@ def test_valid_explicit_plan_resolves_only_selected_definition_skills() -> None:
     assert resolved.skill_ids == (
         "java",
         "spring-boot",
-        "jsp",
-        "server-rendered",
         "relational-data-modeling",
         "postgresql",
         "redis",
     )
     assert all(skill.entry.classification == "definition" for skill in resolved.skills)
-    assert resolved.plan.frontend_technology is None
+    assert "react" not in resolved.plan.technology_ids
 
 
 def test_unresolved_optional_selections_are_preserved_without_inference() -> None:
-    plan = ApprovedStackPlan(backend_language="python")
+    plan = ApprovedStackPlan(technology_ids=("python",))
 
     resolved = resolve_approved_stack_plan(plan, resource_root=ROOT)
 
     assert resolved.skill_ids == ("python",)
-    assert resolved.plan.runtime is None
-    assert resolved.plan.framework is None
-    assert resolved.plan.primary_database is None
-    assert resolved.plan.auxiliary_store is None
+    assert resolved.plan.technology_ids == ("python",)
 
 
 def test_missing_unknown_and_mismatched_selections_fail_closed() -> None:
     with pytest.raises(ValidationError):
         ApprovedStackPlan()  # type: ignore[call-arg]
 
-    with pytest.raises(ApprovedStackPlanError, match="Unknown backend language"):
+    with pytest.raises(ApprovedStackPlanError, match="Unknown"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="not-a-language"), resource_root=ROOT
+            ApprovedStackPlan(technology_ids=("not-a-language",)), resource_root=ROOT
         )
 
-    with pytest.raises(ApprovedStackPlanError, match="does not belong"):
+    with pytest.raises(ApprovedStackPlanError, match="requires"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="java", runtime="nodejs"),
+            ApprovedStackPlan(technology_ids=("java", "nodejs")),
             resource_root=ROOT,
         )
 
-    with pytest.raises(ApprovedStackPlanError, match="framework"):
+    with pytest.raises(ApprovedStackPlanError, match="requires"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="java", framework="django"),
-            resource_root=ROOT,
-        )
-
-    with pytest.raises(ApprovedStackPlanError, match="backend framework"):
-        resolve_approved_stack_plan(
-            ApprovedStackPlan(
-                backend_language="javascript",
-                frontend_rendering_mode="server-rendered",
-                frontend_technology="react",
-            ),
-            resource_root=ROOT,
-        )
-
-    with pytest.raises(ApprovedStackPlanError, match="data model"):
-        resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="python", primary_database="mongodb"),
+            ApprovedStackPlan(technology_ids=("java", "django")),
             resource_root=ROOT,
         )
 
 
-def test_catalog_skill_references_and_selected_resources_are_validated(
+def test_unknown_applies_to_selectors_fail_closed_against_the_catalog(
     tmp_path: Path,
 ) -> None:
-    catalog = load_catalog(ROOT)
-    catalog.technologies.backend_languages[0].skill_references.append("missing-skill")
-    with pytest.raises(ApprovedStackPlanError, match="unknown skill reference"):
+    import yaml
+
+    shutil.copytree(ROOT / "libraries/skills", tmp_path / "libraries/skills")
+    registry_path = tmp_path / "libraries/skills/registry.yml"
+    registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+    entries = {entry["id"]: entry for entry in registry["skills"]}
+
+    entries["python"]["applies_to"] = [{"entity": "missing-entity"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
+    )
+    with pytest.raises(ApprovedStackPlanError, match="unknown entity"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="java"),
-            catalog=catalog,
-            resource_root=ROOT,
+            ApprovedStackPlan(technology_ids=("python",)),
+            catalog=load_catalog(ROOT),
+            resource_root=tmp_path,
         )
 
-    shutil.copytree(ROOT / "libraries", tmp_path / "libraries")
-    (tmp_path / "libraries/skills/java/SKILL.md").unlink()
-    with pytest.raises(ApprovedStackPlanError, match="resource"):
+    entries["python"]["applies_to"] = [{"category": "missing-category"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
+    )
+    with pytest.raises(ApprovedStackPlanError, match="unknown category"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="java"),
+            ApprovedStackPlan(technology_ids=("python",)),
+            catalog=load_catalog(ROOT),
+            resource_root=tmp_path,
+        )
+
+    entries["python"]["applies_to"] = [{"entity": "python"}]
+    entries["relational-data-modeling"]["applies_to"] = [
+        {"category": "storage", "data_category": "missing-tag"}
+    ]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
+    )
+    with pytest.raises(ApprovedStackPlanError, match="unknown data_category"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("python", "postgresql")),
+            catalog=load_catalog(ROOT),
+            resource_root=tmp_path,
+        )
+
+    entries["relational-data-modeling"]["applies_to"] = [
+        {"category": "storage", "data_category": "relational"}
+    ]
+    entries["python"]["applies_to"] = [{"entity": "nodejs"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
+    )
+    with pytest.raises(ApprovedStackPlanError, match="runtime"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("javascript", "nodejs")),
+            catalog=load_catalog(ROOT),
+            resource_root=tmp_path,
+        )
+
+    entries["python"]["applies_to"] = [{"category": "runtime"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
+    )
+    with pytest.raises(ApprovedStackPlanError, match="runtime"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("javascript", "nodejs")),
             catalog=load_catalog(ROOT),
             resource_root=tmp_path,
         )
 
 
-def test_selection_sentinels_are_preserved_and_never_loaded_as_skills() -> None:
-    plan = ApprovedStackPlan(
-        backend_language="python",
-        primary_database_model="no-primary-database",
-        primary_database="no-primary-database",
-        auxiliary_store="no-auxiliary-store",
-    )
+def test_selected_resources_are_validated_and_missing_resources_fail_closed(
+    tmp_path: Path,
+) -> None:
+    shutil.copytree(ROOT / "libraries", tmp_path / "libraries")
+    (tmp_path / "libraries/skills/java/SKILL.md").unlink()
+    with pytest.raises(ApprovedStackPlanError, match="resource"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("java",)),
+            catalog=load_catalog(ROOT),
+            resource_root=tmp_path,
+        )
 
-    resolved = resolve_approved_stack_plan(plan, resource_root=ROOT)
 
-    assert resolved.skill_ids == ("python",)
-    assert resolved.plan.primary_database == "no-primary-database"
-    assert resolved.plan.auxiliary_store == "no-auxiliary-store"
-    assert "no-primary-database" not in resolved.skill_ids
-    assert "no-auxiliary-store" not in resolved.skill_ids
+def test_sentinel_selections_fail_closed_as_unknown_entities() -> None:
+    with pytest.raises(ApprovedStackPlanError, match="Unknown"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                technology_ids=("python", "no-primary-database")
+            ),
+            resource_root=ROOT,
+        )
+    with pytest.raises(ApprovedStackPlanError, match="Unknown"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                technology_ids=("python", "no-auxiliary-store")
+            ),
+            resource_root=ROOT,
+        )
+    with pytest.raises(ApprovedStackPlanError, match="Unknown"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("python", "no-framework")),
+            resource_root=ROOT,
+        )
+    with pytest.raises(ValidationError):
+        ApprovedStackPlan(
+            technology_ids=("python",),
+            primary_database_model="relational_sql",  # type: ignore[call-arg]
+        )
 
 
 def test_free_form_text_and_aliases_cannot_select_skills() -> None:
     with pytest.raises(ValidationError):
-        ApprovedStackPlan(backend_language="Use Java for the backend")
+        ApprovedStackPlan(technology_ids=("Use Java for the backend",))
     with pytest.raises(ValidationError):
-        ApprovedStackPlan(backend_language="java", framework="Spring Boot")
+        ApprovedStackPlan(technology_ids=("java", "Spring Boot"))
     with pytest.raises(ValidationError):
         ApprovedStackPlan(
-            backend_language="java",
+            technology_ids=("java",),
             description="choose the most suitable framework",  # type: ignore[call-arg]
         )
 
-    with pytest.raises(ApprovedStackPlanError, match="Unknown framework"):
+    with pytest.raises(ApprovedStackPlanError, match="Unknown"):
         resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language="java", framework="spring"),
+            ApprovedStackPlan(technology_ids=("java", "spring")),
             resource_root=ROOT,
         )
 
 
-def test_database_model_references_load_family_definition_skills() -> None:
+def test_concrete_database_resolves_by_presence_without_any_model() -> None:
     relational = resolve_approved_stack_plan(
         ApprovedStackPlan(
-            backend_language="python",
-            primary_database_model="relational_sql",
+            technology_ids=("python", "postgresql"),
         ),
         resource_root=ROOT,
     )
-    assert relational.skill_ids == ("python", "relational-data-modeling")
+    assert relational.skill_ids == (
+        "python",
+        "relational-data-modeling",
+        "postgresql",
+    )
 
     document = resolve_approved_stack_plan(
         ApprovedStackPlan(
-            backend_language="python",
-            primary_database_model="document_oriented",
+            technology_ids=("python", "mongodb"),
         ),
         resource_root=ROOT,
     )
-    assert document.skill_ids == ("python", "document-data-modeling")
+    assert document.skill_ids == (
+        "python",
+        "document-data-modeling",
+        "mongodb",
+    )
 
-
-def test_runtime_selection_is_valid_metadata_but_never_selects_a_skill() -> None:
-    for language_id, runtime_id, language_skill in (
-        ("csharp", "dotnet", "csharp"),
-        ("python", "cpython", "python"),
-        ("javascript", "nodejs", "javascript"),
-        ("php", "php-runtime", "php"),
-    ):
-        resolved = resolve_approved_stack_plan(
-            ApprovedStackPlan(backend_language=language_id, runtime=runtime_id),
+    with pytest.raises(ApprovedStackPlanError, match="Unknown"):
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                technology_ids=("python", "missing-db")
+            ),
             resource_root=ROOT,
         )
-        assert resolved.plan.runtime == runtime_id
-        assert resolved.skill_ids == (language_skill,)
+
+
+def test_only_selectable_runtime_edge_is_valid_and_never_selects_a_skill() -> None:
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("javascript", "nodejs")),
+        resource_root=ROOT,
+    )
+    assert "nodejs" in resolved.plan.technology_ids
+    assert resolved.skill_ids == ("javascript",)
+
+    for language_id, runtime_id in (
+        ("csharp", "dotnet"),
+        ("python", "cpython"),
+        ("php", "php-runtime"),
+        ("java", "jvm"),
+    ):
+        with pytest.raises(ApprovedStackPlanError, match="Unknown"):
+            resolve_approved_stack_plan(
+                ApprovedStackPlan(technology_ids=(language_id, runtime_id)),
+                resource_root=ROOT,
+            )
 
 
 def test_frontend_only_plan_is_valid_and_empty_plan_is_rejected() -> None:
-    with pytest.raises(ValidationError, match="backend language or frontend"):
+    with pytest.raises(ValidationError):
         ApprovedStackPlan()
 
     resolved = resolve_approved_stack_plan(
         ApprovedStackPlan(
-            frontend_rendering_mode="client-rendered", frontend_technology="react"
+            technology_ids=("react",)
         ),
         resource_root=ROOT,
     )
-    assert resolved.skill_ids == ("client-rendered", "react")
+    assert resolved.skill_ids == ("react",)
 
 
 def test_runtime_and_framework_without_backend_have_specific_errors() -> None:
-    with pytest.raises(ApprovedStackPlanError, match="requires a backend language"):
+    with pytest.raises(ApprovedStackPlanError, match="requires"):
         resolve_approved_stack_plan(
             ApprovedStackPlan(
-                frontend_rendering_mode="client-rendered", runtime="nodejs"
+                technology_ids=("nodejs",)
             ),
             resource_root=ROOT,
         )
-    with pytest.raises(ApprovedStackPlanError, match="requires a backend language"):
+    with pytest.raises(ApprovedStackPlanError, match="requires"):
         resolve_approved_stack_plan(
             ApprovedStackPlan(
-                frontend_rendering_mode="client-rendered", framework="django"
+                technology_ids=("django",)
             ),
             resource_root=ROOT,
         )
 
 
-def test_server_rendered_requires_supported_backend_framework() -> None:
-    with pytest.raises(ApprovedStackPlanError, match="requires a backend framework"):
-        resolve_approved_stack_plan(
-            ApprovedStackPlan(frontend_rendering_mode="server-rendered"),
-            resource_root=ROOT,
-        )
+def test_rendering_mode_is_not_plan_context_or_selected_skill() -> None:
+    with_framework = resolve_approved_stack_plan(
+        ApprovedStackPlan(
+            technology_ids=("java", "spring-boot"),
+        ),
+        resource_root=ROOT,
+    )
+    assert with_framework.skill_ids == ("java", "spring-boot")
+
+    with pytest.raises(ValidationError):
+        ApprovedStackPlan(technology_ids=("java",), frontend_rendering_mode="ssr")  # type: ignore[call-arg]
 
 
-def test_storage_only_selection_diagnostic_names_required_components() -> None:
-    with pytest.raises(ValidationError, match="backend language or frontend"):
-        ApprovedStackPlan(primary_database_model="relational_sql")
+def test_storage_only_selection_is_valid() -> None:
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("postgresql",)), resource_root=ROOT
+    )
+    assert resolved.skill_ids == ("relational-data-modeling", "postgresql")
 
 
-def test_frontend_technology_without_rendering_mode_is_rejected() -> None:
-    with pytest.raises(ValidationError, match="requires a rendering mode"):
-        ApprovedStackPlan(backend_language="python", frontend_technology="react")
+def test_frontend_technology_without_rendering_mode_is_accepted() -> None:
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("python", "react")), resource_root=ROOT
+    )
+    assert resolved.skill_ids == ("python", "react")
 
 
 def test_hybrid_frontend_only_plan_is_valid() -> None:
     resolved = resolve_approved_stack_plan(
         ApprovedStackPlan(
-            frontend_rendering_mode="hybrid", frontend_technology="react"
+            technology_ids=("react",)
         ),
         resource_root=ROOT,
     )
-    assert resolved.skill_ids == ("hybrid", "react")
-    assert resolved.plan.backend_language is None
+    assert resolved.skill_ids == ("react",)
+    assert resolved.plan.technology_ids == ("react",)
 
 
-def test_server_rendered_rejects_no_framework_sentinel() -> None:
-    with pytest.raises(
-        ApprovedStackPlanError, match="does not support server rendering"
-    ):
-        resolve_approved_stack_plan(
+def test_parity_matrix_across_plan_shapes() -> None:
+    # Pure language: no framework, no database, no data-modeling skill.
+    assert resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("python",)), resource_root=ROOT
+    ).skill_ids == ("python",)
+
+    # Language + framework.
+    assert resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("python", "django")),
+        resource_root=ROOT,
+    ).skill_ids == ("python", "django")
+
+    # Language + frontend: frontend technology only, rendering mode adds none.
+    assert resolve_approved_stack_plan(
+        ApprovedStackPlan(
+            technology_ids=("javascript", "react"),
+        ),
+        resource_root=ROOT,
+    ).skill_ids == ("javascript", "react")
+
+    # Relational primaries enter the relational data-modeling skill before
+    # the concrete database skill (category anchor before entity anchor).
+    for database_id in ("postgresql", "sqlite", "mysql"):
+        assert resolve_approved_stack_plan(
             ApprovedStackPlan(
-                backend_language="python",
-                framework="no-framework",
-                frontend_rendering_mode="server-rendered",
+                technology_ids=("python", database_id)
+            ),
+            resource_root=ROOT,
+        ).skill_ids == ("python", "relational-data-modeling", database_id)
+
+    # Document primary enters only the document data-modeling skill.
+    assert resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("python", "mongodb")),
+        resource_root=ROOT,
+    ).skill_ids == ("python", "document-data-modeling", "mongodb")
+
+    # No primary database: no data-modeling skill at all.
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("csharp", "aspnet-core-mvc")),
+        resource_root=ROOT,
+    )
+    assert resolved.skill_ids == ("csharp", "aspnet-core-mvc")
+    assert "relational-data-modeling" not in resolved.skill_ids
+    assert "document-data-modeling" not in resolved.skill_ids
+
+    # Auxiliary-only storage (Redis): redis skill loads, no data-modeling.
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("python", "redis")),
+        resource_root=ROOT,
+    )
+    assert resolved.skill_ids == ("python", "redis")
+    assert "relational-data-modeling" not in resolved.skill_ids
+    assert "document-data-modeling" not in resolved.skill_ids
+
+    # Runtime nodejs selects no skill.
+    assert resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("javascript", "nodejs")),
+        resource_root=ROOT,
+    ).skill_ids == ("javascript",)
+
+
+def test_each_rendering_mode_selects_no_skill_by_itself() -> None:
+    for mode in ("server-rendered", "client-rendered", "hybrid"):
+        with pytest.raises(ApprovedStackPlanError, match="Unknown"):
+            resolve_approved_stack_plan(
+                ApprovedStackPlan(technology_ids=(mode,)), resource_root=ROOT
+            )
+
+        with_stack = resolve_approved_stack_plan(
+            ApprovedStackPlan(
+                technology_ids=("java", "spring-boot"),
             ),
             resource_root=ROOT,
         )
+        assert with_stack.skill_ids == ("java", "spring-boot")
+        for usage_mode_skill in (
+            "server-rendered",
+            "client-rendered",
+            "hybrid",
+            "jsp",
+            "razor",
+            "django-templates",
+            "twig",
+            "blade",
+        ):
+            assert usage_mode_skill not in with_stack.skill_ids
 
 
-def test_server_rendered_requires_explicit_true_catalog_support() -> None:
-    from harpia.catalog.models import ServerRendering
+def test_untagged_primary_database_category_selector_matches_any_primary(
+    tmp_path: Path,
+) -> None:
+    import yaml
 
-    plan = ApprovedStackPlan(
-        backend_language="java",
-        framework="spring-boot",
-        frontend_rendering_mode="server-rendered",
+    shutil.copytree(ROOT / "libraries/skills", tmp_path / "libraries/skills")
+    registry_path = tmp_path / "libraries/skills/registry.yml"
+    registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+    for entry in registry["skills"]:
+        if entry["id"] == "relational-data-modeling":
+            entry["applies_to"] = [{"category": "storage"}]
+    registry_path.write_text(
+        yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
     )
-    catalog = load_catalog(ROOT)
-    language = next(
-        item for item in catalog.technologies.backend_languages if item.id == "java"
-    )
-    framework = next(item for item in language.frameworks if item.id == "spring-boot")
-    framework.server_rendering = None
-    with pytest.raises(
-        ApprovedStackPlanError, match="does not support server rendering"
-    ):
-        resolve_approved_stack_plan(plan, catalog=catalog, resource_root=ROOT)
 
-    catalog = load_catalog(ROOT)
-    language = next(
-        item for item in catalog.technologies.backend_languages if item.id == "java"
+    resolved = resolve_approved_stack_plan(
+        ApprovedStackPlan(technology_ids=("python", "mongodb")),
+        catalog=load_catalog(ROOT),
+        resource_root=tmp_path,
     )
-    framework = next(item for item in language.frameworks if item.id == "spring-boot")
-    framework.server_rendering = ServerRendering(supported=False)
-    with pytest.raises(
-        ApprovedStackPlanError, match="does not support server rendering"
-    ):
-        resolve_approved_stack_plan(plan, catalog=catalog, resource_root=ROOT)
+
+    # Category-anchor matches follow registry order (document-data-modeling
+    # is registered before relational-data-modeling).
+    assert resolved.skill_ids == (
+        "python",
+        "document-data-modeling",
+        "relational-data-modeling",
+        "mongodb",
+    )

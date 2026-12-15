@@ -22,7 +22,7 @@ def test_sequential_executor_renders_catalog_and_structured_prior_answers() -> N
     result = SequentialExecutor(
         load_catalog(),
         DecisionService(fake),
-        ContextualSelections("python", "relational_sql"),
+        ContextualSelections("python"),
     ).run("a private project description")
     assert result.answers
     import json
@@ -47,10 +47,7 @@ def test_sequential_executor_renders_catalog_and_structured_prior_answers() -> N
         if call["question"]
         == "Which backend framework candidates fit the selected language?"
     )
-    assert {item["id"] for item in framework_call["options"]} >= {
-        "django",
-        "no-framework",
-    }
+    assert {item["id"] for item in framework_call["options"]} == {"django"}
     assert all(
         "question_id" in entry
         for call in fake.calls

@@ -228,6 +228,19 @@ def test_symlink_to_regular_marker_is_followed(tmp_path: Path) -> None:
     assert resolved.identity.instance_id == "inst_cccccccccccccccccccccccccccccccc"
 
 
+def test_no_follow_resolution_rejects_symlinked_metadata_parent(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    external = tmp_path / "external"
+    _write_project(external)
+    (root / ".harpia").symlink_to(external / ".harpia", target_is_directory=True)
+
+    with pytest.raises(LocalInstanceInvalidError):
+        resolve_local_instance(root, no_follow_metadata=True)
+
+
 def test_schema_version_1_metadata_is_invalid(tmp_path: Path) -> None:
     root = tmp_path / "project"
     marker = root / ".harpia" / "project.yml"

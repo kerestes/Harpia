@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from fastmcp import FastMCP
@@ -27,8 +29,13 @@ from harpia.decider import runtime
 from harpia.decider.factory import DecisionUnavailableError
 from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
-from harpia.engine.requests import CompatibilityCategory, ListStackCatalogRequest
+from harpia.engine.requests import (
+    COMPATIBILITY_CATEGORIES,
+    CompatibilityCategory,
+    ListStackCatalogRequest,
+)
 from harpia.engine.use_cases.create_worktree import WorktreeError
+from harpia.engine.use_cases.implement_stack import MissingEffectiveRecipientError
 from harpia.engine.use_cases.promote_task import PromoteTaskError
 from harpia.engine.use_cases.resolve_reviewer_models import (
     ReviewerModelResolutionError,
@@ -38,12 +45,15 @@ from harpia.engine.use_cases.review_findings import ParticipantSubmissionError
 from harpia.engine.use_cases.search_past_tasks import SearchPastTasksError
 from harpia.engine.use_cases.sign_task import SignTaskError
 from harpia.logging import log_process_start
+from harpia.skills.planning import StackDependencyError
 
 from .contracts import (
+    BindSkillsInput,
     CheckStackCompatibilityInput,
     CreateWorktreeInput,
     DecideStackInput,
     ImplementStackInput,
+    ListSkillsInput,
     LoadSkillInput,
     PromoteTaskInput,
     ResolveReviewerModelsInput,
@@ -56,10 +66,12 @@ from .contracts import (
 )
 from .translator import (
     ParticipantFindingValidationError,
+    bind_skills_payload,
     compatibility_result_payload,
     create_worktree_payload,
     gate_selection_payload,
     implement_stack_payload,
+    list_skills_payload,
     list_stack_catalog_payload,
     load_skill_payload,
     promote_task_payload,
@@ -70,9 +82,11 @@ from .translator import (
     search_past_tasks_payload,
     search_skills_payload,
     task_signature_payload,
+    to_bind_skills_request,
     to_check_stack_compatibility_request,
     to_create_worktree_request,
     to_implement_stack_request,
+    to_list_skills_request,
     to_load_skill_request,
     to_promote_task_request,
     to_request,
@@ -116,6 +130,8 @@ class _ValidationErrorBoundary(Middleware):
             "search_past_tasks",
             "search_skills",
             "load_skill",
+            "list_skills",
+            "bind_skills",
         }:
             name = "MCP tool"
         _log_tool_event(logging.INFO, "started", name)
@@ -124,10 +140,23 @@ class _ValidationErrorBoundary(Middleware):
         except FastMCPValidationError:
             _log_tool_event(logging.WARNING, "failed", name)
             if name == "check_stack_compatibility":
-                raise ToolError(
-                    "Invalid check_stack_compatibility arguments: category must be "
-                    "one of language, framework, database, auxiliary_store"
-                ) from None
+                arguments = getattr(
+                    getattr(context, "message", None), "arguments", None
+                )
+                category_concern = False
+                if isinstance(arguments, Mapping):
+                    category = arguments.get("category")
+                    category_concern = (
+                        not isinstance(category, str)
+                        or category not in COMPATIBILITY_CATEGORIES
+                    )
+                if category_concern:
+                    raise ToolError(
+                        "Invalid check_stack_compatibility arguments: category must be "
+                        "one of language, framework, storage, "
+                        "frontend_technology"
+                    ) from None
+                raise ToolError("Invalid check_stack_compatibility arguments") from None
             if name == "MCP tool":
                 raise ToolError("Invalid MCP tool arguments") from None
             raise ToolError(f"Invalid {name} arguments") from None
@@ -175,6 +204,182 @@ _LOAD_SKILL_OUTPUT_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+_LIST_SKILLS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "skills": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "description": {"type": "string"},
+                    "classification": {
+                        "type": "string",
+                        "enum": ["identity", "definition", "contextual"],
+                    },
+                    "activations": {"type": "array", "items": {"type": "string"}},
+                    "compatible_roles": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "applicability": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "entity": {"type": "string"},
+                                "category": {"type": "string"},
+                                "data_category": {"type": "string"},
+                            },
+                            "additionalProperties": False,
+                        },
+                    },
+                    "dependencies": {"type": "array", "items": {"type": "string"}},
+                    "conflicts": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "classification",
+                    "activations",
+                    "compatible_roles",
+                    "applicability",
+                    "dependencies",
+                    "conflicts",
+                ],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["skills"],
+    "additionalProperties": False,
+}
+
+_BIND_SKILLS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "agent_id": {"type": "string"},
+        "skill_ids": {"type": "array", "items": {"type": "string"}},
+        "created_files": {"type": "array", "items": {"type": "string"}},
+        "preserved_files": {"type": "array", "items": {"type": "string"}},
+        "restart_harness": {"type": "boolean"},
+        "next_agent": {"type": "string", "enum": ["architect"]},
+        "handoff": {"type": "string"},
+        "family_id": {"type": ["string", "null"]},
+        "instance_id": {"type": ["string", "null"]},
+        "resolved_root": {"type": ["string", "null"]},
+    },
+    "required": [
+        "agent_id",
+        "skill_ids",
+        "created_files",
+        "preserved_files",
+        "restart_harness",
+        "next_agent",
+        "handoff",
+        "family_id",
+        "instance_id",
+        "resolved_root",
+    ],
+    "additionalProperties": False,
+}
+
+
+_PROPOSAL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "label": {"type": "string"},
+        "score": {"type": ["number", "null"]},
+    },
+    "required": ["id", "label", "score"],
+    "additionalProperties": False,
+}
+_DECISION_PROPERTIES: dict[str, Any] = {
+    "model": {"type": "string"},
+    "probabilities": {"type": "object", "additionalProperties": {"type": "number"}},
+    "duration": {"type": ["number", "null"]},
+    "confidence": {"type": ["number", "null"]},
+    "legend": {"type": ["object", "null"], "additionalProperties": {"type": "string"}},
+    "total_duration": {"type": ["number", "null"]},
+    "eval_duration": {"type": ["number", "null"]},
+    "prompt_tokens": {"type": ["integer", "null"]},
+    "output_tokens": {"type": ["integer", "null"]},
+}
+_DECISION_SCHEMA: dict[str, Any] = {
+    "oneOf": [
+        {
+            "type": "object",
+            "properties": {**_DECISION_PROPERTIES, field: {"type": kind}},
+            "required": [*_DECISION_PROPERTIES, field],
+            "additionalProperties": False,
+        }
+        for field, kind in (
+            ("choice", "string"),
+            ("score", "number"),
+            ("noul", "number"),
+        )
+    ]
+}
+_STACK_DECISION_PROPERTIES: dict[str, Any] = {
+    **{
+        name: {"type": "array", "items": _PROPOSAL_SCHEMA}
+        for name in (
+            "backend_languages",
+            "backend_frameworks",
+            "frontend_technologies",
+            "storage_technologies",
+        )
+    },
+    "evidence": {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "question_id": {"type": "string"},
+                "decision": _DECISION_SCHEMA,
+                "candidate_id": {"type": ["string", "null"]},
+            },
+            "required": ["question_id", "decision", "candidate_id"],
+            "additionalProperties": False,
+        },
+    },
+    **{
+        name: {"type": "array", "items": {"type": "string"}}
+        for name in ("missing_information", "next_questions")
+    },
+}
+_STACK_DECISION_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": _STACK_DECISION_PROPERTIES,
+    "required": list(_STACK_DECISION_PROPERTIES),
+    "additionalProperties": False,
+}
+_STACK_IMPLEMENT_PROPERTIES: dict[str, Any] = {
+    **{
+        name: {"type": "array", "items": {"type": "string"}}
+        for name in ("agents", "skills", "created_files", "preserved_files")
+    },
+    **{
+        name: {"type": ["string", "null"]}
+        for name in (
+            "family_id",
+            "instance_id",
+            "resolved_root",
+            "coordination",
+            "coordination_diagnostic",
+        )
+    },
+}
+_STACK_IMPLEMENT_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": _STACK_IMPLEMENT_PROPERTIES,
+    "required": list(_STACK_IMPLEMENT_PROPERTIES),
+    "additionalProperties": False,
+}
 
 _LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -197,15 +402,15 @@ _LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
                 for category in (
                     "language",
                     "framework",
-                    "database",
-                    "auxiliary_store",
+                    "storage",
+                    "frontend_technology",
                 )
             },
             "required": [
                 "language",
                 "framework",
-                "database",
-                "auxiliary_store",
+                "storage",
+                "frontend_technology",
             ],
             "additionalProperties": False,
         }
@@ -219,7 +424,12 @@ _CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "category": {
             "type": "string",
-            "enum": ["language", "framework", "database", "auxiliary_store"],
+            "enum": [
+                "language",
+                "framework",
+                "storage",
+                "frontend_technology",
+            ],
         },
         "name": {"type": "string"},
         "supported": {"type": "boolean"},
@@ -741,7 +951,7 @@ def harpia_status() -> dict[str, str]:
     return get_status()
 
 
-@mcp.tool()
+@mcp.tool(output_schema=_STACK_DECISION_OUTPUT_SCHEMA)
 def decide_stack(description: str) -> dict[str, Any]:
     """Project-independent: propose technologies from a description only.
 
@@ -819,17 +1029,11 @@ def check_stack_compatibility(
         raise ToolError("Unable to present the technology support result") from None
 
 
-@mcp.tool()
+@mcp.tool(output_schema=_STACK_IMPLEMENT_OUTPUT_SCHEMA)
 def implement_stack(
     directory: str,
-    backend_language: str | None = None,
-    runtime: str | None = None,
-    framework: str | None = None,
-    frontend_rendering_mode: str | None = None,
-    frontend_technology: str | None = None,
-    primary_database_model: str | None = None,
-    primary_database: str | None = None,
-    auxiliary_store: str | None = None,
+    technology_ids: list[str],
+    component_agent_ids: list[str],
 ) -> dict[str, Any]:
     """Instance-bound: materialize agents/skills for the exact local instance.
 
@@ -843,20 +1047,42 @@ def implement_stack(
         request = to_implement_stack_request(
             ImplementStackInput(
                 directory,
-                backend_language,
-                runtime,
-                framework,
-                frontend_rendering_mode,
-                frontend_technology,
-                primary_database_model,
-                primary_database,
-                auxiliary_store,
+                technology_ids,
+                component_agent_ids,
             )
         )
     except (TypeError, ValueError):
         raise ToolError("Invalid implement_stack arguments") from None
     try:
         return implement_stack_payload(dispatcher.dispatch(request))
+    except StackDependencyError as exc:
+        identifiers = (exc.identifier, *exc.alternatives)
+        if (
+            exc.kind in ("framework", "runtime")
+            and exc.identifier in request.plan.technology_ids
+            and len(exc.alternatives) > 0
+            and all(
+                isinstance(item, str)
+                and re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", item)
+                for item in identifiers
+            )
+        ):
+            raise ToolError(
+                f"Unable to implement the supplied stack: selected {exc.kind} "
+                f"{exc.identifier} requires a selected language; "
+                f"available alternatives: {', '.join(exc.alternatives)}"
+            ) from None
+        raise ToolError("Unable to implement the supplied stack") from None
+    except MissingEffectiveRecipientError as exc:
+        if (
+            isinstance(exc.skill_id, str)
+            and len(exc.skill_id) <= 64
+            and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", exc.skill_id)
+        ):
+            raise ToolError(
+                f"Skill {exc.skill_id} has no selected stack recipient"
+            ) from None
+        raise ToolError("Unable to implement the supplied stack") from None
     except ValueError:
         raise ToolError("Unable to implement the supplied stack") from None
     except Exception:
@@ -1247,3 +1473,35 @@ def load_skill(skill_id: str) -> dict[str, Any]:
         raise ToolError("Unable to load contextual skill") from None
     except Exception:
         raise ToolError("Contextual skill loading is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_LIST_SKILLS_OUTPUT_SCHEMA)
+def list_skills() -> dict[str, Any]:
+    """List all canonical skill metadata without loading skill bodies."""
+    try:
+        request = to_list_skills_request(ListSkillsInput())
+    except (TypeError, ValueError):
+        raise ToolError("Invalid list_skills arguments") from None
+    try:
+        return list_skills_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to list skills") from None
+    except Exception:
+        raise ToolError("Skill listing is temporarily unavailable") from None
+
+
+@mcp.tool(output_schema=_BIND_SKILLS_OUTPUT_SCHEMA)
+def bind_skills(directory: str, agent_id: str, skill_ids: list[str]) -> dict[str, Any]:
+    """Bind confirmed project skills and materialize the second phase."""
+    try:
+        request = to_bind_skills_request(
+            BindSkillsInput(directory, agent_id, skill_ids)
+        )
+    except (TypeError, ValueError):
+        raise ToolError("Invalid bind_skills arguments") from None
+    try:
+        return bind_skills_payload(dispatcher.dispatch(request))
+    except ValueError:
+        raise ToolError("Unable to bind skills") from None
+    except Exception:
+        raise ToolError("Skill binding is temporarily unavailable") from None

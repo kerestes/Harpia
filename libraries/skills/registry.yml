@@ -1,10 +1,11 @@
-schema_version: 1
+schema_version: 2
 skills:
 - id: software-architecture
   source: software-architecture/SKILL.md
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -13,6 +14,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -21,6 +23,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -29,6 +32,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -37,6 +41,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -45,6 +50,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -53,6 +59,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -61,6 +68,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -69,6 +77,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -77,6 +86,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -85,6 +95,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -94,6 +105,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -103,6 +115,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -112,6 +125,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -120,6 +134,7 @@ skills:
   classification: definition
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -129,6 +144,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -137,14 +153,19 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: document-data-modeling
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: document-data-modeling/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - category: storage
+    data_category: document
   references: []
   dependencies: []
   conflicts: []
@@ -154,6 +175,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -163,6 +185,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -172,6 +195,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -181,6 +205,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -190,6 +215,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -199,6 +225,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -208,14 +235,19 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: relational-data-modeling
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: relational-data-modeling/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - category: storage
+    data_category: relational
   references: []
   dependencies: []
   conflicts: []
@@ -225,6 +257,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -234,6 +267,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -244,6 +278,7 @@ skills:
   - task
   compatible_roles:
   - backend-developer
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -254,6 +289,7 @@ skills:
   - task
   compatible_roles:
   - backend-developer
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -264,6 +300,7 @@ skills:
   - task
   compatible_roles:
   - backend-developer
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -272,6 +309,7 @@ skills:
   classification: definition
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -280,6 +318,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -288,6 +327,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -296,6 +336,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -305,6 +346,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -314,6 +356,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -328,6 +371,7 @@ skills:
   - screen-design-reviewer
   - reviewer
   - reviewer-2
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -337,6 +381,7 @@ skills:
   activations:
   - role
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -346,6 +391,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -355,6 +401,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -364,6 +411,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -372,6 +420,7 @@ skills:
   classification: identity
   activations:
   - role
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -381,6 +430,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -390,6 +440,7 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -399,6 +450,7 @@ skills:
   activations:
   - role
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -408,6 +460,7 @@ skills:
   activations:
   - verification
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -417,22 +470,29 @@ skills:
   activations:
   - task
   compatible_roles: []
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: java
+  stack_recipients: [backend-developer]
   source: java/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: java
   references: []
   dependencies: []
   conflicts: []
 - id: spring-boot
+  stack_recipients: [backend-developer]
   source: spring-boot/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: spring-boot
   references: []
   dependencies: []
   conflicts: []
@@ -441,22 +501,29 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: csharp
+  stack_recipients: [backend-developer]
   source: csharp/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: csharp
   references: []
   dependencies: []
   conflicts: []
 - id: aspnet-core-mvc
+  stack_recipients: [backend-developer, frontend-developer]
   source: aspnet-core-mvc/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: aspnet-core-mvc
   references: []
   dependencies: []
   conflicts: []
@@ -465,22 +532,29 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: python
+  stack_recipients: [backend-developer]
   source: python/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: python
   references: []
   dependencies: []
   conflicts: []
 - id: django
+  stack_recipients: [backend-developer]
   source: django/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: django
   references: []
   dependencies: []
   conflicts: []
@@ -489,38 +563,51 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: javascript
+  stack_recipients: [backend-developer, frontend-developer]
   source: javascript/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: javascript
   references: []
   dependencies: []
   conflicts: []
 - id: express
+  stack_recipients: [backend-developer]
   source: express/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: express
   references: []
   dependencies: []
   conflicts: []
 - id: php
+  stack_recipients: [backend-developer]
   source: php/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: php
   references: []
   dependencies: []
   conflicts: []
 - id: symfony
+  stack_recipients: [backend-developer]
   source: symfony/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: symfony
   references: []
   dependencies: []
   conflicts: []
@@ -529,14 +616,18 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: laravel
+  stack_recipients: [backend-developer]
   source: laravel/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: laravel
   references: []
   dependencies: []
   conflicts: []
@@ -545,6 +636,7 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -553,6 +645,7 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -561,6 +654,7 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
@@ -569,70 +663,95 @@ skills:
   classification: definition
   activations:
   - approved-plan
+  applies_to: []
   references: []
   dependencies: []
   conflicts: []
 - id: vanilla-web
+  stack_recipients: [frontend-developer]
   source: vanilla-web/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: vanilla-web
   references: []
   dependencies: []
   conflicts: []
 - id: react
+  stack_recipients: [frontend-developer]
   source: react/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: react
   references: []
   dependencies: []
   conflicts: []
 - id: nextjs
+  stack_recipients: [frontend-developer, backend-developer]
   source: nextjs/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: nextjs
   references: []
   dependencies: []
   conflicts: []
 - id: postgresql
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: postgresql/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: postgresql
   references: []
   dependencies: []
   conflicts: []
 - id: sqlite
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: sqlite/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: sqlite
   references: []
   dependencies: []
   conflicts: []
 - id: mongodb
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: mongodb/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: mongodb
   references: []
   dependencies: []
   conflicts: []
 - id: mysql
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: mysql/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: mysql
   references: []
   dependencies: []
   conflicts: []
 - id: redis
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: redis/SKILL.md
   classification: definition
   activations:
   - approved-plan
+  applies_to:
+  - entity: redis
   references: []
   dependencies: []
   conflicts: []

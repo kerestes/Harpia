@@ -72,7 +72,50 @@ async def test_check_stack_compatibility_rejects_malformed_schema_without_echoin
             )
     message = str(error.value)
     assert message.startswith("Invalid check_stack_compatibility arguments")
+    assert "category must be one of" not in message
     assert "12345" not in message
+
+
+@pytest.mark.asyncio
+async def test_check_missing_name_is_generic_no_category_attribution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[object] = []
+    monkeypatch.setattr(
+        server.dispatcher, "dispatch", lambda request: seen.append(request)
+    )
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool(
+                "check_stack_compatibility", {"category": "language"}
+            )
+    assert str(error.value) == "Invalid check_stack_compatibility arguments"
+    assert "category must be one of" not in str(error.value)
+    assert seen == []
+
+
+@pytest.mark.asyncio
+async def test_check_extra_arg_is_generic_no_category_attribution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[object] = []
+    monkeypatch.setattr(
+        server.dispatcher, "dispatch", lambda request: seen.append(request)
+    )
+    async with Client(server.mcp) as client:
+        with pytest.raises(Exception) as error:
+            await client.call_tool(
+                "check_stack_compatibility",
+                {
+                    "category": "language",
+                    "name": "python",
+                    "bogus": "EXTRA_SECRET_123",
+                },
+            )
+    assert str(error.value) == "Invalid check_stack_compatibility arguments"
+    assert "category must be one of" not in str(error.value)
+    assert "EXTRA_SECRET_123" not in str(error.value)
+    assert seen == []
 
 
 @pytest.mark.asyncio
@@ -98,7 +141,8 @@ async def test_check_stack_compatibility_sanitizes_dispatch_failures(
 async def test_invalid_category_diagnostic_is_safe_and_lists_allowed_values() -> None:
     async with Client(server.mcp) as client:
         with pytest.raises(
-            Exception, match="language, framework, database, auxiliary_store"
+            Exception,
+            match="language, framework, storage, frontend_technology",
         ) as error:
             await client.call_tool(
                 "check_stack_compatibility",
@@ -125,7 +169,12 @@ async def test_check_stack_compatibility_publishes_closed_output_schema() -> Non
     properties = schema["properties"]
     assert properties["category"] == {
         "type": "string",
-        "enum": ["language", "framework", "database", "auxiliary_store"],
+        "enum": [
+            "language",
+            "framework",
+            "storage",
+            "frontend_technology",
+        ],
     }
     assert properties["name"] == {"type": "string"}
     assert properties["supported"] == {"type": "boolean"}

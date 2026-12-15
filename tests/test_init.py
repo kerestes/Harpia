@@ -603,9 +603,8 @@ def test_coordination_write_failure_is_pending_without_rollback(
     original_replace = Path.replace
 
     def failing_replace(self: Path, target_path: Path) -> Path:
-        if (
-            self.parent == isolated_coordination_index.parent
-            and self.name.startswith(".")
+        if self.parent == isolated_coordination_index.parent and self.name.startswith(
+            "."
         ):
             raise OSError("injected coordination replace failure")
         return original_replace(self, target_path)
@@ -980,7 +979,11 @@ def test_init_inventory_survives_later_stack_implementation(
     assert initial_agent in {item.agent_id for item in before.agent_inventory}
 
     implement_stack(
-        ImplementStackRequest(target, ApprovedStackPlan(backend_language="python"))
+        ImplementStackRequest(
+            target,
+            ApprovedStackPlan(technology_ids=("python",)),
+            ("backend-developer",),
+        )
     )
 
     after = load_project_config(target / ".harpia/project.yml")
@@ -990,7 +993,8 @@ def test_init_inventory_survives_later_stack_implementation(
         item for item in before.agent_inventory if item.agent_id == initial_agent
     )
     assert "backend-developer" in inventory
-    assert "python" in inventory["reviewer"].required_skill_ids
+    assert "python" in inventory["backend-developer"].required_skill_ids
+    assert "python" not in inventory["reviewer"].required_skill_ids
 
 
 def test_init_derives_instance_when_known_family_confirmed(
@@ -1009,9 +1013,7 @@ def test_init_derives_instance_when_known_family_confirmed(
     result = initialize_project(request(tmp_path, second, interaction))
 
     assert interaction.events[1] == "derived-confirmation"
-    assert interaction.derived_questions == [
-        ("demo", str(first.resolve()), 1)
-    ]
+    assert interaction.derived_questions == [("demo", str(first.resolve()), 1)]
     identity = result.project.identity
     assert identity.family_id == first_identity.family_id
     assert identity.instance_id != first_identity.instance_id
@@ -1032,9 +1034,7 @@ def test_init_derives_instance_when_known_family_confirmed(
         identity.instance_id,
     }
     derived_entry = next(
-        entry
-        for entry in family.instances
-        if entry.instance_id == identity.instance_id
+        entry for entry in family.instances if entry.instance_id == identity.instance_id
     )
     assert derived_entry.derived_from_instance_id == first_identity.instance_id
     assert derived_entry.created_at == identity.created_at

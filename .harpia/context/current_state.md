@@ -465,25 +465,111 @@ materialization path are implemented separately from initialization.
   an accepted imprecise planner label). Unsupported policy restrictions are explicit
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
-- `libraries/skills/registry.yml` is a strict schema-version-1 allowlist for 75
-  portable `SKILL.md` resources. The loader supports repository and installed
-  roots and validates metadata, classifications, activation boundaries,
-  relationships, and registered source paths. Agent role bindings, explicit
-  approved catalog plans, typed task/invocation selections, and typed
+- `libraries/skills/registry.yml` is a strict schema-version-2 allowlist
+  (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 75
+  portable skill packages (46 definition, 15 identity, 14 contextual; the
+  prior classifications and activations are unchanged). Every entry carries
+  an explicit, mandatory `applies_to`: 19 skills declare a concrete `entity`
+  selector for a catalog technology, `relational-data-modeling` and
+  `document-data-modeling` declare `category: storage` with the
+  matching `data_category` tag (`relational` / `document`), and the other
+  54 entries declare `[]` (not stack-derived, distinct from agent
+  bindability), including the rendering-mode skills (`server-rendered`,
+  `client-rendered`, `hybrid`) and renderer template skills (`jsp`, `razor`,
+  `django-templates`, `twig`, `blade`). A selector sets exactly one of
+  `entity` / `category`; `data_category` is allowed only with
+  `category: storage`, and an untagged category selector matches
+  any entity of that category. `SKILL.md` frontmatter remains name/
+  description only. Provenance (`source` + `license` + `adaptation_note`,
+  all-or-nothing) is present on 0 of 75 production entries. Each skill is a
+  package: one `SKILL.md` body plus an optional contained `references/`
+  directory (no production package ships `references/` files today); the
+  loader derives the package root from the registered source, enumerates
+  reference files deterministically (regular files only; symlink escapes
+  and non-regular entries rejected), and single-file packages load
+  unchanged. `SkillLoader.list_all_metadata()` returns an internal
+  body-free `SkillSummary` projection (id, name, description,
+  classification, activations, compatible_roles, applicability,
+  dependencies, conflicts). The project-independent `list_skills` MCP
+  operation exposes that projection without bodies. The exact-instance-bound
+  `bind_skills` operation accepts explicit non-identity definition or
+  contextual skill IDs for one target agent, persists `skill_bindings` in
+  `.harpia/project.yml`, updates the derived `agent_inventory`, and
+  materializes the target agent and selected skill packages through the
+  bounded writer. `applies_to` and `compatible_roles` are discovery metadata
+  rather than binding rejection rules; dependency and conflict validation
+  remains in the typed composition boundary. The receipt requires a harness
+  restart and selection of `architect`. The project config has an explicit
+  `skill_binding_completed` marker, validates that the marker agrees with the
+  presence of bindings, preserves an identical retry, rejects divergent
+  reconfiguration, and rejects a later `implement_stack` in the sequential
+  `implement_stack` -> `bind_skills` lifecycle. Phase two retains the
+  existing inventory's approved-stack skill IDs for the target agent. The
+  composition layer orders role, approved-stack, bound, contextual, and
+  verification groups without changing permission plans.
+  Corrected binding safety (CORR-002): the planner/adopter ownership
+  baseline (`_binding_baseline_file` in `agents/materialization.py`) is
+  rendered with the dedicated planner/adopter materializers, matching the
+  renderers `harpia init` uses, while other agents keep the stack-agent
+  baseline; a pristine renderer-produced target binds successfully and a
+  modified one fails closed before writes. Existing native targets are read
+  through descriptor-relative no-follow traversal
+  (`_read_native_regular_bytes`, final open with `O_NOFOLLOW|O_NONBLOCK`,
+  `fstat`/`samestat` regular-file check before any read), and the planned
+  replacement carries the verified baseline as `expected_bytes` to the
+  bounded writer's write-boundary check. Binding resolves the exact instance
+  first with `no_follow_metadata=True`; project metadata is read
+  descriptor-relatively without following symlinks, and the same semantic
+  snapshot bytes (`LocalInstance.metadata_bytes`) are the `expected_bytes`
+  for the single combined native-plus-config bounded transaction. The
+  receipt no longer reports the rewritten `project.yml` as preserved:
+  `created_files` lists only creations and `preserved_files` only unchanged
+  paths. The engine's different-target refusal after completion reports the
+  one-time-binding rule, and the composition evidence asserts observable
+  phase-group ordering rather than a function signature.
+  The operator explicitly retained the sequential lifecycle and accepted
+  lock/journal work and power-loss/process-kill durable recovery as out of
+  scope for the current correction; ordinary bounded-writer rollback remains
+  available for caught write failures, and the expected-byte check is a
+  pre-replacement comparison, not a serialized atomic compare-and-swap
+  against uncoordinated writers. Accepted CORR-002 residuals remain (see
+  Accepted residual risks): two sibling opens still lack `O_NONBLOCK` for
+  the swap-in special-file interleaving, the MCP adapter collapses engine
+  diagnostics to one generic message, repository init evidence exercises the
+  dedicated renderers rather than `initialize_project`, a native-target
+  write conflict is misreported as a config failure, and rewritten paths
+  appear in neither receipt array.
+  The loader supports repository and installed roots and validates metadata,
+  classifications, activation boundaries, relationships, applicability
+  structure, and registered source paths. Agent role bindings, explicit
+  approved catalog plans, typed project-bound, task/invocation, and typed
   verification selections compose deterministically as role, approved-plan,
-  contextual, and trailing verification groups without changing permission
-  plans. `fastmcp-development` is task-activated with no restricted
-  compatible-role list and remains
-  explicitly selected rather than automatically bound to an agent.
-- Approved catalog plans resolve only explicit canonical technology IDs;
-  relational and document data-model entries reference their family modeling
-  skills, while selection sentinels remain non-skill selections. Runtime
-  descriptors remain catalog metadata but do not select skills. Direct skill
+  bound, contextual, and trailing verification groups without changing
+  permission plans. `fastmcp-development` is task-activated with no
+  restricted compatible-role list and remains explicitly selected rather than
+  automatically bound to an agent.
+- Approved plans contain a nonempty ordered tuple of canonical `technology_ids`,
+  including multiple storage technologies. Frameworks and runtimes require a
+  selected graph-related language; no language is selected automatically.
+  Skill selectors are cross-validated against the catalog and resolve in
+  selection order, with storage category selectors before entity selectors
+  and duplicate skills omitted. Rendering and renderer skills remain explicit
+  usage-mode bindings; the `nodejs` runtime itself selects no skill.
+  `implement_stack` takes explicit component agent IDs alongside canonical
+  base agents. Each automatically selected skill must declare registered
+  recipients and intersect the selected agents, or the operation fails before
+  project or coordination writes. Explicit `bind_skills` remains independent.
+  MCP exposes sanitized graph-declared language alternatives for dependency
+  failures when every identifier passes its canonical check; a loadable
+  synthetic catalog mixing canonical and noncanonical alternatives can suppress
+  all alternatives, an unresolved Low finding. Direct skill
   materialization supports OpenCode, Codex, and Claude Code destinations,
-  preserves existing targets, and applies new files through the bounded writer.
-  The materializer rechecks caller-provided source provenance, canonical root
-  containment, regular-file status, and symlink state immediately before a
-  read, but does not provide independent provenance authentication or an atomic
+  copies whole packages (`SKILL.md` plus contained `references/` files)
+  through the bounded writer, and preserves each existing target file
+  independently. The materializer rechecks caller-provided source
+  provenance, canonical root containment, regular-file status, and
+  symlink state for every package file immediately before reading, but
+  does not provide independent provenance authentication or an atomic
   descriptor-relative read guarantee (see accepted residual risks).
 - Project initialization uses typed CLI-to-engine request dispatch. Its local
   `ProjectPolicy` is semantic and repository-specific: it groups filesystem and
@@ -622,21 +708,61 @@ materialization path are implemented separately from initialization.
   remains the bounded file-application boundary. Accepted documentation and
   consolidation residuals for this boundary are recorded in `decisions.md` and
   the active task; they are not runtime behavior changes.
-- The declarative catalog at `catalog/stacks/` is versioned YAML validated by strict typed models and cross-resource reference checks. It includes backend/frontend choices, explicit `no-primary-database` and `no-auxiliary-store` sentinels, and contextual question sources.
-- `list_stack_catalog` is a no-argument MCP catalog projection with exactly the
-  `language`, `framework`, `database`, and `auxiliary_store` categories; each
-  entry exposes only string `id` and `label` fields. Its explicit output schema
+- The declarative catalog at `catalog/stacks/` is schema-version-2 flat YAML
+  validated by strict typed models and cross-resource reference checks. In
+  this working tree, `technologies.yml` carries 20 shallow entities
+  (`id`, `category`, `label`, `aliases`, plus
+  `data_category` only on `storage`: 5 languages, 6 frameworks,
+  the selectable `nodejs` runtime, 3 frontend technologies and 5 storage
+  technologies including `redis`) and 7 relations (6 `implemented_under`
+  framework→language edges — one canonical `spring-boot` entity — and one
+  `runs_on` `javascript -> nodejs` edge). There are no sentinel, data-model,
+  substrate-runtime, rendering-mode, `supported_roles`, or `server_rendering`
+  entities/fields, and no `skill_references` (the canonical
+  technology-to-skill link is the skill-side `applies_to` in the skills
+  registry). `questions.yml` (schema version 2, file order governs) has
+  no `primary_database_model` or rendering-mode question, and
+  closed category-based `options_source` values. The loader fails closed on
+  duplicate entity IDs, alias-hygiene violations, unknown or wrong-category
+  relation endpoints, duplicate relation triples, frameworks with zero
+  `implemented_under` relations, runtimes with zero incoming `runs_on`
+  relations, unknown/empty question options sources, and questions setting
+  both `options_source` and `choices`. Both catalog roots require the
+  exact integer `schema_version` `2` (`2.0`, `"2"`, and `true` are
+  rejected). It builds loader-private adjacency during validation (no
+  public graph type) and exposes only `entities_by_category` and
+  outgoing/incoming entity helpers; those helpers rebuild the adjacency
+  per call and fail closed with `CatalogValidationError` on an unknown
+  relation endpoint (as on a hand-built/unvalidated catalog) instead of
+  yielding partial neighbors. Category constants live once in
+  `catalog/models.py`; `engine/requests.py` imports/re-exports the
+  four-value public facade. The dead `ENTITY_CATEGORIES`,
+  `RELATION_TYPES`, `TechnologyCategory`, and
+  `TechnologySupportCategory` aliases and the loader's
+  `COMPATIBILITY_CATEGORIES` re-export are deleted; the canonical
+  `CompatibilityCategory`/`COMPATIBILITY_CATEGORIES` remain.
+- `list_stack_catalog` is a no-argument MCP catalog projection with exactly
+  four facade categories `language`, `framework`, `storage`, and
+  `frontend_technology`. Each entry exposes only string `id`
+  and `label` fields, in entity file order. Its explicit output schema
   and the `check_stack_compatibility` output schema are closed at every object
   level, including the compatibility result's nullable fields and string-array
   `available_ids`.
 - `check_stack_compatibility` is a read-only, project-independent lookup for one
-  non-blank name in exactly `language`, `framework`, `database`, or
-  `auxiliary_store`. Catalog IDs and curated aliases are matched case-insensitively
+  non-blank name in exactly `language`, `framework`, `storage`, or
+  `frontend_technology`. Catalog IDs and curated aliases are matched case-insensitively
   after punctuation and spacing are removed; unknown or ambiguous names return a
-  deterministic unsupported result. Language resolution accepts the JavaScript
-  language and its Node.js runtime aliases (`javascript`, `node`, `nodejs`,
-  `NodeJs`, and `node.js`) with canonical ID `javascript`; `redis` is supported in
-  the auxiliary-store category. The lookup does not inspect project identity,
+  deterministic unsupported result. Language resolution also matches the
+  ID/aliases of runtimes reachable via `runs_on`, so Node aliases (`node`,
+  `nodejs`, `NodeJs`, `node.js`) resolve to canonical ID `javascript`;
+  substrate names (`jvm`, `java virtual machine`, `dotnet`, `cpython`,
+  `php-runtime`, `php interpreter`), sentinel names, and rendering-mode
+  names in `frontend_technology` are unsupported. `redis` is supported in
+  the storage category. The MCP validation middleware applies
+  its category-enumerating message for `check_stack_compatibility` only
+  when the failure concerns `category`; a missing/wrongly-typed `name`
+  or unexpected arguments receive the generic sanitized message with no
+  category attribution and no echoed values. The lookup does not inspect project identity,
   policy, versions, or complete technology combinations.
 - System One decision support uses the configured provider's endpoint/model/
   timeout values, typed `choice`/`score`/`noul` responses, and a sequential
@@ -656,10 +782,16 @@ materialization path are implemented separately from initialization.
   requests and 30 seconds for Jev requests, with a 5-second connection timeout.
 - `decide_stack` is a read-only, project-independent engine use case and MCP
   tool accepting only `description` — no `directory`, local instance,
-  registration, or registry check. It evaluates independent catalog-backed
-  proposals with nested language/framework and data-model/database branches,
-  preserves unresolved information, performs no writes, and its typed result
-  and MCP payload carry no project origin/instance.
+  registration, or registry check. Over the graph it scores languages by
+  category, frameworks via the incoming `implemented_under` edges of each
+  scored language, frontend technologies by category, and storage
+  technologies by scoring. Its typed
+  result fields are `backend_languages`, `backend_frameworks`,
+  `frontend_technologies`, `storage_technologies`, `evidence`, `missing_information`, and
+  `next_questions` — there are no `data_models`, `assumptions`, or
+  `selection_kind` fields — and it preserves unresolved information,
+  performs no writes, and carries no project origin/instance. MCP
+  `implement_stack` likewise has no `primary_database_model` input.
 - MCP exposes `search_skills` and `load_skill` for contextual skills through
   typed `SearchSkillsRequest`/`LoadSkillRequest` dispatch to shared engine use
   cases. Search is case-insensitive, matches any supplied keyword against the
@@ -829,7 +961,7 @@ materialization path are implemented separately from initialization.
 - MCP exposes `harpia_status`, a thin project-independent `decide_stack` tool
   accepting only `description`, a thin argument-free `list_stack_catalog`
   tool, and a thin `check_stack_compatibility` tool accepting only `category`
-  and `name`. The catalog listing projects the four supported categories; the
+  and `name`. The catalog listing projects the five supported categories; the
   compatibility lookup is project-independent, translates to the shared engine
   request, sanitizes expected failures, and returns the catalog support result
   without complete compatibility approval or implementation behavior. The
@@ -975,8 +1107,9 @@ materialization path are implemented separately from initialization.
   and isolated lifecycle behavior, launcher conflicts and migration, supported
   harness adapters, OpenCode JSONC fixtures, registration rollback, and
   disposable uninstall behavior, focused support-lookup regressions,
-  reviewer/governance-resource contracts, skill loading, composition, catalog
-  references, materialization, packaging, task-signature/MCP-signing behavior,
+  reviewer/governance-resource contracts, skill loading, composition,
+  `applies_to` approved-plan parity, whole-package materialization,
+  packaging, task-signature/MCP-signing behavior,
   gate-selection/MCP gate-selection behavior (`test_gate_selection.py` and
   `test_mcp_gate_selection.py`), and Git-free instance reconciliation /
   reconcile CLI behavior (`test_instance_reconciliation.py` and
@@ -1107,9 +1240,12 @@ materialization path are implemented separately from initialization.
   resources and the individual support lookup; `implement_stack` applies an
   explicit approved plan to native agent/skill resources.
 - CLI still exposes no project-management decision command beyond the initial
-  `init` command. MCP exposes read-only `decide_stack` and the individual
-  `check_stack_compatibility` lookup in addition to status; there is no complete
-  compatibility tool; MCP exposes `implement_stack` for approved plans.
+  `init` command. MCP exposes read-only `decide_stack`, the individual
+  `check_stack_compatibility` lookup, body-free `list_skills`, and
+  instance-bound `bind_skills` in addition to status; there is no complete
+  compatibility tool. MCP exposes `implement_stack` for approved plans and
+  `bind_skills` for the explicit second-phase project binding, subject to the
+  limitations recorded above.
 - Init-time stack-selected agent/skill rendering or import, project library
   installation/upgrades, and broader generated native harness configuration are
   not implemented. Stack-selected agent/skill materialization is exposed through
@@ -1303,6 +1439,31 @@ materialization path are implemented separately from initialization.
   descriptor-relative no-follow read. A concurrent replacement can race the
   validation before the read. Neither accepted finding is described as
   corrected.
+- Skill-package schema 004A accepted residuals (operator-approved with
+  residuals; none described as fixed): `DEV-MED-001` — the package root is
+  derived from the resolved registered source, so a symlinked `SKILL.md`
+  or package directory inside the skills library can substitute the
+  package root and adopt a foreign package's files. `DEV-LOW-001` — a
+  `references/` tree nested beyond roughly 1000 levels crashes the loader
+  with an uncaught `RecursionError` instead of a typed error.
+  `DEV-LOW-002` — the wheel's flat per-package `references/*` globs cannot
+  ship loader-valid nested or hidden reference files; the tree ships no
+  `references/` files today and the dynamic expected-set packaging test
+  guards the current tree. `DEV-LOW-003` — materializer revalidation of a
+  forged/hand-built `Skill` accepts any in-package relative path in its
+  package-file set, not only `SKILL.md` and `references/**`.
+  `DEV-LOW-004` — hardlinked reference files pass because containment
+  checks are path-based only; content identity is not verified.
+  `DEV-LOW-005`/`006`/`007` — test-evidence gaps (the `applies_to`
+  classification/activation cross-validation branches have no test, the
+  non-regular-references test exercises only symlinks despite its name,
+  and the frontend anchor's position has no combined-plan test).
+  `DEV-INF-001` — package enumeration/revalidation is snapshot-based:
+  post-load additions are silently omitted and check-to-read remains
+  path-based (TOCTOU). `DEV-INF-002` — provenance fields are
+  unauthenticated, length-unbounded free text with no verifying consumer;
+  the production registry carries none (audit 0/75), so the field is
+  currently inert.
 - Reviewer materialization has an accepted residual coverage gap:
   `HARPIA-CORRECTION-MEDIUM-001` remains accepted because focused tests do not
   assert every Codex metadata field or parameterize preservation across all
@@ -1340,7 +1501,11 @@ materialization path are implemented separately from initialization.
   Inherited agent-foundation path/symlink and execution-boundary observations,
   the mixed working-tree scope mistake, and existing registry/concurrency risks
   remain accepted or deferred outside this correction.
-- The skill library is package-declared and wheel-verified.
+- The skill library is package-declared (`pyproject.toml` data-files carry
+  each `SKILL.md` plus a flat per-package `references/*` glob) and
+  wheel-verified for the current tree, which ships no `references/` files;
+  the nested/hidden-reference wheel gap is an accepted residual below
+  (`DEV-LOW-002`).
 - The operator accepted the contextual-skill corrective task's remaining Low
   coverage limitation: the MCP dispatcher-routing test stubs the `search_skills`
   and `load_skill` use cases, so their implementation bodies are not exercised
@@ -1477,11 +1642,31 @@ materialization path are implemented separately from initialization.
   have no production caller. This is deferred maintenance; adapter-level
   `verify_health` behavior remains part of the harness boundary.
 
-- The operator intentionally accepted two support-lookup behaviors: the
-  `no-auxiliary-store` catalog selection sentinel may be reported as supported,
-  and runtime aliases beyond Node.js may resolve through their parent language in
-  the `language` category. These are conscious design choices, not evidence of
-  complete stack compatibility.
+- Catalog-graph card 003 plus corrective cycle
+  `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001` are implemented in the
+  working tree. Card 005 superseded its rendering-mode and facade
+  contracts; historical verification is not verification of the current
+  tree. Retained corrections include `MCP-001` (the MCP validation
+  middleware enumerates categories only for a `category` failure;
+  missing/wrongly-typed `name` and unexpected arguments get the generic
+  sanitized message), `SYS-004` (loader adjacency helpers fail
+  closed on unknown relation endpoints), `SEC-001` (exact-integer
+  `schema_version` `2` on both catalog roots), `SYS-003` (dead
+  category/relation constant aliases and the loader re-export deleted),
+  and `QA-001`–`QA-004` test strengthening (exact sorted all-noul
+  `missing_information`, per-language framework score-candidate
+  recording, real-catalog `list_stack_catalog` key order/ids, and the
+  parametrized empty-options-source loader cases), each production fix
+  pinned by focused tests. Accepted residual
+  `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001-QA-001` (Low) remains: a
+  test-evidence residual on the `QA-002` segment-slicing assertion;
+  this is a test-evidence limitation.
+  The former accepted behaviors that the `no-auxiliary-store` sentinel
+  may resolve as supported and runtime aliases beyond Node.js may
+  resolve through their parent language no longer apply in this working
+  tree: sentinels and substrate names are unsupported. Architect-recorded
+  verification for the corrective tree: perimeter 124 passed (architect
+  rerun); full `pytest` 1501 passed; ruff and mypy clean.
 
 - Incomplete uninstall registration reporting, unreadable-registration
   classification, recursive YAML definitions, special-file manifest/config
@@ -1544,5 +1729,39 @@ materialization path are implemented separately from initialization.
   inheritance remain accepted non-blocking residuals. Stale test names and the
   guarded-write behavior were informational observations. The retired health
   cleanup is deferred to the backlog card above.
+
+- Skill-binding CORR-002 (`HARPIA-SKILL-BINDING-MCP-004B-CORR-002`) was
+  operator-approved for promotion on 2026-12-14 with five accepted
+  residuals, none described as corrected:
+  `CORR002-SPECIAL-BLOCK-001` (Low) — the bounded-writer replace open
+  (`scaffolding/writer.py`) and the no-follow project-config open
+  (`config/project_config.py`) lack `O_NONBLOCK`, so a special file swapped
+  in between the regular-file check and the open can block indefinitely;
+  deterministic special files fail closed and the native-agent reader is
+  hardened, but this theoretical swap interleaving is not solved.
+  `CORR002-MCP-DIAGNOSTIC-001` (Low) — engine binding diagnostics are
+  specific, but the MCP `bind_skills` adapter maps every dispatch-phase
+  `ValueError` to the single generic `Unable to bind skills` text
+  (translator-phase failures use `Invalid bind_skills arguments`), so the
+  one-time refusal and other safe domain distinctions are not observable at
+  the MCP wire. `CORR002-EVIDENCE-INIT-001` (Low) — planner/adopter
+  regression evidence binds against files written by directly calling
+  `plan_planner_materialization`/`plan_adopter_materialization`, not by
+  invoking `initialize_project`/`harpia init`; renderer-byte matching is
+  proven, init-orchestration divergence is not directly covered by that
+  test. `CORR002-DIAGNOSTIC-PATH-001` (Informational) — a write-boundary
+  conflict on the native agent target is wrapped as `Project config
+  conflict: write failed for .../project.yml`, naming the wrong
+  file/category; behavior stays fail-closed and user bytes are preserved.
+  `CORR002-RECEIPT-CHANGED-001` (Informational) — the receipt accurately
+  lists only created and unchanged paths (the rewritten `project.yml` is no
+  longer reported as preserved) but has no changed/updated field, so the
+  replaced native agent target and rewritten `project.yml` appear in
+  neither array (identical retry: both empty). Architect verification for
+  the frozen tree: full `pytest` 1548 passed, `ruff check .` clean, `mypy`
+  clean (102 source files); the dedicated FIFO deadline test was removed by
+  operator decision while the native reader's `O_NONBLOCK` hardening
+  remains. Concurrency overlap and abrupt process termination remain
+  documented limitations, not guarantees.
 
 This document is a factual snapshot, not a changelog.

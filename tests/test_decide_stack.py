@@ -52,11 +52,72 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
         for call in score_calls
     )
     assert all("Candidate:" in call["question"] for call in score_calls)
+
+    def _score_candidate_id(call: dict[str, Any]) -> str:
+        candidate_line = call["question"].splitlines()[1]
+        return candidate_line.rsplit("(", 1)[1].rstrip(")")
+
+    language_candidate_ids = [
+        _score_candidate_id(call)
+        for call in score_calls
+        if call["question"].startswith(
+            "Which backend language candidates fit the application?"
+        )
+    ]
+    framework_candidate_ids = [
+        _score_candidate_id(call)
+        for call in score_calls
+        if call["question"].startswith(
+            "Which backend framework candidates fit the selected language?"
+        )
+    ]
+    expected_framework_segments = [
+        ("java", ["spring-boot"]),
+        ("csharp", ["aspnet-core-mvc"]),
+        ("python", ["django"]),
+        ("javascript", ["express"]),
+        ("php", ["symfony", "laravel"]),
+    ]
+    assert language_candidate_ids == [
+        language for language, _ in expected_framework_segments
+    ]
+    offset = 0
+    for language, expected_ids in expected_framework_segments:
+        segment = framework_candidate_ids[offset : offset + len(expected_ids)]
+        assert segment == expected_ids, f"frameworks scored for {language}"
+        offset += len(expected_ids)
+    assert offset == len(framework_candidate_ids)
     assert {
         answer.candidate_id for answer in result.evidence if answer.candidate_id
     } >= {item.id for item in result.backend_languages}
     assert result.evidence
-    assert len(result.primary_databases) > 1
+    assert len(result.storage_technologies) > 1
+    assert {item.id for item in result.storage_technologies} == {
+        "postgresql",
+        "sqlite",
+        "mongodb",
+        "mysql",
+        "redis",
+    }
+    assert not hasattr(result, "data_models")
+    assert not hasattr(result, "assumptions")
+    assert all(
+        not hasattr(item, "selection_kind")
+        for item in result.backend_languages + result.storage_technologies
+    )
+    assert all(
+        answer.question_id != "primary_database_model"
+        for answer in result.evidence
+    )
+    assert {item.id for item in result.backend_frameworks} <= {
+        "spring-boot",
+        "aspnet-core-mvc",
+        "django",
+        "express",
+        "symfony",
+        "laravel",
+    }
+    assert not hasattr(result, "frontend_modes")
     assert list(tmp_path.iterdir()) == []
 
 
@@ -72,9 +133,34 @@ def test_noul_decisions_are_explicitly_unresolved(tmp_path: Path) -> None:
         catalog=load_catalog(),
         service=DecisionService(NoulService()),
     )
-    assert result.missing_information
+    assert result.missing_information == (
+        "backend language",
+        "frontend technology",
+        "storage",
+    )
     assert result.next_questions
     assert any("unresolved" in question for question in result.next_questions)
+
+
+def test_unresolved_storage_scoring_is_reported_missing() -> None:
+    from harpia.decider.ollaya_client import NoulDecision
+
+    class PrimaryDatabaseNoulService(FakeService):
+        def decide(self, **kwargs: Any) -> Decision:
+            if kwargs["response_type"] == "score" and kwargs["question"].startswith(
+                "Which storage technology candidates fit the application?"
+            ):
+                return NoulDecision(model="fake", probabilities={}, noul=0.5)
+            return super().decide(**kwargs)
+
+    result = decide_stack(
+        DecideStackRequest("a project description"),
+        catalog=load_catalog(),
+        service=DecisionService(PrimaryDatabaseNoulService()),
+    )
+
+    assert result.storage_technologies == ()
+    assert "storage" in result.missing_information
 
 
 def test_catalog_failure_propagates_from_use_case(
