@@ -48,12 +48,10 @@ class AmbiguousAliasError(LookupError):
     """Raised when an alias identifies multiple entries in a category."""
 
 
-# Facade category -> entity category. ``database`` is the only rename.
 _FACADE_TO_ENTITY_CATEGORY: dict[str, EntityCategory] = {
     "language": "language",
     "framework": "framework",
-    "database": "primary_database",
-    "auxiliary_store": "auxiliary_store",
+    "storage": "storage",
     "frontend_technology": "frontend_technology",
 }
 
@@ -63,8 +61,7 @@ _QUESTION_OPTIONS_SOURCES = frozenset(
         "backend_languages",
         "selected_backend_language.frameworks",
         "frontend_technologies",
-        "primary_databases",
-        "auxiliary_stores",
+        "storage_technologies",
     }
 )
 
@@ -277,14 +274,12 @@ def _validate_references(
             raise CatalogValidationError(
                 "Question references empty frontend_technologies"
             )
-        if options_source == "primary_databases" and not _category_nonempty(
-            "primary_database"
+        if options_source == "storage_technologies" and not _category_nonempty(
+            "storage"
         ):
-            raise CatalogValidationError("Question references empty primary_databases")
-        if options_source == "auxiliary_stores" and not _category_nonempty(
-            "auxiliary_store"
-        ):
-            raise CatalogValidationError("Question references empty auxiliary_stores")
+            raise CatalogValidationError(
+                "Question references empty storage_technologies"
+            )
 
 
 def load_catalog(root: Path | None = None) -> Catalog:
@@ -316,10 +311,8 @@ def resolve_question_options(
         return list(entities_by_category(catalog, "language"))
     if source == "frontend_technologies":
         return list(entities_by_category(catalog, "frontend_technology"))
-    if source == "primary_databases":
-        return list(entities_by_category(catalog, "primary_database"))
-    if source == "auxiliary_stores":
-        return list(entities_by_category(catalog, "auxiliary_store"))
+    if source == "storage_technologies":
+        return list(entities_by_category(catalog, "storage"))
     if source == "selected_backend_language.frameworks":
         if selected_backend_language is None:
             raise CatalogValidationError(

@@ -2,6 +2,25 @@
 
 ## Confirmed
 
+- Card 005's permissive stack foundation replaces fixed stack axes with
+  explicit ordered technology IDs and a unified `storage` category, permits
+  multiple storage selections, and requires explicit component-agent
+  selections in addition to the canonical base. Graph-related language
+  dependencies are validated, not auto-selected. Automatically selected
+  skills route only to declared selected recipients and fail before writes
+  when none is eligible; explicit binding remains independent. Native
+  materialization uses a shared deterministic contract; pristine target
+  replacement is guarded by expected bytes, not atomic compare-and-swap.
+  Complete compatibility approval remains unimplemented.
+- For the card-005 cycle, the operator rejected correction of FS-001
+  (missing-target expected-bytes race) and MCP-STACK-INPUT-SCHEMA-002
+  (`minItems`) as disproportionate; neither is fixed. The connected live MCP
+  installation is stale and the operator intends a separate update.
+  Reviewer-model-change baseline/history work is deferred; a pristine target
+  may be unverifiable after a model change. The operator requested corrective
+  promotion with Low
+  `reviewer-dependency-alternatives-all-or-nothing-suppression` still
+  unresolved, without a more specific acceptance or rejection.
 - Implement the framework in Python.
 - Do not add a database in the initial design.
 - Keep agent and skill content as two separate distributable libraries.
@@ -167,11 +186,9 @@
   overrides do not select the target. It merges project inventory through the
   bounded writer and does not approve complete stack compatibility or generate
   application source/scaffolds.
-  Rendering mode is the closed `RenderingMode` plan enum
-  (`server-rendered` / `client-rendered` / `hybrid`) with no framework
-  `server_rendering` support declaration; in card 003 a
-  `frontend_technology` selection still requires a rendering mode (task
-  decision D6), revisited by generic axes in card 005. The
+  Card 005 supersedes card 003's rendering-mode plan field and presence
+  rule: the plan selects explicit technology IDs, with usage modes handled
+  separately. The
   post-implementation context-review workflow remains specified in agent
   contracts and is not automatically orchestrated. The architect contract and
   canonical-cycle documentation require the advisory `harpia_review_findings`
@@ -390,7 +407,9 @@
   and the 13 optional gates remain materialized by
   `implement_stack` and `harpia dev setup`; Codex and Claude Code omit
   unsupported native mode fields.
-- Keep the catalog boundary declarative and typed, as a clean schema-v2
+- Historical card-003 decisions in this and the following card-004A bullet
+  are superseded where they conflict with the card-005 foundation below.
+  Keep the catalog boundary declarative and typed, as a clean schema-v2
   break (task `HARPIA-CATALOG-GRAPH-MIGRATION-003`, operator decisions
   D1–D6, 2026-12-13): flat YAML `entities` plus typed `relations` in
   `technologies.yml` and file-ordered questions in `questions.yml`, strict
@@ -511,8 +530,7 @@
   case accepting only `description` (no directory, local instance, origin,
   registered-project, or registry requirement) and returning separate
   catalog-backed proposals (`backend_languages`, `backend_frameworks`,
-  `frontend_modes`, `frontend_technologies`, `primary_databases`,
-  `auxiliary_stores`), evidence, missing information, and next questions —
+  `frontend_technologies`, `storage_technologies`), evidence, missing information, and next questions —
   with no `data_models`, `assumptions`, or `selection_kind` fields (D3 and
   the second-pass cuts). It must not write files, mutate registry/configuration,
   approve complete compatibility, or generate a stack.
@@ -685,19 +703,18 @@
   (`implement_stack`, writing `sign_task`, `select_gates`,
   `harpia_review_findings`) resolve through `resolve_local_instance` in the
   engine and disclose scope/identity per the card-006 decision above. The catalog listing is
-  argument-free and limited to the five facade categories `language`,
-  `framework`, `database`, `auxiliary_store`, and `frontend_technology`
-  (appended last; `database` maps to `primary_database`), with canonical
+  argument-free and limited to the four facade categories `language`,
+  `framework`, `storage`, and `frontend_technology`, with canonical
   string `id`/`label` entries. Both catalog tools publish explicit closed output
   schemas; compatibility declares nullable fields and `available_ids` rather
   than exposing inferred open objects. The support lookup accepts exactly
   `category` and `name`, checks one catalog technology in exactly `language`,
-  `framework`, `database`, `auxiliary_store`, or `frontend_technology`,
+  `framework`, `storage`, or `frontend_technology`,
   normalizes case, punctuation,
   and spacing, rejects ambiguous aliases without selection, and does not
   evaluate versions or complete technology combinations. It maps Node.js runtime
   aliases (reachable via `runs_on`) to canonical language ID `javascript`,
-  supports Redis as an auxiliary store, and rejects rendering-mode names
+  supports Redis as storage, and rejects rendering-mode names
   in `frontend_technology` plus sentinel and substrate names.
   Do not add complete compatibility approval or implementation tools under this
   decision.
@@ -755,7 +772,7 @@
   registered source paths; load only explicitly selected resources from
   repository or installed roots. The canonical technology-to-skill link
   is the skill-side `applies_to` (19 `entity` selectors, 2
-  `category: primary_database` + `data_category` selectors, `[]` for the
+  `category: storage` + `data_category` selectors, `[]` for the
   other 54); see the 004A decision above.
 - Keep runtime identifiers, labels, aliases, language association (the
   `runs_on` relation), and runtime validation in stack metadata. Only
@@ -772,7 +789,7 @@
 - Bind `test-driven-development` as a role-activated definition skill for
   implementation agents. It applies to behavior-changing code, not
   documentation-only or skill-resource edits.
-- Concrete primary databases carry `data_category` (`relational` /
+- Concrete storage technologies may carry `data_category` (`relational` /
   `document`) as data, not as data-model entities; since card 004A the
   modeling skills select by that tag in approved-plan planning (they
   were not selected in card 003, D2 — the 004A delta is recorded in the
@@ -1523,8 +1540,9 @@
   implemented in the `dev/stack-skill-schema-evolution` working tree
   (architect-recorded verification for the corrective tree: perimeter
   124 passed, architect rerun; full `pytest` 1501 passed; ruff and mypy
-  clean) but are not yet promoted/merged to `main`; the single
-  trail-branch merge happens only after card 006. The operator approved
+  clean). The corrective task is locally promoted; its original predecessor
+  is deprecated. The single trail-branch merge to `main` remains future and
+  has not been independently verified here. The operator approved
   the corrective cycle with the single Low residual
   `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001-QA-001` accepted (a
   `QA-002` segment-slicing test-evidence residual; production behavior
@@ -1539,18 +1557,17 @@
   or closed here; that remains card 006 trail closure. Card 004A
   (`HARPIA-SKILL-PACKAGE-SCHEMA-004A`, architect gate on the frozen tree:
   full `pytest` 1525 passed, ruff/mypy/wheel green) is implemented on
-  the same trail working tree on top of 003 and is likewise not yet
-  promoted/merged; it was operator-approved with the accepted residuals
+  the same trail working tree on top of 003 and is locally promoted;
+  it was operator-approved with the accepted residuals
   recorded above. Card 004B (MCP skill list/bind, binding store, bound
   composition group, planner/adopter contracts — the usage-mode capture
   path for rendering/renderer skills) plus CORR-001/CORR-002 are
   implemented on the same trail working tree; CORR-002 was
-  operator-approved for promotion on 2026-12-14 with five accepted
-  residuals (see Accepted residual risks) and is pending only its final
-  context handoff and promotion. It is likewise not yet promoted/merged;
-  the single trail-branch merge happens only after card 006. Card 005 (generic stack plan / solver, including
-  plural storage selections beyond the single `primary_database`) is not
-  implemented.
+  locally promoted with five accepted residuals (see Accepted residual
+  risks); its predecessor tasks are deprecated. Local task promotion is
+  distinct from the future trail-branch merge to `main`. The card 005
+  permissive foundation supports plural storage and explicit technology IDs;
+  complete compatibility approval or a general solver is not implemented.
 - Deletion of the legacy installation-local registry module
   (`src/harpia/config/project_registry.py`, schema-version-1 YAML at
   `<managed-root>/runtime/projects.yml`) remains owed: the module is

@@ -13,8 +13,7 @@ EntityCategory = Literal[
     "framework",
     "runtime",
     "frontend_technology",
-    "primary_database",
-    "auxiliary_store",
+    "storage",
 ]
 DataCategory = Literal["relational", "document"]
 
@@ -22,16 +21,14 @@ RelationType = Literal["implemented_under", "runs_on"]
 CompatibilityCategory = Literal[
     "language",
     "framework",
-    "database",
-    "auxiliary_store",
+    "storage",
     "frontend_technology",
 ]
-# Single source for the five-value public facade.
+# Single source for the public facade.
 COMPATIBILITY_CATEGORIES: tuple[CompatibilityCategory, ...] = (
     "language",
     "framework",
-    "database",
-    "auxiliary_store",
+    "storage",
     "frontend_technology",
 )
 
@@ -43,7 +40,7 @@ class CatalogModel(BaseModel):
 
 
 class TechnologyEntity(CatalogModel):
-    """One shallow stack entity; ``data_category`` exists only on databases."""
+    """One shallow stack entity; storage may carry a data-model tag."""
 
     id: str
     category: EntityCategory
@@ -53,14 +50,9 @@ class TechnologyEntity(CatalogModel):
 
     @model_validator(mode="after")
     def validate_data_category(self) -> TechnologyEntity:
-        if self.category == "primary_database":
-            if self.data_category is None:
-                raise ValueError(
-                    "primary_database entities require data_category"
-                )
-        elif self.data_category is not None:
+        if self.category != "storage" and self.data_category is not None:
             raise ValueError(
-                "data_category is only allowed on primary_database entities"
+                "data_category is only allowed on storage entities"
             )
         return self
 

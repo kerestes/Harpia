@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Protocol, TypeVar
 
 from harpia.catalog.loader import (
-    entities_by_category,
     incoming_entities,
     load_catalog,
     outgoing_entities,
@@ -21,6 +20,19 @@ from .models import ApprovedStackPlan, SkillApplicabilitySelector
 
 class ApprovedStackPlanError(ValueError):
     """Raised when an explicit plan is unknown, inconsistent, or unsafe."""
+
+
+class StackDependencyError(ApprovedStackPlanError):
+    """A selected framework or runtime needs one graph-declared language."""
+
+    def __init__(self, kind: str, identifier: str, alternatives: tuple[str, ...]):
+        self.kind = kind
+        self.identifier = identifier
+        self.alternatives = alternatives
+        super().__init__(
+            f"{kind.capitalize()} {identifier!r} requires a selected language; "
+            f"available alternatives: {', '.join(alternatives)}"
+        )
 
 
 class _CatalogEntry(Protocol):
@@ -45,9 +57,7 @@ def _append_unique(target: list[str], values: Iterable[str]) -> None:
             target.append(value)
 
 
-def _validate_applies_to_against_catalog(
-    catalog: Catalog, loader: SkillLoader
-) -> None:
+def _validate_applies_to_against_catalog(catalog: Catalog, loader: SkillLoader) -> None:
     """Fail closed on unknown entities, categories, or data tags.
 
     Every skill declaring a non-empty ``applies_to`` must also be a
@@ -62,7 +72,7 @@ def _validate_applies_to_against_catalog(
     data_tags = {
         entity.data_category
         for entity in entities
-        if entity.category == "primary_database" and entity.data_category is not None
+        if entity.category == "storage" and entity.data_category is not None
     }
     for entry in loader.registry.skills:
         if not entry.applies_to:
@@ -139,53 +149,47 @@ def _skills_for_entity(
     ]
 
 
-def _skills_for_primary_database_category(
-    loader: SkillLoader, database: TechnologyEntity
+def _skills_for_storage_category(
+    loader: SkillLoader, store: TechnologyEntity
 ) -> list[str]:
-    """Return skills selected by category at the primary-database anchor.
+    """Return category-selected skills for a storage entity.
 
     Only category selectors (with or without a data tag) participate here;
-    concrete entity selectors for the database run at the following anchor.
+    Concrete entity selectors run at the following anchor.
     """
 
     return [
         entry.id
         for entry in loader.registry.skills
         if any(
-            selector.category == "primary_database"
+            selector.category == "storage"
             and (
                 selector.data_category is None
-                or selector.data_category == database.data_category
+                or selector.data_category == store.data_category
             )
             for selector in entry.applies_to
         )
     ]
 
 
-def _skills_for_primary_database_entity(
-    loader: SkillLoader, database: TechnologyEntity
+def _skills_for_storage_entity(
+    loader: SkillLoader, store: TechnologyEntity
 ) -> list[str]:
     return [
         entry.id
         for entry in loader.registry.skills
-        if any(
-            selector.entity == database.id for selector in entry.applies_to
-        )
+        if any(selector.entity == store.id for selector in entry.applies_to)
     ]
 
 
-def _by_id(
-    entries: Iterable[CatalogEntry], identifier: str, kind: str
-) -> CatalogEntry:
+def _by_id(entries: Iterable[CatalogEntry], identifier: str, kind: str) -> CatalogEntry:
     for entry in entries:
         if entry.id == identifier:
             return entry
     raise ApprovedStackPlanError(f"Unknown {kind}: {identifier}")
 
 
-def _load_selected(
-    loader: SkillLoader, skill_ids: list[str]
-) -> tuple[Skill, ...]:
+def _load_selected(loader: SkillLoader, skill_ids: list[str]) -> tuple[Skill, ...]:
     try:
         return loader.load_many(skill_ids)
     except SkillResourceError as exc:
@@ -202,13 +206,8 @@ def resolve_approved_stack_plan(
 ) -> ResolvedApprovedStackPlan:
     """Resolve only explicit canonical IDs from one validated catalog.
 
-    Missing optional fields remain missing.  No alias, description, model
-    output, or candidate list is consulted by this function.  Rendering
-    mode is plan context only: it selects no skill and imposes no
-    compatibility validation.  Skill selection follows ``applies_to`` in
-    anchor order language, framework, frontend technology, primary
-    database category (data-modeling), primary database entity, and
-    auxiliary store; the selectable runtime selects no skill.
+    IDs are processed in selection order, with duplicate skills omitted.
+    Storage category selectors precede entity selectors for each store.
     """
 
     if not isinstance(plan, ApprovedStackPlan):
@@ -218,69 +217,32 @@ def resolve_approved_stack_plan(
     _validate_applies_to_against_catalog(selected_catalog, loader)
     skill_ids: list[str] = []
 
-    language = (
-        _by_id(
-            entities_by_category(selected_catalog, "language"),
-            plan.backend_language,
-            "backend language",
-        )
-        if plan.backend_language is not None
-        else None
-    )
-    if language is not None:
-        _append_unique(skill_ids, _skills_for_entity(loader, language))
-
-    if plan.runtime is not None:
-        if language is None:
-            raise ApprovedStackPlanError("A runtime requires a backend language")
-        reachable = {
-            item.id
-            for item in outgoing_entities(selected_catalog, language.id, "runs_on")
-        }
-        if plan.runtime not in reachable:
-            raise ApprovedStackPlanError(
-                f"Runtime {plan.runtime!r} does not belong to backend language "
-                f"{plan.backend_language!r}"
+    selected = [
+        _by_id(selected_catalog.technologies.entities, identifier, "technology")
+        for identifier in dict.fromkeys(plan.technology_ids)
+    ]
+    selected_ids = {entity.id for entity in selected}
+    for entity in selected:
+        if entity.category == "framework":
+            alternatives = outgoing_entities(
+                selected_catalog, entity.id, "implemented_under"
             )
-
-    if plan.framework is not None:
-        if language is None:
-            raise ApprovedStackPlanError("A framework requires a backend language")
-        framework = _by_id(
-            incoming_entities(selected_catalog, language.id, "implemented_under"),
-            plan.framework,
-            "framework",
-        )
-        _append_unique(skill_ids, _skills_for_entity(loader, framework))
-
-    if plan.frontend_technology is not None:
-        frontend_technology = _by_id(
-            entities_by_category(selected_catalog, "frontend_technology"),
-            plan.frontend_technology,
-            "frontend technology",
-        )
-        _append_unique(skill_ids, _skills_for_entity(loader, frontend_technology))
-
-    if plan.primary_database is not None:
-        database = _by_id(
-            entities_by_category(selected_catalog, "primary_database"),
-            plan.primary_database,
-            "primary database",
-        )
-        _append_unique(
-            skill_ids, _skills_for_primary_database_category(loader, database)
-        )
-        _append_unique(
-            skill_ids, _skills_for_primary_database_entity(loader, database)
-        )
-
-    if plan.auxiliary_store is not None:
-        store = _by_id(
-            entities_by_category(selected_catalog, "auxiliary_store"),
-            plan.auxiliary_store,
-            "auxiliary store",
-        )
-        _append_unique(skill_ids, _skills_for_entity(loader, store))
+            if not selected_ids.intersection(item.id for item in alternatives):
+                raise StackDependencyError(
+                    "framework", entity.id, tuple(item.id for item in alternatives)
+                )
+        elif entity.category == "runtime":
+            alternatives = incoming_entities(selected_catalog, entity.id, "runs_on")
+            if not selected_ids.intersection(item.id for item in alternatives):
+                raise StackDependencyError(
+                    "runtime", entity.id, tuple(item.id for item in alternatives)
+                )
+    for entity in selected:
+        if entity.category == "storage":
+            _append_unique(skill_ids, _skills_for_storage_category(loader, entity))
+            _append_unique(skill_ids, _skills_for_storage_entity(loader, entity))
+        else:
+            _append_unique(skill_ids, _skills_for_entity(loader, entity))
 
     skills = _load_selected(loader, skill_ids)
     for skill in skills:

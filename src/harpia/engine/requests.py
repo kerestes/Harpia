@@ -95,6 +95,7 @@ DeveloperSetupRequest = DevSetupRequest
 class ImplementStackRequest:
     project_root: Path
     plan: ApprovedStackPlan
+    component_agent_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ class DecideStackRequest:
 
 @dataclass(frozen=True)
 class ListStackCatalogRequest:
-    """Request for the five compatibility catalog categories."""
+    """Request for the compatibility catalog categories."""
 
 
 @dataclass(frozen=True)
@@ -157,8 +158,7 @@ class CheckStackCompatibilityRequest:
             or self.category not in COMPATIBILITY_CATEGORIES
         ):
             raise ValueError(
-                "category must be one of language, framework, database, "
-                "auxiliary_store, frontend_technology"
+                "category must be one of " + ", ".join(COMPATIBILITY_CATEGORIES)
             )
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("name must not be blank")

@@ -186,54 +186,17 @@ def plan_reviewer_materialization(
     }
     generated: list[ProjectFile] = []
     for index, identifier in enumerate(("reviewer", "reviewer-2")):
-        metadata, body = _reviewer_source(identifier)
-        model = reviewer_models[index]
-        if harness == "OpenCode":
-            path = root / ".opencode" / "agents" / f"{identifier}.md"
-            lines = [
-                "---",
-                f"description: {metadata['description']}",
-                "mode: subagent",
-                "permissions:",
-            ]
-            lines.extend(
-                f"  - {yaml.safe_dump(rule, default_flow_style=True).strip()}"
-                for rule in _opencode_permission_rules(resolved_plans[identifier])
-            )
-            if model:
-                lines.append(f"model: {_yaml_string(model)}")
-            text = "\n".join(lines) + "\n---\n" + body
-        elif harness == "Codex":
-            path = root / ".codex" / "agents" / f"{identifier}.toml"
-            fields = [
-                f'name = "{identifier}"',
-                f'description = "{_toml_string(metadata["description"])}"',
-            ]
-            if model:
-                fields.append(f'model = "{_toml_string(model)}"')
-            body += _permission_instructions(resolved_plans[identifier])
-            body += _best_effort_path_disclosure(harness)
-            fields.append(f'developer_instructions = "{_toml_string(body)}"')
-            text = "\n".join(fields) + "\n"
-        elif harness == "Claude Code":
-            path = root / ".claude" / "agents" / f"{identifier}.md"
-            lines = [
-                "---",
-                f"name: {identifier}",
-                f"description: {metadata['description']}",
-            ]
-            if model:
-                lines.append(f"model: {_yaml_string(model)}")
-            body += _permission_instructions(resolved_plans[identifier])
-            body += _best_effort_path_disclosure(harness)
-            text = "\n".join(lines) + "\n---\n" + body
-        else:
-            raise ValueError(f"Unsupported selected harness: {harness}")
+        planned = _stack_agent_file(
+            resolved_plans[identifier], harness, model=reviewer_models[index]
+        )
+        path = root / planned.path
         if path.exists() or path.is_symlink():
             if path in replace_targets:
-                generated.append(ProjectFile(path, text, replace_existing=True))
+                generated.append(
+                    ProjectFile(path, planned.content, replace_existing=True)
+                )
             continue
-        generated.append(ProjectFile(path, text))
+        generated.append(ProjectFile(path, planned.content))
     suffix = ".toml" if harness == "Codex" else ".md"
     directory = {
         "OpenCode": ".opencode",
@@ -519,7 +482,6 @@ def _plan_support_agent_materialization(
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
-    agent = AgentLoader().load(agent_id)
     resolved = resolve_agent_plan(
         agent_id,
         harness=harness,
@@ -527,39 +489,9 @@ def _plan_support_agent_materialization(
         project_root=root,
         installed_harpia_root=installed_harpia_root,
     )
-    body = agent.body
-    description = agent.metadata.description
-    mode = _native_mode(agent, primary)
-    if harness == "OpenCode":
-        path = root / f".opencode/agents/{agent_id}.md"
-        metadata = {
-            "description": description,
-            "mode": mode,
-            "permissions": _opencode_permission_rules(resolved),
-        }
-        native_frontmatter = yaml.safe_dump(
-            metadata, sort_keys=False, allow_unicode=True
-        ).rstrip()
-        native = f"---\n{native_frontmatter}\n---\n"
-    elif harness == "Codex":
-        path = root / f".codex/agents/{agent_id}.toml"
-        body += _best_effort_path_disclosure(harness)
-        native = (
-            f'name = "{agent_id}"\n'
-            f'description = "{_toml_string(description)}"\n'
-            f'developer_instructions = "{_toml_string(body)}"\n'
-        )
-    elif harness == "Claude Code":
-        path = root / f".claude/agents/{agent_id}.md"
-        metadata = {"name": agent_id, "description": description}
-        native_frontmatter = yaml.safe_dump(
-            metadata, sort_keys=False, allow_unicode=True
-        ).rstrip()
-        native = f"---\n{native_frontmatter}\n---\n"
-        body += _best_effort_path_disclosure(harness)
-    else:
-        raise ValueError(f"Unsupported selected harness: {harness}")
-    files = [ProjectFile(path, native if harness == "Codex" else native + body)]
+    native = _stack_agent_file(resolved, harness, primary=primary)
+    path = root / native.path
+    files = [ProjectFile(path, native.content)]
     preserved: list[Path] = []
     if path.exists() or path.is_symlink():
         if path in replace_targets:
@@ -665,18 +597,14 @@ def _stack_agent_file(
         )
     elif harness == "Codex":
         path = Path(".codex/agents") / f"{agent.metadata.id}.toml"
-        escaped = (
-            instructions.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-        )
-        description = agent.metadata.description.replace('"', '\\"')
         model_line = (
             f'model = "{_toml_string(effective_model)}"\n' if effective_model else ""
         )
         content = (
             f'name = "{agent.metadata.id}"\n'
-            f'description = "{description}"\n'
+            f'description = "{_toml_string(agent.metadata.description)}"\n'
             + model_line
-            + f'developer_instructions = "{escaped}"\n'
+            + f'developer_instructions = "{_toml_string(instructions)}"\n'
         )
     elif harness == "Claude Code":
         path = Path(".claude/agents") / f"{agent.metadata.id}.md"
@@ -1011,8 +939,10 @@ def plan_stack_agent_materialization(
     *,
     project_models: tuple[str, ...] = (),
     installation_models: tuple[str, ...] = (),
+    verify_existing: bool = False,
+    baseline_plans: dict[str, ResolvedAgentPlan] | None = None,
 ) -> ReviewerMaterialization:
-    """Plan native definitions for selected agents, preserving existing files."""
+    """Plan stack agents, optionally requiring existing definitions to match."""
     if harness not in {"OpenCode", "Codex", "Claude Code"}:
         raise ValueError(f"Unsupported selected harness: {harness}")
     root = root.expanduser().resolve()
@@ -1025,6 +955,25 @@ def plan_stack_agent_materialization(
         )
         target = root / planned.path
         if target.exists() or target.is_symlink():
+            if verify_existing:
+                current = _read_native_regular_bytes(root, target)
+                if current != planned.content.encode("utf-8"):
+                    baseline = (baseline_plans or {}).get(plan.agent.metadata.id)
+                    if baseline is None or current != _stack_agent_file(
+                        baseline, harness,
+                        model=reviewer_model_by_id.get(plan.agent.metadata.id),
+                    ).content.encode("utf-8"):
+                        raise ValueError(
+                            f"Agent target conflict: existing definition does not "
+                            f"match the planned composition or baseline: {target}"
+                        )
+                    files.append(
+                        ProjectFile(
+                            target, planned.content, replace_existing=True,
+                            expected_bytes=current,
+                        )
+                    )
+                    continue
             preserved.append(target)
         else:
             files.append(planned)
@@ -1420,6 +1369,17 @@ def plan_planner_materialization(
         primary=primary,
         include_discovery_skill=include_discovery_skill,
         effective_plan=effective_plan,
+    )
+    planner_plan = resolve_agent_plan(
+        "planner",
+        project_policy=policy,
+        project_root=root,
+        harness=harness,
+    )
+    canonical = _stack_agent_file(planner_plan, harness, primary=primary)
+    generated = (
+        ProjectFile(root / canonical.path, canonical.content),
+        *generated[1:],
     )
     files: list[ProjectFile] = []
     preserved: list[Path] = []

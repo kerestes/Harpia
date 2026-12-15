@@ -37,14 +37,14 @@ def test_supported_framework_database_and_auxiliary_store_are_catalog_backed() -
     )
     assert (
         check_stack_compatibility(
-            CheckStackCompatibilityRequest(category="database", name="postgres sql"),
+            CheckStackCompatibilityRequest(category="storage", name="postgres sql"),
             catalog=catalog,
         ).canonical_id
         == "postgresql"
     )
     assert (
         check_stack_compatibility(
-            CheckStackCompatibilityRequest(category="auxiliary_store", name="Redis"),
+            CheckStackCompatibilityRequest(category="storage", name="Redis"),
             catalog=catalog,
         ).canonical_id
         == "redis"
@@ -110,6 +110,17 @@ def test_request_rejects_invalid_categories_and_blank_names() -> None:
         CheckStackCompatibilityRequest(category="language", name="  ")
 
 
+@pytest.mark.parametrize("category", ["database", "auxiliary_store", "invalid", None])
+def test_invalid_category_diagnostic_uses_current_categories(category: object) -> None:
+    from harpia.catalog.models import COMPATIBILITY_CATEGORIES
+
+    with pytest.raises(ValueError) as error:
+        CheckStackCompatibilityRequest(category=category, name="x")  # type: ignore[arg-type]
+    assert str(error.value) == "category must be one of " + ", ".join(
+        COMPATIBILITY_CATEGORIES
+    )
+
+
 def test_unknown_name_exposes_deterministic_available_ids() -> None:
     result = check_stack_compatibility(
         CheckStackCompatibilityRequest(category="framework", name="missing"),
@@ -135,8 +146,8 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
         ("frontend_technology", "ssr"),
         ("framework", "no framework"),
         ("framework", "no-framework"),
-        ("database", "no-primary-database"),
-        ("auxiliary_store", "no-auxiliary-store"),
+        ("storage", "no-primary-database"),
+        ("storage", "no-auxiliary-store"),
         ("language", "jvm"),
         ("language", "java virtual machine"),
         ("language", "dotnet"),

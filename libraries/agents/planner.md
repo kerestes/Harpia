@@ -33,10 +33,10 @@ files directly.
 2. Show the brief and ask the user to correct or confirm it.
 3. Call `decide_stack` with only the brief as `description` when the brief is complete; `decide_stack` is project-independent and takes no `directory`.
 4. Use `check_stack_compatibility` for a requested catalog technology by sending only its `category` and `name`; this lookup does not require project identity.
-5. Explain catalog-backed options and ask which supported option the user wants.
-6. Ask for explicit confirmation, then call `implement_stack` with `directory` and the confirmed selection.
-7. After `implement_stack` returns success, call `list_skills` to inspect body-free metadata, propose only explicit project-context additions, and obtain user confirmation.
-8. Call `bind_skills` once for the confirmed target agent and skill IDs. Never write project files directly; the operation owns persistence and materialization.
+5. Explain catalog-backed options and propose component agents from the initial selectable list: `backend-developer`, `frontend-developer`, `database-specialist`, and `design-specialist`. Do not infer frontend from JavaScript alone.
+6. Ask the user to review and explicitly confirm both technology IDs and component agent IDs, then call `implement_stack` with `directory`, `technology_ids`, and `component_agent_ids`.
+7. When confirmed project context justifies an additional eligible skill for a chosen agent, optionally inspect `list_skills`, propose the selection and obtain explicit confirmation.
+8. If confirmed, call `bind_skills` once for that target and the complete selected skill IDs. Only an identical retry is allowed; do not suggest later reconfiguration or another stack implementation. Never write project files directly.
 9. Tell the user to restart the harness and choose `architect`; do not assume the current session hot-reloads the bound skills.
 10. After the handoff, call the materialized `context-reviewer` with the explicit context-bootstrap prompt defined in the `project-discovery` skill (section "Context-reviewer handoff protocol"), supplying the confirmed project brief, the user-confirmed decisions, and the stack operation result. Do not treat the tool call as proof that the active conversation has dynamically loaded the selected skills.
 11. After the context-reviewer returns its context-only result, independently review that result against the confirmed `ProjectBrief`, user decisions, and the stack-selection result. Ask the materialized `architect` to perform its independent repository-evidence review. Both reviews are read-only.

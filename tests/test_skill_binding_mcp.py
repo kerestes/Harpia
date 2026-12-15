@@ -53,9 +53,7 @@ def _global_config() -> GlobalConfig:
     )
 
 
-def _patch_global_config(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def _patch_global_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import harpia.engine.use_cases.bind_skills as binding_module
     import harpia.engine.use_cases.implement_stack as stack_module
 
@@ -79,11 +77,8 @@ def _materialize_stack(
     implement_stack(
         ImplementStackRequest(
             root,
-            ApprovedStackPlan(
-                backend_language="java",
-                framework="spring-boot",
-                primary_database="postgresql",
-            ),
+            ApprovedStackPlan(technology_ids=("java", "spring-boot", "postgresql")),
+            ("backend-developer",),
         )
     )
 
@@ -113,9 +108,7 @@ def test_init_generated_onboarding_agents_can_complete_binding(
         )
     write_project_files(ProjectWritePlan(root, onboarding.files))
 
-    result = bind_skills(
-        BindSkillsRequest(root, agent_id, ("fastmcp-development",))
-    )
+    result = bind_skills(BindSkillsRequest(root, agent_id, ("fastmcp-development",)))
 
     assert result.agent_id == agent_id
     assert "fastmcp-development" in (
@@ -151,9 +144,7 @@ def test_modified_init_generated_onboarding_agent_fails_closed(
     before = (root / ".harpia/project.yml").read_bytes()
 
     with pytest.raises(ValueError, match="modified or unowned"):
-        bind_skills(
-            BindSkillsRequest(root, agent_id, ("fastmcp-development",))
-        )
+        bind_skills(BindSkillsRequest(root, agent_id, ("fastmcp-development",)))
 
     assert (root / ".harpia/project.yml").read_bytes() == before
 
@@ -210,9 +201,7 @@ def test_list_skills_is_body_free_and_binding_materializes_second_phase(
     import harpia.engine.use_cases.bind_skills as module
 
     monkeypatch.setattr(module, "load_global_config", lambda: _global_config())
-    bound = bind_skills(
-        BindSkillsRequest(root, "planner", ("fastmcp-development",))
-    )
+    bound = bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
     assert bound.restart_harness is True
     assert bound.next_agent == "architect"
     assert root / ".harpia/project.yml" not in bound.preserved_files
@@ -221,22 +210,16 @@ def test_list_skills_is_body_free_and_binding_materializes_second_phase(
     payload = bind_skills_payload(bound)
     assert str(root / ".harpia/project.yml") not in payload["preserved_files"]
     assert (root / ".opencode/skills/fastmcp-development/SKILL.md").is_file()
-    planner_text = (root / ".opencode/agents/planner.md").read_text(
-        encoding="utf-8"
-    )
+    planner_text = (root / ".opencode/agents/planner.md").read_text(encoding="utf-8")
     assert "mode: primary" in planner_text
     assert "fastmcp-development" in planner_text
-    stored = yaml.safe_load(
-        (root / ".harpia/project.yml").read_text(encoding="utf-8")
-    )
+    stored = yaml.safe_load((root / ".harpia/project.yml").read_text(encoding="utf-8"))
     assert stored["skill_bindings"] == [
         {"agent_id": "planner", "skill_ids": ["fastmcp-development"]}
     ]
 
     before = (root / ".harpia/project.yml").read_bytes()
-    retry = bind_skills(
-        BindSkillsRequest(root, "planner", ("fastmcp-development",))
-    )
+    retry = bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
     assert retry.created_files == ()
     assert (root / ".harpia/project.yml").read_bytes() == before
 
@@ -265,7 +248,11 @@ def test_successful_binding_persists_marker_and_blocks_later_stack_rebuild(
 
     with pytest.raises(ValueError, match="binding"):
         implement_stack(
-            ImplementStackRequest(root, ApprovedStackPlan(backend_language="java"))
+            ImplementStackRequest(
+                root,
+                ApprovedStackPlan(technology_ids=("java",)),
+                ("backend-developer",),
+            )
         )
     assert (root / ".harpia/project.yml").read_bytes() == before
 
@@ -292,8 +279,9 @@ def test_phase_two_preserves_phase_one_composition_and_inventory(
         for item in stored["agent_inventory"]
     }
     backend_skills = inventory["backend-developer"]
-    assert backend_skills[: len(before_inventory["backend-developer"])] == (
-        before_inventory["backend-developer"]
+    assert (
+        backend_skills[: len(before_inventory["backend-developer"])]
+        == (before_inventory["backend-developer"])
     )
     assert backend_skills[-1] == "fastmcp-development"
     assert set(inventory) == set(before_inventory)
@@ -315,12 +303,15 @@ def test_definition_binding_preserves_permission_plan(
     assert result.skill_ids == ("frontend-accessibility",)
     from harpia.skills import BoundSkillSelection
 
-    assert resolve_agent_plan("planner").permissions == resolve_agent_plan(
-        "planner",
-        bound_selection=BoundSkillSelection(
-            role="planner", skill_ids=["frontend-accessibility"]
-        ),
-    ).permissions
+    assert (
+        resolve_agent_plan("planner").permissions
+        == resolve_agent_plan(
+            "planner",
+            bound_selection=BoundSkillSelection(
+                role="planner", skill_ids=["frontend-accessibility"]
+            ),
+        ).permissions
+    )
 
 
 def test_user_modified_agent_target_is_a_closed_conflict(
@@ -378,9 +369,7 @@ def test_symlinked_native_agent_parent_is_rejected_before_read(
     with pytest.raises(ValueError, match="conflict|read|symlink"):
         bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
 
-    assert (outside / "agents/planner.md").read_text(
-        encoding="utf-8"
-    ) == "outside\n"
+    assert (outside / "agents/planner.md").read_text(encoding="utf-8") == "outside\n"
 
 
 def test_config_write_boundary_conflict_fails_closed(
@@ -482,9 +471,7 @@ def test_agent_write_boundary_expected_bytes_rejects_late_user_edit(
 
     monkeypatch.setattr(binding_module, "write_project_files", race)
     with pytest.raises(ValueError, match="conflict"):
-        bind_skills(
-            BindSkillsRequest(root, "planner", ("fastmcp-development",))
-        )
+        bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
 
     assert (root / ".opencode/agents/planner.md").read_text(
         encoding="utf-8"
@@ -503,9 +490,7 @@ def test_binding_a_different_agent_after_completion_has_one_time_diagnostic(
 
     with pytest.raises(ValueError, match="one-time.*different target"):
         bind_skills(
-            BindSkillsRequest(
-                root, "backend-developer", ("fastmcp-development",)
-            )
+            BindSkillsRequest(root, "backend-developer", ("fastmcp-development",))
         )
 
 
@@ -520,7 +505,7 @@ def test_composition_plan_exposes_deterministic_phase_groups() -> None:
 
     plan = resolve_agent_plan(
         "backend-developer",
-        approved_stack_plan=ApprovedStackPlan(backend_language="java"),
+        approved_stack_plan=ApprovedStackPlan(technology_ids=("java",)),
         bound_selection=BoundSkillSelection(
             role="backend-developer", skill_ids=["fastmcp-development"]
         ),

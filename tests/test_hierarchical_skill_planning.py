@@ -22,9 +22,7 @@ def test_backend_stack_and_context_are_composed_in_hierarchy() -> None:
         "backend-developer",
         resource_root=ROOT,
         approved_stack_plan=ApprovedStackPlan(
-            backend_language="java",
-            framework="spring-boot",
-            primary_database="postgresql",
+            technology_ids=("java", "spring-boot", "postgresql"),
         ),
         contextual_selection=ContextualSkillSelection(
             role="backend-developer", skill_ids=["api-contract-change"]
@@ -87,7 +85,7 @@ def test_permission_plan_is_unchanged_by_composition() -> None:
     composed = resolve_agent_plan(
         "backend-developer",
         resource_root=ROOT,
-        approved_stack_plan=ApprovedStackPlan(backend_language="java"),
+        approved_stack_plan=ApprovedStackPlan(technology_ids=("java",)),
         contextual_selection=ContextualSkillSelection(
             role="backend-developer", skill_ids=["api-contract-change"]
         ),
@@ -110,11 +108,11 @@ def test_context_role_mismatch_and_free_form_additions_fail_closed() -> None:
         resolve_agent_plan(
             "backend-developer",
             resource_root=ROOT,
-            approved_stack_plan={"backend_language": "java"},  # type: ignore[arg-type]
+            approved_stack_plan={"technology_ids": ["java"]},  # type: ignore[arg-type]
         )
 
     with pytest.raises(ValidationError):
-        ApprovedStackPlan(backend_language="Use Java for this API")
+        ApprovedStackPlan(technology_ids=("Use Java for this API",))
 
 
 def test_dependencies_and_conflicts_are_checked_across_all_groups(
@@ -177,7 +175,7 @@ def test_stack_overlap_is_deduplicated_and_verification_uses_contextual_order(
         "backend-developer",
         resource_root=tmp_path,
         catalog=load_catalog(ROOT),
-        approved_stack_plan=ApprovedStackPlan(backend_language="java"),
+        approved_stack_plan=ApprovedStackPlan(technology_ids=("java",)),
         verification_selection=VerificationSkillSelection(
             role="backend-developer", skill_ids=["verification"]
         ),
@@ -214,7 +212,7 @@ def test_runtime_choice_in_hierarchical_plan_adds_no_runtime_skill() -> None:
         "backend-developer",
         resource_root=ROOT,
         approved_stack_plan=ApprovedStackPlan(
-            backend_language="javascript", runtime="nodejs"
+            technology_ids=("javascript", "nodejs")
         ),
     )
 

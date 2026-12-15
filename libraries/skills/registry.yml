@@ -158,12 +158,13 @@ skills:
   dependencies: []
   conflicts: []
 - id: document-data-modeling
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: document-data-modeling/SKILL.md
   classification: definition
   activations:
   - approved-plan
   applies_to:
-  - category: primary_database
+  - category: storage
     data_category: document
   references: []
   dependencies: []
@@ -239,12 +240,13 @@ skills:
   dependencies: []
   conflicts: []
 - id: relational-data-modeling
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: relational-data-modeling/SKILL.md
   classification: definition
   activations:
   - approved-plan
   applies_to:
-  - category: primary_database
+  - category: storage
     data_category: relational
   references: []
   dependencies: []
@@ -473,6 +475,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: java
+  stack_recipients: [backend-developer]
   source: java/SKILL.md
   classification: definition
   activations:
@@ -483,6 +486,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: spring-boot
+  stack_recipients: [backend-developer]
   source: spring-boot/SKILL.md
   classification: definition
   activations:
@@ -502,6 +506,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: csharp
+  stack_recipients: [backend-developer]
   source: csharp/SKILL.md
   classification: definition
   activations:
@@ -512,6 +517,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: aspnet-core-mvc
+  stack_recipients: [backend-developer, frontend-developer]
   source: aspnet-core-mvc/SKILL.md
   classification: definition
   activations:
@@ -531,6 +537,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: python
+  stack_recipients: [backend-developer]
   source: python/SKILL.md
   classification: definition
   activations:
@@ -541,6 +548,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: django
+  stack_recipients: [backend-developer]
   source: django/SKILL.md
   classification: definition
   activations:
@@ -560,6 +568,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: javascript
+  stack_recipients: [backend-developer, frontend-developer]
   source: javascript/SKILL.md
   classification: definition
   activations:
@@ -570,6 +579,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: express
+  stack_recipients: [backend-developer]
   source: express/SKILL.md
   classification: definition
   activations:
@@ -580,6 +590,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: php
+  stack_recipients: [backend-developer]
   source: php/SKILL.md
   classification: definition
   activations:
@@ -590,6 +601,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: symfony
+  stack_recipients: [backend-developer]
   source: symfony/SKILL.md
   classification: definition
   activations:
@@ -609,6 +621,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: laravel
+  stack_recipients: [backend-developer]
   source: laravel/SKILL.md
   classification: definition
   activations:
@@ -655,6 +668,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: vanilla-web
+  stack_recipients: [frontend-developer]
   source: vanilla-web/SKILL.md
   classification: definition
   activations:
@@ -665,6 +679,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: react
+  stack_recipients: [frontend-developer]
   source: react/SKILL.md
   classification: definition
   activations:
@@ -675,6 +690,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: nextjs
+  stack_recipients: [frontend-developer, backend-developer]
   source: nextjs/SKILL.md
   classification: definition
   activations:
@@ -685,6 +701,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: postgresql
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: postgresql/SKILL.md
   classification: definition
   activations:
@@ -695,6 +712,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: sqlite
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: sqlite/SKILL.md
   classification: definition
   activations:
@@ -705,6 +723,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: mongodb
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: mongodb/SKILL.md
   classification: definition
   activations:
@@ -715,6 +734,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: mysql
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: mysql/SKILL.md
   classification: definition
   activations:
@@ -725,6 +745,7 @@ skills:
   dependencies: []
   conflicts: []
 - id: redis
+  stack_recipients: [backend-developer, database-specialist, dba-reviewer]
   source: redis/SKILL.md
   classification: definition
   activations:

@@ -65,16 +65,19 @@ combination is fully compatible.
    returned support result and canonical ID. Do not map unsupported categories
    into a different category to force a positive result.
 6. Present the inventory, evidence, lookup results, unknowns, and any
-   mismatches to the user. Ask the user to correct or confirm the exact stack
-   representation.
-7. After the user explicitly confirms the canonical selection, call
-   `implement_stack` with the trusted project directory and confirmed
-   selection. If the call is unavailable or fails, do not simulate its
+   mismatches to the user. Propose component agents from the initial selectable
+   list: `backend-developer`, `frontend-developer`, `database-specialist`, and
+   `design-specialist`. Do not infer frontend from JavaScript alone.
+7. After the user explicitly confirms both canonical technology IDs and
+   component agent IDs, call `implement_stack` with the trusted project
+   directory, `technology_ids`, and `component_agent_ids`. If it fails, do not simulate its
    effects: report the failure and leave stack materialization undone.
-8. After a successful `implement_stack` result, call `list_skills` for
-   body-free metadata, propose project-context additions, and obtain explicit
-   user confirmation. Then call `bind_skills` once for the confirmed target
-   agent and skill IDs. Tell the user to restart the harness and choose
+8. After success, when confirmed project context justifies additional eligible
+   skills for a chosen agent, optionally inspect `list_skills`, propose them,
+   and obtain explicit user confirmation. If confirmed, call `bind_skills` once
+   for that target and the complete selected skill IDs. Only an identical retry
+   is allowed; no subsequent reconfiguration or stack implementation is allowed.
+   Tell the user to restart the harness and choose
    `architect`; the current session is not assumed to hot-reload. After that
    handoff, call the materialized `context-reviewer` with the explicit
    context-bootstrap prompt defined in the `project-discovery` skill (section

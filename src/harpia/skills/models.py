@@ -11,13 +11,6 @@ SkillClassification = Literal["identity", "definition", "contextual"]
 SkillActivation = Literal[
     "role", "approved-plan", "task", "invocation", "verification"
 ]
-RenderingMode = Literal["server-rendered", "client-rendered", "hybrid"]
-RENDERING_MODES: tuple[RenderingMode, ...] = (
-    "server-rendered",
-    "client-rendered",
-    "hybrid",
-)
-
 _IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _CATALOG_IDENTIFIER = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*\Z")
 
@@ -26,7 +19,7 @@ class SkillApplicabilitySelector(BaseModel):
     """One technology selector in a skill's ``applies_to`` declaration.
 
     Exactly one of ``entity`` / ``category`` must be set.  ``data_category``
-    is a tag that is only allowed with ``category: primary_database``; a
+    is a tag that is only allowed with ``category: storage``; a
     category selector without a tag matches any entity of that category.
     Structural checks live here; cross-validation of the entity, category,
     and tag names against the technology catalog happens fail-closed at
@@ -55,9 +48,9 @@ class SkillApplicabilitySelector(BaseModel):
             raise ValueError(
                 "applies_to selector must set exactly one of entity/category"
             )
-        if self.data_category is not None and self.category != "primary_database":
+        if self.data_category is not None and self.category != "storage":
             raise ValueError(
-                "data_category is only allowed with category primary_database"
+                "data_category is only allowed with category storage"
             )
         return self
 
@@ -119,6 +112,7 @@ class SkillEntry(BaseModel):
     classification: SkillClassification
     activations: list[SkillActivation] = Field(min_length=1)
     compatible_roles: list[str] = Field(default_factory=list)
+    stack_recipients: list[str] = Field(default_factory=list)
     # Mandatory and explicit in schema v2: [] means not stack-derived,
     # which is distinct from agent bindability.
     applies_to: list[SkillApplicabilitySelector]
@@ -152,7 +146,7 @@ class SkillEntry(BaseModel):
             raise ValueError("skill source must be a safe relative SKILL.md path")
         return value
 
-    @field_validator("compatible_roles")
+    @field_validator("compatible_roles", "stack_recipients")
     @classmethod
     def validate_compatible_roles(cls, value: list[str]) -> list[str]:
         if len(value) != len(set(value)):
@@ -251,44 +245,11 @@ class ApprovedStackPlan(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    backend_language: str | None = Field(default=None, min_length=1, max_length=64)
-    runtime: str | None = Field(default=None, max_length=64)
-    framework: str | None = Field(default=None, max_length=64)
-    frontend_rendering_mode: RenderingMode | None = None
-    frontend_technology: str | None = Field(default=None, max_length=64)
-    primary_database: str | None = Field(default=None, max_length=64)
-    auxiliary_store: str | None = Field(default=None, max_length=64)
+    technology_ids: tuple[str, ...] = Field(min_length=1)
 
-    @field_validator(
-        "backend_language",
-        "runtime",
-        "framework",
-        "frontend_technology",
-        "primary_database",
-        "auxiliary_store",
-    )
+    @field_validator("technology_ids")
     @classmethod
-    def validate_catalog_id(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = value.strip()
-        if not _CATALOG_IDENTIFIER.fullmatch(value):
+    def validate_catalog_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not _CATALOG_IDENTIFIER.fullmatch(value) for value in values):
             raise ValueError("approved plan selections must be canonical catalog IDs")
-        return value
-
-    @model_validator(mode="after")
-    def validate_components(self) -> ApprovedStackPlan:
-        if (
-            self.backend_language is None
-            and self.frontend_rendering_mode is None
-            and self.frontend_technology is None
-        ):
-            raise ValueError(
-                "a valid stack requires a backend language or frontend selection"
-            )
-        if (
-            self.frontend_technology is not None
-            and self.frontend_rendering_mode is None
-        ):
-            raise ValueError("frontend technology requires a rendering mode")
-        return self
+        return values

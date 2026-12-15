@@ -142,8 +142,7 @@ async def test_invalid_category_diagnostic_is_safe_and_lists_allowed_values() ->
     async with Client(server.mcp) as client:
         with pytest.raises(
             Exception,
-            match="language, framework, database, "
-            "auxiliary_store, frontend_technology",
+            match="language, framework, storage, frontend_technology",
         ) as error:
             await client.call_tool(
                 "check_stack_compatibility",
@@ -173,8 +172,7 @@ async def test_check_stack_compatibility_publishes_closed_output_schema() -> Non
         "enum": [
             "language",
             "framework",
-            "database",
-            "auxiliary_store",
+            "storage",
             "frontend_technology",
         ],
     }

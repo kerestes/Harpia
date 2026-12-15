@@ -70,22 +70,10 @@ questions:
     prompt: "Which backend framework candidates fit the selected language?"
     response: score
     options_source: selected_backend_language.frameworks
-  - id: frontend_rendering_mode
-    prompt: "How should the frontend be rendered?"
-    choices:
-      - id: server-rendered
-        label: Server-rendered
-      - id: client-rendered
-        label: Client-rendered
-      - id: hybrid
-        label: Hybrid
   - id: frontend_technology
     prompt: "Which frontend technology should the project use?"
     options_source: frontend_technologies
-  - id: primary_database
-    prompt: "Which concrete primary database candidates fit the application?"
+  - id: storage
+    prompt: "Which storage technology candidates fit the application?"
     response: score
-    options_source: primary_databases
-  - id: auxiliary_store
-    prompt: "Which auxiliary store roles does the project need?"
-    options_source: auxiliary_stores
+    options_source: storage_technologies

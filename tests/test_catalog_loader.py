@@ -121,10 +121,10 @@ def test_resolve_technology_over_graph_and_runtime_aliases() -> None:
     assert resolve_technology(catalog, "language", "node") == "javascript"
     assert resolve_technology(catalog, "language", "javascript") == "javascript"
     assert resolve_technology(catalog, "framework", "spring boot") == "spring-boot"
-    assert resolve_technology(catalog, "database", "mongo") == "mongodb"
-    assert resolve_technology(catalog, "database", "postgres sql") == "postgresql"
+    assert resolve_technology(catalog, "storage", "mongo") == "mongodb"
+    assert resolve_technology(catalog, "storage", "postgres sql") == "postgresql"
     assert resolve_technology(catalog, "frontend_technology", "react.js") == "react"
-    assert resolve_technology(catalog, "auxiliary_store", "Redis") == "redis"
+    assert resolve_technology(catalog, "storage", "Redis") == "redis"
     assert normalize_alias("Spring-Boot") == normalize_alias("spring boot")
 
 
@@ -252,17 +252,18 @@ def test_data_category_iff_primary_database() -> None:
     catalog = load_catalog(ROOT)
     assert {
         item.id: item.data_category
-        for item in entities_by_category(catalog, "primary_database")
+        for item in entities_by_category(catalog, "storage")
     } == {
         "postgresql": "relational",
         "sqlite": "relational",
         "mongodb": "document",
         "mysql": "relational",
+        "redis": None,
     }
     assert all(
         item.data_category is None
         for item in catalog.technologies.entities
-        if item.category != "primary_database"
+        if item.category != "storage"
     )
 
 
@@ -299,8 +300,7 @@ def test_question_options_sources_are_closed_and_nonempty() -> None:
             "Question references selected backend language frameworks",
         ),
         ("frontend_technologies", "Question references empty frontend_technologies"),
-        ("primary_databases", "Question references empty primary_databases"),
-        ("auxiliary_stores", "Question references empty auxiliary_stores"),
+        ("storage_technologies", "Question references empty storage_technologies"),
     ],
 )
 def test_question_options_source_empty_categories_fail_closed(
@@ -333,17 +333,11 @@ def test_question_options_source_empty_categories_fail_closed(
             for item in catalog.technologies.entities
             if item.category != "frontend_technology"
         ]
-    elif source == "primary_databases":
+    elif source == "storage_technologies":
         catalog.technologies.entities = [
             item
             for item in catalog.technologies.entities
-            if item.category != "primary_database"
-        ]
-    elif source == "auxiliary_stores":
-        catalog.technologies.entities = [
-            item
-            for item in catalog.technologies.entities
-            if item.category != "auxiliary_store"
+            if item.category != "storage"
         ]
     with pytest.raises(CatalogValidationError, match=expected_message):
         _validate_references(catalog.questions, catalog.technologies)
@@ -410,10 +404,8 @@ def test_question_options_resolve_over_graph() -> None:
         "processing_profile",
         "backend_language",
         "backend_framework",
-        "frontend_rendering_mode",
         "frontend_technology",
-        "primary_database",
-        "auxiliary_store",
+        "storage",
     ]
     assert [
         item.id
@@ -428,19 +420,8 @@ def test_question_options_resolve_over_graph() -> None:
         )
     ] == ["django"]
     assert [
-        item.id for item in resolve_question_options(catalog, "primary_database")
-    ] == ["postgresql", "sqlite", "mongodb", "mysql"]
-    assert [
-        item.id for item in resolve_question_options(catalog, "auxiliary_store")
-    ] == [
-        "redis"
-    ]
-    rendering = resolve_question_options(catalog, "frontend_rendering_mode")
-    assert [item.id for item in rendering] == [
-        "server-rendered",
-        "client-rendered",
-        "hybrid",
-    ]
+        item.id for item in resolve_question_options(catalog, "storage")
+    ] == ["postgresql", "sqlite", "mongodb", "mysql", "redis"]
     with pytest.raises(CatalogValidationError):
         resolve_question_options(catalog, "backend_framework")
     with pytest.raises(CatalogValidationError, match="Unknown backend language"):
@@ -486,14 +467,11 @@ def test_compatibility_catalog_entries_follow_file_order_without_sentinels() -> 
         for entry_id, _ in list_technology_entries(catalog, "frontend_technology")
     ] == ["vanilla-web", "react", "nextjs"]
     assert [
-        entry_id for entry_id, _ in list_technology_entries(catalog, "database")
+        entry_id for entry_id, _ in list_technology_entries(catalog, "storage")
     ] == [
         "postgresql",
         "sqlite",
         "mongodb",
         "mysql",
+        "redis",
     ]
-    assert [
-        entry_id
-        for entry_id, _ in list_technology_entries(catalog, "auxiliary_store")
-    ] == ["redis"]

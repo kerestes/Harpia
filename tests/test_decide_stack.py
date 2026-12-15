@@ -91,18 +91,19 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
         answer.candidate_id for answer in result.evidence if answer.candidate_id
     } >= {item.id for item in result.backend_languages}
     assert result.evidence
-    assert len(result.primary_databases) > 1
-    assert {item.id for item in result.primary_databases} == {
+    assert len(result.storage_technologies) > 1
+    assert {item.id for item in result.storage_technologies} == {
         "postgresql",
         "sqlite",
         "mongodb",
         "mysql",
+        "redis",
     }
     assert not hasattr(result, "data_models")
     assert not hasattr(result, "assumptions")
     assert all(
         not hasattr(item, "selection_kind")
-        for item in result.backend_languages + result.primary_databases
+        for item in result.backend_languages + result.storage_technologies
     )
     assert all(
         answer.question_id != "primary_database_model"
@@ -116,11 +117,7 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
         "symfony",
         "laravel",
     }
-    assert result.frontend_modes and result.frontend_modes[0].id in {
-        "server-rendered",
-        "client-rendered",
-        "hybrid",
-    }
+    assert not hasattr(result, "frontend_modes")
     assert list(tmp_path.iterdir()) == []
 
 
@@ -137,23 +134,21 @@ def test_noul_decisions_are_explicitly_unresolved(tmp_path: Path) -> None:
         service=DecisionService(NoulService()),
     )
     assert result.missing_information == (
-        "auxiliary store",
         "backend language",
-        "frontend rendering mode",
         "frontend technology",
-        "primary database",
+        "storage",
     )
     assert result.next_questions
     assert any("unresolved" in question for question in result.next_questions)
 
 
-def test_unresolved_primary_database_scoring_is_reported_missing() -> None:
+def test_unresolved_storage_scoring_is_reported_missing() -> None:
     from harpia.decider.ollaya_client import NoulDecision
 
     class PrimaryDatabaseNoulService(FakeService):
         def decide(self, **kwargs: Any) -> Decision:
             if kwargs["response_type"] == "score" and kwargs["question"].startswith(
-                "Which concrete primary database candidates fit the application?"
+                "Which storage technology candidates fit the application?"
             ):
                 return NoulDecision(model="fake", probabilities={}, noul=0.5)
             return super().decide(**kwargs)
@@ -164,8 +159,8 @@ def test_unresolved_primary_database_scoring_is_reported_missing() -> None:
         service=DecisionService(PrimaryDatabaseNoulService()),
     )
 
-    assert result.primary_databases == ()
-    assert "primary database" in result.missing_information
+    assert result.storage_technologies == ()
+    assert "storage" in result.missing_information
 
 
 def test_catalog_failure_propagates_from_use_case(

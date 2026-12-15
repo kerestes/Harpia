@@ -35,7 +35,7 @@ from harpia.engine.use_cases.decide_stack import DecideStackResult
 from harpia.engine.use_cases.implement_stack import ImplementStackResult
 from harpia.engine.use_cases.list_skills import ListSkillsResult
 from harpia.engine.use_cases.list_stack_catalog import ListStackCatalogResult
-from harpia.skills.models import RENDERING_MODES, ApprovedStackPlan, RenderingMode
+from harpia.skills.models import ApprovedStackPlan
 from harpia.tasks.review_report import LEVELS
 
 from .contracts import (
@@ -103,10 +103,8 @@ def result_payload(result: DecideStackResult) -> dict[str, Any]:
     return {
         "backend_languages": _jsonable(result.backend_languages),
         "backend_frameworks": _jsonable(result.backend_frameworks),
-        "frontend_modes": _jsonable(result.frontend_modes),
         "frontend_technologies": _jsonable(result.frontend_technologies),
-        "primary_databases": _jsonable(result.primary_databases),
-        "auxiliary_stores": _jsonable(result.auxiliary_stores),
+        "storage_technologies": _jsonable(result.storage_technologies),
         "evidence": _jsonable(result.evidence),
         "missing_information": list(result.missing_information),
         "next_questions": list(result.next_questions),
@@ -138,20 +136,14 @@ def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStack
         raise ValueError("directory is invalid") from None
     if not directory.is_absolute():
         raise ValueError("directory must be absolute")
-    raw_rendering_mode = arguments.frontend_rendering_mode
-    if raw_rendering_mode is not None and raw_rendering_mode not in RENDERING_MODES:
-        raise ValueError("frontend_rendering_mode is invalid")
-    rendering_mode: RenderingMode | None = raw_rendering_mode
-    plan = ApprovedStackPlan(
-        backend_language=arguments.backend_language,
-        runtime=arguments.runtime,
-        framework=arguments.framework,
-        frontend_rendering_mode=rendering_mode,
-        frontend_technology=arguments.frontend_technology,
-        primary_database=arguments.primary_database,
-        auxiliary_store=arguments.auxiliary_store,
-    )
-    return ImplementStackRequest(project_root=directory, plan=plan)
+    if (
+        not isinstance(arguments.technology_ids, list)
+        or not isinstance(arguments.component_agent_ids, list)
+        or any(not isinstance(value, str) for value in arguments.component_agent_ids)
+    ):
+        raise ValueError("selections must be arrays of strings")
+    plan = ApprovedStackPlan(technology_ids=tuple(arguments.technology_ids))
+    return ImplementStackRequest(directory, plan, tuple(arguments.component_agent_ids))
 
 
 def implement_stack_payload(result: ImplementStackResult) -> dict[str, Any]:
@@ -451,9 +443,7 @@ class ParticipantFindingValidationError(ValueError):
         self.field = field
 
 
-def _participant_error(
-    position: int, field: str
-) -> ParticipantFindingValidationError:
+def _participant_error(position: int, field: str) -> ParticipantFindingValidationError:
     return ParticipantFindingValidationError(
         f"Invalid participant finding at position {position}: "
         f"field '{field}' is invalid",
@@ -462,18 +452,14 @@ def _participant_error(
     )
 
 
-def _participant_text(
-    raw: dict[str, object], position: int, field: str
-) -> str:
+def _participant_text(raw: dict[str, object], position: int, field: str) -> str:
     value = raw.get(field)
     if not isinstance(value, str) or not value.strip():
         raise _participant_error(position, field)
     return value.strip()
 
 
-def _participant_references(
-    raw: dict[str, object], position: int
-) -> tuple[str, ...]:
+def _participant_references(raw: dict[str, object], position: int) -> tuple[str, ...]:
     value = raw.get("references")
     if isinstance(value, str):
         values: tuple[object, ...] = (value,)

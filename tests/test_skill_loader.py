@@ -358,7 +358,7 @@ def test_selector_model_rejects_ambiguous_and_misplaced_fields(
         [{}],
         # data_category with a concrete entity
         [{"entity": "postgresql", "data_category": "relational"}],
-        # data_category outside primary_database
+        # data_category outside storage
         [{"category": "language", "data_category": "relational"}],
         # unknown selector field
         [{"entity": "python", "rendering_mode": "server-rendered"}],
@@ -388,14 +388,14 @@ def test_selector_model_accepts_entity_and_tagged_category(tmp_path: Path) -> No
                 classification="definition",
                 activations=["approved-plan"],
                 applies_to=[
-                    {"category": "primary_database", "data_category": "relational"}
+                    {"category": "storage", "data_category": "relational"}
                 ],
             ),
             _entry(
                 "untagged",
                 classification="definition",
                 activations=["approved-plan"],
-                applies_to=[{"category": "primary_database"}],
+                applies_to=[{"category": "storage"}],
             ),
         ],
     )
@@ -405,7 +405,7 @@ def test_selector_model_accepts_entity_and_tagged_category(tmp_path: Path) -> No
     assert registry.by_id("concrete").applies_to[0].entity == "python"
     assert registry.by_id("concrete").applies_to[0].category is None
     tagged = registry.by_id("tagged").applies_to[0]
-    assert tagged.category == "primary_database"
+    assert tagged.category == "storage"
     assert tagged.data_category == "relational"
     assert registry.by_id("untagged").applies_to[0].data_category is None
 
@@ -591,7 +591,7 @@ def test_production_registry_metadata_projection_is_complete() -> None:
     by_id = {item.id: item for item in summaries}
     assert [s.entity for s in by_id["python"].applies_to] == ["python"]
     relational = by_id["relational-data-modeling"].applies_to[0]
-    assert relational.category == "primary_database"
+    assert relational.category == "storage"
     assert relational.data_category == "relational"
     assert relational.entity is None
     assert by_id["document-data-modeling"].applies_to[0].data_category == "document"

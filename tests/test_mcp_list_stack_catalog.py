@@ -34,8 +34,7 @@ async def test_list_stack_catalog_is_argument_free_and_json_safe(
             categories={
                 "language": (CatalogEntry("python", "Python"),),
                 "framework": (CatalogEntry("spring-boot", "Spring Boot"),),
-                "database": (),
-                "auxiliary_store": (CatalogEntry("redis", "Redis"),),
+                "storage": (CatalogEntry("redis", "Redis"),),
                 "frontend_technology": (CatalogEntry("react", "React"),),
             }
         )
@@ -49,8 +48,7 @@ async def test_list_stack_catalog_is_argument_free_and_json_safe(
         "categories": {
             "language": [{"id": "python", "label": "Python"}],
             "framework": [{"id": "spring-boot", "label": "Spring Boot"}],
-            "database": [],
-            "auxiliary_store": [{"id": "redis", "label": "Redis"}],
+            "storage": [{"id": "redis", "label": "Redis"}],
             "frontend_technology": [{"id": "react", "label": "React"}],
         }
     }
@@ -62,8 +60,7 @@ async def test_check_schema_publishes_category_enum() -> None:
     assert tool.parameters["properties"]["category"]["enum"] == [
         "language",
         "framework",
-        "database",
-        "auxiliary_store",
+        "storage",
         "frontend_technology",
     ]
 
@@ -81,8 +78,7 @@ async def test_list_stack_catalog_publishes_closed_output_schema() -> None:
     assert categories["required"] == [
         "language",
         "framework",
-        "database",
-        "auxiliary_store",
+        "storage",
         "frontend_technology",
     ]
     assert categories["additionalProperties"] is False
@@ -108,8 +104,7 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
     assert list(result.categories) == [
         "language",
         "framework",
-        "database",
-        "auxiliary_store",
+        "storage",
         "frontend_technology",
     ]
     assert list(result.categories)[-1] == "frontend_technology"
@@ -126,7 +121,6 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
             "symfony",
             "laravel",
         ],
-        "database": ["postgresql", "sqlite", "mongodb", "mysql"],
-        "auxiliary_store": ["redis"],
+        "storage": ["postgresql", "sqlite", "mongodb", "mysql", "redis"],
         "frontend_technology": ["vanilla-web", "react", "nextjs"],
     }

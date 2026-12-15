@@ -31,8 +31,8 @@ EXPECTED_ENTITY_SELECTORS = {
 }
 
 EXPECTED_CATEGORY_SELECTORS = {
-    "relational-data-modeling": ("primary_database", "relational"),
-    "document-data-modeling": ("primary_database", "document"),
+    "relational-data-modeling": ("storage", "relational"),
+    "document-data-modeling": ("storage", "document"),
 }
 
 

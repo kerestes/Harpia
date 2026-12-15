@@ -64,27 +64,27 @@ entities:
     label: Next.js
     aliases: [next]
   - id: postgresql
-    category: primary_database
+    category: storage
     label: PostgreSQL
     aliases: [postgres, postgres sql]
     data_category: relational
   - id: sqlite
-    category: primary_database
+    category: storage
     label: SQLite
     aliases: [sqlite3]
     data_category: relational
   - id: mongodb
-    category: primary_database
+    category: storage
     label: MongoDB
     aliases: [mongo]
     data_category: document
   - id: mysql
-    category: primary_database
+    category: storage
     label: MySQL
     aliases: []
     data_category: relational
   - id: redis
-    category: auxiliary_store
+    category: storage
     label: Redis
     aliases: [redis cache]
 

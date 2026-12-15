@@ -16,6 +16,11 @@
   declarations, and give planner/adopter a validated way to discover and
   bind optional project skills. Canonical ids and the frozen E0 public
   behavior are preserved except where an intentional delta is recorded.
+- The target sketches and historical card-003 status below predate card 005:
+  the current foundation instead uses unified `storage`, explicit ordered
+  technology IDs and component-agent selection, and no rendering-mode plan
+  field. See the core documents for current behavior and limitations. This
+  temporary record remains open for the wider sequence, including card 006.
 - Precondition (operator-reported at the opening of the design
   discussion): the operator's MCP functions refactor is finished,
   committed, and integrated into `main`. This document does not

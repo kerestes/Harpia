@@ -5,7 +5,6 @@ from pathlib import Path
 import yaml
 
 from harpia.catalog.loader import normalize_alias
-from harpia.skills.models import RENDERING_MODES
 
 ROOT = Path(__file__).parents[1]
 CATALOG_PATH = ROOT / "catalog" / "stacks" / "technologies.yml"
@@ -41,8 +40,7 @@ EXPECTED_CATEGORIES = [
     ),
     (["nodejs"], "runtime"),
     (["vanilla-web", "react", "nextjs"], "frontend_technology"),
-    (["postgresql", "sqlite", "mongodb", "mysql"], "primary_database"),
-    (["redis"], "auxiliary_store"),
+    (["postgresql", "sqlite", "mongodb", "mysql", "redis"], "storage"),
 ]
 
 
@@ -109,7 +107,7 @@ def test_removed_catalog_concepts_do_not_remain() -> None:
     for entry in entities:
         assert "role" not in entry
         assert "category" in entry
-        if entry["category"] == "primary_database":
+        if entry["category"] == "storage" and entry["id"] != "redis":
             assert entry["data_category"] in {"relational", "document"}
         else:
             assert "data_category" not in entry
@@ -156,17 +154,14 @@ def test_catalog_entities_carry_exactly_the_shallow_fields() -> None:
     assert isinstance(entities, list)
     for entry in entities:
         expected_keys = {"id", "category", "label", "aliases"}
-        if entry["category"] == "primary_database":
+        if entry["category"] == "storage" and entry["id"] != "redis":
             expected_keys.add("data_category")
         assert set(entry) == expected_keys
 
 
-def test_frontend_rendering_mode_choices_equal_rendering_modes_tuple() -> None:
+def test_frontend_rendering_mode_is_not_a_catalog_question() -> None:
     questions_path = ROOT / "catalog" / "stacks" / "questions.yml"
     questions = yaml.safe_load(questions_path.read_text(encoding="utf-8"))
-    question = next(
-        item
-        for item in questions["questions"]
-        if item["id"] == "frontend_rendering_mode"
-    )
-    assert tuple(choice["id"] for choice in question["choices"]) == RENDERING_MODES
+    assert "frontend_rendering_mode" not in {
+        item["id"] for item in questions["questions"]
+    }

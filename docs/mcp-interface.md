@@ -100,21 +100,36 @@ for architect or operator disposition.
 The stack MCP tools share canonical IDs from the validated catalog:
 
 - `list_stack_catalog` is a no-argument, read-only discovery operation. It
-  lists `language`, `framework`, `database`, `auxiliary_store`, and
+  lists `language`, `framework`, `storage`, and
   `frontend_technology` entries as canonical `id`/`label` pairs. Optional
   axes are represented by absence; sentinel entries are not part of the
   catalog.
 - `check_stack_compatibility` performs one project-independent lookup in
-  one of those five categories. It accepts canonical IDs and existing
+  one of those four categories. It accepts canonical IDs and existing
   aliases and reports unsupported names with deterministic
   `available_ids`; it does not evaluate versions or complete combinations.
 - `decide_stack` uses the catalog to propose technologies and identify
   missing information for a supplied project description. It is
   project-independent: it takes no `directory` and requires no local
-  instance or registration. It does not approve a stack or write files.
-- `implement_stack` consumes explicit approved canonical IDs to materialize
-  agents and skills through the bounded writer. It does not generate
-  application source or approve compatibility.
+  instance or registration. `storage_technologies` contains scored storage
+  proposals; rendering usage is not a stack decision. It does not approve a
+  stack or write files.
+- `implement_stack` takes an absolute `directory`, a nonempty `technology_ids`
+  array, and an explicit `component_agent_ids` array. The user must confirm both
+  selections before the call. Selectable component IDs are `backend-developer`,
+  `frontend-developer`, `database-specialist`, and `design-specialist`; the
+  canonical base and gates are separate. Framework and runtime selections must
+  satisfy declared graph dependencies. An unsatisfied dependency reports the
+  selected framework or runtime and its graph-declared language alternatives
+  when their identifiers are canonical; no language is selected automatically.
+  Malformed diagnostics remain generic. An automatically selected
+  skill without a recipient among the selected components and canonical base
+  fails before writes, identifying the skill; no agent is added automatically.
+  Other implementation errors remain sanitized. The bounded writer materializes agents
+  and skills; it does not generate application source or approve compatibility.
+  Later contextual skill binding is optional and requires separate confirmation:
+  `bind_skills` is one-time, permits an identical retry only, and precludes
+  subsequent `implement_stack` calls.
 
 These tools intentionally form separate discovery, decision, and
 application boundaries. A catalog ID may be passed between them, but one

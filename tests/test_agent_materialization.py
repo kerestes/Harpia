@@ -234,6 +234,32 @@ def test_codex_agent_description_is_escaped_in_toml(
     assert tomllib.loads(agent_file.content)["description"] == expected
 
 
+def test_codex_agent_instructions_round_trip_control_characters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from harpia.agents.loader import AgentLoader
+
+    original_load = AgentLoader.load
+    expected = 'Body "quoted" \\ slash\r\n\t\b\f\x01\x7f end'
+
+    def load_with_special_body(self, agent_id: str):
+        agent = original_load(self, agent_id)
+        return replace(agent, body=expected)
+
+    monkeypatch.setattr(AgentLoader, "load", load_with_special_body)
+    first = plan_adopter_materialization(tmp_path, "Codex")
+    second = plan_adopter_materialization(tmp_path, "Codex")
+    agent_file = next(item for item in first.files if item.path.name == "adopter.toml")
+    repeated = next(item for item in second.files if item.path.name == "adopter.toml")
+    parsed = tomllib.loads(agent_file.content)
+
+    assert agent_file.content == repeated.content
+    assert parsed["name"] == "adopter"
+    assert parsed["developer_instructions"].startswith(expected + "\n\n")
+
+
 def test_opencode_agents_receive_native_path_permissions(tmp_path: Path) -> None:
     adopter_plan = plan_adopter_materialization(tmp_path, "OpenCode")
     adopter = next(
@@ -317,10 +343,10 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
     )
-    plan = ApprovedStackPlan(
-        frontend_rendering_mode="hybrid", frontend_technology="react"
+    plan = ApprovedStackPlan(technology_ids=("react",))
+    result = implement_stack(
+        ImplementStackRequest(project, plan, ("frontend-developer",))
     )
-    result = implement_stack(ImplementStackRequest(project, plan))
 
     assert "frontend-developer" in result.agent_ids
     assert "backend-developer" not in result.agent_ids
@@ -430,7 +456,11 @@ def test_implement_stack_rejects_unavailable_global_config_before_writes(
     monkeypatch.setattr(module, "load_global_config", unavailable, raising=False)
     with pytest.raises(ValueError, match="global config unavailable"):
         implement_stack(
-            ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+            ImplementStackRequest(
+                project,
+                ApprovedStackPlan(technology_ids=("python",)),
+                ("backend-developer",),
+            )
         )
 
     assert config.read_bytes() == before
@@ -439,7 +469,7 @@ def test_implement_stack_rejects_unavailable_global_config_before_writes(
     assert not (project / ".claude").exists()
 
 
-def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
+def test_implement_stack_is_idempotent_and_rejects_modified_agent_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import importlib
@@ -477,18 +507,20 @@ def test_implement_stack_is_idempotent_and_preserves_existing_agent_file(
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
     )
-    custom = project / ".opencode/agents/reviewer.md"
-    custom.parent.mkdir(parents=True)
-    custom.write_text("user content", encoding="utf-8")
     request = ImplementStackRequest(
-        project, ApprovedStackPlan(frontend_rendering_mode="client-rendered")
+        project, ApprovedStackPlan(technology_ids=("react",)), ("frontend-developer",)
     )
-    first = implement_stack(request)
+    implement_stack(request)
     second = implement_stack(request)
-    assert custom.read_text(encoding="utf-8") == "user content"
-    assert custom in first.preserved_files
-    assert custom in second.preserved_files
     assert second.created_files == ()
+    custom = project / ".opencode/agents/reviewer.md"
+    assert custom in second.preserved_files
+    custom.write_text("user content", encoding="utf-8")
+    before = (project / ".harpia/project.yml").read_bytes()
+    with pytest.raises(ValueError, match="conflict"):
+        implement_stack(request)
+    assert custom.read_text(encoding="utf-8") == "user content"
+    assert (project / ".harpia/project.yml").read_bytes() == before
 
 
 def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
@@ -542,7 +574,7 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
 
     monkeypatch.setattr(writer, "_write_file", fail)
     request = ImplementStackRequest(
-        project, ApprovedStackPlan(frontend_rendering_mode="client-rendered")
+        project, ApprovedStackPlan(technology_ids=("react",)), ("frontend-developer",)
     )
     with pytest.raises(ProjectWriteError):
         implement_stack(request)
@@ -560,7 +592,6 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
 
 def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
     from harpia.engine.use_cases.implement_stack import select_stack_agents
-    from harpia.skills import ApprovedStackPlan
 
     base = {
         "architect",
@@ -584,26 +615,18 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
         "filesystem-reviewer",
         "security-reviewer",
     }
-    backend = set(select_stack_agents(ApprovedStackPlan(backend_language="python")))
+    backend = set(select_stack_agents(("backend-developer",)))
     assert "backend-developer" in backend
     assert "frontend-developer" not in backend
     assert base <= backend
     assert "database-specialist" not in backend
-    frontend = set(
-        select_stack_agents(
-            ApprovedStackPlan(frontend_rendering_mode="client-rendered")
-        )
-    )
+    frontend = set(select_stack_agents(("frontend-developer",)))
     assert base <= frontend
     assert "frontend-developer" in frontend
     assert "backend-developer" not in frontend
     combined = set(
         select_stack_agents(
-            ApprovedStackPlan(
-                backend_language="python",
-                frontend_rendering_mode="client-rendered",
-                primary_database="postgresql",
-            )
+            ("backend-developer", "frontend-developer", "database-specialist")
         )
     )
     assert {
@@ -633,14 +656,10 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
     )
     backend_frontmatter = _frontmatter(backend_file.content)
     backend_shell_rules = [
-        rule
-        for rule in backend_frontmatter["permissions"]
-        if rule["action"] == "shell"
+        rule for rule in backend_frontmatter["permissions"] if rule["action"] == "shell"
     ]
     backend_edit_rules = [
-        rule
-        for rule in backend_frontmatter["permissions"]
-        if rule["action"] == "edit"
+        rule for rule in backend_frontmatter["permissions"] if rule["action"] == "edit"
     ]
     backend_plan = plans["backend-developer"].permissions
     assert backend_plan.permission_for("shell") == "allow"
@@ -648,10 +667,14 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
     assert backend_plan.write_paths == (".",)
     assert backend_plan.can_write("src/harpia/example.py")
     assert {
-        "action": "shell", "resource": "*", "effect": "allow"
+        "action": "shell",
+        "resource": "*",
+        "effect": "allow",
     } not in backend_shell_rules
     assert {
-        "action": "edit", "resource": "*", "effect": "allow"
+        "action": "edit",
+        "resource": "*",
+        "effect": "allow",
     } not in backend_edit_rules
     assert backend_edit_rules[-1]["effect"] == "deny"
     assert "- `shell`: allow" in backend_file.content
@@ -669,13 +692,19 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
         if rule["action"] == "shell"
     ]
     assert {
-        "action": "shell", "resource": "*", "effect": "allow"
+        "action": "shell",
+        "resource": "*",
+        "effect": "allow",
     } not in architect_shell_rules
     assert {
-        "action": "shell", "resource": "git status*", "effect": "allow"
+        "action": "shell",
+        "resource": "git status*",
+        "effect": "allow",
     } not in architect_shell_rules
     assert {
-        "action": "shell", "resource": "git diff*", "effect": "allow"
+        "action": "shell",
+        "resource": "git diff*",
+        "effect": "allow",
     } not in architect_shell_rules
     architect_plan = plans["architect"].permissions
     assert architect_plan.permission_for("git.inspection") == "allow"
@@ -693,13 +722,19 @@ def test_dev_profile_opencode_rules_follow_effective_shell_and_git_permissions(
     for resource in ("git push*", "git reset --hard*", "git worktree*"):
         expected_effect = "ask" if resource == "git worktree*" else "deny"
         assert {
-            "action": "shell", "resource": resource, "effect": expected_effect
+            "action": "shell",
+            "resource": resource,
+            "effect": expected_effect,
         } in architect_shell_rules
         assert {
-            "action": "shell", "resource": resource, "effect": "allow"
+            "action": "shell",
+            "resource": resource,
+            "effect": "allow",
         } not in architect_shell_rules
     assert {
-        "action": "shell", "resource": "git add*", "effect": "allow"
+        "action": "shell",
+        "resource": "git add*",
+        "effect": "allow",
     } not in architect_shell_rules
 
 
@@ -723,10 +758,14 @@ def test_dev_profile_shell_capable_agents_do_not_allow_denied_git_operations(
     for resource in ("git push*", "git reset --hard*", "git worktree*"):
         expected_effect = "ask" if resource == "git worktree*" else "deny"
         assert {
-            "action": "shell", "resource": resource, "effect": expected_effect
+            "action": "shell",
+            "resource": resource,
+            "effect": expected_effect,
         } in shell_rules
         assert {
-            "action": "shell", "resource": resource, "effect": "allow"
+            "action": "shell",
+            "resource": resource,
+            "effect": "allow",
         } not in shell_rules
 
 
@@ -762,9 +801,7 @@ def test_stack_opencode_permissions_share_effective_plan(tmp_path: Path) -> None
         project_root=tmp_path,
         harness="OpenCode",
     )
-    materialized = plan_stack_agent_materialization(
-        tmp_path, "OpenCode", (resolved,)
-    )
+    materialized = plan_stack_agent_materialization(tmp_path, "OpenCode", (resolved,))
     agent = materialized.files[0]
     metadata = _frontmatter(agent.content)
     rules = metadata["permissions"]
@@ -786,9 +823,7 @@ def test_opencode_filesystem_approval_projects_as_ask_across_agents(
     policy = ProjectPolicy.free_with_git_restrictions().model_copy(
         update={"filesystem": "approve"}
     )
-    support = plan_adopter_materialization(
-        tmp_path, "OpenCode", project_policy=policy
-    )
+    support = plan_adopter_materialization(tmp_path, "OpenCode", project_policy=policy)
     support_rules = _frontmatter(
         next(item for item in support.files if item.path.name == "adopter.md").content
     )["permissions"]
@@ -804,9 +839,7 @@ def test_opencode_filesystem_approval_projects_as_ask_across_agents(
     reviewer_rules = _frontmatter(reviewer_file.content)["permissions"]
     assert {"action": "read", "resource": "*", "effect": "ask"} not in reviewer_rules
 
-    developers = plan_developer_profile_materialization(
-        tmp_path, "OpenCode", policy
-    )
+    developers = plan_developer_profile_materialization(tmp_path, "OpenCode", policy)
     developer_rules = _frontmatter(
         next(
             item
@@ -845,9 +878,7 @@ def test_opencode_external_directory_denies_with_systemic_filesystem_denial(
     policy = ProjectPolicy.free_with_git_restrictions().model_copy(
         update={"filesystem": "deny"}
     )
-    plan = plan_adopter_materialization(
-        tmp_path, "OpenCode", project_policy=policy
-    )
+    plan = plan_adopter_materialization(tmp_path, "OpenCode", project_policy=policy)
     rules = _frontmatter(
         next(item for item in plan.files if item.path.name == "adopter.md").content
     )["permissions"]
@@ -892,7 +923,6 @@ def test_opencode_renders_secret_and_system_read_denials(
     assert {"action": "read", "resource": "*", "effect": "allow"} not in rules
 
 
-
 @pytest.mark.parametrize("harness", ["Codex", "Claude Code"])
 def test_best_effort_disclosure_and_degradation_are_consistent(
     tmp_path: Path, harness: str
@@ -919,9 +949,7 @@ def test_best_effort_disclosure_and_degradation_are_consistent(
 
     support = plan_adopter_materialization(tmp_path, harness)
     reviewer = plan_reviewer_materialization(tmp_path, harness)
-    resolved = resolve_agent_plan(
-        "architect", project_root=tmp_path, harness=harness
-    )
+    resolved = resolve_agent_plan("architect", project_root=tmp_path, harness=harness)
     stack = plan_stack_agent_materialization(tmp_path, harness, (resolved,))
     developer = plan_developer_profile_materialization(tmp_path, harness, policy)
 
@@ -978,9 +1006,7 @@ def test_opencode_overlapping_git_patterns_use_restrictive_effective_state(
     )
     rules = _frontmatter(
         next(
-            item
-            for item in materialization.files
-            if item.path.name == "adopter.md"
+            item for item in materialization.files if item.path.name == "adopter.md"
         ).content
     )["permissions"]
 
@@ -988,8 +1014,7 @@ def test_opencode_overlapping_git_patterns_use_restrictive_effective_state(
         matching = [
             rule
             for rule in rules
-            if rule["action"] == "shell"
-            and fnmatchcase(command, rule["resource"])
+            if rule["action"] == "shell" and fnmatchcase(command, rule["resource"])
         ]
         return matching[-1]["effect"] if matching else "allow"
 
@@ -1115,9 +1140,7 @@ def test_reviewer_model_assignment_rejects_more_than_two_project_models(
             ProjectPolicy.free_with_git_restrictions(),
             project_models=("a", "b", "c"),
         )
-    resolved = resolve_agent_plan(
-        "reviewer", harness="OpenCode", project_root=tmp_path
-    )
+    resolved = resolve_agent_plan("reviewer", harness="OpenCode", project_root=tmp_path)
     with pytest.raises(ValueError, match="at most two"):
         plan_stack_agent_materialization(
             tmp_path, "OpenCode", (resolved,), project_models=("a", "b", "c")
@@ -1161,8 +1184,7 @@ def _write_stack_project(
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\n"
         f"harnesses: [{harness}]\n"
-        "libraries:\n  agents_version: null\n  skills_version: null\n"
-        + agents_yaml,
+        "libraries:\n  agents_version: null\n  skills_version: null\n" + agents_yaml,
         encoding="utf-8",
     )
 
@@ -1203,7 +1225,11 @@ def test_implement_stack_slices_third_installation_reviewer_model(
     _write_stack_project(project, harness=harness)
 
     implement_stack(
-        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+        ImplementStackRequest(
+            project,
+            ApprovedStackPlan(technology_ids=("python",)),
+            ("backend-developer",),
+        )
     )
 
     folder = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}[
@@ -1257,7 +1283,11 @@ def test_implement_stack_project_snapshot_models_take_precedence(
     )
 
     implement_stack(
-        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+        ImplementStackRequest(
+            project,
+            ApprovedStackPlan(technology_ids=("python",)),
+            ("backend-developer",),
+        )
     )
 
     agents_dir = project / ".opencode" / "agents"
@@ -1316,7 +1346,11 @@ def test_implement_stack_ignores_project_snapshot_models_from_other_harness(
     )
 
     implement_stack(
-        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+        ImplementStackRequest(
+            project,
+            ApprovedStackPlan(technology_ids=("python",)),
+            ("backend-developer",),
+        )
     )
 
     agents_dir = project / ".opencode" / "agents"
@@ -1370,7 +1404,11 @@ def test_implement_stack_project_snapshot_models_take_precedence_for_each_harnes
     )
 
     implement_stack(
-        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+        ImplementStackRequest(
+            project,
+            ApprovedStackPlan(technology_ids=("python",)),
+            ("backend-developer",),
+        )
     )
 
     folder = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}[
@@ -1470,7 +1508,11 @@ def test_implement_stack_ignores_snapshot_models_from_other_harness_including_cl
     )
 
     implement_stack(
-        ImplementStackRequest(project, ApprovedStackPlan(backend_language="python"))
+        ImplementStackRequest(
+            project,
+            ApprovedStackPlan(technology_ids=("python",)),
+            ("backend-developer",),
+        )
     )
 
     folders = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}

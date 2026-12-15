@@ -15,12 +15,10 @@ def fake_result() -> SimpleNamespace:
     return SimpleNamespace(
         backend_languages=(TechnologyProposal("python", "Python", 0.9),),
         backend_frameworks=(),
-        frontend_modes=(),
         frontend_technologies=(),
-        primary_databases=(),
-        auxiliary_stores=(),
+        storage_technologies=(),
         evidence=(),
-        missing_information=("auxiliary store",),
+        missing_information=("storage",),
         next_questions=(),
     )
 
@@ -46,11 +44,12 @@ async def test_decide_stack_returns_structured_result_and_only_translates_inputs
     request = seen[0]
     assert request.description == "A web application"
     assert not hasattr(request, "project_directory")
-    assert "origin" not in result.data
-    assert "data_models" not in result.data
-    assert "assumptions" not in result.data
-    assert "selection_kind" not in result.data["backend_languages"][0]
-    assert result.data["missing_information"] == ["auxiliary store"]
+    payload = result.structured_content
+    assert "origin" not in payload
+    assert "data_models" not in payload
+    assert "assumptions" not in payload
+    assert "selection_kind" not in payload["backend_languages"][0]
+    assert payload["missing_information"] == ["storage"]
 
 
 @pytest.mark.asyncio
