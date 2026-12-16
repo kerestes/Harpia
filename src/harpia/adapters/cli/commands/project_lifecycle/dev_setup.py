@@ -16,7 +16,13 @@ from harpia.engine.use_cases.dev_setup import DeveloperSetupError
 
 
 def dev_setup() -> None:
-    """Prepare the invocation directory as a Harpia contributor checkout."""
+    """Prepare the invocation directory as a Harpia contributor checkout.
+
+    Example: harpia dev setup
+
+    Writes checkout metadata and native resources with replacement confirmation.
+    Exit 0 on success, 1 on failure. CLI startup may write a managed log.
+    """
 
     try:
         result = dispatch(

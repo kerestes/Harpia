@@ -16,7 +16,13 @@ from harpia.engine.use_cases.initialize_project import InitializationError
 
 
 def init() -> None:
-    """Initialize the invocation directory as an initial Harpia project."""
+    """Initialize the invocation directory as a Harpia project.
+
+    Example: harpia init
+
+    Prompts before writing project files and attempts coordination registration.
+    Exit 0 on success, 1 on failure. CLI startup may write a managed log.
+    """
 
     try:
         result = dispatch(

@@ -36,7 +36,13 @@ def status(
     directory: Annotated[Path | None, typer.Option("--directory")] = None,
     json_output: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Show installation and project status."""
+    """Show installation and project status.
+
+    Example: harpia status --directory . --json
+
+    Inspects state without changing it; CLI startup may write a managed log.
+    Exit 0 for reported findings, 1 on failure, 2 for invalid usage.
+    """
     _run(directory, json_output, doctor_mode=False)
 
 
@@ -44,5 +50,11 @@ def doctor(
     directory: Annotated[Path | None, typer.Option("--directory")] = None,
     json_output: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Check installation and project health without making changes."""
+    """Check installation and project health.
+
+    Example: harpia doctor --directory . --json
+
+    Checks without applying changes; CLI startup may write a managed log.
+    Exit 1 for error findings or failure, 0 otherwise, 2 for invalid usage.
+    """
     _run(directory, json_output, doctor_mode=True)

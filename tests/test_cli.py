@@ -1,4 +1,7 @@
 import importlib
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -31,6 +34,218 @@ def test_version_command_prints_package_version() -> None:
 
     assert result.exit_code == 0
     assert result.stdout.strip() == __version__
+
+
+def test_version_alias_and_uninstall_preview_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    root = tmp_path / "config" / "harpia"
+    root.mkdir(parents=True)
+    sentinel = root / "sentinel"
+    sentinel.write_text("keep")
+    runner = CliRunner()
+    version = runner.invoke(app, ["version"])
+    flag = runner.invoke(app, ["--version"])
+    assert version.exit_code == flag.exit_code == 0
+    assert version.stdout == flag.stdout
+    preview = runner.invoke(app, ["uninstall", "--dry-run"])
+    assert preview.exit_code == 0
+    assert sentinel.read_text() == "keep"
+    assert runner.invoke(app, ["uninstall", "--dry-run", "--apply"]).exit_code == 2
+    assert runner.invoke(app, ["uninstall"]).exit_code == 2
+
+
+def test_uninstall_modes_forward_without_applying_both(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        "harpia.install.uninstaller.main",
+        lambda args: calls.append(args) or 0,
+    )
+    runner = CliRunner()
+    assert runner.invoke(app, ["uninstall", "--dry-run"]).exit_code == 0
+    assert runner.invoke(app, ["uninstall", "--apply"]).exit_code == 0
+    assert runner.invoke(app, ["uninstall", "--apply", "--dry-run"]).exit_code == 2
+    assert calls == [["--dry-run"], ["--apply"]]
+
+
+def test_uninstall_help_describes_removed_config_and_preserved_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key, name in (
+        ("HOME", "home"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_CACHE_HOME", "cache"),
+        ("XDG_STATE_HOME", "state"),
+    ):
+        monkeypatch.setenv(key, str(tmp_path / name))
+    result = CliRunner().invoke(app, ["uninstall", "--help"], color=False)
+    text = " ".join(result.stdout.split())
+    assert result.exit_code == 0
+    assert "including Harpia's global config.yml" in text
+    assert "removed" in text
+    assert "global reviewer and decider model settings are removed" in text
+    assert "external model artifacts" in text
+
+
+def test_entrypoint_preview_lists_recognized_launchers(tmp_path: Path) -> None:
+    from harpia.install.paths import launcher_content
+
+    home = tmp_path / "home"
+    config = tmp_path / "config"
+    root = config / "harpia"
+    root.mkdir(parents=True)
+    interpreter = root / ".venv" / "bin" / "python"
+    launchers = {
+        home / ".local/bin/harpia": launcher_content(
+            interpreter, "harpia.adapters.cli.app", "harpia"
+        ),
+        home / ".local/bin/harpia-mcp": launcher_content(
+            interpreter, "harpia.adapters.mcp.server", "harpia-mcp"
+        ),
+    }
+    registration = home / ".config" / "opencode" / "opencode.json"
+    registration.parent.mkdir(parents=True)
+    registration_bytes = (
+        b'{"mcp":{"servers":{"harpia":{"type":"local","command":["harpia-mcp"]},'
+        b'"other":{"type":"local","command":["other"]}}}}'
+    )
+    registration.write_bytes(registration_bytes)
+    sentinel = root / "config.yml"
+    sentinel.write_bytes(b"synthetic config")
+    for path, content in launchers.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    env = os.environ.copy()
+    env.update(
+        HOME=str(home),
+        XDG_CONFIG_HOME=str(config),
+        XDG_DATA_HOME=str(tmp_path / "data"),
+        XDG_CACHE_HOME=str(tmp_path / "cache"),
+        XDG_STATE_HOME=str(tmp_path / "state"),
+    )
+    for _ in range(2):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from harpia.adapters.cli.app import main; main()",
+                "uninstall", "--dry-run",
+            ],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert f"Would remove: {root}" in result.stdout
+        assert f"Would remove: {registration}" in result.stdout
+        for path, content in launchers.items():
+            assert f"Would remove: {path}\n" in result.stdout
+            assert path.read_bytes() == content
+        assert registration.read_bytes() == registration_bytes
+        assert sentinel.read_bytes() == b"synthetic config"
+
+
+def test_help_documents_complete_lifecycle() -> None:
+    runner = CliRunner()
+    commands = [
+        [], ["init"], ["models"], ["models", "show"], ["models", "set"],
+        ["models", "clear"], ["status"], ["doctor"], ["reconcile"],
+        ["worktree"], ["dev"], ["dev", "setup"], ["update"], ["uninstall"],
+        ["version"],
+    ]
+    for command in commands:
+        result = runner.invoke(app, [*command, "--help"], color=False)
+        assert result.exit_code == 0, command
+        assert "Example" in result.stdout, command
+        assert "Exit" in result.stdout, command
+    root = runner.invoke(app, ["--help"], color=False).stdout
+    positions = [root.index(name) for name in (
+        "init", "models", "status", "doctor", "reconcile", "worktree",
+        "dev", "update", "uninstall",
+    )]
+    assert positions == sorted(positions)
+    for args, options in (
+        (["uninstall"], ("--apply", "--dry-run")),
+        (["status"], ("--directory", "--json")),
+        (["doctor"], ("--directory", "--json")),
+        (["models", "show"], ("--global", "--local", "--json")),
+        (["models", "set"], ("--global", "--local", "--dry-run")),
+        (["models", "clear"], ("--global", "--local", "--dry-run")),
+    ):
+        output = runner.invoke(app, [*args, "--help"], color=False).stdout
+        assert all(option in output for option in options), args
+
+
+def test_entrypoint_preview_preserves_artifacts_but_logs(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    config = tmp_path / "config"
+    data = tmp_path / "data"
+    home.mkdir()
+    root = config / "harpia"
+    root.mkdir(parents=True)
+    sentinel = root / "sentinel"
+    sentinel.write_bytes(b"managed")
+    launcher = home / ".local" / "bin" / "harpia"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_bytes(b"unrelated launcher")
+    registration = config / "opencode" / "opencode.json"
+    registration.parent.mkdir(parents=True)
+    registration.write_bytes(b'{"mcp": {"other": {}}}')
+    env = os.environ.copy()
+    env.update(
+        HOME=str(home), XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(data),
+        XDG_CACHE_HOME=str(tmp_path / "cache"), XDG_STATE_HOME=str(tmp_path / "state"),
+    )
+    result = subprocess.run(
+        [
+            sys.executable, "-c", "from harpia.adapters.cli.app import main; main()",
+            "uninstall", "--dry-run",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert sentinel.read_bytes() == b"managed"
+    assert launcher.read_bytes() == b"unrelated launcher"
+    assert registration.read_bytes() == b'{"mcp": {"other": {}}}'
+    log = root / "runtime" / "logs" / "harpia.log"
+    assert "command=uninstall" in log.read_text()
+
+
+def test_entrypoint_preview_can_create_managed_log_root(tmp_path: Path) -> None:
+    env = os.environ.copy()
+    env.update(
+        HOME=str(tmp_path / "home"),
+        XDG_CONFIG_HOME=str(tmp_path / "config"),
+        XDG_DATA_HOME=str(tmp_path / "data"),
+        XDG_CACHE_HOME=str(tmp_path / "cache"),
+        XDG_STATE_HOME=str(tmp_path / "state"),
+    )
+    result = subprocess.run(
+        [
+            sys.executable, "-c", "from harpia.adapters.cli.app import main; main()",
+            "uninstall", "--dry-run",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    log = tmp_path / "config" / "harpia" / "runtime" / "logs" / "harpia.log"
+    assert "command=uninstall" in log.read_text()
 
 
 def test_help_inventory_preserved() -> None:

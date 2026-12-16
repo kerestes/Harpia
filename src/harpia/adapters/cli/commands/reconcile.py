@@ -39,6 +39,11 @@ def reconcile_cli(
     By default, moved locators and divergent derivation edges of
     presented instances are healed from local identity. Pending,
     stale, and duplicate instances are only reported.
+
+    Example: harpia reconcile --check
+
+    --check does not heal the index; CLI startup may write a managed log.
+    Exit 1 for remaining divergence or failure, 0 otherwise, 2 for invalid usage.
     """
 
     try:

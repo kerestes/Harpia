@@ -15,7 +15,14 @@ from harpia.engine.use_cases.model_configuration import ModelRollbackIncompleteE
 
 
 def register_models(app: typer.Typer) -> None:
-    models = typer.Typer(help="Inspect and configure reviewer models.")
+    models = typer.Typer(
+        help=(
+            "Inspect and configure reviewer models.\n\n"
+            "Example: harpia models show\n\n"
+            "Changes can write configuration; CLI startup may write a managed log. "
+            "Exit 0 on success, 1 on failure, 2 for invalid usage."
+        )
+    )
     app.add_typer(models, name="models")
     models.command("show")(show)
     models.command("set")(set_models)
@@ -79,7 +86,13 @@ def show(
     global_scope: Annotated[bool, typer.Option("--global")] = False,
     local_scope: Annotated[bool, typer.Option("--local")] = False,
 ) -> None:
-    """Display live reviewer assignments and read-only System One settings."""
+    """Display live reviewer assignments and read-only System One settings.
+
+    Example: harpia models show --json
+
+    Reads configuration; CLI startup may write a managed log.
+    Exit 0 on success, 1 on failure, 2 for invalid usage.
+    """
     try:
         result = dispatch(ShowModelsRequest(Path.cwd(), global_scope or local_scope))
     except (ValueError, OSError) as exc:
@@ -135,7 +148,14 @@ def set_models(
     local_scope: Annotated[bool, typer.Option("--local")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
 ) -> None:
-    """Set one or two reviewer models."""
+    """Set one or two reviewer models.
+
+    Example: harpia models set --global --dry-run provider/model
+
+    Writes the selected scope unless --dry-run; does not rematerialize agents.
+    CLI startup may write a managed log. Exit 0 on success, 1 on failure,
+    2 for invalid usage.
+    """
     scope = _scope(global_scope, local_scope)
     if not 1 <= len(models) <= 2:
         raise typer.BadParameter("Set requires one or two model identifiers.")
@@ -147,5 +167,12 @@ def clear(
     local_scope: Annotated[bool, typer.Option("--local")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
 ) -> None:
-    """Clear reviewer models in one scope."""
+    """Clear reviewer models in one scope.
+
+    Example: harpia models clear --local --dry-run
+
+    Writes the selected scope unless --dry-run; does not rematerialize agents.
+    CLI startup may write a managed log. Exit 0 on success, 1 on failure,
+    2 for invalid usage.
+    """
     _change(_scope(global_scope, local_scope), (), dry_run)

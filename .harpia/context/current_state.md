@@ -71,7 +71,9 @@ materialization path are implemented separately from initialization.
   are accepted residuals, not corrected findings; see `decisions.md`.
 - Python package metadata, pinned runtime/development dependencies, and
   `harpia`/`harpia-mcp` entrypoints.
-- `harpia --version` and an MCP `harpia_status` tool served over stdio.
+- The working tree registers `harpia version` alongside `harpia --version`;
+  both present the package version. An MCP `harpia_status` tool is served
+  over stdio.
 - Linux-only `install.sh` prerequisite checks for a compatible Python 3.11-3.15
   interpreter with `venv`. `--dry-run` remains dependency-safe and
   non-destructive; `--apply` invokes the real installer from the repository
@@ -254,8 +256,22 @@ materialization path are implemented separately from initialization.
   observes supported reserved `harpia` entries, removes registrations before
   bounded external launchers and the managed root, and preserves unsafe,
   modified, conflicting, or unverifiable external targets. Explicit
-  confirmation is required; global configuration, projects, Ollaya, models,
-  drivers, and unrelated harness settings are preserved.
+  confirmation is required. The global configuration file is inside the
+  managed root and is removed when that root is removed. CLI uninstall help
+  states that global reviewer and decider model settings are removed with it,
+  while projects, credentials, external model artifacts, and unrelated harness
+  settings are preserved.
+  The working-tree CLI accepts exactly one of `uninstall --dry-run` and
+  `--apply`; preview delegates to the existing planner without applying removal.
+  CLI entrypoint logging may create the managed root and write a log even for
+  preview. For a safe, present managed root, the presenter lists recognized
+  removable external launcher paths alongside the root and removable reserved
+  registrations; preserved launchers are labeled separately. Unsafe or absent
+  roots return before presenting launchers as removable.
+  Corrective Low findings `REVIEW-CLI-008-CORR-002` (registration wording)
+  and `CLI-CORR-001` (conditional confirmation wording), and original
+  observations `QA-001`, `CLI-008-003`, and `QA-002`, remain unresolved
+  pending disposition; they are not silently accepted.
 - `src/harpia/secret_store.py` defines the `SecretStore` protocol, implements
    protected user-owned local-file storage, defers installer publication through
    `SecretCommit`, and provides non-echoing terminal credential input. Runtime

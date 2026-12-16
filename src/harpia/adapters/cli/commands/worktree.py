@@ -40,7 +40,14 @@ def create_worktree_cli(
         ),
     ] = "none",
 ) -> None:
-    """Create a Git worktree after confirming the resolved destination."""
+    """Create a Git worktree after confirming the resolved destination.
+
+    Example: harpia worktree --branch feature --mode new
+
+    Writes a worktree and optionally prepares a derived Harpia instance.
+    CLI startup may write a managed log. Exit 0 on success, 1 on failure,
+    2 for invalid usage.
+    """
     from harpia.engine.requests import CreateWorktreeRequest
     from harpia.engine.use_cases.create_worktree import WorktreeError
 
