@@ -123,6 +123,21 @@ def test_planner_decide_stack_is_project_independent() -> None:
     assert "Call `decide_stack` with the brief and `directory`" not in planner
 
 
+def test_planner_and_adopter_bind_handoff_is_two_phase() -> None:
+    root = Path(__file__).parents[1]
+    for identifier in ("planner", "adopter"):
+        contract = " ".join(
+            (root / f"libraries/agents/{identifier}.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        assert "`list_skills`" in contract
+        assert "`bind_skills`" in contract
+        assert "explicit user confirmation" in contract
+        assert "restart the harness and choose `architect`" in contract
+        assert "explicit context-bootstrap prompt" in contract
+
+
 def test_mcp_interface_doc_matches_implemented_tools() -> None:
     root = Path(__file__).parents[1]
     doc = " ".join(
@@ -139,6 +154,11 @@ def test_mcp_interface_doc_matches_implemented_tools() -> None:
     # sign_task creates only the signed header in the resolved instance.
     assert "`sign_task`" in doc
     assert "creates only the signed header" in doc
+    assert "`list_skills`" in doc
+    assert "`bind_skills`" in doc
+    assert "harness restart" in doc
+    assert "selection of `architect`" in doc
+    assert "body-free" in doc
 
 
 def test_finding_analysis_result_cannot_authorize_correction_or_promotion() -> None:

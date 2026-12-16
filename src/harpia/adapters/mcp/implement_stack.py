@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,10 +11,15 @@ from fastmcp.exceptions import ToolError
 
 from harpia.engine import dispatcher
 from harpia.engine.requests import ImplementStackRequest
-from harpia.engine.use_cases.implement_stack import ImplementStackResult
+from harpia.engine.use_cases.implement_stack import (
+    ImplementStackResult,
+    MissingEffectiveRecipientError,
+)
 from harpia.skills.models import ApprovedStackPlan
+from harpia.skills.planning import StackDependencyError
 
 from .contracts import ImplementStackInput
+from .stack_schemas import _STACK_IMPLEMENT_OUTPUT_SCHEMA
 
 
 def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStackRequest:
@@ -26,17 +32,14 @@ def to_implement_stack_request(arguments: ImplementStackInput) -> ImplementStack
         raise ValueError("directory is invalid") from None
     if not directory.is_absolute():
         raise ValueError("directory must be absolute")
-    plan = ApprovedStackPlan(
-        backend_language=arguments.backend_language,
-        runtime=arguments.runtime,
-        framework=arguments.framework,
-        frontend_rendering_mode=arguments.frontend_rendering_mode,
-        frontend_technology=arguments.frontend_technology,
-        primary_database_model=arguments.primary_database_model,
-        primary_database=arguments.primary_database,
-        auxiliary_store=arguments.auxiliary_store,
-    )
-    return ImplementStackRequest(project_root=directory, plan=plan)
+    if (
+        not isinstance(arguments.technology_ids, list)
+        or not isinstance(arguments.component_agent_ids, list)
+        or any(not isinstance(value, str) for value in arguments.component_agent_ids)
+    ):
+        raise ValueError("selections must be arrays of strings")
+    plan = ApprovedStackPlan(technology_ids=tuple(arguments.technology_ids))
+    return ImplementStackRequest(directory, plan, tuple(arguments.component_agent_ids))
 
 
 def implement_stack_payload(result: ImplementStackResult) -> dict[str, Any]:
@@ -57,14 +60,8 @@ def implement_stack_payload(result: ImplementStackResult) -> dict[str, Any]:
 
 def implement_stack(
     directory: str,
-    backend_language: str | None = None,
-    runtime: str | None = None,
-    framework: str | None = None,
-    frontend_rendering_mode: str | None = None,
-    frontend_technology: str | None = None,
-    primary_database_model: str | None = None,
-    primary_database: str | None = None,
-    auxiliary_store: str | None = None,
+    technology_ids: list[str],
+    component_agent_ids: list[str],
 ) -> dict[str, Any]:
     """Instance-bound: materialize agents/skills for the exact local instance.
 
@@ -78,20 +75,42 @@ def implement_stack(
         request = to_implement_stack_request(
             ImplementStackInput(
                 directory,
-                backend_language,
-                runtime,
-                framework,
-                frontend_rendering_mode,
-                frontend_technology,
-                primary_database_model,
-                primary_database,
-                auxiliary_store,
+                technology_ids,
+                component_agent_ids,
             )
         )
     except (TypeError, ValueError):
         raise ToolError("Invalid implement_stack arguments") from None
     try:
         return implement_stack_payload(dispatcher.dispatch(request))
+    except StackDependencyError as exc:
+        identifiers = (exc.identifier, *exc.alternatives)
+        if (
+            exc.kind in ("framework", "runtime")
+            and exc.identifier in request.plan.technology_ids
+            and len(exc.alternatives) > 0
+            and all(
+                isinstance(item, str)
+                and re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", item)
+                for item in identifiers
+            )
+        ):
+            raise ToolError(
+                f"Unable to implement the supplied stack: selected {exc.kind} "
+                f"{exc.identifier} requires a selected language; "
+                f"available alternatives: {', '.join(exc.alternatives)}"
+            ) from None
+        raise ToolError("Unable to implement the supplied stack") from None
+    except MissingEffectiveRecipientError as exc:
+        if (
+            isinstance(exc.skill_id, str)
+            and len(exc.skill_id) <= 64
+            and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", exc.skill_id)
+        ):
+            raise ToolError(
+                f"Skill {exc.skill_id} has no selected stack recipient"
+            ) from None
+        raise ToolError("Unable to implement the supplied stack") from None
     except ValueError:
         raise ToolError("Unable to implement the supplied stack") from None
     except Exception:
@@ -99,4 +118,4 @@ def implement_stack(
 
 
 def register_implement_stack(mcp: FastMCP) -> None:
-    mcp.tool()(implement_stack)
+    mcp.tool(output_schema=_STACK_IMPLEMENT_OUTPUT_SCHEMA)(implement_stack)

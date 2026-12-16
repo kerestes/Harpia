@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import stat
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from harpia.scaffolding.writer import (
     ProjectFile,
@@ -43,6 +44,7 @@ def _validate_plan(plan: ResolvedSkillPlan) -> tuple[Skill, ...]:
     group_ids = (
         *plan.role_skill_ids,
         *plan.approved_stack_skill_ids,
+        *plan.bound_skill_ids,
         *plan.contextual_skill_ids,
         *plan.verification_skill_ids,
     )
@@ -93,8 +95,13 @@ def _validate_plan(plan: ResolvedSkillPlan) -> tuple[Skill, ...]:
     return tuple(resources)
 
 
-def _read_validated_source(skill: Skill) -> str:
-    """Revalidate canonical provenance and containment immediately before reading."""
+def _validated_package_files(skill: Skill) -> tuple[tuple[str, str], ...]:
+    """Revalidate provenance and containment for every package file.
+
+    Returns ``(relative_path, content)`` pairs read fresh from disk.  A
+    hand-built skill without recorded package files falls back to its single
+    ``SKILL.md`` source, preserving the previous single-file behavior.
+    """
 
     if skill.source_root is None:
         raise SkillCompositionError(
@@ -114,7 +121,43 @@ def _read_validated_source(skill: Skill) -> str:
             raise ValueError("source is an unsafe symlink")
         if not source.is_file():
             raise ValueError("source is not a regular file")
-        return source.read_bytes().decode("utf-8")
+        package_root = expected.parent
+        if not skill.package_files:
+            return (("SKILL.md", source.read_bytes().decode("utf-8")),)
+
+        results: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for package_file in skill.package_files:
+            relative = package_file.relative_path
+            candidate_parts = PurePosixPath(relative).parts
+            if (
+                not relative
+                or PurePosixPath(relative).is_absolute()
+                or any(part in {"", ".", ".."} for part in candidate_parts)
+            ):
+                raise ValueError("package file path is unsafe")
+            normalized = "/".join(candidate_parts)
+            if normalized in seen:
+                raise ValueError("package file path is duplicated")
+            seen.add(normalized)
+            candidate = package_root.joinpath(*candidate_parts)
+            # Reject any symlink component before resolving hides its route.
+            current = package_root
+            for part in candidate_parts:
+                current = current / part
+                mode = current.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    raise ValueError("package file is an unsafe symlink")
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(package_root)
+            if package_file.source != resolved:
+                raise ValueError("package file does not match registered provenance")
+            if not stat.S_ISREG(candidate.lstat().st_mode):
+                raise ValueError("package file is not a regular file")
+            results.append((relative, resolved.read_bytes().decode("utf-8")))
+        if "SKILL.md" not in seen:
+            raise ValueError("package files do not include the registered SKILL.md")
+        return tuple(results)
     except (OSError, ValueError, UnicodeDecodeError) as exc:
         raise SkillCompositionError(
             "Invalid resolved skill plan: unsafe source provenance or unavailable "
@@ -131,8 +174,10 @@ def plan_skill_materialization(
 ) -> SkillMaterialization:
     """Build a deterministic, root-contained, no-overwrite skill plan.
 
-    The complete canonical ``SKILL.md`` source is copied as UTF-8 text.  Native
-    harnesses receive the same portable content; only its destination changes.
+    The complete canonical package (``SKILL.md`` plus any contained
+    ``references/`` files) is copied as UTF-8 text, preserving each existing
+    target independently.  Native harnesses receive the same portable
+    content; only its destination changes.
     """
     if harness not in _SUPPORTED_SKILL_ROOTS:
         raise SkillMaterializationError(f"Unsupported selected harness: {harness}")
@@ -145,15 +190,17 @@ def plan_skill_materialization(
     generated: list[ProjectFile] = []
     preserved: list[Path] = []
     for skill in resources:
-        content = _read_validated_source(skill)
-        target = skill_root / skill.metadata.name / "SKILL.md"
-        if target.exists() or target.is_symlink():
-            if target in replace_targets:
-                generated.append(ProjectFile(target, content, replace_existing=True))
+        for relative_path, content in _validated_package_files(skill):
+            target = skill_root / skill.metadata.name / Path(relative_path)
+            if target.exists() or target.is_symlink():
+                if target in replace_targets:
+                    generated.append(
+                        ProjectFile(target, content, replace_existing=True)
+                    )
+                    continue
+                preserved.append(target)
                 continue
-            preserved.append(target)
-            continue
-        generated.append(ProjectFile(target, content))
+            generated.append(ProjectFile(target, content))
     return SkillMaterialization(tuple(generated), tuple(preserved))
 
 

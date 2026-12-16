@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from typing import Any
 
 from fastmcp import FastMCP
@@ -15,6 +16,7 @@ from harpia.decider import runtime as decider_runtime
 from harpia.decider.factory import DecisionUnavailableError
 from harpia.decider.service import DecisionService
 from harpia.engine import dispatcher
+from harpia.engine.requests import COMPATIBILITY_CATEGORIES
 
 
 def _log_tool_event(level: int, state: str, name: str) -> None:
@@ -47,6 +49,8 @@ class _ValidationErrorBoundary(Middleware):
             "search_past_tasks",
             "search_skills",
             "load_skill",
+            "list_skills",
+            "bind_skills",
         }:
             name = "MCP tool"
         _log_tool_event(logging.INFO, "started", name)
@@ -55,10 +59,18 @@ class _ValidationErrorBoundary(Middleware):
         except FastMCPValidationError:
             _log_tool_event(logging.WARNING, "failed", name)
             if name == "check_stack_compatibility":
-                raise ToolError(
-                    "Invalid check_stack_compatibility arguments: category must be "
-                    "one of language, framework, database, auxiliary_store"
-                ) from None
+                arguments = getattr(
+                    getattr(context, "message", None), "arguments", None
+                )
+                if isinstance(arguments, Mapping) and (
+                    not isinstance(arguments.get("category"), str)
+                    or arguments.get("category") not in COMPATIBILITY_CATEGORIES
+                ):
+                    raise ToolError(
+                        "Invalid check_stack_compatibility arguments: category must be "
+                        "one of language, framework, storage, frontend_technology"
+                    ) from None
+                raise ToolError("Invalid check_stack_compatibility arguments") from None
             if name == "MCP tool":
                 raise ToolError("Invalid MCP tool arguments") from None
             raise ToolError(f"Invalid {name} arguments") from None

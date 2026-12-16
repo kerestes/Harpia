@@ -2,6 +2,25 @@
 
 ## Confirmed
 
+- Card 005's permissive stack foundation replaces fixed stack axes with
+  explicit ordered technology IDs and a unified `storage` category, permits
+  multiple storage selections, and requires explicit component-agent
+  selections in addition to the canonical base. Graph-related language
+  dependencies are validated, not auto-selected. Automatically selected
+  skills route only to declared selected recipients and fail before writes
+  when none is eligible; explicit binding remains independent. Native
+  materialization uses a shared deterministic contract; pristine target
+  replacement is guarded by expected bytes, not atomic compare-and-swap.
+  Complete compatibility approval remains unimplemented.
+- For the card-005 cycle, the operator rejected correction of FS-001
+  (missing-target expected-bytes race) and MCP-STACK-INPUT-SCHEMA-002
+  (`minItems`) as disproportionate; neither is fixed. The connected live MCP
+  installation is stale and the operator intends a separate update.
+  Reviewer-model-change baseline/history work is deferred; a pristine target
+  may be unverifiable after a model change. The operator requested corrective
+  promotion with Low
+  `reviewer-dependency-alternatives-all-or-nothing-suppression` still
+  unresolved, without a more specific acceptance or rejection.
 - Implement the framework in Python.
 - Do not add a database in the initial design.
 - Keep agent and skill content as two separate distributable libraries.
@@ -100,9 +119,10 @@
   metadata manually during a fresh reinstall). This is a fresh application
   with no backward compatibility, not loader compatibility or a migration
   helper. A symlinked existing file also fails closed.
-- Use one strict-int `schema_version` policy for project config and the
-  coordination index: loaders accept only integer `2` (`2.0`, `true`, and
-  `"2"` are rejected); no legacy-schema peek remains in any flow.
+- Use one strict-int `schema_version` policy for project config, the
+  coordination index, and both catalog roots (`questions.yml` and
+  `technologies.yml`): loaders accept only integer `2` (`2.0`, `true`,
+  and `"2"` are rejected); no legacy-schema peek remains in any flow.
 - Resolve local instances by lexical marker presence: the nearest ancestor's
   `.harpia/project.yml` governs, and a lexically present non-regular, dangling,
   dir-pointing, or unreadable marker — or a non-directory `.harpia` — fails
@@ -166,7 +186,9 @@
   overrides do not select the target. It merges project inventory through the
   bounded writer and does not approve complete stack compatibility or generate
   application source/scaffolds.
-  Require explicit catalog support for server-rendered frontend selections. The
+  Card 005 supersedes card 003's rendering-mode plan field and presence
+  rule: the plan selects explicit technology IDs, with usage modes handled
+  separately. The
   post-implementation context-review workflow remains specified in agent
   contracts and is not automatically orchestrated. The architect contract and
   canonical-cycle documentation require the advisory `harpia_review_findings`
@@ -385,11 +407,91 @@
   and the 13 optional gates remain materialized by
   `implement_stack` and `harpia dev setup`; Codex and Claude Code omit
   unsupported native mode fields.
-- Keep the catalog boundary declarative and typed: versioned YAML questions and
-  technologies are validated with strict models and explicit cross-resource
-  references. `no-primary-database` and `no-auxiliary-store` are selection
-  sentinels distinct from unresolved `noul` outcomes; they do not represent
-  technologies or introduce stack combinations.
+- Historical card-003 decisions in this and the following card-004A bullet
+  are superseded where they conflict with the card-005 foundation below.
+  Keep the catalog boundary declarative and typed, as a clean schema-v2
+  break (task `HARPIA-CATALOG-GRAPH-MIGRATION-003`, operator decisions
+  D1–D6, 2026-12-13): flat YAML `entities` plus typed `relations` in
+  `technologies.yml` and file-ordered questions in `questions.yml`, strict
+  models, loader validation (duplicate IDs, alias hygiene, relation
+  endpoints/category pairs/triples, framework/runtime relation presence,
+  closed options sources), loader-private adjacency (no public graph type),
+  and category constants sourced once in `catalog/models.py`. One shallow
+  entity per technology (one canonical `spring-boot`); `data_category`
+  (`relational` / `document`, D5) only on `primary_database`. Sentinel
+  (`no-framework`, `no-primary-database`, `no-auxiliary-store`), data-model,
+  substrate-runtime, and rendering-mode entities are removed: optional axes
+  are expressed by absence in a plan, substrate names are neither entities
+  nor aliases and are unsupported in `language` (D1, superseding the
+  substrate-alias expectation in the temporary evolution record), and
+  `primary_database_model` is removed from questions, the approved plan,
+  and the MCP `implement_stack` input. In card 003 rendering-mode,
+  renderer, and data-modeling skills were not selected (D2); entity
+  `skill_references` was the transitional field for that card. Card 004A
+  (next bullet) removed `skill_references` entirely, made skill-side
+  `applies_to` the canonical link, and — as its one recorded parity
+  delta — admitted the data-modeling skills to approved-plan selection
+  via `data_category`; rendering-mode and renderer skills remain
+  usage-mode skills that stack planning does not select. A
+  `frontend_technology` still requires a rendering mode (D6). The corrective cycle
+  `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001` (operator-approved,
+  implemented on the trail branch) keeps those choices and adds:
+  `RenderingMode` typed at the MCP boundary with the translator
+  membership-checking the single `RENDERING_MODES` runtime tuple beside
+  the literal in `skills/models.py` (the `questions.yml`
+  `frontend_rendering_mode` choice ids pinned equal to that tuple);
+  the `check_stack_compatibility` validation middleware enumerating
+  categories only for a `category` failure (generic sanitized message
+  otherwise); loader adjacency helpers failing closed on unknown
+  relation endpoints; exact-integer `schema_version` on both catalog
+  roots; and deletion of the dead category/relation constant aliases
+  (canonical `CompatibilityCategory`/`COMPATIBILITY_CATEGORIES` kept).
+- Migrate the 75 skills to versioned packages under registry schema v2
+  with skill-side `applies_to` as the canonical technology-to-skill link
+  (task `HARPIA-SKILL-PACKAGE-SCHEMA-004A`, operator decisions
+  2026-12-13): (1) Split — 004A owns only the skill schema/package
+  domain (registry v2, package containment/`references/` loading,
+  whole-package materialization, wheel packaging, catalog
+  `skill_references` removal after parity); card 004B owns MCP
+  list/bind, the binding store, the bound composition group, and
+  planner/adopter contracts; the internal body-free
+  `SkillSummary`/`list_all_metadata` projection is frozen for 004B). (2)
+  Stack-vs-usage-mode boundary — the stack system is responsible for
+  technologies only, not mode of use: rendering-mode skills
+  (`server-rendered`, `client-rendered`, `hybrid`) and renderer template
+  skills (`jsp`, `razor`, `django-templates`, `twig`, `blade`) are NOT
+  selected by approved-stack planning and stay in the registry with
+  explicit empty `applies_to` and bodies preserved, to be captured later
+  by planner/adopter through 004B; the sole delta from the card-003
+  parity sets is that `relational-data-modeling` /
+  `document-data-modeling` enter approved-plan selection through the
+  `data_category` tag mechanism when a matching primary database is
+  selected (recorded as an intentional delta in the parity tests).
+  (3) Selector model — one strict model: exactly one of
+  `entity`/`category`; `data_category` is optional with `category` (no
+  tag matches any entity of the category) and allowed only with
+  `category: primary_database`; no rendering-mode or other plan-context
+  selector exists in the stack schema. Structural validation happens at
+  registry load; cross-validation against the catalog is fail-closed at
+  approved-plan resolution (unknown entity/category/tag, runtime
+  references, and non-definition / not-approved-plan skills reject).
+  (4) Empty applicability — `applies_to` is explicit and mandatory in
+  registry v2 (exact integer `2`, clean break, no compatibility shim);
+  `[]` means not stack-derived, distinct from agent bindability. The 19
+  current catalog technology skills declare concrete `entity` selectors;
+  the two data-modeling skills declare the category selectors; every
+  other skill declares `[]`. (5) Provenance — audit repository evidence
+  and record `source`+`license`+`adaptation_note` (all-or-nothing) only
+  where external derivation is documented; otherwise the field stays
+  absent and provenance is never invented (audit result: 0/75 production
+  entries carry provenance; verbatim copying of external text/code
+  remains prohibited). (6) Plural storage deferred — a plan holds a
+  single `primary_database`, so two simultaneous relational primaries
+  are not representable yet; Redis as the only datastore works via
+  `auxiliary_store`, and generic/plural storage axes belong to the
+  card-005 solver work. Catalog `skill_references` is fully removed
+  (model field, resource entries, and every `src/`/`catalog/`/`tests/`
+  consumer); `SKILL.md` frontmatter remains name/description only.
 - Keep the configured System One decider sequential and typed. Ollaya uses its
   configured endpoint, model, and timeout settings, while Jev uses its fixed
   TypeSafe endpoint and configured model; both preserve choice, score, and noul
@@ -427,8 +529,10 @@
 - Implement `decide_stack` as a read-only, project-independent engine use
   case accepting only `description` (no directory, local instance, origin,
   registered-project, or registry requirement) and returning separate
-  catalog-backed proposals, evidence, assumptions, missing information, and
-  next questions. It must not write files, mutate registry/configuration,
+  catalog-backed proposals (`backend_languages`, `backend_frameworks`,
+  `frontend_technologies`, `storage_technologies`), evidence, missing information, and next questions —
+  with no `data_models`, `assumptions`, or `selection_kind` fields (D3 and
+  the second-pass cuts). It must not write files, mutate registry/configuration,
   approve complete compatibility, or generate a stack.
 - Keep version-2 task-signature metadata pure and deterministic in the
   `tasks.signing` core. Normalize and validate caller-supplied task kind and
@@ -599,16 +703,19 @@
   (`implement_stack`, writing `sign_task`, `select_gates`,
   `harpia_review_findings`) resolve through `resolve_local_instance` in the
   engine and disclose scope/identity per the card-006 decision above. The catalog listing is
-  argument-free and limited to `language`, `framework`, `database`, and
-  `auxiliary_store`, with canonical
+  argument-free and limited to the four facade categories `language`,
+  `framework`, `storage`, and `frontend_technology`, with canonical
   string `id`/`label` entries. Both catalog tools publish explicit closed output
   schemas; compatibility declares nullable fields and `available_ids` rather
   than exposing inferred open objects. The support lookup accepts exactly
   `category` and `name`, checks one catalog technology in exactly `language`,
-  `framework`, `database`, or `auxiliary_store`, normalizes case, punctuation,
+  `framework`, `storage`, or `frontend_technology`,
+  normalizes case, punctuation,
   and spacing, rejects ambiguous aliases without selection, and does not
-  evaluate versions or complete technology combinations. It maps Node.js aliases
-  to canonical language ID `javascript` and supports Redis as an auxiliary store.
+  evaluate versions or complete technology combinations. It maps Node.js runtime
+  aliases (reachable via `runs_on`) to canonical language ID `javascript`,
+  supports Redis as storage, and rejects rendering-mode names
+  in `frontend_technology` plus sentinel and substrate names.
   Do not add complete compatibility approval or implementation tools under this
   decision.
 
@@ -657,13 +764,22 @@
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-1 registry with 75
-  harness-neutral portable resources. Validate metadata, activations,
-  classifications, relationships, and registered source paths; load only
-  explicitly selected resources from repository or installed roots.
-- Keep runtime identifiers, labels, aliases, language association, and runtime
-  validation in stack metadata; runtime selection does not select a separate
-  skill resource.
+- Keep the skill library as a strict schema-version-2 registry with 75
+  harness-neutral portable packages (one `SKILL.md` body plus optional
+  contained `references/` files; `SKILL.md` frontmatter remains
+  name/description only). Validate metadata, activations,
+  classifications, relationships, mandatory `applies_to` selectors, and
+  registered source paths; load only explicitly selected resources from
+  repository or installed roots. The canonical technology-to-skill link
+  is the skill-side `applies_to` (19 `entity` selectors, 2
+  `category: storage` + `data_category` selectors, `[]` for the
+  other 54); see the 004A decision above.
+- Keep runtime identifiers, labels, aliases, language association (the
+  `runs_on` relation), and runtime validation in stack metadata. Only
+  selectable runtime entities exist (`nodejs` today); substrate runtime
+  names are neither entities nor aliases and are unsupported in
+  `language` (D1). Runtime selection (validated via `runs_on`) does not
+  select a separate skill resource.
 - Keep skill selection typed and activation-specific: role bindings resolve
   identity/role definitions, explicit canonical approved catalog plans resolve
   definition skills, task and invocation selections resolve only their matching
@@ -673,14 +789,21 @@
 - Bind `test-driven-development` as a role-activated definition skill for
   implementation agents. It applies to behavior-changing code, not
   documentation-only or skill-resource edits.
-- Keep relational and document data-model skill references in the declarative
-  catalog. The `no-primary-database` and `no-auxiliary-store` sentinels remain
-  selections rather than skill resources. Do not infer skill IDs from free-form
-  descriptions, aliases, candidate lists, or model output.
+- Concrete storage technologies may carry `data_category` (`relational` /
+  `document`) as data, not as data-model entities; since card 004A the
+  modeling skills select by that tag in approved-plan planning (they
+  were not selected in card 003, D2 — the 004A delta is recorded in the
+  parity tests). There are no `no-primary-database` / `no-auxiliary-store`
+  sentinels: absence in an approved plan means none, and sentinel IDs fail
+  as unknown entities. Entity `skill_references` was removed in card
+  004A; the skill-side `applies_to` declaration is now the explicit
+  canonical link — do not infer skill IDs from free-form descriptions,
+  aliases, candidate lists, or model output.
 - Keep direct resolved-skill materialization separate from `harpia init`.
-  Materialization supports OpenCode, Codex, and Claude Code, preserves existing
-  targets, and applies new files through the bounded writer after source
-  provenance/containment checks.
+  Materialization supports OpenCode, Codex, and Claude Code, copies
+  whole packages (body plus contained `references/` files), preserves
+  each existing target file independently, and applies new files through
+  the bounded writer after source provenance/containment checks.
 
 - Expose contextual skill discovery and explicit loading through MCP as thin
   adapters over typed engine requests and shared use cases. Search is restricted
@@ -691,6 +814,45 @@
   the dispatcher integration test stubs the use cases, leaving their bodies
   outside that routing test (loader and adapter behavior are tested separately).
   This limitation is accepted, not corrected.
+- The 004B binding boundary is project-owned and exact-instance-bound:
+  `list_skills` exposes the body-free `SkillSummary` projection without a
+  project, while `bind_skills` accepts explicit non-identity definition or
+  contextual skills for one target agent. `applies_to` and
+  `compatible_roles` are advisory discovery metadata, while declared
+  dependencies and conflicts remain composition checks. The binding is stored
+  in `.harpia/project.yml` and the selected native target is materialized
+  through the existing bounded writer; `implement_stack` is the first phase,
+  binding is the second, and the receipt requires a harness restart followed
+  by selection of `architect`. `harpia init` and `dev setup` do not consume
+  project bindings. The implemented sequential lifecycle preserves identical
+  retries, rejects divergent reconfiguration, preserves the target's
+  approved-stack inventory during binding, and blocks a later
+  `implement_stack` through the persisted completion marker.
+- Correction cycle `HARPIA-SKILL-BINDING-MCP-004B-CORR-002`
+  (operator-approved for promotion on 2026-12-14) implements the three
+  CORR-001 axes: planner/adopter ownership baselines use the dedicated
+  planner/adopter renderers used by `harpia init` (other agents keep the
+  stack baseline); native-target reads use descriptor-relative no-follow
+  semantics with `fstat` regular-file checks, native replacements carry
+  write-boundary `expected_bytes`, metadata is resolved first with
+  `no_follow_metadata=True` and anchored to the same semantic snapshot in
+  one combined bounded transaction; and receipts no longer report the
+  rewritten `project.yml` as preserved, the engine reports the
+  one-time-binding rule for a different target after completion, and
+  composition evidence asserts observable phase-group ordering. Architect
+  verification on the frozen tree: full `pytest` 1548 passed, `ruff` and
+  `mypy` clean. Five residuals are accepted, not corrected (see Accepted
+  residual risks): `CORR002-SPECIAL-BLOCK-001`,
+  `CORR002-MCP-DIAGNOSTIC-001`, `CORR002-EVIDENCE-INIT-001`,
+  `CORR002-DIAGNOSTIC-PATH-001`, and `CORR002-RECEIPT-CHANGED-001`.
+- The operator explicitly retained the sequential lifecycle and accepted
+  general concurrency lock/journal work and power-loss/process-kill durable
+  recovery as out of scope for this corrective cycle. The bounded writer's
+  ordinary exception rollback remains the only recovery guarantee; no
+  concurrent linearizability or durable interruption recovery is decided.
+  Governance records remain task-owned for corrective archival, including the
+  reviewer-model normalization to `mimo/mimo-v2.6-pro` and the absence of
+  harness attestation.
 - Require tests to be simulations over synthetic data, test-owned temporary
   roots or copies, and isolated `HOME`/XDG paths. Tests must not read, write,
   mutate, or depend on real developer/user/local-project state as fixtures,
@@ -994,11 +1156,59 @@
 - The corrective task's `HARPIA-INIT-CORR-LOW-001` new-file symlink-parent test
   gap is accepted as non-blocking and remains unresolved; it is not described as
   corrected.
-- The operator accepted that the support lookup may report the
-  `no-auxiliary-store` catalog selection sentinel as supported. The operator also
-  accepted runtime aliases beyond Node.js resolving through their parent language
-  in the `language` category. These are intentional lookup semantics, not complete
-  stack compatibility.
+- Superseded for the schema-v2 graph working tree: sentinel names and
+  substrate names are unsupported in the support lookup, and only runtimes
+  reachable via `runs_on` resolve through their parent language. The former
+  accepted behaviors (the `no-auxiliary-store` sentinel resolving as
+  supported; runtime aliases beyond Node.js resolving through their parent
+  language) no longer apply and are not complete stack compatibility.
+- `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001-QA-001` (Low) is an
+  operator-accepted residual for the corrective cycle: a test-evidence
+  residual on the `QA-002` segment-slicing assertion in the decide test;
+  current production behavior is correct and is not described as a
+  production defect. `SYS-002`/`MCP-003` (duplicate five-category
+  facade literals in MCP server schemas/messages and the loader map, no
+  current mismatch) remain deferred unchanged from the origin card;
+  revisit when the facade changes or card 005 touches those schemas.
+  Neither residual is described as corrected.
+- Card 004A (`HARPIA-SKILL-PACKAGE-SCHEMA-004A`) was approved by the
+  operator with accepted residual findings, none described as corrected:
+  `DEV-MED-001` (symlink package-root substitution via the resolved
+  registered source), `DEV-LOW-001` (loader `RecursionError` beyond
+  roughly 1000 nested `references/` levels), `DEV-LOW-002` (flat wheel
+  `references/*` globs cannot ship nested/hidden reference files; latent
+  with zero production `references/` files and guarded by the dynamic
+  packaging test), `DEV-LOW-003` (forged-`Skill` package-file path set
+  accepts any in-package relative path), `DEV-LOW-004` (hardlink checks
+  are path-only), `DEV-LOW-005`/`006`/`007` (test-evidence gaps),
+  `DEV-INF-001` (snapshot enumeration / check-to-read TOCTOU), and
+  `DEV-INF-002` (provenance is unbounded unauthenticated free text with
+  no verifying consumer). Plain descriptions are in `current_state.md`.
+  `DEV-INF-003` was a no-deviation record, not a residual.
+- `HARPIA-SKILL-BINDING-MCP-004B-CORR-002` was operator-approved for
+  promotion on 2026-12-14 with five residuals accepted:
+  `CORR002-SPECIAL-BLOCK-001` (Low — the bounded-writer
+  replace-open and the project-config no-follow open lack `O_NONBLOCK`; a
+  special file swapped between the regular-file check and the open can
+  block indefinitely; deterministic specials fail closed and the
+  native-agent reader is hardened, but the swap interleaving is not
+  solved); `CORR002-MCP-DIAGNOSTIC-001` (Low — the MCP `bind_skills`
+  adapter maps every dispatch-phase `ValueError` to `Unable to bind
+  skills`, so engine one-time/divergent/conflict and correctable-input
+  distinctions are lost on the wire even though engine diagnostics are
+  specific; a later bounded correction distinguishes incomplete rollback,
+  without restoring these ordinary `ValueError` distinctions);
+  `CORR002-EVIDENCE-INIT-001` (Low — planner/adopter regression
+  evidence writes files via `plan_planner_materialization`/
+  `plan_adopter_materialization` directly, not via
+  `initialize_project`/`harpia init`); `CORR002-DIAGNOSTIC-PATH-001`
+  (Informational — a native-target write-boundary conflict is misreported
+  as `Project config conflict` for `project.yml`, naming the wrong
+  file/category while staying fail-closed); `CORR002-RECEIPT-CHANGED-001`
+  (Informational — no changed/updated receipt field; the replaced native
+  target and rewritten `project.yml` appear in neither `created_files` nor
+  `preserved_files`). The sequential lifecycle, no-lock/journal, and
+  no-durable-recovery limits above remain in force.
 - FastMCP post-return serialization can still expose framework diagnostics for
   unsupported internal objects; this is tracked as open
   `BACKLOG-MCP-POST-RETURN-SERIALIZATION`.
@@ -1315,16 +1525,51 @@
 
 ## Open
 
-- The architectural migration sequence is closed at the final
-  integrative-review corrective handoff (2026-12-13). The temporary
-  migration record has been removed from context; its durable facts
-  live in the permanent context documents (the Confirmed decisions
-  above, `current_state.md`, `architecture.md`, and `modules.md`).
+- The architectural migration sequence's durable facts live in the permanent
+  context documents (the Confirmed decisions above, `current_state.md`,
+  `architecture.md`, and `modules.md`). The temporary
+  `stack_skill_schema_evolution.md` record remains available until the
+  card-006 trail closure; its current 004B section records the implemented
+  binding boundary, the CORR-002 corrected behavior, and its accepted
+  residuals rather than authorizing further work.
   Cards 001–003, the 004-equivalent rootless derivation-graph
   reconciliation work, card 005, card 006, card 007 plus its
   corrective, card 009, and card 010 are implemented as recorded
   above; card 008 was skipped by operator decision (2026-12-11,
   deferred). Closure does not complete the still-open items below.
+- Catalog-graph migration `HARPIA-CATALOG-GRAPH-MIGRATION-003` plus
+  corrective cycle `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001` are
+  implemented in the `dev/stack-skill-schema-evolution` working tree
+  (architect-recorded verification for the corrective tree: perimeter
+  124 passed, architect rerun; full `pytest` 1501 passed; ruff and mypy
+  clean). The corrective task is locally promoted; its original predecessor
+  is deprecated. The single trail-branch merge to `main` remains future and
+  has not been independently verified here. The operator approved
+  the corrective cycle with the single Low residual
+  `HARPIA-CATALOG-GRAPH-MIGRATION-003-CORR-001-QA-001` accepted (a
+  `QA-002` segment-slicing test-evidence residual; production behavior
+  correct). Implemented corrections: `MCP-001`, `MCP-002`/`SYS-001`,
+  `SYS-004`, `SEC-001`, `SYS-003`, and `QA-001`–`QA-004`, each production
+  fix pinned by focused tests (see `current_state.md`/`architecture.md`
+  for the durable behavior). `SYS-002`/`MCP-003` (duplicate five-category
+  facade literals in MCP server schemas/messages and the loader map; no
+  current mismatch) are accepted deferred residuals, unchanged, revisited
+  when the facade changes or card 005 touches those schemas. The
+  temporary `stack_skill_schema_evolution.md` record is not transferred
+  or closed here; that remains card 006 trail closure. Card 004A
+  (`HARPIA-SKILL-PACKAGE-SCHEMA-004A`, architect gate on the frozen tree:
+  full `pytest` 1525 passed, ruff/mypy/wheel green) is implemented on
+  the same trail working tree on top of 003 and is locally promoted;
+  it was operator-approved with the accepted residuals
+  recorded above. Card 004B (MCP skill list/bind, binding store, bound
+  composition group, planner/adopter contracts — the usage-mode capture
+  path for rendering/renderer skills) plus CORR-001/CORR-002 are
+  implemented on the same trail working tree; CORR-002 was
+  locally promoted with five accepted residuals (see Accepted residual
+  risks); its predecessor tasks are deprecated. Local task promotion is
+  distinct from the future trail-branch merge to `main`. The card 005
+  permissive foundation supports plural storage and explicit technology IDs;
+  complete compatibility approval or a general solver is not implemented.
 - Deletion of the legacy installation-local registry module
   (`src/harpia/config/project_registry.py`, schema-version-1 YAML at
   `<managed-root>/runtime/projects.yml`) remains owed: the module is

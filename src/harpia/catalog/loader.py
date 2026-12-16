@@ -2,17 +2,38 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar
 
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from harpia.catalog.models import Catalog, QuestionsCatalog, TechnologyCatalog
+from harpia.catalog.models import (
+    Catalog,
+    CompatibilityCategory,
+    EntityCategory,
+    QuestionsCatalog,
+    RelationType,
+    TechnologyCatalog,
+    TechnologyEntity,
+)
 from harpia.config.resources import resource_root
 
 T = TypeVar("T", bound=BaseModel)
+
+__all__ = [
+    "AmbiguousAliasError",
+    "CatalogValidationError",
+    "UnknownAliasError",
+    "entities_by_category",
+    "incoming_entities",
+    "list_technology_entries",
+    "load_catalog",
+    "normalize_alias",
+    "outgoing_entities",
+    "resolve_question_options",
+    "resolve_technology",
+]
 
 
 class CatalogValidationError(ValueError):
@@ -20,21 +41,35 @@ class CatalogValidationError(ValueError):
 
 
 class UnknownAliasError(LookupError):
-    """Raised when an alias is not present in the requested namespace."""
+    """Raised when an alias is not present in the requested category."""
 
 
 class AmbiguousAliasError(LookupError):
-    """Raised when an alias identifies multiple entries in a namespace."""
+    """Raised when an alias identifies multiple entries in a category."""
 
 
-TechnologyCategory = Literal["language", "framework", "database", "auxiliary_store"]
+_FACADE_TO_ENTITY_CATEGORY: dict[str, EntityCategory] = {
+    "language": "language",
+    "framework": "framework",
+    "storage": "storage",
+    "frontend_technology": "frontend_technology",
+}
 
-COMPATIBILITY_CATEGORIES: tuple[str, ...] = (
-    "language",
-    "framework",
-    "database",
-    "auxiliary_store",
+# Closed set of question options sources.
+_QUESTION_OPTIONS_SOURCES = frozenset(
+    {
+        "backend_languages",
+        "selected_backend_language.frameworks",
+        "frontend_technologies",
+        "storage_technologies",
+    }
 )
+
+# Closed relation endpoint category pairs: type -> (source category, target category).
+_RELATION_ENDPOINTS: dict[str, tuple[EntityCategory, EntityCategory]] = {
+    "implemented_under": ("framework", "language"),
+    "runs_on": ("language", "runtime"),
+}
 
 
 def normalize_alias(value: str) -> str:
@@ -80,128 +115,171 @@ def load_technologies(path: Path | None = None) -> TechnologyCatalog:
     )
 
 
-def _unique(entries: Iterable[Any], namespace: str) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for entry in entries:
-        if entry.id in result:
+def _entity_category(facade_category: str) -> EntityCategory:
+    try:
+        return _FACADE_TO_ENTITY_CATEGORY[facade_category]
+    except KeyError:
+        raise CatalogValidationError(
+            f"Unknown technology category {facade_category!r}"
+        ) from None
+
+
+def entities_by_category(
+    catalog: Catalog, category: EntityCategory
+) -> tuple[TechnologyEntity, ...]:
+    """Return entities of one category in catalog file order."""
+    return tuple(
+        entity
+        for entity in catalog.technologies.entities
+        if entity.category == category
+    )
+
+
+def _adjacency(
+    technologies: TechnologyCatalog,
+) -> tuple[
+    dict[tuple[str, str], tuple[TechnologyEntity, ...]],
+    dict[tuple[str, str], tuple[TechnologyEntity, ...]],
+]:
+    """Build loader-private outgoing/incoming adjacency keyed by (type, endpoint id)."""
+    by_id = {entity.id: entity for entity in technologies.entities}
+    outgoing: dict[tuple[str, str], list[TechnologyEntity]] = {}
+    incoming: dict[tuple[str, str], list[TechnologyEntity]] = {}
+    for relation in technologies.relations:
+        source = by_id.get(relation.source)
+        target = by_id.get(relation.target)
+        if source is None or target is None:
             raise CatalogValidationError(
-                f"Duplicate canonical id {entry.id!r} in {namespace}"
+                f"Unknown relation endpoint in relation {relation.type!r} "
+                f"{relation.source!r} -> {relation.target!r}"
             )
-        result[entry.id] = entry
-    return result
+        outgoing.setdefault((relation.type, relation.source), []).append(target)
+        incoming.setdefault((relation.type, relation.target), []).append(source)
+    frozen_outgoing = {key: tuple(value) for key, value in outgoing.items()}
+    frozen_incoming = {key: tuple(value) for key, value in incoming.items()}
+    return frozen_outgoing, frozen_incoming
+
+
+def outgoing_entities(
+    catalog: Catalog, entity_id: str, relation_type: RelationType
+) -> tuple[TechnologyEntity, ...]:
+    """Return targets reachable from ``entity_id`` in relation order."""
+    outgoing, _ = _adjacency(catalog.technologies)
+    return outgoing.get((relation_type, entity_id), ())
+
+
+def incoming_entities(
+    catalog: Catalog, entity_id: str, relation_type: RelationType
+) -> tuple[TechnologyEntity, ...]:
+    """Return sources reaching ``entity_id`` in relation order."""
+    _, incoming = _adjacency(catalog.technologies)
+    return incoming.get((relation_type, entity_id), ())
 
 
 def _validate_references(
     questions: QuestionsCatalog, technologies: TechnologyCatalog
 ) -> None:
-    languages = _unique(technologies.backend_languages, "backend_languages")
-    runtimes = _unique(
-        (language.runtime for language in technologies.backend_languages), "runtimes"
-    )
-    framework_entries = [
-        framework
-        for language in technologies.backend_languages
-        for framework in language.frameworks
-    ]
-    # ``no-framework`` is the approved shared option repeated under each language.
-    # Other framework IDs must remain unique across the flattened namespace.
-    seen_shared_framework: set[str] = set()
-    unique_framework_entries = []
-    for framework in framework_entries:
-        if framework.id == "no-framework":
-            if framework.id in seen_shared_framework:
-                continue
-            seen_shared_framework.add(framework.id)
-        unique_framework_entries.append(framework)
-    frameworks = _unique(unique_framework_entries, "frameworks")
+    by_id: dict[str, TechnologyEntity] = {}
+    for entity in technologies.entities:
+        if entity.id in by_id:
+            raise CatalogValidationError(
+                f"Duplicate canonical id {entity.id!r} in entities"
+            )
+        by_id[entity.id] = entity
 
-    modes = _unique(technologies.frontend.rendering_modes, "rendering_modes")
-    frontend = _unique(technologies.frontend.technologies, "frontend_technologies")
-    data_models = _unique(technologies.databases.data_models, "data_models")
-    primary = _unique(technologies.databases.primary, "primary_databases")
-    auxiliary = _unique(technologies.databases.auxiliary, "auxiliary_databases")
-    del runtimes, modes, frameworks
-    for model in technologies.databases.data_models:
-        if model.selection_kind == "selection_sentinel":
-            if (
-                model.concrete_databases
-                or model.skill_references
-                or not model.auto_select
-            ):
+    for entity in technologies.entities:
+        normalized_id = normalize_alias(entity.id)
+        seen: set[str] = set()
+        for alias in entity.aliases:
+            normalized = normalize_alias(alias)
+            if normalized == normalized_id:
                 raise CatalogValidationError(
-                    f"Invalid no-selection data model {model.id!r}"
+                    f"Invalid alias {alias!r} for entity {entity.id!r}: "
+                    "alias duplicates the entity id"
                 )
-        for database_id in model.concrete_databases:
-            if database_id not in primary:
+            if normalized in seen:
                 raise CatalogValidationError(
-                    f"Unknown database reference {database_id!r} "
-                    f"in data model {model.id!r}"
+                    f"Invalid alias {alias!r} for entity {entity.id!r}: "
+                    "duplicate alias"
                 )
-    for store in technologies.databases.auxiliary:
-        if store.selection_kind == "selection_sentinel" and (
-            store.supported_roles or store.skill_references
+            seen.add(normalized)
+
+    seen_relations: set[tuple[str, str, str]] = set()
+    for relation in technologies.relations:
+        triple = (relation.type, relation.source, relation.target)
+        if triple in seen_relations:
+            raise CatalogValidationError(
+                f"Duplicate relation {relation.type!r} "
+                f"{relation.source!r} -> {relation.target!r}"
+            )
+        seen_relations.add(triple)
+        source = by_id.get(relation.source)
+        target = by_id.get(relation.target)
+        if source is None or target is None:
+            raise CatalogValidationError(
+                f"Unknown relation endpoint in relation {relation.type!r} "
+                f"{relation.source!r} -> {relation.target!r}"
+            )
+        expected = _RELATION_ENDPOINTS.get(relation.type)
+        if expected is None or (source.category, target.category) != expected:
+            raise CatalogValidationError(
+                f"Invalid relation category pair for {relation.type!r}: "
+                f"{relation.source!r} ({source.category}) -> "
+                f"{relation.target!r} ({target.category})"
+            )
+
+    outgoing, incoming = _adjacency(technologies)
+    for entity in technologies.entities:
+        if entity.category == "framework" and not outgoing.get(
+            ("implemented_under", entity.id)
         ):
             raise CatalogValidationError(
-                f"Invalid auxiliary selection sentinel {store.id!r}"
+                f"Framework {entity.id!r} has no implemented_under relation"
             )
-    for database in technologies.databases.primary:
-        if database.category not in data_models:
+        if entity.category == "runtime" and not incoming.get(
+            ("runs_on", entity.id)
+        ):
             raise CatalogValidationError(
-                f"Unknown data-model reference {database.category!r} "
-                f"in database {database.id!r}"
+                f"Runtime {entity.id!r} has no incoming runs_on relation"
             )
-    for mode in technologies.frontend.rendering_modes:
-        for technology_id in mode.technology_ids:
-            if technology_id not in frontend:
-                raise CatalogValidationError(
-                    f"Unknown frontend reference {technology_id!r} "
-                    f"in rendering mode {mode.id!r}"
-                )
+
+    def _category_nonempty(category: EntityCategory) -> bool:
+        return any(entity.category == category for entity in technologies.entities)
+
     for question in questions.questions:
-        if question.options_source is None:
+        if question.options_source is not None and question.choices is not None:
+            raise CatalogValidationError(
+                f"Question {question.id!r} sets both options_source and choices"
+            )
+        options_source = question.options_source
+        if options_source is None:
             continue
-        source = question.options_source
-        if source == "backend_languages" and not languages:
+        if options_source not in _QUESTION_OPTIONS_SOURCES:
+            raise CatalogValidationError(
+                f"Unknown question options source {options_source!r}"
+            )
+        if options_source == "backend_languages" and not _category_nonempty("language"):
             raise CatalogValidationError("Question references empty backend_languages")
-        if source == "selected_backend_language.frameworks" and not any(
-            language.frameworks for language in languages.values()
+        if options_source == "selected_backend_language.frameworks" and not any(
+            incoming.get(("implemented_under", entity.id))
+            for entity in technologies.entities
+            if entity.category == "language"
         ):
             raise CatalogValidationError(
                 "Question references selected backend language frameworks"
             )
-        if (
-            source == "frontend_rendering_modes"
-            and not technologies.frontend.rendering_modes
+        if options_source == "frontend_technologies" and not _category_nonempty(
+            "frontend_technology"
         ):
-            raise CatalogValidationError(
-                "Question references empty frontend_rendering_modes"
-            )
-        if source == "frontend_technologies" and not technologies.frontend.technologies:
             raise CatalogValidationError(
                 "Question references empty frontend_technologies"
             )
-        if source == "database_data_models" and not data_models:
-            raise CatalogValidationError(
-                "Question references empty database_data_models"
-            )
-        if source == "selected_database_data_model.concrete_databases" and not any(
-            model.concrete_databases for model in data_models.values()
+        if options_source == "storage_technologies" and not _category_nonempty(
+            "storage"
         ):
             raise CatalogValidationError(
-                "Question references selected data-model databases"
+                "Question references empty storage_technologies"
             )
-        if source == "auxiliary_stores" and not auxiliary:
-            raise CatalogValidationError("Question references empty auxiliary_stores")
-        if source not in {
-            "backend_languages",
-            "selected_backend_language.frameworks",
-            "frontend_rendering_modes",
-            "frontend_technologies",
-            "database_data_models",
-            "selected_database_data_model.concrete_databases",
-            "auxiliary_stores",
-        }:
-            raise CatalogValidationError(f"Unknown question options source {source!r}")
 
 
 def load_catalog(root: Path | None = None) -> Catalog:
@@ -213,57 +291,11 @@ def load_catalog(root: Path | None = None) -> Catalog:
     return Catalog(questions=questions, technologies=technologies)
 
 
-def _namespace_entries(catalog: Catalog, namespace: str) -> Sequence[Any]:
-    technology = catalog.technologies
-    if namespace == "backend_languages":
-        return technology.backend_languages
-    if namespace == "runtimes":
-        return [item.runtime for item in technology.backend_languages]
-    if namespace == "frameworks":
-        return [
-            item
-            for language in technology.backend_languages
-            for item in language.frameworks
-        ]
-    if namespace == "rendering_modes":
-        return technology.frontend.rendering_modes
-    if namespace == "frontend_technologies":
-        return technology.frontend.technologies
-    if namespace == "data_models":
-        return technology.databases.data_models
-    if namespace == "primary_databases":
-        return technology.databases.primary
-    if namespace == "auxiliary_databases":
-        return technology.databases.auxiliary
-    raise CatalogValidationError(f"Unknown catalog namespace {namespace!r}")
-
-
-def resolve_alias(catalog: Catalog, namespace: str, alias: str) -> str:
-    """Resolve an alias to a canonical ID within one catalog namespace."""
-    normalized = normalize_alias(alias)
-    if not normalized:
-        raise UnknownAliasError(f"Unknown alias {alias!r} in {namespace}")
-    matches: set[str] = {
-        str(entry.id)
-        for entry in _namespace_entries(catalog, namespace)
-        if normalize_alias(str(entry.id)) == normalized
-        or any(normalize_alias(item) == normalized for item in entry.aliases)
-    }
-    if not matches:
-        raise UnknownAliasError(f"Unknown alias {alias!r} in {namespace}")
-    if len(matches) > 1:
-        raise AmbiguousAliasError(
-            f"Ambiguous alias {alias!r} in {namespace}: {sorted(matches)}"
-        )
-    return sorted(matches)[0]
-
-
 def resolve_question_options(
     catalog: Catalog,
     question_id: str,
     *,
     selected_backend_language: str | None = None,
-    selected_database_data_model: str | None = None,
 ) -> list[Any]:
     """Resolve one question's declared source without guessing context."""
     question = next(
@@ -276,15 +308,11 @@ def resolve_question_options(
     if source is None:
         return list(question.choices or [])
     if source == "backend_languages":
-        return list(catalog.technologies.backend_languages)
-    if source == "frontend_rendering_modes":
-        return list(catalog.technologies.frontend.rendering_modes)
+        return list(entities_by_category(catalog, "language"))
     if source == "frontend_technologies":
-        return list(catalog.technologies.frontend.technologies)
-    if source == "database_data_models":
-        return list(catalog.technologies.databases.data_models)
-    if source == "auxiliary_stores":
-        return list(catalog.technologies.databases.auxiliary)
+        return list(entities_by_category(catalog, "frontend_technology"))
+    if source == "storage_technologies":
+        return list(entities_by_category(catalog, "storage"))
     if source == "selected_backend_language.frameworks":
         if selected_backend_language is None:
             raise CatalogValidationError(
@@ -293,7 +321,7 @@ def resolve_question_options(
         language = next(
             (
                 item
-                for item in catalog.technologies.backend_languages
+                for item in entities_by_category(catalog, "language")
                 if item.id == selected_backend_language
             ),
             None,
@@ -302,91 +330,52 @@ def resolve_question_options(
             raise CatalogValidationError(
                 f"Unknown backend language {selected_backend_language!r}"
             )
-        return list(language.frameworks)
-    if source == "selected_database_data_model.concrete_databases":
-        if selected_database_data_model is None:
-            raise CatalogValidationError(
-                "selected_database_data_model is required for database options"
-            )
-        model = next(
-            (
-                item
-                for item in catalog.technologies.databases.data_models
-                if item.id == selected_database_data_model
-            ),
-            None,
-        )
-        if model is None:
-            raise CatalogValidationError(
-                f"Unknown data model {selected_database_data_model!r}"
-            )
-        databases = {item.id: item for item in catalog.technologies.databases.primary}
-        return [databases[item] for item in model.concrete_databases]
+        return list(incoming_entities(catalog, language.id, "implemented_under"))
     raise CatalogValidationError(f"Unknown question options source {source!r}")
 
 
-_CATEGORY_NAMESPACES: dict[str, str] = {
-    "framework": "frameworks",
-    "database": "primary_databases",
-    "auxiliary_store": "auxiliary_databases",
-}
+def _matches(entity: TechnologyEntity, normalized: str) -> bool:
+    return normalize_alias(entity.id) == normalized or any(
+        normalize_alias(alias) == normalized for alias in entity.aliases
+    )
 
 
 def resolve_technology(
-    catalog: Catalog, category: TechnologyCategory, name: str
+    catalog: Catalog, category: CompatibilityCategory, name: str
 ) -> str:
-    """Resolve one category-scoped technology name to its canonical ID."""
-    if category == "language":
-        normalized = normalize_alias(name)
-        if not normalized:
-            raise UnknownAliasError(f"Unknown alias {name!r} in languages")
-        matches: set[str] = set()
-        for language in catalog.technologies.backend_languages:
-            if (
-                normalize_alias(language.id) == normalized
-                or any(normalize_alias(item) == normalized for item in language.aliases)
-                or normalize_alias(language.runtime.id) == normalized
-                or any(
-                    normalize_alias(item) == normalized
-                    for item in language.runtime.aliases
-                )
+    """Resolve one facade-category-scoped technology name to its canonical ID."""
+    entity_category = _entity_category(category)
+    normalized = normalize_alias(name)
+    if not normalized:
+        raise UnknownAliasError(f"Unknown alias {name!r} in {category}")
+    matches: set[str] = set()
+    if entity_category == "language":
+        for language in entities_by_category(catalog, "language"):
+            runtimes = outgoing_entities(catalog, language.id, "runs_on")
+            if _matches(language, normalized) or any(
+                _matches(runtime, normalized) for runtime in runtimes
             ):
                 matches.add(language.id)
-        if not matches:
-            raise UnknownAliasError(f"Unknown alias {name!r} in languages")
-        if len(matches) > 1:
-            raise AmbiguousAliasError(
-                f"Ambiguous alias {name!r} in languages: {sorted(matches)}"
-            )
-        return sorted(matches)[0]
-    namespace = _CATEGORY_NAMESPACES.get(category)
-    if namespace is None:
-        raise CatalogValidationError(f"Unknown technology category {category!r}")
-    return resolve_alias(catalog, namespace, name)
+    else:
+        for entity in entities_by_category(catalog, entity_category):
+            if _matches(entity, normalized):
+                matches.add(entity.id)
+    if not matches:
+        raise UnknownAliasError(f"Unknown alias {name!r} in {category}")
+    if len(matches) > 1:
+        raise AmbiguousAliasError(
+            f"Ambiguous alias {name!r} in {category}: {sorted(matches)}"
+        )
+    return sorted(matches)[0]
 
 
 def list_technology_entries(
-    catalog: Catalog, category: TechnologyCategory
+    catalog: Catalog, category: CompatibilityCategory
 ) -> tuple[tuple[str, str], ...]:
-    """Return canonical compatibility entries in validated catalog order."""
-    technology = catalog.technologies
-    entries: Iterable[Any]
-    if category == "language":
-        entries = technology.backend_languages
-    elif category == "framework":
-        entries = [
-            f for language in technology.backend_languages for f in language.frameworks
-        ]
-    elif category == "database":
-        entries = technology.databases.primary
-    elif category == "auxiliary_store":
-        entries = technology.databases.auxiliary
-    else:
-        raise CatalogValidationError("Unknown technology category")
-    result: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if entry.id not in seen:
-            seen.add(entry.id)
-            result.append((entry.id, entry.label))
-    return tuple(result)
+    """Return canonical compatibility entries in entity file order."""
+    entity_category = _entity_category(category)
+    return tuple(
+        (entity.id, entity.label)
+        for entity in entities_by_category(catalog, entity_category)
+    )
+

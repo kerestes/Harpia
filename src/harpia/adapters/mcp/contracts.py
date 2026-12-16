@@ -26,14 +26,8 @@ class ImplementStackInput:
     """Explicit catalog IDs supplied for stack implementation."""
 
     directory: str
-    backend_language: str | None = None
-    runtime: str | None = None
-    framework: str | None = None
-    frontend_rendering_mode: str | None = None
-    frontend_technology: str | None = None
-    primary_database_model: str | None = None
-    primary_database: str | None = None
-    auxiliary_store: str | None = None
+    technology_ids: list[str]
+    component_agent_ids: list[str]
 
 
 @dataclass(frozen=True)
@@ -73,6 +67,20 @@ class LoadSkillInput:
     """Canonical contextual skill ID supplied by the MCP client."""
 
     skill_id: str
+
+
+@dataclass(frozen=True)
+class ListSkillsInput:
+    """No-argument body-free canonical skill listing."""
+
+
+@dataclass(frozen=True)
+class BindSkillsInput:
+    """Confirmed target-agent skill binding for one local project."""
+
+    directory: str
+    agent_id: str
+    skill_ids: list[str]
 
 
 @dataclass(frozen=True)

@@ -34,6 +34,7 @@ def _entry(
         "classification": classification,
         "activations": activations or ["task"],
         "compatible_roles": compatible_roles or [],
+        "applies_to": [],
         "references": [],
         "dependencies": dependencies or [],
         "conflicts": conflicts or [],
@@ -44,7 +45,7 @@ def _write_resources(root: Path, entries: list[dict[str, object]]) -> None:
     skills_root = root / "libraries" / "skills"
     skills_root.mkdir(parents=True)
     (skills_root / "registry.yml").write_text(
-        yaml.safe_dump({"schema_version": 1, "skills": entries}, sort_keys=False),
+        yaml.safe_dump({"schema_version": 2, "skills": entries}, sort_keys=False),
         encoding="utf-8",
     )
     for entry in entries:
@@ -374,3 +375,31 @@ def test_activation_boundaries_match_typed_task_invocation_and_verification_sele
             ),
             resource_root=tmp_path,
         )  # type: ignore[arg-type]
+
+
+def test_conflicts_are_enforced_in_either_declaration_direction(
+    tmp_path: Path,
+) -> None:
+    # The declared conflicts relation is enforced symmetrically: selecting a
+    # pair conflicts even when only the second skill declares the conflict.
+    _write_resources(
+        tmp_path,
+        [
+            _entry("first"),
+            _entry("second", conflicts=["first"]),
+        ],
+    )
+
+    with pytest.raises(ContextualSkillSelectionError, match="conflict"):
+        resolve_contextual_skills(
+            ContextualSkillSelection(
+                role="backend-developer", skill_ids=["first", "second"]
+            ),
+            resource_root=tmp_path,
+        )
+
+    resolved = resolve_contextual_skills(
+        ContextualSkillSelection(role="backend-developer", skill_ids=["first"]),
+        resource_root=tmp_path,
+    )
+    assert resolved.skill_ids == ("first",)

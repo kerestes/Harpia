@@ -32,7 +32,11 @@ from harpia.scaffolding.writer import (
     ProjectWriteTransaction,
     write_project_files,
 )
-from harpia.skills import ApprovedStackPlan, plan_skill_materialization
+from harpia.skills import (
+    plan_skill_materialization,
+    resolve_approved_stack_plan,
+)
+from harpia.skills.loader import SkillLoader
 
 ALWAYS_SELECTED_AGENTS = (
     *CANONICAL_PRIMARY_AGENT_IDS,
@@ -41,11 +45,22 @@ ALWAYS_SELECTED_AGENTS = (
     *OPTIONAL_GATE_AGENT_IDS,
     "context-reviewer",
 )
-COMPONENT_AGENT_MAP = {
-    "backend": ("backend-developer",),
-    "frontend": ("frontend-developer", "screen-design-reviewer"),
-    "storage": ("database-specialist", "dba-reviewer"),
-}
+COMPONENT_AGENT_IDS = frozenset(
+    {
+        "backend-developer",
+        "frontend-developer",
+        "database-specialist",
+        "design-specialist",
+    }
+)
+
+
+class MissingEffectiveRecipientError(ValueError):
+    """A selected automatic skill has no selected recipient."""
+
+    def __init__(self, skill_id: str):
+        self.skill_id = skill_id
+        super().__init__(f"Skill {skill_id} has no selected stack recipient")
 
 
 @dataclass(frozen=True)
@@ -62,20 +77,14 @@ class ImplementStackResult:
     coordination_diagnostic: RegistrationDiagnostic | None = None
 
 
-def select_stack_agents(plan: ApprovedStackPlan) -> tuple[str, ...]:
-    """Choose registered agent IDs from explicit selected stack components."""
-    agents = list(ALWAYS_SELECTED_AGENTS)
-    if plan.backend_language is not None:
-        agents.extend(COMPONENT_AGENT_MAP["backend"])
-    if plan.frontend_rendering_mode is not None:
-        agents.extend(COMPONENT_AGENT_MAP["frontend"])
-    has_storage = any(
-        value is not None and value not in {"no-primary-database", "no-auxiliary-store"}
-        for value in (plan.primary_database, plan.auxiliary_store)
-    )
-    if has_storage:
-        agents.extend(COMPONENT_AGENT_MAP["storage"])
-    return tuple(dict.fromkeys(agents))
+def select_stack_agents(component_agent_ids: tuple[str, ...]) -> tuple[str, ...]:
+    """Keep the canonical base and append explicitly selected component agents."""
+    if not isinstance(component_agent_ids, tuple) or any(
+        not isinstance(item, str) or item not in COMPONENT_AGENT_IDS
+        for item in component_agent_ids
+    ):
+        raise ValueError("Invalid component agent selection")
+    return tuple(dict.fromkeys((*ALWAYS_SELECTED_AGENTS, *component_agent_ids)))
 
 
 def implement_stack(
@@ -88,25 +97,44 @@ def implement_stack(
     Central registration is never required: coordination registration is
     attempted best-effort only after the local transaction commits.
     """
-    instance = resolve_local_instance(request.project_root)
+    instance = resolve_local_instance(request.project_root, no_follow_metadata=True)
     root = instance.directory
     config = instance.metadata
+    if config.skill_binding_completed:
+        raise ValueError(
+            "Cannot implement_stack after skill binding has completed; "
+            "the project is closed for phase-one rebuilds."
+        )
     config_path = root / ".harpia" / "project.yml"
     global_config = load_global_config()
     harness = global_config.harness.name
-    selected_ids = select_stack_agents(request.plan)
     resource = resource_root()
+    resolved_stack = resolve_approved_stack_plan(request.plan, resource_root=resource)
+    selected_ids = select_stack_agents(request.component_agent_ids)
     loader = AgentLoader(resource)
     registry_ids = {entry.id for entry in loader.registry.agents}
     if not set(selected_ids) <= registry_ids:
         raise ValueError("Stack agent mapping refers to an unregistered agent")
+    for entry in SkillLoader(resource).registry.skills:
+        if not set(entry.stack_recipients) <= registry_ids:
+            raise ValueError(f"Unknown stack recipient for skill: {entry.id}")
+    for skill in resolved_stack.skills:
+        if not skill.entry.stack_recipients:
+            raise ValueError(f"Missing stack recipients for skill: {skill.entry.id}")
+        if not set(skill.entry.stack_recipients).intersection(selected_ids):
+            raise MissingEffectiveRecipientError(skill.entry.id)
     plans = tuple(
         resolve_agent_plan(
             agent_id,
             resource_root=resource,
             project_policy=config.policy,
             project_root=root,
-            approved_stack_plan=request.plan,
+            harness=harness,
+            approved_stack_skill_ids=tuple(
+                skill.entry.id
+                for skill in resolved_stack.skills
+                if agent_id in skill.entry.stack_recipients
+            ),
         )
         for agent_id in selected_ids
     )
@@ -119,12 +147,30 @@ def implement_stack(
         if declaration.agent == harness
     )
     installation_models = tuple(global_config.harness.model_preferences)[:2]
+    baseline_plans = {}
+    for item in config.agent_inventory:
+        if item.agent_id not in selected_ids:
+            continue
+        agent = loader.load(item.agent_id)
+        role_ids = set(agent.metadata.skills)
+        approved = tuple(
+            skill_id for skill_id in item.required_skill_ids if skill_id not in role_ids
+        )
+        baseline = resolve_agent_plan(
+            item.agent_id, resource_root=resource, project_policy=config.policy,
+            project_root=root, harness=harness, approved_stack_skill_ids=approved,
+        )
+        if tuple(item.required_skill_ids) != baseline.skill_plan.skill_ids:
+            raise ValueError(f"Agent inventory conflict: {item.agent_id}")
+        baseline_plans[item.agent_id] = baseline
     agent_materialization = plan_stack_agent_materialization(
         root,
         harness,
         plans,
         project_models=project_models,
         installation_models=installation_models,
+        verify_existing=True,
+        baseline_plans=baseline_plans,
     )
     files.extend(agent_materialization.files)
     preserved.update(agent_materialization.preserved)
@@ -162,6 +208,7 @@ def implement_stack(
                 config_path,
                 yaml.safe_dump(updated.model_dump(mode="json"), sort_keys=False),
                 replace_existing=True,
+                expected_bytes=instance.metadata_bytes,
             )
         )
     transaction = write_project_files(ProjectWritePlan(root, tuple(files)))

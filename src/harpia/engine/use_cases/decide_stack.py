@@ -5,7 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from harpia.catalog.loader import load_catalog
+from harpia.catalog.loader import (
+    entities_by_category,
+    incoming_entities,
+    load_catalog,
+)
 from harpia.catalog.models import Catalog
 from harpia.config.global_config import GlobalConfig, load_global_config
 from harpia.decider.contracts import (
@@ -28,7 +32,6 @@ from harpia.engine.requests import DecideStackRequest
 class TechnologyProposal:
     id: str
     label: str
-    selection_kind: str = "technology"
     score: float | None = None
 
 
@@ -36,14 +39,10 @@ class TechnologyProposal:
 class DecideStackResult:
     backend_languages: tuple[TechnologyProposal, ...] = ()
     backend_frameworks: tuple[TechnologyProposal, ...] = ()
-    frontend_modes: tuple[TechnologyProposal, ...] = ()
     frontend_technologies: tuple[TechnologyProposal, ...] = ()
-    data_models: tuple[TechnologyProposal, ...] = ()
-    primary_databases: tuple[TechnologyProposal, ...] = ()
-    auxiliary_stores: tuple[TechnologyProposal, ...] = ()
+    storage_technologies: tuple[TechnologyProposal, ...] = ()
     evidence: tuple[SequentialAnswer, ...] = ()
     missing_information: tuple[str, ...] = ()
-    assumptions: tuple[str, ...] = ()
     next_questions: tuple[str, ...] = ()
 
 
@@ -52,12 +51,10 @@ class DecideStackError(ValueError):
 
 
 def _proposal(item: Any, score: float | None = None) -> TechnologyProposal:
-    return TechnologyProposal(
-        item.id, item.label, getattr(item, "selection_kind", "technology"), score
-    )
+    return TechnologyProposal(item.id, item.label, score)
 
 
-def _options(items: list[Any], decision: Decision) -> tuple[TechnologyProposal, ...]:
+def _options(items: Any, decision: Decision | None) -> tuple[TechnologyProposal, ...]:
     if isinstance(decision, ChoiceDecision):
         selected = [item for item in items if item.id == decision.choice]
         return tuple(_proposal(item) for item in selected)
@@ -72,6 +69,14 @@ def _service(
     if service is not None:
         return service
     return create_decision_service(global_config)
+
+
+def _by_question(
+    answers: tuple[SequentialAnswer, ...], question_id: str
+) -> SequentialAnswer | None:
+    return next(
+        (answer for answer in answers if answer.question_id == question_id), None
+    )
 
 
 def decide_stack(
@@ -92,7 +97,6 @@ def decide_stack(
     executor = SequentialExecutor(loaded_catalog, _service(config, service))
     answers: tuple[SequentialAnswer, ...] = ()
     missing: list[str] = []
-    assumptions: list[str] = []
     next_questions: list[str] = []
 
     def record_unresolved(items: tuple[SequentialAnswer, ...]) -> None:
@@ -102,6 +106,7 @@ def decide_stack(
                 prompt = f"Clarify the unresolved decision for {question}."
                 if prompt not in next_questions:
                     next_questions.append(prompt)
+
     facts = {
         "project_domain",
         "primary_interface",
@@ -112,158 +117,91 @@ def decide_stack(
     answers = result.answers
     record_unresolved(answers)
 
-    def run(
-        ids: set[str], *, language: str | None = None, model: str | None = None
-    ) -> tuple[SequentialAnswer, ...]:
+    def run(ids: set[str]) -> tuple[SequentialAnswer, ...]:
         nonlocal answers
-        contextual = SequentialExecutor(
-            loaded_catalog,
-            _service(config, service),
-            ContextualSelections(language, model),
-        )
         before = len(answers)
         answers = (
             answers
-            + contextual.run_questions(
-                request.description, ids, answers
-            ).answers[before:]
+            + executor.run_questions(request.description, ids, answers).answers[before:]
         )
-        record_unresolved(answers[before:])
-        return answers
+        segment = answers[before:]
+        record_unresolved(segment)
+        return segment
 
     def score(
         question_id: str,
         candidates: list[Any],
         *,
         language: str | None = None,
-        model: str | None = None,
     ) -> tuple[SequentialAnswer, ...]:
         nonlocal answers
         contextual = SequentialExecutor(
             loaded_catalog,
             _service(config, service),
-            ContextualSelections(language, model),
+            ContextualSelections(language),
         )
         before = len(answers)
         result = contextual.score_candidates(
             request.description, question_id, candidates, answers
         )
         answers = result.answers
-        record_unresolved(answers[before:])
-        return answers
+        segment = answers[before:]
+        record_unresolved(segment)
+        return segment
 
-    language_items = loaded_catalog.technologies.backend_languages
-    score("backend_language", list(language_items))
-    backend_languages = tuple(
-        _proposal(
-            item,
-            answer.decision.score
-            if isinstance(answer.decision, ScoreDecision)
-            else None,
+    def scored_proposals(
+        segment: tuple[SequentialAnswer, ...], candidates: list[Any]
+    ) -> tuple[TechnologyProposal, ...]:
+        by_id = {item.id: item for item in candidates}
+        return tuple(
+            _proposal(by_id[answer.candidate_id], answer.decision.score)
+            for answer in segment
+            if answer.candidate_id in by_id
+            and isinstance(answer.decision, ScoreDecision)
         )
-        for answer in answers[-len(language_items) :]
-        for item in language_items
-        if answer.candidate_id == item.id and isinstance(answer.decision, ScoreDecision)
-    )
+
+    language_items = list(entities_by_category(loaded_catalog, "language"))
+    language_segment = score("backend_language", language_items)
+    backend_languages = scored_proposals(language_segment, language_items)
     if not backend_languages:
         missing.append("backend language")
-    framework_answers: list[SequentialAnswer] = []
-    for language in backend_languages:
-        before = len(answers)
-        score(
-            "backend_framework",
-            list(
-                next(
-                    item for item in language_items if item.id == language.id
-                ).frameworks
-            ),
-            language=language.id,
-        )
-        framework_answers.extend(answers[before:])
-    framework_items = {
-        f.id: f for language in language_items for f in language.frameworks
-    }
-    backend_frameworks = tuple(
-        _proposal(framework_items[answer.candidate_id], answer.decision.score)
-        for answer in framework_answers
-        if answer.candidate_id in framework_items
-        and isinstance(answer.decision, ScoreDecision)
-    )
 
-    run({"frontend_rendering_mode", "frontend_technology"})
-    frontend_modes = _options(
-        loaded_catalog.technologies.frontend.rendering_modes, answers[-2].decision
-    )
+    framework_items = list(entities_by_category(loaded_catalog, "framework"))
+    framework_candidates = {item.id: item for item in framework_items}
+    backend_frameworks: list[TechnologyProposal] = []
+    for language in backend_languages:
+        candidates = list(
+            incoming_entities(loaded_catalog, language.id, "implemented_under")
+        )
+        segment = score("backend_framework", candidates, language=language.id)
+        backend_frameworks.extend(
+            _proposal(framework_candidates[answer.candidate_id], answer.decision.score)
+            for answer in segment
+            if answer.candidate_id in framework_candidates
+            and isinstance(answer.decision, ScoreDecision)
+        )
+
+    frontend_segment = run({"frontend_technology"})
+    technology_answer = _by_question(frontend_segment, "frontend_technology")
     frontend_technologies = _options(
-        loaded_catalog.technologies.frontend.technologies, answers[-1].decision
+        entities_by_category(loaded_catalog, "frontend_technology"),
+        technology_answer.decision if technology_answer is not None else None,
     )
-    if not frontend_modes:
-        missing.append("frontend rendering mode")
     if not frontend_technologies:
         missing.append("frontend technology")
-    model_items = loaded_catalog.technologies.databases.data_models
-    before_models = len(answers)
-    score("primary_database_model", list(model_items))
-    model_answers = answers[before_models:]
-    data_models = tuple(
-        _proposal(item, answer.decision.score)
-        for answer in model_answers
-        for item in model_items
-        if answer.candidate_id == item.id and isinstance(answer.decision, ScoreDecision)
-    )
-    if not data_models:
-        missing.append("primary data model")
-    databases: list[TechnologyProposal] = []
-    for model in data_models:
-        if model.selection_kind == "selection_sentinel":
-            continue
-        concrete = next(
-            (
-                m
-                for m in loaded_catalog.technologies.databases.data_models
-                if m.id == model.id
-            ),
-            None,
-        )
-        if concrete and concrete.auto_select and len(concrete.concrete_databases) == 1:
-            databases.extend(
-                _proposal(db)
-                for db in loaded_catalog.technologies.databases.primary
-                if db.id in concrete.concrete_databases
-            )
-        else:
-            database_items = [
-                db
-                for db in loaded_catalog.technologies.databases.primary
-                if db.category == model.id
-            ]
-            before_databases = len(answers)
-            score("primary_database", database_items, model=model.id)
-            databases.extend(
-                _proposal(item, answer.decision.score)
-                for answer in answers[before_databases:]
-                for item in database_items
-                if answer.candidate_id == item.id
-                and isinstance(answer.decision, ScoreDecision)
-            )
-    if any(m.id == "no-primary-database" for m in data_models):
-        assumptions.append("No primary database was explicitly selected.")
-    run({"auxiliary_store"})
-    auxiliary = _options(
-        loaded_catalog.technologies.databases.auxiliary, answers[-1].decision
-    )
-    if not auxiliary:
-        missing.append("auxiliary store")
+
+    storage_items = list(entities_by_category(loaded_catalog, "storage"))
+    storage_segment = score("storage", storage_items)
+    storage = scored_proposals(storage_segment, storage_items)
+    if not storage:
+        missing.append("storage")
+
     return DecideStackResult(
-        backend_languages,
-        backend_frameworks,
-        frontend_modes,
-        frontend_technologies,
-        tuple(data_models),
-        tuple(databases),
-        auxiliary,
-        answers,
-        tuple(sorted(set(missing))),
-        tuple(assumptions),
-        tuple(next_questions),
+        backend_languages=backend_languages,
+        backend_frameworks=tuple(backend_frameworks),
+        frontend_technologies=frontend_technologies,
+        storage_technologies=storage,
+        evidence=answers,
+        missing_information=tuple(sorted(set(missing))),
+        next_questions=tuple(next_questions),
     )

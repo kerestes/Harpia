@@ -31,8 +31,8 @@ combination is fully compatible.
 - Separate what the repository proves, what the user confirms, and what remains
   unknown. A manifest is evidence of a declared dependency, not proof that the
   dependency is used at runtime.
-- The only Harpia MCP operations for adoption are `check_stack_compatibility`
-  and `implement_stack`. The compatibility
+- The only Harpia MCP operations for adoption are `check_stack_compatibility`,
+  `implement_stack`, `list_skills`, and `bind_skills`. The compatibility
   lookup takes exactly `category` and `name`. It does not accept a directory,
   check versions, or validate combinations.
 - Never treat `decide_stack` as evidence of the technologies already present.
@@ -65,16 +65,23 @@ combination is fully compatible.
    returned support result and canonical ID. Do not map unsupported categories
    into a different category to force a positive result.
 6. Present the inventory, evidence, lookup results, unknowns, and any
-   mismatches to the user. Ask the user to correct or confirm the exact stack
-   representation.
-7. After the user explicitly confirms the canonical selection, call
-   `implement_stack` with the trusted project directory and confirmed
-   selection. If the call is unavailable or fails, do not simulate its
+   mismatches to the user. Propose component agents from the initial selectable
+   list: `backend-developer`, `frontend-developer`, `database-specialist`, and
+   `design-specialist`. Do not infer frontend from JavaScript alone.
+7. After the user explicitly confirms both canonical technology IDs and
+   component agent IDs, call `implement_stack` with the trusted project
+   directory, `technology_ids`, and `component_agent_ids`. If it fails, do not simulate its
    effects: report the failure and leave stack materialization undone.
-8. After a successful `implement_stack` result, call the materialized
-   `context-reviewer` with the explicit context-bootstrap prompt defined in
-   the `project-discovery` skill (section "Context-reviewer handoff
-   protocol").
+8. After success, when confirmed project context justifies additional eligible
+   skills for a chosen agent, optionally inspect `list_skills`, propose them,
+   and obtain explicit user confirmation. If confirmed, call `bind_skills` once
+   for that target and the complete selected skill IDs. Only an identical retry
+   is allowed; no subsequent reconfiguration or stack implementation is allowed.
+   Tell the user to restart the harness and choose
+   `architect`; the current session is not assumed to hot-reload. After that
+   handoff, call the materialized `context-reviewer` with the explicit
+   context-bootstrap prompt defined in the `project-discovery` skill (section
+   "Context-reviewer handoff protocol").
 9. After context creation, independently review the result against repository
    evidence. Ask the materialized `architect` to independently compare it with
    the user-confirmed brief and decisions. Both reviews are read-only.
@@ -84,8 +91,8 @@ combination is fully compatible.
 
 ## Context-reviewer handoff
 
-After successful stack materialization, hand off with the explicit
-context-bootstrap prompt from the `project-discovery` skill's
+After successful stack materialization, hand off with the explicit context-bootstrap prompt
+from the `project-discovery` skill's
 "Context-reviewer handoff protocol" section — that skill is the single
 owning source of the prompt; do not restate a private copy here. Supply the
 confirmed project brief, the repository-derived technology inventory and

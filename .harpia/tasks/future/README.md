@@ -125,6 +125,15 @@ verification is the only validation performed. The active task currently
 overlaps two candidate test files, so do not start implementation or modify
 `.harpia/tasks/current.md` until that task is resolved.
 
+## Test-suite quality follow-up
+
+On 2026-12-14, the operator requested a future review of test-suite quality
+and cost. The bounded planning card is
+`019-test-suite-quality-and-performance-review.md`. It covers measured cost,
+duplicated scenarios, oversized fixtures, brittle prose assertions, heavy
+integration tests, determinism, and bounded subprocess/timeout behavior. It
+remains planning-only and does not authorize implementation.
+
 ## Other planned sequence
 
 | Order | Task | Status |

@@ -101,8 +101,10 @@ MCP adapter is flat domain modules (`status_catalog`, `implement_stack`,
 `findings_translator.py` absorbs `review_findings_payload`, `contracts.py`
 is unchanged, and the central `schemas.py`/`translator.py` are deleted.
 The `harpia.adapters.mcp.server:main` entrypoint is unchanged and the
-15-tool inventory (names, order, explicit output schemas) passes
-unchanged. No MCP module has a size exception after card 005. Any new
+15-tool inventory (names, order, explicit output schemas) was preserved at
+card 005. The integrated tree adds `skill_binding` after `skills` and
+the ordered inventory now contains 17 tools, including `list_skills` and
+`bind_skills`. No MCP module has a size exception after card 005. Any new
 exception must be added to this table with reason and expiry before the
 card that creates it is promoted, and the layout inventory tests must
 match this table.
@@ -131,7 +133,7 @@ inventories, not golden text:
 - CLI: root/group/command `--help` succeeds, expected commands and
   option names are present, `--version` output is unchanged, and known
   exit codes (usage errors, `uninstall` without `--apply`) are unchanged.
-- MCP: the registered tool names are exactly the pre-move set (15 today)
+- MCP: the registered tool names are exactly the pre-move set (15 at card 005)
   and each tool's declared output schema equals the pre-move schema
   object. Registration count and order are part of the inventory.
 - Payload cards 006–009 extend these inventories only for their recorded

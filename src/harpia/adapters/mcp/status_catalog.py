@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -15,11 +15,11 @@ from harpia.config.global_config import GlobalConfigError
 from harpia.decider.factory import DecisionUnavailableError
 from harpia.engine import dispatcher
 from harpia.engine.requests import (
+    COMPATIBILITY_CATEGORIES,
     CheckStackCompatibilityRequest,
     CompatibilityCategory,
     DecideStackRequest,
     ListStackCatalogRequest,
-    TechnologySupportCategory,
 )
 from harpia.engine.use_cases.check_stack_compatibility import (
     CheckStackCompatibilityResult,
@@ -29,6 +29,7 @@ from harpia.engine.use_cases.list_stack_catalog import ListStackCatalogResult
 
 from .contracts import CheckStackCompatibilityInput, DecideStackInput
 from .runtime import _dispatch_decision
+from .stack_schemas import _STACK_DECISION_OUTPUT_SCHEMA
 
 _LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -51,15 +52,15 @@ _LIST_STACK_CATALOG_OUTPUT_SCHEMA: dict[str, Any] = {
                 for category in (
                     "language",
                     "framework",
-                    "database",
-                    "auxiliary_store",
+                    "storage",
+                    "frontend_technology",
                 )
             },
             "required": [
                 "language",
                 "framework",
-                "database",
-                "auxiliary_store",
+                "storage",
+                "frontend_technology",
             ],
             "additionalProperties": False,
         }
@@ -73,7 +74,7 @@ _CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "category": {
             "type": "string",
-            "enum": ["language", "framework", "database", "auxiliary_store"],
+            "enum": ["language", "framework", "storage", "frontend_technology"],
         },
         "name": {"type": "string"},
         "supported": {"type": "boolean"},
@@ -106,17 +107,15 @@ def to_check_stack_compatibility_request(
 ) -> CheckStackCompatibilityRequest:
     """Translate MCP support lookup arguments into the shared request."""
 
-    if not isinstance(arguments.category, str) or arguments.category not in {
-        "language",
-        "framework",
-        "database",
-        "auxiliary_store",
-    }:
+    if (
+        not isinstance(arguments.category, str)
+        or arguments.category not in COMPATIBILITY_CATEGORIES
+    ):
         raise ValueError("category is invalid")
     if not isinstance(arguments.name, str) or not arguments.name.strip():
         raise ValueError("name must not be blank")
     return CheckStackCompatibilityRequest(
-        category=cast(TechnologySupportCategory, arguments.category),
+        category=arguments.category,
         name=arguments.name,
     )
 
@@ -141,14 +140,10 @@ def result_payload(result: DecideStackResult) -> dict[str, Any]:
     return {
         "backend_languages": _jsonable(result.backend_languages),
         "backend_frameworks": _jsonable(result.backend_frameworks),
-        "frontend_modes": _jsonable(result.frontend_modes),
         "frontend_technologies": _jsonable(result.frontend_technologies),
-        "data_models": _jsonable(result.data_models),
-        "primary_databases": _jsonable(result.primary_databases),
-        "auxiliary_stores": _jsonable(result.auxiliary_stores),
+        "storage_technologies": _jsonable(result.storage_technologies),
         "evidence": _jsonable(result.evidence),
         "missing_information": list(result.missing_information),
-        "assumptions": list(result.assumptions),
         "next_questions": list(result.next_questions),
     }
 
@@ -266,7 +261,7 @@ def check_stack_compatibility(
 
 def register_status_catalog(mcp: FastMCP) -> None:
     mcp.tool()(harpia_status)
-    mcp.tool()(decide_stack)
+    mcp.tool(output_schema=_STACK_DECISION_OUTPUT_SCHEMA)(decide_stack)
     mcp.tool(output_schema=_LIST_STACK_CATALOG_OUTPUT_SCHEMA)(list_stack_catalog)
     mcp.tool(output_schema=_CHECK_STACK_COMPATIBILITY_OUTPUT_SCHEMA)(
         check_stack_compatibility

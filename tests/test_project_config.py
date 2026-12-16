@@ -69,6 +69,8 @@ libraries:
     assert config.project.name == "synthetic-project"
     assert config.stack.id is None
     assert not hasattr(config.project, "invocation_address")
+    assert config.skill_bindings == []
+    assert config.skill_binding_completed is False
 
 
 def test_invalid_project_config_is_rejected(tmp_path: Path) -> None:
@@ -695,6 +697,33 @@ def test_project_config_requires_identity(tmp_path: Path) -> None:
 
     with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
         load_project_config(_write_document(tmp_path, document))
+
+
+@pytest.mark.parametrize(
+    ("skill_bindings", "skill_binding_completed"),
+    [
+        (
+            [{"agent_id": "planner", "skill_ids": ["fastmcp-development"]}],
+            False,
+        ),
+        ([], True),
+    ],
+)
+def test_project_config_rejects_unpaired_skill_binding_state(
+    tmp_path: Path,
+    skill_bindings: list[dict[str, object]],
+    skill_binding_completed: bool,
+) -> None:
+    path = _write_document(
+        tmp_path,
+        _project_document(
+            skill_bindings=skill_bindings,
+            skill_binding_completed=skill_binding_completed,
+        ),
+    )
+
+    with pytest.raises(ProjectConfigError, match="Invalid Harpia project config"):
+        load_project_config(path)
 
 
 def test_project_config_loads_derived_identity_with_parent(tmp_path: Path) -> None:

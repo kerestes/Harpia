@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -283,6 +285,33 @@ class AgentSkillInventory(BaseModel):
         return values
 
 
+class AgentSkillBinding(BaseModel):
+    """Project-owned optional skills confirmed for one target agent."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    agent_id: str = Field(min_length=1, max_length=64)
+    skill_ids: list[str] = Field(min_length=1)
+
+    @field_validator("agent_id")
+    @classmethod
+    def validate_agent_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value or not _IDENTIFIER.fullmatch(value):
+            raise ValueError("skill binding agent IDs must be lowercase kebab-case")
+        return value
+
+    @field_validator("skill_ids")
+    @classmethod
+    def validate_skill_ids(cls, values: list[str]) -> list[str]:
+        normalized = [value.strip() for value in values]
+        if len(normalized) != len(set(normalized)):
+            raise ValueError("skill binding IDs must be unique")
+        if any(not _IDENTIFIER.fullmatch(value) for value in normalized):
+            raise ValueError("skill binding IDs must be lowercase kebab-case")
+        return normalized
+
+
 class ProjectConfig(BaseModel):
     """Machine-readable Harpia metadata; prose stays in context Markdown."""
 
@@ -297,6 +326,8 @@ class ProjectConfig(BaseModel):
     policy: ProjectPolicy | None = None
     agents: list[AgentModelDeclaration] = Field(default_factory=list)
     agent_inventory: list[AgentSkillInventory] = Field(default_factory=list)
+    skill_bindings: list[AgentSkillBinding] = Field(default_factory=list)
+    skill_binding_completed: bool = False
 
     @field_validator("schema_version", mode="before")
     @classmethod
@@ -317,6 +348,13 @@ class ProjectConfig(BaseModel):
         inventory_ids = [entry.agent_id for entry in self.agent_inventory]
         if len(inventory_ids) != len(set(inventory_ids)):
             raise ValueError("Project agent inventory contains duplicate agents.")
+        binding_agents = [entry.agent_id for entry in self.skill_bindings]
+        if len(binding_agents) != len(set(binding_agents)):
+            raise ValueError("Project skill bindings contain duplicate agents.")
+        if bool(self.skill_bindings) != self.skill_binding_completed:
+            raise ValueError(
+                "Project skill bindings and completion marker must agree."
+            )
         if len(self.agents) > 2:
             raise ValueError("A project may declare at most two agents.")
         if self.agents and len(self.harnesses) != 1:
@@ -334,13 +372,42 @@ class ProjectConfigError(ValueError):
     """Raised when project configuration is absent or invalid."""
 
 
-def load_project_config(path: Path) -> ProjectConfig:
-    """Load and validate a Harpia project YAML file."""
-
+def _read_project_config_bytes(path: Path, *, no_follow: bool) -> bytes:
     try:
-        raw_data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not no_follow:
+            return path.read_bytes()
+        parent_fd = os.open(
+            path.parent,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        try:
+            descriptor = os.open(
+                path.name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_fd,
+            )
+            try:
+                descriptor_stat = os.fstat(descriptor)
+                if not stat.S_ISREG(descriptor_stat.st_mode):
+                    raise OSError("project config is not a regular file")
+                chunks: list[bytes] = []
+                while True:
+                    chunk = os.read(descriptor, 1024 * 1024)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                return b"".join(chunks)
+            finally:
+                os.close(descriptor)
+        finally:
+            os.close(parent_fd)
     except OSError as exc:
         raise ProjectConfigError(f"Cannot read Harpia project config: {path}") from exc
+
+
+def _validate_project_config(raw_bytes: bytes, path: Path) -> ProjectConfig:
+    try:
+        raw_data = yaml.safe_load(raw_bytes.decode("utf-8"))
     except UnicodeDecodeError as exc:
         message = f"Invalid YAML in Harpia project config: {path}"
         raise ProjectConfigError(message) from exc
@@ -350,14 +417,15 @@ def load_project_config(path: Path) -> ProjectConfig:
 
     try:
         config = ProjectConfig.model_validate(raw_data)
-        if config.agent_inventory:
+        if config.agent_inventory or config.skill_bindings:
             from harpia.agents.loader import load_agent_registry
             from harpia.config.resources import resource_root
             from harpia.skills.loader import load_skill_registry
 
             root = resource_root()
             agent_ids = {entry.id for entry in load_agent_registry(root).agents}
-            skill_ids = {entry.id for entry in load_skill_registry(root).skills}
+            skill_registry = load_skill_registry(root)
+            skill_ids = {entry.id for entry in skill_registry.skills}
             for item in config.agent_inventory:
                 # The planner is a registered canonical agent, so inventory
                 # validation needs no legacy planner allowance.
@@ -365,6 +433,30 @@ def load_project_config(path: Path) -> ProjectConfig:
                     raise ValueError("unknown canonical agent in inventory")
                 if not set(item.required_skill_ids) <= skill_ids:
                     raise ValueError("unknown canonical skill in agent inventory")
+            for binding in config.skill_bindings:
+                if binding.agent_id not in agent_ids:
+                    raise ValueError("unknown canonical agent in skill bindings")
+                if not set(binding.skill_ids) <= skill_ids:
+                    raise ValueError("unknown canonical skill in skill bindings")
+                if any(
+                    skill_registry.by_id(skill_id).classification == "identity"
+                    for skill_id in binding.skill_ids
+                ):
+                    raise ValueError("identity skills cannot be project-bound")
         return config
     except (ValidationError, ValueError) as exc:
         raise ProjectConfigError(f"Invalid Harpia project config: {path}") from exc
+
+
+def load_project_config_with_bytes(
+    path: Path, *, no_follow: bool = False
+) -> tuple[ProjectConfig, bytes]:
+    """Load project metadata and retain the bytes used for semantic validation."""
+    raw_bytes = _read_project_config_bytes(path, no_follow=no_follow)
+    return _validate_project_config(raw_bytes, path), raw_bytes
+
+
+def load_project_config(path: Path, *, no_follow: bool = False) -> ProjectConfig:
+    """Load and validate a Harpia project YAML file."""
+    config, _raw_bytes = load_project_config_with_bytes(path, no_follow=no_follow)
+    return config

@@ -16,7 +16,9 @@ from fastmcp import Client
 
 import harpia.adapters.mcp.findings_schemas as findings_schemas
 import harpia.adapters.mcp.server as server
+import harpia.adapters.mcp.skill_binding as skill_binding
 import harpia.adapters.mcp.skills as skills
+import harpia.adapters.mcp.stack_schemas as stack_schemas
 import harpia.adapters.mcp.status_catalog as status_catalog
 import harpia.adapters.mcp.task_finalization as task_finalization
 import harpia.adapters.mcp.worktree as worktree
@@ -37,9 +39,13 @@ EXPECTED_TOOL_NAMES: tuple[str, ...] = (
     "search_past_tasks",
     "search_skills",
     "load_skill",
+    "list_skills",
+    "bind_skills",
 )
 
 EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
+    "decide_stack": (stack_schemas, "_STACK_DECISION_OUTPUT_SCHEMA"),
+    "implement_stack": (stack_schemas, "_STACK_IMPLEMENT_OUTPUT_SCHEMA"),
     "list_stack_catalog": (status_catalog, "_LIST_STACK_CATALOG_OUTPUT_SCHEMA"),
     "check_stack_compatibility": (
         status_catalog,
@@ -62,6 +68,8 @@ EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
     ),
     "search_skills": (skills, "_SEARCH_SKILLS_OUTPUT_SCHEMA"),
     "load_skill": (skills, "_LOAD_SKILL_OUTPUT_SCHEMA"),
+    "list_skills": (skill_binding, "_LIST_SKILLS_OUTPUT_SCHEMA"),
+    "bind_skills": (skill_binding, "_BIND_SKILLS_OUTPUT_SCHEMA"),
 }
 
 
