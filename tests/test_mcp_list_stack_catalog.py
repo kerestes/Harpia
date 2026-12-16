@@ -113,9 +113,18 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
         category: [entry.id for entry in entries]
         for category, entries in result.categories.items()
     } == {
-        "language": ["java", "csharp", "python", "javascript", "php"],
+        "language": [
+            "java",
+            "kotlin",
+            "csharp",
+            "python",
+            "javascript",
+            "typescript",
+            "php",
+        ],
         "framework": [
             "spring-boot",
+            "ktor",
             "aspnet-core-mvc",
             "django",
             "express",
@@ -123,5 +132,14 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
             "laravel",
         ],
         "storage": ["postgresql", "sqlite", "mongodb", "mysql", "redis"],
-        "frontend_technology": ["vanilla-web", "react", "nextjs"],
+        "frontend_technology": ["vanilla-web", "react", "nextjs", "angular"],
     }
+    labels = {
+        category: {entry.id: entry.label for entry in entries}
+        for category, entries in result.categories.items()
+    }
+    assert labels["language"]["kotlin"] == "Kotlin"
+    assert labels["language"]["typescript"] == "TypeScript"
+    assert labels["framework"]["ktor"] == "Ktor"
+    assert labels["framework"]["spring-boot"] == "Spring Boot"
+    assert labels["frontend_technology"]["angular"] == "Angular"

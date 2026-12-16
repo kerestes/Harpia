@@ -10,7 +10,11 @@ framework determine routing, data fetching, server rendering, and deployment.
 Inspect the installed `react`/`react-dom` versions, renderer (DOM/native),
 framework, compiler, TypeScript configuration, and lint rules before using an
 API. Keep components pure: render may run more than once, be interrupted, or
-be replayed in development.
+be replayed in development. In TypeScript projects the code is TSX —
+typed props, state, and hooks — and the `typescript` definition skill, when
+the plan selects it, owns compiler and typing guidance; this skill owns
+React rendering behavior in both JavaScript and TypeScript projects, and
+types do not relax the purity, cleanup, or runtime-safety rules below.
 
 ## State, identity, and component design
 

@@ -11,11 +11,14 @@ CATALOG_PATH = ROOT / "catalog" / "stacks" / "technologies.yml"
 
 EXPECTED_LABELS = {
     "java": "Java",
+    "kotlin": "Kotlin",
     "csharp": "C#",
     "python": "Python",
     "javascript": "JavaScript (Node.js)",
+    "typescript": "TypeScript",
     "php": "PHP",
     "spring-boot": "Spring Boot",
+    "ktor": "Ktor",
     "aspnet-core-mvc": "ASP.NET Core MVC",
     "django": "Django",
     "express": "Express",
@@ -25,6 +28,7 @@ EXPECTED_LABELS = {
     "vanilla-web": "Vanilla Web",
     "react": "React",
     "nextjs": "Next.js",
+    "angular": "Angular",
     "postgresql": "PostgreSQL",
     "sqlite": "SQLite",
     "mongodb": "MongoDB",
@@ -33,13 +37,24 @@ EXPECTED_LABELS = {
 }
 
 EXPECTED_CATEGORIES = [
-    (["java", "csharp", "python", "javascript", "php"], "language"),
     (
-        ["spring-boot", "aspnet-core-mvc", "django", "express", "symfony", "laravel"],
+        ["java", "kotlin", "csharp", "python", "javascript", "typescript", "php"],
+        "language",
+    ),
+    (
+        [
+            "spring-boot",
+            "ktor",
+            "aspnet-core-mvc",
+            "django",
+            "express",
+            "symfony",
+            "laravel",
+        ],
         "framework",
     ),
     (["nodejs"], "runtime"),
-    (["vanilla-web", "react", "nextjs"], "frontend_technology"),
+    (["vanilla-web", "react", "nextjs", "angular"], "frontend_technology"),
     (["postgresql", "sqlite", "mongodb", "mysql", "redis"], "storage"),
 ]
 
@@ -71,9 +86,12 @@ def test_catalog_is_flat_schema_v2_with_preserved_inventory() -> None:
     } == EXPECTED_LABELS
     assert catalog["relations"] == [
         {"type": "implemented_under", "source": "spring-boot", "target": "java"},
+        {"type": "implemented_under", "source": "spring-boot", "target": "kotlin"},
+        {"type": "implemented_under", "source": "ktor", "target": "kotlin"},
         {"type": "implemented_under", "source": "aspnet-core-mvc", "target": "csharp"},
         {"type": "implemented_under", "source": "django", "target": "python"},
         {"type": "implemented_under", "source": "express", "target": "javascript"},
+        {"type": "implemented_under", "source": "express", "target": "typescript"},
         {"type": "implemented_under", "source": "symfony", "target": "php"},
         {"type": "implemented_under", "source": "laravel", "target": "php"},
         {"type": "runs_on", "source": "javascript", "target": "nodejs"},
@@ -96,6 +114,7 @@ def test_removed_catalog_concepts_do_not_remain() -> None:
         "server_rendering",
         "renderer_references",
         "selection_kind",
+        "angularjs",
         "jvm",
         "cpython",
         "dotnet",
@@ -122,6 +141,8 @@ def test_aliases_are_pruned_present_and_unambiguous() -> None:
         "java spring": "spring-boot",
         "spring": "spring-boot",
         "spring-boot": "spring-boot",
+        "kotlin language": "kotlin",
+        "ts": "typescript",
         "node": "nodejs",
         "nodejs": "nodejs",
         "node.js": "nodejs",

@@ -172,6 +172,25 @@ def test_new_contextual_stubs_and_playwright_have_approved_role_compatibility() 
         )
 
 
+def test_angular_ssr_contextual_skill_requires_frontend_role() -> None:
+    resolved = resolve_contextual_skills(
+        ContextualSkillSelection(
+            role="frontend-developer", skill_ids=["angular-ssr"]
+        ),
+        resource_root=ROOT,
+    )
+    assert resolved.skill_ids == ("angular-ssr",)
+    assert resolved.skills[0].entry.classification == "contextual"
+
+    with pytest.raises(ContextualSkillSelectionError, match="not compatible"):
+        resolve_contextual_skills(
+            ContextualSkillSelection(
+                role="backend-developer", skill_ids=["angular-ssr"]
+            ),
+            resource_root=ROOT,
+        )
+
+
 def test_empty_compatible_roles_are_universal_and_nonempty_roles_are_explicit(
     tmp_path: Path,
 ) -> None:

@@ -12,6 +12,7 @@ from harpia.skills import (
     ApprovedStackPlanError,
     resolve_approved_stack_plan,
 )
+from harpia.skills.planning import StackDependencyError
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -435,3 +436,54 @@ def test_untagged_primary_database_category_selector_matches_any_primary(
         "relational-data-modeling",
         "mongodb",
     )
+
+
+def test_kotlin_ktor_typescript_angular_plan_matrix() -> None:
+    def resolved_ids(*technology_ids: str) -> tuple[str, ...]:
+        return resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=technology_ids), resource_root=ROOT
+        ).skill_ids
+
+    # Pure Kotlin validates by framework absence.
+    assert resolved_ids("kotlin") == ("kotlin",)
+    assert resolved_ids("kotlin", "ktor") == ("kotlin", "ktor")
+    assert resolved_ids("kotlin", "spring-boot") == ("kotlin", "spring-boot")
+    # Java + Spring Boot is unchanged.
+    assert resolved_ids("java", "spring-boot") == ("java", "spring-boot")
+    assert resolved_ids("typescript", "express") == ("typescript", "express")
+    # JavaScript + Express is unchanged.
+    assert resolved_ids("javascript", "express") == ("javascript", "express")
+    # Angular alone, and TypeScript + Angular in plan order.
+    assert resolved_ids("angular") == ("angular",)
+    assert resolved_ids("typescript", "angular") == ("typescript", "angular")
+    assert resolved_ids("angular", "typescript") == ("angular", "typescript")
+
+
+def test_kotlin_angular_mismatched_plans_rejected_with_alternatives() -> None:
+    with pytest.raises(StackDependencyError) as java_ktor:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("java", "ktor")), resource_root=ROOT
+        )
+    assert java_ktor.value.alternatives == ("kotlin",)
+    assert "available alternatives: kotlin" in str(java_ktor.value)
+
+    with pytest.raises(StackDependencyError) as typescript_django:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("typescript", "django")),
+            resource_root=ROOT,
+        )
+    assert typescript_django.value.alternatives == ("python",)
+    assert "available alternatives: python" in str(typescript_django.value)
+
+    with pytest.raises(StackDependencyError) as spring_boot_alone:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("spring-boot",)), resource_root=ROOT
+        )
+    assert spring_boot_alone.value.alternatives == ("java", "kotlin")
+    assert "available alternatives: java, kotlin" in str(spring_boot_alone.value)
+
+    with pytest.raises(StackDependencyError) as ktor_alone:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("ktor",)), resource_root=ROOT
+        )
+    assert ktor_alone.value.alternatives == ("kotlin",)

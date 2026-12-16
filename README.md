@@ -110,7 +110,7 @@ Harpia is an early-stage MVP. The current implementation provides:
 - structured project context and task-governance records;
 - canonical planner, adopter, context-reviewer, and independent reviewer
   materialization;
-- a registry of 75 portable, harness-neutral skills;
+- a registry of 80 portable, harness-neutral skills;
 - typed hierarchical skill composition;
 - OpenCode, Codex, and Claude Code materialization;
 - declarative catalog-backed technology discovery;

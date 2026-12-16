@@ -375,6 +375,17 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: angular-ssr
+  source: angular-ssr/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles:
+  - frontend-developer
+  applies_to: []
+  references: []
+  dependencies: []
+  conflicts: []
 - id: project-discovery
   source: project-discovery/SKILL.md
   classification: definition
@@ -485,6 +496,17 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: kotlin
+  stack_recipients: [backend-developer]
+  source: kotlin/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: kotlin
+  references: []
+  dependencies: []
+  conflicts: []
 - id: spring-boot
   stack_recipients: [backend-developer]
   source: spring-boot/SKILL.md
@@ -493,6 +515,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: spring-boot
+  references: []
+  dependencies: []
+  conflicts: []
+- id: ktor
+  stack_recipients: [backend-developer]
+  source: ktor/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: ktor
   references: []
   dependencies: []
   conflicts: []
@@ -575,6 +608,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: javascript
+  references: []
+  dependencies: []
+  conflicts: []
+- id: typescript
+  stack_recipients: [backend-developer, frontend-developer]
+  source: typescript/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: typescript
   references: []
   dependencies: []
   conflicts: []
@@ -697,6 +741,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: nextjs
+  references: []
+  dependencies: []
+  conflicts: []
+- id: angular
+  stack_recipients: [frontend-developer]
+  source: angular/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: angular
   references: []
   dependencies: []
   conflicts: []

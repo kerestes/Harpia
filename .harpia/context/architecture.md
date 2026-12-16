@@ -184,14 +184,14 @@ typed task or invocation selection / typed verification selection
 ```
 
 The schema-version-2 `libraries/skills/registry.yml` allowlist (exact
-integer `2`) contains 75 portable skill packages. Each package is one
+integer `2`) contains 80 portable skill packages. Each package is one
 `SKILL.md` body (frontmatter remains name/description only) plus an
 optional contained `references/` directory; no production package ships
 `references/` files today. Every registry entry carries an explicit,
-mandatory technology-only `applies_to` (19 concrete `entity` selectors,
+mandatory technology-only `applies_to` (23 concrete `entity` selectors,
 2 `category: storage` selectors with a `data_category` tag for
 the data-modeling skills, and `[]` — not stack-derived — for the other
-54); the catalog carries no skill references. The loader validates
+55); the catalog carries no skill references. The loader validates
 resource metadata, safe registered paths, classifications, activations,
 dependencies, conflicts, selector structure, and references from
 repository or installed roots, derives each package root from its
@@ -286,7 +286,7 @@ files, guarded by the packaging test), `DEV-LOW-003` (forged-`Skill`
 package-file path set), `DEV-LOW-004` (hardlink path-only checks),
 `DEV-LOW-005`/`006`/`007` (test-evidence gaps), `DEV-INF-001`
 (snapshot/check-to-read TOCTOU), and `DEV-INF-002` (unbounded free-text
-provenance, currently 0/75 entries) — see `current_state.md` for the
+provenance, currently 0/80 entries) — see `current_state.md` for the
 plain residual descriptions. Initialization does not automatically
 materialize a resolved stack skill plan.
 
@@ -476,7 +476,7 @@ MCP check_stack_compatibility(category, name)
 ```
 
 The catalog is schema-version-2 flat YAML: shallow `entities` plus typed
-`relations` (6 `implemented_under`, 1 `runs_on` in the current 20-entity
+`relations` (9 `implemented_under`, 1 `runs_on` in the current 24-entity
 catalog), loaded by `catalog.loader` into validation over duplicate IDs,
 alias hygiene, relation endpoints/category pairs/triples, framework/runtime
 relation presence, and closed question options sources, with loader-private
@@ -1571,7 +1571,7 @@ review findings and operator disposition.
 ## Persistence
 
 There is no database. Canonical planner sources remain in `libraries/agents/`,
-and the 75 portable skill packages (one `SKILL.md` body plus optional
+and the 80 portable skill packages (one `SKILL.md` body plus optional
 contained `references/` files) and their schema-version-2 registry
 remain in `libraries/skills/`, declared as wheel package data; native
 copies are project-local and are not

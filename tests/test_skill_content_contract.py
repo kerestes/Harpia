@@ -6,15 +6,18 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The 19 concrete catalog technology skills, preserved as skill-side
+# The 23 concrete catalog technology skills, preserved as skill-side
 # entity selectors in schema v2.
 EXPECTED_ENTITY_SELECTORS = {
     "java": "java",
+    "kotlin": "kotlin",
     "csharp": "csharp",
     "python": "python",
     "javascript": "javascript",
+    "typescript": "typescript",
     "php": "php",
     "spring-boot": "spring-boot",
+    "ktor": "ktor",
     "aspnet-core-mvc": "aspnet-core-mvc",
     "django": "django",
     "express": "express",
@@ -23,6 +26,7 @@ EXPECTED_ENTITY_SELECTORS = {
     "vanilla-web": "vanilla-web",
     "react": "react",
     "nextjs": "nextjs",
+    "angular": "angular",
     "postgresql": "postgresql",
     "sqlite": "sqlite",
     "mongodb": "mongodb",
@@ -44,12 +48,12 @@ def _registry() -> dict[str, object]:
     return registry
 
 
-def test_registry_schema_v2_carries_explicit_applies_to_for_all_75_skills() -> None:
+def test_registry_schema_v2_carries_explicit_applies_to_for_all_80_skills() -> None:
     registry = _registry()
     assert registry["schema_version"] == 2
     assert type(registry["schema_version"]) is int
     entries = registry["skills"]
-    assert len(entries) == 75
+    assert len(entries) == 80
 
     for entry in entries:
         assert "applies_to" in entry, entry["id"]
@@ -76,6 +80,11 @@ def test_registry_schema_v2_carries_explicit_applies_to_for_all_75_skills() -> N
         skill_id: (category, tag)
         for skill_id, (category, tag) in EXPECTED_CATEGORY_SELECTORS.items()
     }
+
+    # The contextual angular-ssr skill is explicitly not stack-derived.
+    angular_ssr = next(entry for entry in entries if entry["id"] == "angular-ssr")
+    assert angular_ssr["applies_to"] == []
+    assert angular_ssr["classification"] == "contextual"
 
     # Everything else is explicitly not stack-derived (identity, contextual,
     # role-bound generics, and rendering/renderer usage-mode skills).

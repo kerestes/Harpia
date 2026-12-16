@@ -93,7 +93,7 @@ def test_wheel_contains_and_loads_every_registered_skill(
 
         assert registry["schema_version"] == 2
         assert type(registry["schema_version"]) is int
-        assert len(registry["skills"]) == 75
+        assert len(registry["skills"]) == 80
 
         wheel_skill_files = {
             name.removeprefix(skill_root_name)
@@ -101,6 +101,13 @@ def test_wheel_contains_and_loads_every_registered_skill(
             if name.startswith(skill_root_name)
         }
         assert wheel_skill_files == expected_files
+        assert {
+            "kotlin/SKILL.md",
+            "ktor/SKILL.md",
+            "typescript/SKILL.md",
+            "angular/SKILL.md",
+            "angular-ssr/SKILL.md",
+        } <= wheel_skill_files
 
         archive.extractall(tmp_path / "extracted")
 

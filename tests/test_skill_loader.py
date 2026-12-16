@@ -586,7 +586,7 @@ def test_production_registry_metadata_projection_is_complete() -> None:
     registry = load_skill_registry(ROOT)
     summaries = SkillLoader(ROOT).list_all_metadata()
 
-    assert len(summaries) == len(registry.skills) == 75
+    assert len(summaries) == len(registry.skills) == 80
     assert [item.id for item in summaries] == [entry.id for entry in registry.skills]
     by_id = {item.id: item for item in summaries}
     assert [s.entity for s in by_id["python"].applies_to] == ["python"]
@@ -597,3 +597,33 @@ def test_production_registry_metadata_projection_is_complete() -> None:
     assert by_id["document-data-modeling"].applies_to[0].data_category == "document"
     assert by_id["server-rendered"].applies_to == ()
     assert by_id["redis"].applies_to[0].entity == "redis"
+
+    contextual_ids = [
+        item.id for item in summaries if item.classification == "contextual"
+    ]
+    assert contextual_ids == [
+        "fastmcp-development",
+        "api-contract-change",
+        "api-service-development",
+        "background-worker-development",
+        "cli-application-development",
+        "parallel-worktree-orchestration",
+        "performance-investigation",
+        "playwright-browser-testing",
+        "angular-ssr",
+        "queue-processing",
+        "schema-migration-change",
+        "security-sensitive-change",
+        "task-authoring",
+        "verification",
+        "visual-regression-testing",
+    ]
+    assert len(contextual_ids) == 15
+    assert by_id["angular-ssr"].classification == "contextual"
+    assert by_id["angular-ssr"].applies_to == ()
+    for definition_id in ("kotlin", "ktor", "typescript", "angular"):
+        assert by_id[definition_id].classification == "definition"
+        assert [s.entity for s in by_id[definition_id].applies_to] == [definition_id]
+
+    searched = SkillLoader(ROOT).list_contextual_metadata(["angular"])
+    assert [item.id for item in searched] == ["angular-ssr"]

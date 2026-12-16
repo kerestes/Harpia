@@ -224,6 +224,37 @@ def test_list_skills_is_body_free_and_binding_materializes_second_phase(
     assert (root / ".harpia/project.yml").read_bytes() == before
 
 
+def test_list_and_bind_expose_angular_ssr_as_contextual_skill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.engine.requests import BindSkillsRequest, ListSkillsRequest
+    from harpia.engine.use_cases.bind_skills import bind_skills
+    from harpia.engine.use_cases.list_skills import list_skills
+
+    root = _project(tmp_path)
+    listed = {item.id: item for item in list_skills(ListSkillsRequest()).skills}
+    angular_ssr = listed["angular-ssr"]
+    assert angular_ssr.classification == "contextual"
+    assert not hasattr(angular_ssr, "body")
+    for definition_id in ("kotlin", "ktor", "typescript", "angular"):
+        entry = listed[definition_id]
+        assert entry.classification == "definition"
+        assert entry.applicability == ({"entity": definition_id},)
+
+    import harpia.engine.use_cases.bind_skills as module
+
+    monkeypatch.setattr(module, "load_global_config", lambda: _global_config())
+    bound = bind_skills(
+        BindSkillsRequest(root, "frontend-developer", ("angular-ssr",))
+    )
+    assert bound.skill_ids == ("angular-ssr",)
+    assert (root / ".opencode/skills/angular-ssr/SKILL.md").is_file()
+    stored = yaml.safe_load((root / ".harpia/project.yml").read_text(encoding="utf-8"))
+    assert stored["skill_bindings"] == [
+        {"agent_id": "frontend-developer", "skill_ids": ["angular-ssr"]}
+    ]
+
+
 def test_successful_binding_persists_marker_and_blocks_later_stack_rebuild(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

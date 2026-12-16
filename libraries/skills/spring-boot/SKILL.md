@@ -80,6 +80,29 @@ name looks familiar.
   deployment orchestration and timeout behavior. A health endpoint being green
   does not prove a background consumer or migration completed.
 
+## Kotlin applications
+
+This section applies to Kotlin plans only; Java plans follow the sections
+above unchanged.
+
+- Kotlin null safety ends at Java platform types. A Java API can declare a
+  value the Kotlin type system presents as non-null while still returning
+  `null`, so validate platform types and Java-interop values at every
+  boundary instead of trusting the Kotlin type alone.
+- Kotlin classes and methods are final by default. CGLIB proxies cannot
+  subclass final classes, so transactional and other proxied boundaries
+  need an `open` class or method; the Kotlin Spring plugin opens
+  configuration classes so they can be proxied.
+- Use `suspend` handler functions only when the project explicitly adopts
+  Spring's coroutine support (and its dependencies) for dispatch; a
+  suspend handler in a non-coroutine setup is not handled by the usual
+  request pipeline.
+- Data classes work as request/response DTOs, but Java bean introspection
+  and Bean Validation see their accessors and nullability differently
+  from Kotlin. Check validation annotations, default values, and
+  deserialization against the actual Java-facing shape before relying on
+  a Kotlin non-null type to reject missing or null fields.
+
 ## Recent release and compatibility notes
 
 The official reference documentation inspected on 2026-12-02 showed Spring

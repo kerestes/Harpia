@@ -443,7 +443,7 @@
   substrate-runtime, and rendering-mode entities are removed: optional axes
   are expressed by absence in a plan, substrate names are neither entities
   nor aliases and are unsupported in `language` (D1, superseding the
-  substrate-alias expectation in the temporary evolution record), and
+  earlier substrate-alias expectation), and
   `primary_database_model` is removed from questions, the approved plan,
   and the MCP `implement_stack` input. In card 003 rendering-mode,
   renderer, and data-modeling skills were not selected (D2); entity
@@ -466,7 +466,7 @@
   relation endpoints; exact-integer `schema_version` on both catalog
   roots; and deletion of the dead category/relation constant aliases
   (canonical `CompatibilityCategory`/`COMPATIBILITY_CATEGORIES` kept).
-- Migrate the 75 skills to versioned packages under registry schema v2
+- Migrate the skills to versioned packages under registry schema v2
   with skill-side `applies_to` as the canonical technology-to-skill link
   (task `HARPIA-SKILL-PACKAGE-SCHEMA-004A`, operator decisions
   2026-12-13): (1) Split — 004A owns only the skill schema/package
@@ -497,13 +497,13 @@
   references, and non-definition / not-approved-plan skills reject).
   (4) Empty applicability — `applies_to` is explicit and mandatory in
   registry v2 (exact integer `2`, clean break, no compatibility shim);
-  `[]` means not stack-derived, distinct from agent bindability. The 19
+  `[]` means not stack-derived, distinct from agent bindability. The 23
   current catalog technology skills declare concrete `entity` selectors;
   the two data-modeling skills declare the category selectors; every
   other skill declares `[]`. (5) Provenance — audit repository evidence
   and record `source`+`license`+`adaptation_note` (all-or-nothing) only
   where external derivation is documented; otherwise the field stays
-  absent and provenance is never invented (audit result: 0/75 production
+  absent and provenance is never invented (audit result: 0/80 production
   entries carry provenance; verbatim copying of external text/code
   remains prohibited). (6) Plural storage deferred — a plan holds a
   single `primary_database`, so two simultaneous relational primaries
@@ -512,6 +512,28 @@
   card-005 solver work. Catalog `skill_references` is fully removed
   (model field, resource entries, and every `src/`/`catalog/`/`tests/`
   consumer); `SKILL.md` frontmatter remains name/description only.
+- Card 006 Kotlin/Angular stack content (task
+  `HARPIA-KOTLIN-ANGULAR-STACK-CONTENT-006`): the catalog grows to 24
+  entities / 10 relations with `kotlin` (language, alias `kotlin language`),
+  `typescript` (language, alias `ts`), `ktor` (framework), and `angular`
+  (`frontend_technology`) entities and `spring-boot -> kotlin`,
+  `ktor -> kotlin`, and `express -> typescript` `implemented_under`
+  relations. There is no `typescript -> nodejs` `runs_on` edge, preserving
+  `node -> javascript`; `ts` resolves to `typescript`, while `angularjs`
+  and `jvm` remain unsupported. TypeScript is included as a language
+  linked to stacks: to Express by graph edge, and to Angular/React/Next.js
+  only by explicit plan co-selection (no frontend-to-language graph edge
+  and no automatic language selection). Angular SSR guidance is a separate
+  contextual, task-activated `angular-ssr` skill (`applies_to: []`,
+  compatible role `frontend-developer`) rather than content inside the
+  `angular` definition skill. Kotlin-on-Spring guidance lives as a scoped
+  "Kotlin applications" section inside the shared `spring-boot` skill
+  (one `spring-boot` entity serving Java and Kotlin; no delta skill and
+  no selector-schema change). New definition skills are `kotlin` and
+  `ktor` (recipient `backend-developer`), `typescript` (recipients
+  `backend-developer` and `frontend-developer`), and `angular` (recipient
+  `frontend-developer`), each approved-plan-activated with an `entity`
+  selector for its catalog entity.
 - Keep the configured System One decider sequential and typed. Ollaya uses its
   configured endpoint, model, and timeout settings, while Jev uses its fixed
   TypeSafe endpoint and configured model; both preserve choice, score, and noul
@@ -802,16 +824,17 @@
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-2 registry with 75
-  harness-neutral portable packages (one `SKILL.md` body plus optional
-  contained `references/` files; `SKILL.md` frontmatter remains
-  name/description only). Validate metadata, activations,
-  classifications, relationships, mandatory `applies_to` selectors, and
-  registered source paths; load only explicitly selected resources from
-  repository or installed roots. The canonical technology-to-skill link
-  is the skill-side `applies_to` (19 `entity` selectors, 2
-  `category: storage` + `data_category` selectors, `[]` for the
-  other 54); see the 004A decision above.
+- Keep the skill library as a strict schema-version-2 registry with 80
+  harness-neutral portable packages (50 definition, 15 identity, 15
+  contextual; one `SKILL.md` body plus optional contained `references/`
+  files; `SKILL.md` frontmatter remains name/description only). Validate
+  metadata, activations, classifications, relationships, mandatory
+  `applies_to` selectors, and registered source paths; load only
+  explicitly selected resources from repository or installed roots. The
+  canonical technology-to-skill link is the skill-side `applies_to`
+  (23 `entity` selectors, 2 `category: storage` + `data_category`
+  selectors, `[]` for the other 55); see the 004A and card-006 decisions
+  above.
 - Keep runtime identifiers, labels, aliases, language association (the
   `runs_on` relation), and runtime validation in stack metadata. Only
   selectable runtime entities exist (`nodejs` today); substrate runtime
@@ -1565,12 +1588,9 @@
 
 - The architectural migration sequence's durable facts live in the permanent
   context documents (the Confirmed decisions above, `current_state.md`,
-  `architecture.md`, and `modules.md`). The temporary
-  `stack_skill_schema_evolution.md` record remains available until the
-  card-006 trail closure; its current 004B section records the implemented
-  binding boundary, the CORR-002 corrected behavior, and its accepted
-  residuals rather than authorizing further work.
-  Cards 001–003, the 004-equivalent rootless derivation-graph
+  `architecture.md`, and `modules.md`); the stack/skill schema-evolution
+  trail closed at card 006 with its durable facts transferred to those
+  owners. Cards 001–003, the 004-equivalent rootless derivation-graph
   reconciliation work, card 005, card 006, card 007 plus its
   corrective, card 009, and card 010 are implemented as recorded
   above; card 008 was skipped by operator decision (2026-12-11,
@@ -1592,9 +1612,9 @@
   for the durable behavior). `SYS-002`/`MCP-003` (duplicate five-category
   facade literals in MCP server schemas/messages and the loader map; no
   current mismatch) are accepted deferred residuals, unchanged, revisited
-  when the facade changes or card 005 touches those schemas. The
-  temporary `stack_skill_schema_evolution.md` record is not transferred
-  or closed here; that remains card 006 trail closure. Card 004A
+  when the facade changes or card 005 touches those schemas. Card 006
+  trail closure has since transferred the durable facts to the permanent
+  owners and closed the temporary trail record. Card 004A
   (`HARPIA-SKILL-PACKAGE-SCHEMA-004A`, architect gate on the frozen tree:
   full `pytest` 1525 passed, ruff/mypy/wheel green) is implemented on
   the same trail working tree on top of 003 and is locally promoted;
