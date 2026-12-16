@@ -143,10 +143,12 @@ inventories, not golden text:
 
 - Exact module/file names within the recorded taxonomy and any size
   exceptions beyond the table above (cards 002–005).
-- Reviewer-model count semantics above two, slicing vs. capping;
-  whether `models set --local` rematerializes native files; decider
-  configuration stays read-only in this trail unless card 006 activation
-  records otherwise (card 006).
+- Card 006 decided that new set operations accept one or two models,
+  existing three-preference global configurations remain valid with the
+  first two used by reviewer-pair consumers, local changes do not
+  rematerialize native files, and decider configuration stays read-only.
+  The operator authorized promotion with residual limitations recorded in
+  `decisions.md`; those limitations are not corrected.
 - Whether `dev setup --repair` deletes listed orphaned retired-agent
   files or only reports them (card 009).
 - Whether `worktree` becomes a `create/list` subgroup in this trail

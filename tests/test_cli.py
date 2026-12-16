@@ -45,6 +45,10 @@ def test_help_inventory_preserved() -> None:
         ["uninstall", "--help"],
         ["worktree", "--help"],
         ["reconcile", "--help"],
+        ["models", "--help"],
+        ["models", "show", "--help"],
+        ["models", "set", "--help"],
+        ["models", "clear", "--help"],
     ):
         result = runner.invoke(app, args)
         assert result.exit_code == 0, args
@@ -71,6 +75,7 @@ def test_help_inventory_preserved() -> None:
         "uninstall",
         "worktree",
         "reconcile",
+        "models",
     ):
         assert name in root_help
 

@@ -42,6 +42,13 @@ and stack-implementation schemas. `server.py` calls `register_skill_binding(mcp)
 the contextual skill tools. The corresponding integration evidence includes
 `test_skill_binding_mcp.py` and `test_stack_integration_phase4.py`.
 
+The CLI models capability is registered by `commands/models.py`;
+`ShowModelsRequest` and `ChangeModelsRequest` dispatch to
+`engine/use_cases/model_configuration.py`. `config/global_config.py` owns
+`save_global_config`, also used by installer finalization. The correction is
+implemented, and the operator authorized promotion with accepted unresolved
+residuals described in `current_state.md` and `decisions.md`.
+
 The repository-root `.opencode/` directory is intentionally ignored local
 harness output and is not the canonical source for agents or skills. It may
 contain local materializations; a future import/render command is not

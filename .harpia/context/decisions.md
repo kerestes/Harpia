@@ -622,11 +622,30 @@
   setup`, and `implement_stack`: project declarations win over installation
   preferences, one model is shared by both reviewers when only one source
   model exists, and the field is omitted when neither source exists. More
-  than two selected models keep the shared helper's `ValueError` semantics
-  used by the init path; `dev setup` and `implement_stack` slice installation
-  preferences to the first two (`[:2]`) at their pass-through points only, so
-  valid three-preference installations gain no new failure mode there. Only
+  than two selected models keep the shared helper's `ValueError` semantics;
+  init, `dev setup`, and `implement_stack` select the first two installation
+  preferences, so valid three-preference installations remain usable. Only
   `reviewer`/`reviewer-2` receive a model; no other agent does.
+- Card 006 approves CLI-only reviewer model inspection and configuration,
+  one or two new model identifiers, local or global mutation, dry-run, and
+  read-only System One display; it does not change MCP or automatically
+  rematerialize native reviewers. The operator approved a corrective cycle
+  for `CLI-006-001` (and duplicate `REV-002`), `CLI-006-002`,
+  `FS-006-001`, `REV-001`, `REV-003`, and `REV-005`. The operator authorized
+  promotion after the final context handoff with these unresolved residuals
+  accepted: URL-shaped model identifiers can be redacted into indistinguishable
+  displays; the shared global loader can follow a final symlink or block on a
+  FIFO, and finalization can do so before save rejects the symlink; incomplete local rollback
+  reporting can omit a contained temporary recovery path. The operator rejected
+  `R2-006-GLOBAL-PARENT-RACE-001` as disproportionate for the local scenario;
+  concurrent parent-directory swap remains a residual risk. Informational
+  `REV-004` (0600 mode for a new file) was retained rather than corrected.
+  For this corrective cycle, the operator bypassed the cancelled
+  auth-and-secrets gate. The security reviewer reported no findings in its
+  session but submitted no participant receipt because empty batches were
+  rejected; neither missing submission is a passed gate. Advisory analysis
+  required human review. Requested independent-reviewer models were not
+  attested by harness metadata.
 - In `implement_stack`, bind project snapshot models to the materialization
   harness: filter declarations by `declaration.agent == harness` (the
   installation-wide global harness) before precedence resolution. A snapshot
@@ -651,8 +670,7 @@
   model exists reports `model_absent` as decoupled evidence, not drift, and
   overall drift stays true only for a present-but-different model (task
   `HARPIA-SPECIFIC-GATE-PALETTE-013`; generic `create_worktree` unchanged;
-  this leaves room for a future config-only provider-setting change, and no
-  such CLI exists).
+  this leaves room for a future config-only provider-setting change).
   Materialized native `model:` fields are generated evidence
   only and drift is reported, never silently trusted. One shared resolver
   (`agents.reviewer_models.resolve_reviewer_model_assignment`) backs both

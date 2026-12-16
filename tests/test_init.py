@@ -158,6 +158,32 @@ def request(
     )
 
 
+def test_init_accepts_three_installed_preferences(tmp_path: Path) -> None:
+    class PairInteraction(Interaction):
+        def choose_agents(
+            self, harness: str, configured_models: list[str]
+        ) -> list[AgentModelDeclaration]:
+            assert configured_models == ["agent:first", "agent:second"]
+            return [
+                AgentModelDeclaration(agent=harness, model=model)
+                for model in configured_models
+            ]
+
+    target = tmp_path / "project"
+    target.mkdir()
+    init_request = request(tmp_path, target, PairInteraction())
+    assert init_request.global_config_path is not None
+    init_request.global_config_path.write_text(
+        GLOBAL.replace(
+            "- agent:model", "- agent:first\n    - agent:second\n    - agent:third"
+        ),
+        encoding="utf-8",
+    )
+    initialize_project(init_request)
+    config = load_project_config(target / ".harpia" / "project.yml")
+    assert [item.model for item in config.agents] == ["agent:first", "agent:second"]
+
+
 def test_init_writes_valid_metadata_context_and_core_snapshot(
     tmp_path: Path, isolated_coordination_index: Path
 ) -> None:

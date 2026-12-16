@@ -8,6 +8,7 @@ from harpia.decider.service import DecisionService
 
 from .requests import (
     BindSkillsRequest,
+    ChangeModelsRequest,
     CheckStackCompatibilityRequest,
     CreateWorktreeRequest,
     DecideStackRequest,
@@ -26,6 +27,7 @@ from .requests import (
     SearchPastTasksRequest,
     SearchSkillsRequest,
     SelectGatesRequest,
+    ShowModelsRequest,
     SignTaskRequest,
 )
 from .use_cases.bind_skills import bind_skills
@@ -38,6 +40,7 @@ from .use_cases.implement_stack import implement_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
 from .use_cases.list_skills import list_skills
 from .use_cases.list_stack_catalog import list_stack_catalog
+from .use_cases.model_configuration import change_models, show_models
 from .use_cases.promote_task import promote_task
 from .use_cases.reconcile_instances import reconcile_instances
 from .use_cases.resolve_reviewer_models import resolve_reviewer_models
@@ -48,13 +51,15 @@ from .use_cases.select_gates import select_gates
 from .use_cases.sign_task import finalize_task, sign_task
 
 
-def dispatch(
-    request: object, *, service: DecisionService | None = None
-) -> Any:
+def dispatch(request: object, *, service: DecisionService | None = None) -> Any:
     """Dispatch one explicit shared request to its application use case."""
 
     if isinstance(request, CreateWorktreeRequest):
         return create_worktree(request)
+    if isinstance(request, ShowModelsRequest):
+        return show_models(request)
+    if isinstance(request, ChangeModelsRequest):
+        return change_models(request)
     if isinstance(request, ListStackCatalogRequest):
         return list_stack_catalog(request)
     if isinstance(request, ListSkillsRequest):

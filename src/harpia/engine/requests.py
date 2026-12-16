@@ -92,6 +92,20 @@ DeveloperSetupRequest = DevSetupRequest
 
 
 @dataclass(frozen=True)
+class ShowModelsRequest:
+    directory: Path
+    raw: bool = False
+
+
+@dataclass(frozen=True)
+class ChangeModelsRequest:
+    directory: Path
+    scope: Literal["global", "local"]
+    models: tuple[str, ...]
+    dry_run: bool = False
+
+
+@dataclass(frozen=True)
 class ImplementStackRequest:
     project_root: Path
     plan: ApprovedStackPlan

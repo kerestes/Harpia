@@ -31,6 +31,25 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers CLI `models show`, `set`, and `clear`, using
+  typed engine requests and the shared live reviewer resolver. Show offers JSON
+  and raw scopes; mutations select global or local scope and support dry-run.
+  Global changes use validated temporary-file replacement; local changes use
+  the bounded project writer. Neither automatically rematerializes reviewers.
+  Non-URL identifiers containing `#` or `?` are preserved in display and
+  preview. The presenter retains a safe System One origin and marks omitted
+  URL components; its shape-based redaction also alters URL-shaped model
+  identifiers, so distinct identifiers can appear identical. Local incomplete
+  rollback has a separate sanitized notice, but only the metadata target is
+  reported: a surviving temporary recovery file may be omitted.
+  Global model reads and saves allow symlinked ancestor directories and reject
+  a symlinked final file. The shared global loader can nevertheless follow a
+  final symlink or block on a FIFO; installer finalization uses ordinary reads
+  before save rejects a symlink and can also block on a FIFO. Expected-byte
+  checks detect observed changes before
+  replacement, not a serialized compare-and-swap; path-based operations also
+  remain vulnerable to a concurrent parent-directory swap. These limitations
+  are accepted residuals, not corrected findings; see `decisions.md`.
 - Python package metadata, pinned runtime/development dependencies, and
   `harpia`/`harpia-mcp` entrypoints.
 - `harpia --version` and an MCP `harpia_status` tool served over stdio.

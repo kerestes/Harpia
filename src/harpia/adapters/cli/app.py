@@ -11,6 +11,7 @@ import typer
 from harpia.adapters.cli.commands.install_lifecycle import (
     register_install_lifecycle,
 )
+from harpia.adapters.cli.commands.models import register_models
 from harpia.adapters.cli.commands.project_lifecycle import (
     register_project_lifecycle,
 )
@@ -35,6 +36,7 @@ register_project_lifecycle(app, dev_app)
 register_install_lifecycle(app)
 register_worktree(app)
 register_reconcile(app)
+register_models(app)
 
 
 def main() -> None:

@@ -79,6 +79,17 @@ mechanically archives caller-declared finalization.
 
 ## Implemented reviewer-model resolution flow
 
+The working tree also exposes CLI `models show`, `set`, and `clear` through
+typed requests and `engine/use_cases/model_configuration.py`. Show delegates
+project resolution to the live resolver; mutations use the global config save
+owner or bounded project writer. The presenter redacts URL-shaped values,
+including model identifiers; the global models reader uses a no-follow,
+nonblocking final-file open, unlike the shared global loader and installer
+finalization's initial reads. Global replacement validates a temporary file and
+checks expected bytes, but is not a serialized compare-and-swap. Local rollback
+reporting exposes only the recognized metadata target, not all writer recovery
+paths. See `current_state.md` and `decisions.md` for accepted limitations.
+
 ```text
 MCP resolve_reviewer_models(directory)
   -> typed ResolveReviewerModelsRequest
