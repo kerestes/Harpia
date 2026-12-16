@@ -244,6 +244,8 @@ def test_list_and_bind_expose_angular_ssr_as_contextual_skill(
         "go",
         "fastapi",
         "vue",
+        "rust",
+        "axum",
     ):
         entry = listed[definition_id]
         assert entry.classification == "definition"

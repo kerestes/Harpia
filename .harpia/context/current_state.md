@@ -26,7 +26,7 @@ receive no model. It merges the project agent inventory through bounded
 writes.
   Complete stack compatibility
 approval and application-source generation remain unimplemented. A strict
-84-resource skill library, typed composition boundary, and direct native skill
+86-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented
@@ -542,9 +542,9 @@ materialization path are implemented separately from initialization.
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
 - `libraries/skills/registry.yml` is a strict schema-version-2 allowlist
-  (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 84
-  portable skill packages (53 definition, 15 identity, 16 contextual). Every
-  entry carries an explicit, mandatory `applies_to`: 26 skills declare a
+  (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 86
+  portable skill packages (55 definition, 15 identity, 16 contextual). Every
+  entry carries an explicit, mandatory `applies_to`: 28 skills declare a
   concrete `entity` selector for a catalog technology,
   `relational-data-modeling` and `document-data-modeling` declare
   `category: storage` with the matching `data_category` tag (`relational` /
@@ -560,8 +560,12 @@ materialization path are implemented separately from initialization.
   `frontend-developer`), `angular` (`entity: angular`, recipient
   `frontend-developer`), `go` (`entity: go`, recipient
   `backend-developer`), `fastapi` (`entity: fastapi`, recipient
-  `backend-developer`), and `vue` (`entity: vue`, recipient
-  `frontend-developer`) each have approved-plan activation only. The
+  `backend-developer`), `vue` (`entity: vue`, recipient
+  `frontend-developer`), `rust` (`entity: rust`, recipient
+  `backend-developer`), and `axum` (`entity: axum`, recipient
+  `backend-developer`) each have approved-plan activation only. There is
+  no `axum-ssr` skill; templating guidance is conditional content inside
+  the `axum` skill. The
   shared `spring-boot` definition skill serves both Java and Kotlin plans
   and carries a scoped "Kotlin applications" section for Kotlin plans
   (no separate delta skill and no selector-schema change). The `python`
@@ -574,7 +578,7 @@ materialization path are implemented separately from initialization.
   `category: storage`, and an untagged category selector matches
   any entity of that category. `SKILL.md` frontmatter remains name/
   description only. Provenance (`source` + `license` + `adaptation_note`,
-  all-or-nothing) is present on 0 of 84 production entries. Each skill is a
+  all-or-nothing) is present on 0 of 86 production entries. Each skill is a
   package: one `SKILL.md` body plus an optional contained `references/`
   directory (no production package ships `references/` files today); the
   loader derives the package root from the registered source, enumerates
@@ -747,7 +751,7 @@ materialization path are implemented separately from initialization.
   deterministic recovery paths. Project initialization uses this writer.
 - Resource lookup supports repository, installed, or `HARPIA_DATA_DIR` content;
   package data-files declare the libraries, catalog marker, and templates.
-- The current canonical planner, `project-discovery` skill, expanded 84-resource
+- The current canonical planner, `project-discovery` skill, expanded 86-resource
   skill library, project/global starter templates, architecture guidance, and
   task templates are present and package-declared. Generic skill composition is
   explicit and typed; it is not inferred from free-form text. The
@@ -812,17 +816,18 @@ materialization path are implemented separately from initialization.
   the active task; they are not runtime behavior changes.
 - The declarative catalog at `catalog/stacks/` is schema-version-2 flat YAML
   validated by strict typed models and cross-resource reference checks. In
-  `technologies.yml` carries 27 shallow entities
+  `technologies.yml` carries 29 shallow entities
   (`id`, `category`, `label`, `aliases`, plus
-  `data_category` only on `storage`: 8 languages including `kotlin`,
-  `typescript`, and `go` (alias `golang`), 8 frameworks including `ktor`
-  and `fastapi` (with one canonical shared `spring-boot` entity), the
+  `data_category` only on `storage`: 9 languages including `kotlin`,
+  `typescript`, `go` (alias `golang`), and `rust` (no aliases),
+  9 frameworks including `ktor`, `fastapi`, and `axum` (with one
+  canonical shared `spring-boot` entity), the
   selectable `nodejs` runtime, 5 frontend technologies including
   `angular` and `vue`, and 5 storage technologies including
-  `redis`) and 11 relations (10 `implemented_under` framework→language
+  `redis`) and 12 relations (11 `implemented_under` framework→language
   edges — `spring-boot -> java`, `spring-boot -> kotlin`,
   `ktor -> kotlin`, `express -> javascript`, `express -> typescript`,
-  and `fastapi -> python` among them — and one `runs_on`
+  `fastapi -> python`, and `axum -> rust` among them — and one `runs_on`
   `javascript -> nodejs` edge; there is
   no `typescript -> nodejs` edge, which preserves `node -> javascript`).
   There are no sentinel, data-model, substrate-runtime, rendering-mode,
@@ -862,7 +867,8 @@ materialization path are implemented separately from initialization.
   `frontend_technology`. Catalog IDs and curated aliases are matched case-insensitively
   after punctuation and spacing are removed; unknown or ambiguous names return a
   deterministic unsupported result. `kotlin`, `ktor`, `spring` (for
-  `spring-boot`), `angular`, `go` (alias `golang`), `fastapi`, and `vue`
+  `spring-boot`), `angular`, `go` (alias `golang`), `fastapi`, `vue`,
+  `rust`, and `axum`
   resolve by ID/alias, and the `ts` alias resolves to `typescript`.
   Language resolution also matches the
   ID/aliases of runtimes reachable via `runs_on`, so Node aliases (`node`,
@@ -1575,7 +1581,7 @@ materialization path are implemented separately from initialization.
   post-load additions are silently omitted and check-to-read remains
   path-based (TOCTOU). `DEV-INF-002` — provenance fields are
   unauthenticated, length-unbounded free text with no verifying consumer;
-  the production registry carries none (currently 0 of 84), so the field
+  the production registry carries none (currently 0 of 86), so the field
   is currently inert.
 - Reviewer materialization has an accepted residual coverage gap:
   `HARPIA-CORRECTION-MEDIUM-001` remains accepted because focused tests do not

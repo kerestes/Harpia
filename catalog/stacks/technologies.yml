@@ -35,6 +35,10 @@ entities:
     category: language
     label: Go
     aliases: [golang]
+  - id: rust
+    category: language
+    label: Rust
+    aliases: []
   - id: spring-boot
     category: framework
     label: Spring Boot
@@ -54,6 +58,10 @@ entities:
   - id: fastapi
     category: framework
     label: FastAPI
+    aliases: []
+  - id: axum
+    category: framework
+    label: Axum
     aliases: []
   - id: express
     category: framework
@@ -135,6 +143,9 @@ relations:
   - type: implemented_under
     source: fastapi
     target: python
+  - type: implemented_under
+    source: axum
+    target: rust
   - type: implemented_under
     source: express
     target: javascript

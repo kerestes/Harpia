@@ -11,8 +11,9 @@ Tokio (where the project adopts it) owns the runtime, and Axum
 owns routing, extractors, handlers, and response conversion.
 First identify the installed Axum, axum-core, axum-extra, Tower,
 tower-http, Hyper, and Tokio versions, which Axum features are
-enabled (`json`, `params`, `ws`, `macros`, `tokio`), the state
-type, and how the application is served. When the approved plan
+enabled (`json`, `query`, `form`, `multipart`, `ws`, `macros`,
+`tokio`), the state type, and how the application is served. When
+the approved plan
 selects `rust`, the `rust` definition skill owns language-level
 and async-ownership guidance and this skill owns the HTTP
 boundary; the two compose, and neither duplicates the other.
@@ -147,10 +148,15 @@ training-era examples still use.
 
 ## Serving, lifecycle, and streaming
 
-- `axum::serve(listener, app)` owns the server lifecycle in
-  current lines: graceful shutdown binds to a signal future,
-  connection tasks have an owner, and shutdown drains in-flight
-  work instead of dropping it. Blocking calls and CPU-bound
+- `axum::serve(listener, app)` runs the server until it is
+  stopped; graceful shutdown is opt-in, not automatic. Call
+  `.with_graceful_shutdown(signal_future)` on the serve future,
+  where the application supplies the signal future (for example
+  a Tokio ctrl-c/terminate future, where the project adopts
+  Tokio): only then does shutdown stop accepting new connections
+  and drain in-flight work instead of dropping it, and the
+  serve future's connection tasks have an owner that shutdown
+  joins. Blocking calls and CPU-bound
   work inside handlers stall Tokio workers for every concurrent
   request; use the async clients end to end or move bounded
   blocking work to `spawn_blocking`, per the `rust` skill.

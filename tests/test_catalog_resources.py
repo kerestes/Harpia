@@ -18,11 +18,13 @@ EXPECTED_LABELS = {
     "typescript": "TypeScript",
     "php": "PHP",
     "go": "Go",
+    "rust": "Rust",
     "spring-boot": "Spring Boot",
     "ktor": "Ktor",
     "aspnet-core-mvc": "ASP.NET Core MVC",
     "django": "Django",
     "fastapi": "FastAPI",
+    "axum": "Axum",
     "express": "Express",
     "symfony": "Symfony",
     "laravel": "Laravel",
@@ -41,7 +43,17 @@ EXPECTED_LABELS = {
 
 EXPECTED_CATEGORIES = [
     (
-        ["java", "kotlin", "csharp", "python", "javascript", "typescript", "php", "go"],
+        [
+            "java",
+            "kotlin",
+            "csharp",
+            "python",
+            "javascript",
+            "typescript",
+            "php",
+            "go",
+            "rust",
+        ],
         "language",
     ),
     (
@@ -51,6 +63,7 @@ EXPECTED_CATEGORIES = [
             "aspnet-core-mvc",
             "django",
             "fastapi",
+            "axum",
             "express",
             "symfony",
             "laravel",
@@ -95,6 +108,7 @@ def test_catalog_is_flat_schema_v2_with_preserved_inventory() -> None:
         {"type": "implemented_under", "source": "aspnet-core-mvc", "target": "csharp"},
         {"type": "implemented_under", "source": "django", "target": "python"},
         {"type": "implemented_under", "source": "fastapi", "target": "python"},
+        {"type": "implemented_under", "source": "axum", "target": "rust"},
         {"type": "implemented_under", "source": "express", "target": "javascript"},
         {"type": "implemented_under", "source": "express", "target": "typescript"},
         {"type": "implemented_under", "source": "symfony", "target": "php"},

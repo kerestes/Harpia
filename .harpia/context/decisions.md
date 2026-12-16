@@ -551,6 +551,25 @@
   therefore totals 84 skills (53 definition, 15 identity, 16
   contextual) with 26 concrete `entity` selectors. No engine, schema,
   relation-type, or MCP contract change.
+- Card 008 Rust/Axum stack content (task
+  `HARPIA-RUST-AXUM-CONTENT-008`, 2026-12-16): the catalog grows to
+  29 entities / 12 relations with `rust` (language, no aliases, no
+  runtime entity) and `axum` (framework) and the `axum -> rust`
+  `implemented_under` relation. Axum is the canonical Rust web
+  framework entity. Rust received its own card because its skill
+  depth — ownership and borrowing, the borrow checker, and async
+  ownership — needs separate review depth beyond adding a framework
+  row. New definition skills `rust` and `axum` (recipient
+  `backend-developer`, approved-plan-activated, `entity` selectors,
+  no provenance). There is no `axum-ssr` skill: templating is
+  conditional guidance inside `axum`, and no templating stack is
+  elected canonical. C/C++ remain out of expansion scope. With Go
+  stdlib-first under card 007 (no Go framework entity), this closes
+  the stack-catalog-expansion sequence (006 Kotlin/Angular,
+  007 Go/FastAPI/Vue, 008 Rust/Axum). The registry therefore totals
+  86 skills (55 definition, 15 identity, 16 contextual) with
+  28 concrete `entity` selectors. No engine, schema, relation-type,
+  or MCP contract change.
 - Keep the configured System One decider sequential and typed. Ollaya uses its
   configured endpoint, model, and timeout settings, while Jev uses its fixed
   TypeSafe endpoint and configured model; both preserve choice, score, and noul
@@ -841,17 +860,17 @@
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-2 registry with 84
-  harness-neutral portable packages (53 definition, 15 identity, 16
+- Keep the skill library as a strict schema-version-2 registry with 86
+  harness-neutral portable packages (55 definition, 15 identity, 16
   contextual; one `SKILL.md` body plus optional contained `references/`
   files; `SKILL.md` frontmatter remains name/description only). Validate
   metadata, activations, classifications, relationships, mandatory
   `applies_to` selectors, and registered source paths; load only
   explicitly selected resources from repository or installed roots. The
   canonical technology-to-skill link is the skill-side `applies_to`
-  (26 `entity` selectors, 2 `category: storage` + `data_category`
-  selectors, `[]` for the other 56); see the 004A, card-006, and
-  card-007 decisions above.
+  (28 `entity` selectors, 2 `category: storage` + `data_category`
+  selectors, `[]` for the other 56); see the 004A and card-006/007/008
+  decisions above.
 - Keep runtime identifiers, labels, aliases, language association (the
   `runs_on` relation), and runtime validation in stack metadata. Only
   selectable runtime entities exist (`nodejs` today); substrate runtime

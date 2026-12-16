@@ -122,6 +122,7 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
             "typescript",
             "php",
             "go",
+            "rust",
         ],
         "framework": [
             "spring-boot",
@@ -129,6 +130,7 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
             "aspnet-core-mvc",
             "django",
             "fastapi",
+            "axum",
             "express",
             "symfony",
             "laravel",
@@ -146,5 +148,7 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
     assert labels["framework"]["spring-boot"] == "Spring Boot"
     assert labels["frontend_technology"]["angular"] == "Angular"
     assert labels["language"]["go"] == "Go"
+    assert labels["language"]["rust"] == "Rust"
+    assert labels["framework"]["axum"] == "Axum"
     assert labels["framework"]["fastapi"] == "FastAPI"
     assert labels["frontend_technology"]["vue"] == "Vue"

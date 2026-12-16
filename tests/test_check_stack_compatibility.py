@@ -41,6 +41,8 @@ def test_kotlin_ktor_typescript_and_angular_resolve() -> None:
         ("language", "go", "go"),
         ("language", "golang", "go"),
         ("framework", "fastapi", "fastapi"),
+        ("language", "rust", "rust"),
+        ("framework", "axum", "axum"),
         ("frontend_technology", "vue", "vue"),
     ):
         result = check_stack_compatibility(
@@ -115,6 +117,7 @@ def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
             "aspnet-core-mvc",
             "django",
             "fastapi",
+            "axum",
             "express",
             "symfony",
             "laravel",
@@ -172,6 +175,7 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
         "aspnet-core-mvc",
         "django",
         "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",

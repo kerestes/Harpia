@@ -76,7 +76,7 @@ Harpia est encore un MVP en phase initiale, mais il fournit déjà beaucoup de c
 - un flux de configuration dédié pour contribuer au dépôt Harpia lui-même ;
 - un contexte de projet structuré et des enregistrements de gouvernance des tâches ;
 - la matérialisation canonique de planner, adopter, context-reviewer et de la paire de réviseurs indépendants ;
-- un registre de 84 skills portables, indépendantes du harness ;
+- un registre de 86 skills portables, indépendantes du harness ;
 - une composition hiérarchique des skills, entièrement typée ;
 - la matérialisation pour OpenCode, Codex et Claude Code ;
 - la découverte déclarative de technologies à partir du catalogue ;

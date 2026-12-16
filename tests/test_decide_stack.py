@@ -80,6 +80,7 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
         ("typescript", ["express"]),
         ("php", ["symfony", "laravel"]),
         ("go", []),
+        ("rust", ["axum"]),
     ]
     assert language_candidate_ids == [
         language for language, _ in expected_framework_segments
@@ -118,6 +119,7 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
         "aspnet-core-mvc",
         "django",
         "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",

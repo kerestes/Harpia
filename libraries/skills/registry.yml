@@ -529,6 +529,17 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: rust
+  stack_recipients: [backend-developer]
+  source: rust/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: rust
+  references: []
+  dependencies: []
+  conflicts: []
 - id: spring-boot
   stack_recipients: [backend-developer]
   source: spring-boot/SKILL.md
@@ -621,6 +632,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: fastapi
+  references: []
+  dependencies: []
+  conflicts: []
+- id: axum
+  stack_recipients: [backend-developer]
+  source: axum/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: axum
   references: []
   dependencies: []
   conflicts: []

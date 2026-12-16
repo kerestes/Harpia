@@ -115,7 +115,7 @@ def test_skills_readme_matches_registry_and_canonical_frontmatter() -> None:
         )
     # Technology definition rows carry curated descriptions rather than
     # the frontmatter text, so only their classification column is pinned.
-    for definition_id in ("go", "fastapi", "vue"):
+    for definition_id in ("go", "fastapi", "vue", "rust", "axum"):
         assert readme_rows[definition_id][0] == "definition"
 
     count = len(registry.skills)
@@ -603,7 +603,7 @@ def test_production_registry_metadata_projection_is_complete() -> None:
     registry = load_skill_registry(ROOT)
     summaries = SkillLoader(ROOT).list_all_metadata()
 
-    assert len(summaries) == len(registry.skills) == 84
+    assert len(summaries) == len(registry.skills) == 86
     assert [item.id for item in summaries] == [entry.id for entry in registry.skills]
     by_id = {item.id: item for item in summaries}
     assert [s.entity for s in by_id["python"].applies_to] == ["python"]
@@ -649,6 +649,8 @@ def test_production_registry_metadata_projection_is_complete() -> None:
         "go",
         "fastapi",
         "vue",
+        "rust",
+        "axum",
     ):
         assert by_id[definition_id].classification == "definition"
         assert [s.entity for s in by_id[definition_id].applies_to] == [definition_id]

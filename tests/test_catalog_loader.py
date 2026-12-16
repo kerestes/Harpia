@@ -37,11 +37,13 @@ EXPECTED_IDS = [
     "typescript",
     "php",
     "go",
+    "rust",
     "spring-boot",
     "ktor",
     "aspnet-core-mvc",
     "django",
     "fastapi",
+    "axum",
     "express",
     "symfony",
     "laravel",
@@ -68,8 +70,8 @@ def test_loads_schema_v2_approved_catalog() -> None:
     assert catalog.questions.schema_version == 2
     assert catalog.technologies.schema_version == 2
     assert [item.id for item in catalog.technologies.entities] == EXPECTED_IDS
-    assert len(catalog.technologies.entities) == 27
-    assert len(catalog.technologies.relations) == 11
+    assert len(catalog.technologies.entities) == 29
+    assert len(catalog.technologies.relations) == 12
     assert [item.id for item in entities_by_category(catalog, "language")] == [
         "java",
         "kotlin",
@@ -79,6 +81,7 @@ def test_loads_schema_v2_approved_catalog() -> None:
         "typescript",
         "php",
         "go",
+        "rust",
     ]
     assert [item.id for item in entities_by_category(catalog, "framework")] == [
         "spring-boot",
@@ -86,6 +89,7 @@ def test_loads_schema_v2_approved_catalog() -> None:
         "aspnet-core-mvc",
         "django",
         "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",
@@ -192,6 +196,14 @@ def test_adjacency_helpers_follow_relation_order() -> None:
     ] == ["java", "kotlin"]
     assert outgoing_entities(catalog, "java", "runs_on") == ()
     assert incoming_entities(catalog, "go", "implemented_under") == ()
+    assert [
+        item.id
+        for item in incoming_entities(catalog, "rust", "implemented_under")
+    ] == ["axum"]
+    assert [
+        item.id
+        for item in outgoing_entities(catalog, "axum", "implemented_under")
+    ] == ["rust"]
     assert [
         item.id
         for item in incoming_entities(catalog, "python", "implemented_under")
@@ -461,6 +473,12 @@ def test_question_options_resolve_over_graph() -> None:
     assert [
         item.id
         for item in resolve_question_options(
+            catalog, "backend_framework", selected_backend_language="rust"
+        )
+    ] == ["axum"]
+    assert [
+        item.id
+        for item in resolve_question_options(
             catalog, "backend_framework", selected_backend_language="kotlin"
         )
     ] == ["spring-boot", "ktor"]
@@ -517,6 +535,7 @@ def test_compatibility_catalog_entries_follow_file_order_without_sentinels() -> 
         "aspnet-core-mvc",
         "django",
         "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",

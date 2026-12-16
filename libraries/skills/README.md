@@ -98,6 +98,7 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `java` | definition | Java release compatibility, type design, resource ownership, and exception semantics. |
 | `kotlin` | definition | Kotlin/JVM null safety, Java platform types, coroutine structured concurrency, and final/open interop effects. |
 | `go` | definition | Go toolchain and module versions, goroutine and channel ownership, consumer-side interfaces, error wrapping, and stdlib HTTP boundaries. |
+| `rust` | definition | Rust edition, toolchain, and MSRV pinning, ownership and borrowing, traits and generics, error and async ownership boundaries, and unsafe safety contracts. |
 | `spring-boot` | definition | Spring Boot configuration, auto-configuration, proxy/transaction boundaries, and managed dependency compatibility. |
 | `ktor` | definition | Ktor module/plugin composition, coroutine handler lifecycle, engine choice, and pipeline-aware verification. |
 | `jsp` | definition | Servlet JSP view composition, EL/JSTL, contextual escaping, and container compatibility. |
@@ -107,6 +108,7 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `python` | definition | Python package/interpreter compatibility, typing, iterators, context management, and async boundaries. |
 | `django` | definition | Django request flow, QuerySet evaluation, migrations, constraints, CSRF, and transaction limits. |
 | `fastapi` | definition | FastAPI routing and dependency ownership, Pydantic transport contracts, ASGI boundaries, and HTTP-level verification. |
+| `axum` | definition | Axum routing and extractors, Tower layer composition, State ownership, IntoResponse error mapping, and router-level HTTP verification. |
 | `django-templates` | definition | Django template inheritance, autoescape, context ownership, and rendered behavior. |
 | `javascript` | definition | JavaScript runtime/module boundaries, promises/event loop, cancellation, and browser safety. |
 | `typescript` | definition | TypeScript strictness and configuration, erased types at runtime boundaries, and declaration alignment. |
@@ -132,4 +134,4 @@ select technologies, grant permissions, or imply complete stack implementation.
 
 ## Packaging and provenance
 
-The registry contains exactly 84 schema-version-2 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.
+The registry contains exactly 86 schema-version-2 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.

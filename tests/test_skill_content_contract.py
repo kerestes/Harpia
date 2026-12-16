@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The 26 concrete catalog technology skills, preserved as skill-side
+# The 28 concrete catalog technology skills, preserved as skill-side
 # entity selectors in schema v2.
 EXPECTED_ENTITY_SELECTORS = {
     "java": "java",
@@ -17,11 +17,13 @@ EXPECTED_ENTITY_SELECTORS = {
     "typescript": "typescript",
     "php": "php",
     "go": "go",
+    "rust": "rust",
     "spring-boot": "spring-boot",
     "ktor": "ktor",
     "aspnet-core-mvc": "aspnet-core-mvc",
     "django": "django",
     "fastapi": "fastapi",
+    "axum": "axum",
     "express": "express",
     "symfony": "symfony",
     "laravel": "laravel",
@@ -42,11 +44,13 @@ EXPECTED_CATEGORY_SELECTORS = {
     "document-data-modeling": ("storage", "document"),
 }
 
-# Exact recipients pinned for the card-007 definition skills.
+# Exact recipients pinned for the card-007/008 definition skills.
 EXPECTED_STACK_RECIPIENTS = {
     "go": ["backend-developer"],
     "fastapi": ["backend-developer"],
     "vue": ["frontend-developer"],
+    "rust": ["backend-developer"],
+    "axum": ["backend-developer"],
 }
 
 
@@ -58,12 +62,12 @@ def _registry() -> dict[str, object]:
     return registry
 
 
-def test_registry_schema_v2_carries_explicit_applies_to_for_all_84_skills() -> None:
+def test_registry_schema_v2_carries_explicit_applies_to_for_all_86_skills() -> None:
     registry = _registry()
     assert registry["schema_version"] == 2
     assert type(registry["schema_version"]) is int
     entries = registry["skills"]
-    assert len(entries) == 84
+    assert len(entries) == 86
 
     for entry in entries:
         assert "applies_to" in entry, entry["id"]

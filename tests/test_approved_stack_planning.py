@@ -524,3 +524,30 @@ def test_go_fastapi_mismatched_plans_rejected_with_alternatives() -> None:
         )
     assert fastapi_alone.value.alternatives == ("python",)
     assert "available alternatives: python" in str(fastapi_alone.value)
+
+
+def test_rust_axum_plan_matrix() -> None:
+    def resolved_ids(*technology_ids: str) -> tuple[str, ...]:
+        return resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=technology_ids), resource_root=ROOT
+        ).skill_ids
+
+    # Pure Rust validates by framework absence.
+    assert resolved_ids("rust") == ("rust",)
+    assert resolved_ids("rust", "axum") == ("rust", "axum")
+
+
+def test_rust_axum_mismatched_plans_rejected_with_alternatives() -> None:
+    with pytest.raises(StackDependencyError) as axum_alone:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("axum",)), resource_root=ROOT
+        )
+    assert axum_alone.value.alternatives == ("rust",)
+    assert "available alternatives: rust" in str(axum_alone.value)
+
+    with pytest.raises(StackDependencyError) as rust_django:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("rust", "django")), resource_root=ROOT
+        )
+    assert rust_django.value.alternatives == ("python",)
+    assert "available alternatives: python" in str(rust_django.value)
