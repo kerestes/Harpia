@@ -12,6 +12,11 @@ the configured interpreter in CI/deployment, import layout, type checker, and
 test runner. A syntax feature can require a newer interpreter than a package's
 runtime API; do not infer compatibility from the local `python` command.
 
+With FastAPI selected, Pydantic models are the transport contract: this
+skill owns Python language guidance, while the `fastapi` definition skill
+owns the HTTP/ASGI boundary where those models validate requests and
+responses.
+
 ## Types, data, and API boundaries
 
 - Use annotations to express public contracts and generic relationships.

@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The 23 concrete catalog technology skills, preserved as skill-side
+# The 26 concrete catalog technology skills, preserved as skill-side
 # entity selectors in schema v2.
 EXPECTED_ENTITY_SELECTORS = {
     "java": "java",
@@ -16,10 +16,12 @@ EXPECTED_ENTITY_SELECTORS = {
     "javascript": "javascript",
     "typescript": "typescript",
     "php": "php",
+    "go": "go",
     "spring-boot": "spring-boot",
     "ktor": "ktor",
     "aspnet-core-mvc": "aspnet-core-mvc",
     "django": "django",
+    "fastapi": "fastapi",
     "express": "express",
     "symfony": "symfony",
     "laravel": "laravel",
@@ -27,6 +29,7 @@ EXPECTED_ENTITY_SELECTORS = {
     "react": "react",
     "nextjs": "nextjs",
     "angular": "angular",
+    "vue": "vue",
     "postgresql": "postgresql",
     "sqlite": "sqlite",
     "mongodb": "mongodb",
@@ -39,6 +42,13 @@ EXPECTED_CATEGORY_SELECTORS = {
     "document-data-modeling": ("storage", "document"),
 }
 
+# Exact recipients pinned for the card-007 definition skills.
+EXPECTED_STACK_RECIPIENTS = {
+    "go": ["backend-developer"],
+    "fastapi": ["backend-developer"],
+    "vue": ["frontend-developer"],
+}
+
 
 def _registry() -> dict[str, object]:
     registry = yaml.safe_load(
@@ -48,16 +58,20 @@ def _registry() -> dict[str, object]:
     return registry
 
 
-def test_registry_schema_v2_carries_explicit_applies_to_for_all_80_skills() -> None:
+def test_registry_schema_v2_carries_explicit_applies_to_for_all_84_skills() -> None:
     registry = _registry()
     assert registry["schema_version"] == 2
     assert type(registry["schema_version"]) is int
     entries = registry["skills"]
-    assert len(entries) == 80
+    assert len(entries) == 84
 
     for entry in entries:
         assert "applies_to" in entry, entry["id"]
         assert isinstance(entry["applies_to"], list)
+
+    entries_by_id = {entry["id"]: entry for entry in entries}
+    for skill_id, recipients in EXPECTED_STACK_RECIPIENTS.items():
+        assert entries_by_id[skill_id].get("stack_recipients") == recipients, skill_id
 
     entity_selectors: dict[str, str] = {}
     category_selectors: dict[str, tuple[str, str | None]] = {}
@@ -81,10 +95,12 @@ def test_registry_schema_v2_carries_explicit_applies_to_for_all_80_skills() -> N
         for skill_id, (category, tag) in EXPECTED_CATEGORY_SELECTORS.items()
     }
 
-    # The contextual angular-ssr skill is explicitly not stack-derived.
-    angular_ssr = next(entry for entry in entries if entry["id"] == "angular-ssr")
-    assert angular_ssr["applies_to"] == []
-    assert angular_ssr["classification"] == "contextual"
+    # The contextual angular-ssr and vue-ssr skills are explicitly not
+    # stack-derived.
+    for contextual_id in ("angular-ssr", "vue-ssr"):
+        contextual = next(entry for entry in entries if entry["id"] == contextual_id)
+        assert contextual["applies_to"] == []
+        assert contextual["classification"] == "contextual"
 
     # Everything else is explicitly not stack-derived (identity, contextual,
     # role-bound generics, and rendering/renderer usage-mode skills).

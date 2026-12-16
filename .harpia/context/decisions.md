@@ -497,13 +497,13 @@
   references, and non-definition / not-approved-plan skills reject).
   (4) Empty applicability — `applies_to` is explicit and mandatory in
   registry v2 (exact integer `2`, clean break, no compatibility shim);
-  `[]` means not stack-derived, distinct from agent bindability. The 23
+  `[]` means not stack-derived, distinct from agent bindability. The 26
   current catalog technology skills declare concrete `entity` selectors;
   the two data-modeling skills declare the category selectors; every
   other skill declares `[]`. (5) Provenance — audit repository evidence
   and record `source`+`license`+`adaptation_note` (all-or-nothing) only
   where external derivation is documented; otherwise the field stays
-  absent and provenance is never invented (audit result: 0/80 production
+  absent and provenance is never invented (audit result: 0/84 production
   entries carry provenance; verbatim copying of external text/code
   remains prohibited). (6) Plural storage deferred — a plan holds a
   single `primary_database`, so two simultaneous relational primaries
@@ -534,6 +534,23 @@
   `backend-developer` and `frontend-developer`), and `angular` (recipient
   `frontend-developer`), each approved-plan-activated with an `entity`
   selector for its catalog entity.
+- Card 007 Go/FastAPI/Vue stack content (task
+  `HARPIA-GO-FASTAPI-VUE-CONTENT-007`, 2026-12-16): the catalog grows to
+  27 entities / 11 relations with `go` (language, alias `golang`),
+  `fastapi` (framework), and `vue` (`frontend_technology`) entities and
+  the `fastapi -> python` `implemented_under` relation. New definition
+  skills are `go` and `fastapi` (recipient `backend-developer`) and
+  `vue` (recipient `frontend-developer`), each approved-plan-activated
+  with an `entity` selector for its catalog entity; the `python` skill
+  carries a FastAPI/Pydantic transport cross-reference and the
+  `javascript` skill a Vue runtime-validator cross-reference.
+  Recorded deviation from the original card, by explicit operator
+  instruction: `vue-ssr` is a separate contextual, task-activated skill
+  (`applies_to: []`, compatible role `frontend-developer`) mirroring
+  `angular-ssr`, not part of approved-plan resolution. The registry
+  therefore totals 84 skills (53 definition, 15 identity, 16
+  contextual) with 26 concrete `entity` selectors. No engine, schema,
+  relation-type, or MCP contract change.
 - Keep the configured System One decider sequential and typed. Ollaya uses its
   configured endpoint, model, and timeout settings, while Jev uses its fixed
   TypeSafe endpoint and configured model; both preserve choice, score, and noul
@@ -824,17 +841,17 @@
 - Keep permission-scope corrections in the shared, harness-neutral resolver:
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
-- Keep the skill library as a strict schema-version-2 registry with 80
-  harness-neutral portable packages (50 definition, 15 identity, 15
+- Keep the skill library as a strict schema-version-2 registry with 84
+  harness-neutral portable packages (53 definition, 15 identity, 16
   contextual; one `SKILL.md` body plus optional contained `references/`
   files; `SKILL.md` frontmatter remains name/description only). Validate
   metadata, activations, classifications, relationships, mandatory
   `applies_to` selectors, and registered source paths; load only
   explicitly selected resources from repository or installed roots. The
   canonical technology-to-skill link is the skill-side `applies_to`
-  (23 `entity` selectors, 2 `category: storage` + `data_category`
-  selectors, `[]` for the other 55); see the 004A and card-006 decisions
-  above.
+  (26 `entity` selectors, 2 `category: storage` + `data_category`
+  selectors, `[]` for the other 56); see the 004A, card-006, and
+  card-007 decisions above.
 - Keep runtime identifiers, labels, aliases, language association (the
   `runs_on` relation), and runtime validation in stack metadata. Only
   selectable runtime entities exist (`nodejs` today); substrate runtime

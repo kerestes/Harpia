@@ -487,3 +487,40 @@ def test_kotlin_angular_mismatched_plans_rejected_with_alternatives() -> None:
             ApprovedStackPlan(technology_ids=("ktor",)), resource_root=ROOT
         )
     assert ktor_alone.value.alternatives == ("kotlin",)
+
+
+def test_go_fastapi_vue_plan_matrix() -> None:
+    def resolved_ids(*technology_ids: str) -> tuple[str, ...]:
+        return resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=technology_ids), resource_root=ROOT
+        ).skill_ids
+
+    # Pure Go validates by framework absence.
+    assert resolved_ids("go") == ("go",)
+    assert resolved_ids("python", "fastapi") == ("python", "fastapi")
+    # Python + Django is unchanged.
+    assert resolved_ids("python", "django") == ("python", "django")
+    # JavaScript + Express is unchanged.
+    assert resolved_ids("javascript", "express") == ("javascript", "express")
+    assert resolved_ids("typescript", "vue") == ("typescript", "vue")
+    assert resolved_ids("javascript", "vue") == ("javascript", "vue")
+    # The contextual vue-ssr skill never appears in approved-plan resolution.
+    assert "vue-ssr" not in resolved_ids("typescript", "vue")
+    assert "vue-ssr" not in resolved_ids("javascript", "vue")
+    assert "vue-ssr" not in resolved_ids("go")
+
+
+def test_go_fastapi_mismatched_plans_rejected_with_alternatives() -> None:
+    with pytest.raises(StackDependencyError) as go_django:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("go", "django")), resource_root=ROOT
+        )
+    assert go_django.value.alternatives == ("python",)
+    assert "available alternatives: python" in str(go_django.value)
+
+    with pytest.raises(StackDependencyError) as fastapi_alone:
+        resolve_approved_stack_plan(
+            ApprovedStackPlan(technology_ids=("fastapi",)), resource_root=ROOT
+        )
+    assert fastapi_alone.value.alternatives == ("python",)
+    assert "available alternatives: python" in str(fastapi_alone.value)

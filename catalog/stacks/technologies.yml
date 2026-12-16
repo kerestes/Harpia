@@ -31,6 +31,10 @@ entities:
     category: language
     label: PHP
     aliases: [php language]
+  - id: go
+    category: language
+    label: Go
+    aliases: [golang]
   - id: spring-boot
     category: framework
     label: Spring Boot
@@ -46,6 +50,10 @@ entities:
   - id: django
     category: framework
     label: Django
+    aliases: []
+  - id: fastapi
+    category: framework
+    label: FastAPI
     aliases: []
   - id: express
     category: framework
@@ -78,6 +86,10 @@ entities:
   - id: angular
     category: frontend_technology
     label: Angular
+    aliases: []
+  - id: vue
+    category: frontend_technology
+    label: Vue
     aliases: []
   - id: postgresql
     category: storage
@@ -119,6 +131,9 @@ relations:
     target: csharp
   - type: implemented_under
     source: django
+    target: python
+  - type: implemented_under
+    source: fastapi
     target: python
   - type: implemented_under
     source: express

@@ -121,18 +121,20 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
             "javascript",
             "typescript",
             "php",
+            "go",
         ],
         "framework": [
             "spring-boot",
             "ktor",
             "aspnet-core-mvc",
             "django",
+            "fastapi",
             "express",
             "symfony",
             "laravel",
         ],
         "storage": ["postgresql", "sqlite", "mongodb", "mysql", "redis"],
-        "frontend_technology": ["vanilla-web", "react", "nextjs", "angular"],
+        "frontend_technology": ["vanilla-web", "react", "nextjs", "angular", "vue"],
     }
     labels = {
         category: {entry.id: entry.label for entry in entries}
@@ -143,3 +145,6 @@ def test_list_stack_catalog_engine_on_real_catalog_keys_and_ids() -> None:
     assert labels["framework"]["ktor"] == "Ktor"
     assert labels["framework"]["spring-boot"] == "Spring Boot"
     assert labels["frontend_technology"]["angular"] == "Angular"
+    assert labels["language"]["go"] == "Go"
+    assert labels["framework"]["fastapi"] == "FastAPI"
+    assert labels["frontend_technology"]["vue"] == "Vue"

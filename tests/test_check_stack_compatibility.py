@@ -38,6 +38,10 @@ def test_kotlin_ktor_typescript_and_angular_resolve() -> None:
         ("framework", "spring", "spring-boot"),
         ("framework", "spring-boot", "spring-boot"),
         ("frontend_technology", "angular", "angular"),
+        ("language", "go", "go"),
+        ("language", "golang", "go"),
+        ("framework", "fastapi", "fastapi"),
+        ("frontend_technology", "vue", "vue"),
     ):
         result = check_stack_compatibility(
             CheckStackCompatibilityRequest(category=category, name=name),  # type: ignore[arg-type]
@@ -110,6 +114,7 @@ def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
             "ktor",
             "aspnet-core-mvc",
             "django",
+            "fastapi",
             "express",
             "symfony",
             "laravel",
@@ -166,6 +171,7 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
         "ktor",
         "aspnet-core-mvc",
         "django",
+        "fastapi",
         "express",
         "symfony",
         "laravel",
@@ -210,4 +216,4 @@ def test_frontend_technology_unknown_exposes_new_available_ids() -> None:
         catalog=load_catalog(ROOT),
     )
     assert result.supported is False
-    assert result.available_ids == ("vanilla-web", "react", "nextjs", "angular")
+    assert result.available_ids == ("vanilla-web", "react", "nextjs", "angular", "vue")

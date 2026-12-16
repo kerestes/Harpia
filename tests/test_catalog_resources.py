@@ -17,10 +17,12 @@ EXPECTED_LABELS = {
     "javascript": "JavaScript (Node.js)",
     "typescript": "TypeScript",
     "php": "PHP",
+    "go": "Go",
     "spring-boot": "Spring Boot",
     "ktor": "Ktor",
     "aspnet-core-mvc": "ASP.NET Core MVC",
     "django": "Django",
+    "fastapi": "FastAPI",
     "express": "Express",
     "symfony": "Symfony",
     "laravel": "Laravel",
@@ -29,6 +31,7 @@ EXPECTED_LABELS = {
     "react": "React",
     "nextjs": "Next.js",
     "angular": "Angular",
+    "vue": "Vue",
     "postgresql": "PostgreSQL",
     "sqlite": "SQLite",
     "mongodb": "MongoDB",
@@ -38,7 +41,7 @@ EXPECTED_LABELS = {
 
 EXPECTED_CATEGORIES = [
     (
-        ["java", "kotlin", "csharp", "python", "javascript", "typescript", "php"],
+        ["java", "kotlin", "csharp", "python", "javascript", "typescript", "php", "go"],
         "language",
     ),
     (
@@ -47,6 +50,7 @@ EXPECTED_CATEGORIES = [
             "ktor",
             "aspnet-core-mvc",
             "django",
+            "fastapi",
             "express",
             "symfony",
             "laravel",
@@ -54,7 +58,7 @@ EXPECTED_CATEGORIES = [
         "framework",
     ),
     (["nodejs"], "runtime"),
-    (["vanilla-web", "react", "nextjs", "angular"], "frontend_technology"),
+    (["vanilla-web", "react", "nextjs", "angular", "vue"], "frontend_technology"),
     (["postgresql", "sqlite", "mongodb", "mysql", "redis"], "storage"),
 ]
 
@@ -90,6 +94,7 @@ def test_catalog_is_flat_schema_v2_with_preserved_inventory() -> None:
         {"type": "implemented_under", "source": "ktor", "target": "kotlin"},
         {"type": "implemented_under", "source": "aspnet-core-mvc", "target": "csharp"},
         {"type": "implemented_under", "source": "django", "target": "python"},
+        {"type": "implemented_under", "source": "fastapi", "target": "python"},
         {"type": "implemented_under", "source": "express", "target": "javascript"},
         {"type": "implemented_under", "source": "express", "target": "typescript"},
         {"type": "implemented_under", "source": "symfony", "target": "php"},
@@ -143,6 +148,7 @@ def test_aliases_are_pruned_present_and_unambiguous() -> None:
         "spring-boot": "spring-boot",
         "kotlin language": "kotlin",
         "ts": "typescript",
+        "golang": "go",
         "node": "nodejs",
         "nodejs": "nodejs",
         "node.js": "nodejs",

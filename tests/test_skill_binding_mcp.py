@@ -236,7 +236,15 @@ def test_list_and_bind_expose_angular_ssr_as_contextual_skill(
     angular_ssr = listed["angular-ssr"]
     assert angular_ssr.classification == "contextual"
     assert not hasattr(angular_ssr, "body")
-    for definition_id in ("kotlin", "ktor", "typescript", "angular"):
+    for definition_id in (
+        "kotlin",
+        "ktor",
+        "typescript",
+        "angular",
+        "go",
+        "fastapi",
+        "vue",
+    ):
         entry = listed[definition_id]
         assert entry.classification == "definition"
         assert entry.applicability == ({"entity": definition_id},)

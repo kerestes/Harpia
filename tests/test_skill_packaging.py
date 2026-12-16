@@ -93,7 +93,7 @@ def test_wheel_contains_and_loads_every_registered_skill(
 
         assert registry["schema_version"] == 2
         assert type(registry["schema_version"]) is int
-        assert len(registry["skills"]) == 80
+        assert len(registry["skills"]) == 84
 
         wheel_skill_files = {
             name.removeprefix(skill_root_name)
@@ -107,6 +107,10 @@ def test_wheel_contains_and_loads_every_registered_skill(
             "typescript/SKILL.md",
             "angular/SKILL.md",
             "angular-ssr/SKILL.md",
+            "go/SKILL.md",
+            "fastapi/SKILL.md",
+            "vue/SKILL.md",
+            "vue-ssr/SKILL.md",
         } <= wheel_skill_files
 
         archive.extractall(tmp_path / "extracted")

@@ -386,6 +386,17 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: vue-ssr
+  source: vue-ssr/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles:
+  - frontend-developer
+  applies_to: []
+  references: []
+  dependencies: []
+  conflicts: []
 - id: project-discovery
   source: project-discovery/SKILL.md
   classification: definition
@@ -507,6 +518,17 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: go
+  stack_recipients: [backend-developer]
+  source: go/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: go
+  references: []
+  dependencies: []
+  conflicts: []
 - id: spring-boot
   stack_recipients: [backend-developer]
   source: spring-boot/SKILL.md
@@ -588,6 +610,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: django
+  references: []
+  dependencies: []
+  conflicts: []
+- id: fastapi
+  stack_recipients: [backend-developer]
+  source: fastapi/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: fastapi
   references: []
   dependencies: []
   conflicts: []
@@ -752,6 +785,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: angular
+  references: []
+  dependencies: []
+  conflicts: []
+- id: vue
+  stack_recipients: [frontend-developer]
+  source: vue/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: vue
   references: []
   dependencies: []
   conflicts: []

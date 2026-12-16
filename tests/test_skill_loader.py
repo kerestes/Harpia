@@ -103,6 +103,7 @@ def test_skills_readme_matches_registry_and_canonical_frontmatter() -> None:
         "queue-processing",
         "safe-scaffolding",
         "security-sensitive-change",
+        "vue-ssr",
     }
     for entry in registry.skills:
         if entry.id not in updated_skill_ids:
@@ -112,6 +113,22 @@ def test_skills_readme_matches_registry_and_canonical_frontmatter() -> None:
             entry.classification,
             skill.metadata.description,
         )
+    # Technology definition rows carry curated descriptions rather than
+    # the frontmatter text, so only their classification column is pinned.
+    for definition_id in ("go", "fastapi", "vue"):
+        assert readme_rows[definition_id][0] == "definition"
+
+    count = len(registry.skills)
+    assert f"exactly {count} schema-version-2 resources" in readme
+    assert f"a registry of {count} portable" in (ROOT / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert f"um registro com {count} skills" in (
+        ROOT / "README.pt-BR.md"
+    ).read_text(encoding="utf-8")
+    assert f"un registre de {count} skills" in (ROOT / "README.fr.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_loader_reads_only_explicitly_selected_skill(tmp_path: Path) -> None:
@@ -586,7 +603,7 @@ def test_production_registry_metadata_projection_is_complete() -> None:
     registry = load_skill_registry(ROOT)
     summaries = SkillLoader(ROOT).list_all_metadata()
 
-    assert len(summaries) == len(registry.skills) == 80
+    assert len(summaries) == len(registry.skills) == 84
     assert [item.id for item in summaries] == [entry.id for entry in registry.skills]
     by_id = {item.id: item for item in summaries}
     assert [s.entity for s in by_id["python"].applies_to] == ["python"]
@@ -611,6 +628,7 @@ def test_production_registry_metadata_projection_is_complete() -> None:
         "performance-investigation",
         "playwright-browser-testing",
         "angular-ssr",
+        "vue-ssr",
         "queue-processing",
         "schema-migration-change",
         "security-sensitive-change",
@@ -618,12 +636,25 @@ def test_production_registry_metadata_projection_is_complete() -> None:
         "verification",
         "visual-regression-testing",
     ]
-    assert len(contextual_ids) == 15
+    assert len(contextual_ids) == 16
     assert by_id["angular-ssr"].classification == "contextual"
     assert by_id["angular-ssr"].applies_to == ()
-    for definition_id in ("kotlin", "ktor", "typescript", "angular"):
+    assert by_id["vue-ssr"].classification == "contextual"
+    assert by_id["vue-ssr"].applies_to == ()
+    for definition_id in (
+        "kotlin",
+        "ktor",
+        "typescript",
+        "angular",
+        "go",
+        "fastapi",
+        "vue",
+    ):
         assert by_id[definition_id].classification == "definition"
         assert [s.entity for s in by_id[definition_id].applies_to] == [definition_id]
 
     searched = SkillLoader(ROOT).list_contextual_metadata(["angular"])
     assert [item.id for item in searched] == ["angular-ssr"]
+
+    searched = SkillLoader(ROOT).list_contextual_metadata(["vue"])
+    assert [item.id for item in searched] == ["vue-ssr"]
