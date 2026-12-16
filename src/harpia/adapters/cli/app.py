@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import typer
 
+from harpia.adapters.cli.commands.diagnostics import register_diagnostics
 from harpia.adapters.cli.commands.install_lifecycle import (
     register_install_lifecycle,
 )
@@ -37,6 +38,7 @@ register_install_lifecycle(app)
 register_worktree(app)
 register_reconcile(app)
 register_models(app)
+register_diagnostics(app)
 
 
 def main() -> None:

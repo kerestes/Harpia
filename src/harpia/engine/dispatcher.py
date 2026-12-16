@@ -13,6 +13,7 @@ from .requests import (
     CreateWorktreeRequest,
     DecideStackRequest,
     DevSetupRequest,
+    DiagnosticsRequest,
     FinalizeTaskRequest,
     ImplementStackRequest,
     InitializeProjectRequest,
@@ -36,6 +37,7 @@ from .use_cases.contextual_skills import load_skill, search_skills
 from .use_cases.create_worktree import create_worktree
 from .use_cases.decide_stack import decide_stack
 from .use_cases.dev_setup import DevSetupResult, dev_setup
+from .use_cases.diagnostics import diagnostics
 from .use_cases.implement_stack import implement_stack
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
 from .use_cases.list_skills import list_skills
@@ -56,6 +58,8 @@ def dispatch(request: object, *, service: DecisionService | None = None) -> Any:
 
     if isinstance(request, CreateWorktreeRequest):
         return create_worktree(request)
+    if isinstance(request, DiagnosticsRequest):
+        return diagnostics(request)
     if isinstance(request, ShowModelsRequest):
         return show_models(request)
     if isinstance(request, ChangeModelsRequest):

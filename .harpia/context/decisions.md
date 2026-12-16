@@ -2,6 +2,15 @@
 
 ## Confirmed
 
+- For CLI diagnostics, the operator approved the corrective task limited to
+  the trailing period in the reconciliation command and omission of global
+  reviewer assignments outside a valid local project. The operator accepted
+  remaining unresolved findings as residual except for explicitly rejected
+  OBS-001 and its duplicate identifier-sanitization finding; rejection does
+  not mean the credential-exposure issue is fixed. All optional specialized
+  gates were bypassed for this cycle, including the selected CLI gate. One
+  independent reviewer reported no findings, but its empty MCP submission was
+  rejected and no participant receipt exists; this is not a passed gate.
 - Card 005's permissive stack foundation replaces fixed stack axes with
   explicit ordered technology IDs and a unified `storage` category, permits
   multiple storage selections, and requires explicit component-agent

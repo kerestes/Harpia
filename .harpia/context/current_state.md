@@ -31,6 +31,25 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers CLI-only `status` and `doctor` with `--directory`
+  and `--json`. They aggregate installation, global configuration, local
+  instance, index, and reviewer evidence; doctor also requests family-scoped
+  reconciliation with `apply=False`. Unavailable dependencies can leave
+  checks `not_checked`. With valid global configuration but no valid local
+  instance, reviewer assignments are installation-only, with native
+  materialization not checked and drift unavailable; a valid local instance
+  with valid global configuration enables project-effective assignment and
+  native drift checks. Missing or invalid global configuration leaves reviewers
+  not checked. Status exits 0 for reported findings, while doctor exits 1 for
+  error-severity findings; command failures exit 1. CLI startup retains
+  managed-root logging.
+  Diagnostic global-config reading follows final symlinks to regular files,
+  checks the opened descriptor's type, and uses nonblocking open; it does not
+  bound regular-file size or provide atomic path resolution. The reconciliation
+  remedy includes the shell-quoted resolved project root without trailing
+  sentence punctuation. Non-HTTP URL-shaped model identifiers can expose
+  credentials in text and JSON output. These limitations and test coverage
+  findings remain unresolved; operator dispositions are in `decisions.md`.
 - The working tree registers CLI `models show`, `set`, and `clear`, using
   typed engine requests and the shared live reviewer resolver. Show offers JSON
   and raw scopes; mutations select global or local scope and support dry-run.

@@ -98,6 +98,14 @@ class ShowModelsRequest:
 
 
 @dataclass(frozen=True)
+class DiagnosticsRequest:
+    """Read-only installation and project diagnostics."""
+
+    directory: Path
+    doctor: bool = False
+
+
+@dataclass(frozen=True)
 class ChangeModelsRequest:
     directory: Path
     scope: Literal["global", "local"]

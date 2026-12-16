@@ -49,6 +49,11 @@ The CLI models capability is registered by `commands/models.py`;
 implemented, and the operator authorized promotion with accepted unresolved
 residuals described in `current_state.md` and `decisions.md`.
 
+CLI `status` and `doctor` are registered by `commands/diagnostics.py`;
+`DiagnosticsRequest` dispatches to `engine/use_cases/diagnostics.py`. The
+working-tree implementation and its unresolved findings are summarized in
+`current_state.md`.
+
 The repository-root `.opencode/` directory is intentionally ignored local
 harness output and is not the canonical source for agents or skills. It may
 contain local materializations; a future import/render command is not
