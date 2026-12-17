@@ -75,7 +75,39 @@ def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     assert payload["reviewers"][0]["materialized_status"] == "unavailable"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
+@pytest.mark.skip(
+    reason="No global harness; reconciliation restores undecided CLI diagnostics"
+)
+def test_undecided_provider_is_reported_without_changes(
+    environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, _ = environment
+    data = yaml.safe_load(config.read_text())
+    data["decider"]["provider"] = "undecided"
+    config.write_text(yaml.safe_dump(data))
+    before = config.read_bytes()
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("network is forbidden")
+
+    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    runner = CliRunner()
+    for args in (["models", "show"], ["status"], ["doctor"]):
+        for suffix in ([], ["--json"]):
+            result = runner.invoke(app, [*args, *suffix])
+            assert result.exit_code == 0, result.output
+            assert "undecided" in result.output
+            assert "harpia systemone set" in result.output
+            assert "not yet available" in result.output.lower()
+            if suffix and args[0] != "models":
+                finding = next(
+                    item for item in json.loads(result.stdout)["findings"]
+                    if item["code"] == "decider_undecided"
+                )
+                assert finding["severity"] == "info"
+    assert config.read_bytes() == before
+
+
 def test_local_snapshot_precedence_and_clear(environment: tuple[Path, Path]) -> None:
     config, root = environment
     metadata = root / ".harpia" / "project.yml"

@@ -282,13 +282,23 @@ materialization path are implemented separately from initialization.
   values containing `,}` and `,]`. Codex and Claude Code retain file-backed
   user-scope adapters. Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
-  `decider.provider` (`ollaya`, `jev`, or `none`), decider settings,
+  `decider.provider` (`ollaya`, `jev`, `none`, or `undecided`), decider settings,
   `decider.compute_target`, and detected/compatible/registered harness lists
   with model preferences. `provider: none` loads
   only when the required `endpoint_url` and `model` fields are explicitly null
   and `auth_reference` is absent or null. The factory raises
   `DecisionUnavailableError` before constructing an HTTP client, so this
   configuration makes no request.
+  `provider: undecided` likewise requires null endpoint and model, an absent
+  or null authentication reference, and `compute_target: unknown`. The factory
+  raises a distinct unavailable diagnostic before client construction or
+  secret lookup. `models show` includes the pending state and a hint that the
+  planned `harpia systemone set` command is not yet available; `status` and
+  `doctor` also emit an informational `decider_undecided` finding. The shared
+  null-field validator still says "disabled decider" for both providers.
+  Direct undecided-specific MCP tests are absent, and the MCP unavailable
+  message is shared with explicit `none`; the models-show informational-finding
+  criterion remains ambiguous. These are unresolved promotion residuals.
   `provider: jev` requires the fixed `https://api.typesafe.ai` endpoint, a
   configured model, and a non-secret `auth_reference`. The factory resolves
   that reference only through `SecretStore`, constructs the typed Jev adapter,

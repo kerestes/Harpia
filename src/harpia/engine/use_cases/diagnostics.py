@@ -17,7 +17,7 @@ from harpia.agents.reviewer_models import (
     resolve_reviewer_model_assignment,
 )
 from harpia.config.coordination_index import load_coordination_index
-from harpia.config.global_config import GlobalConfig, global_config_path
+from harpia.config.global_config import UNDECIDED_HINT, GlobalConfig, global_config_path
 from harpia.config.paths import (
     coordination_index_path,
     managed_installation_path,
@@ -191,6 +191,9 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
                 },
             }
         )
+        if config.decider.provider == "undecided":
+            result["global_config"]["decider"]["hint"] = UNDECIDED_HINT
+            _finding(result, "decider_undecided", "info", UNDECIDED_HINT)
 
     try:
         local = resolve_local_instance(directory)

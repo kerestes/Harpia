@@ -22,6 +22,8 @@ def create_decision_service(
     """Build the configured provider service or report explicit unavailability."""
     loaded_config = config or load_global_config()
     settings = loaded_config.decider
+    if settings.provider == "undecided":
+        raise DecisionUnavailableError("System One provider selection is undecided")
     if settings.provider == "none":
         raise DecisionUnavailableError("no System One provider is configured")
     if settings.provider == "jev":

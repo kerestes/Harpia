@@ -22,13 +22,18 @@ from pydantic import (
 
 from harpia.install.contracts import OllayaEndpoint, validate_model_identifier
 
+UNDECIDED_HINT = (
+    "System One selection is pending; the planned harpia systemone set "
+    "command is not yet available."
+)
+
 
 class DeciderSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     endpoint_url: str | None
     model: str | None
-    provider: Literal["ollaya", "jev", "none"]
+    provider: Literal["ollaya", "jev", "none", "undecided"]
     auth_reference: str | None = None
     connect_timeout_seconds: float = Field(gt=0)
     request_timeout_seconds: float = Field(gt=0)
@@ -37,7 +42,7 @@ class DeciderSettings(BaseModel):
 
     @model_validator(mode="after")
     def validate_provider_settings(self) -> DeciderSettings:
-        if self.provider == "none":
+        if self.provider in {"none", "undecided"}:
             if (
                 self.endpoint_url is not None
                 or self.model is not None
@@ -47,6 +52,8 @@ class DeciderSettings(BaseModel):
                     "disabled decider requires null endpoint_url, model, "
                     "and auth_reference"
                 )
+            if self.provider == "undecided" and self.compute_target != "unknown":
+                raise ValueError("undecided decider requires unknown compute_target")
             return self
 
         if self.provider == "jev":

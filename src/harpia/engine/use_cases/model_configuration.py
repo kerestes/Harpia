@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
 from harpia.config.global_config import (
+    UNDECIDED_HINT,
     GlobalConfig,
     HarnessSettings,
     global_config_path,
@@ -107,6 +108,8 @@ def show_models(request: ShowModelsRequest) -> dict[str, Any]:
                     "endpoint": config.decider.endpoint_url,
                     "model": config.decider.model},
     }
+    if config.decider.provider == "undecided":
+        output["decider"]["hint"] = UNDECIDED_HINT
     if request.raw:
         output["global"] = list(config.harness.model_preferences)
         output["local"] = (

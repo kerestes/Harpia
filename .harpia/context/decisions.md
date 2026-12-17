@@ -98,15 +98,24 @@
   unknown fields. Global settings use a platform-specific `platformdirs` path;
   config loading must not create the file.
 - Keep global configuration schema version 1, with `decider.compute_target`
-  and validated harness availability and `harness.model_preferences` in the same
-  document. `decider.provider` accepts `ollaya`, `jev`, or explicit `none`;
-  the last requires endpoint and model fields to be present and null and
+  and validated harness availability and `harness.name`/`harness.model_preferences`
+  in the same document. `decider.provider` accepts `ollaya`, `jev`, explicit
+  `none`, or `undecided`; undecided requires null endpoint and model, an absent
+  or null authentication reference, and `compute_target: unknown`. `none`
+  requires endpoint and model fields to be present and null and
   permits an omitted or null authentication reference. The central factory
   raises a typed unavailable condition before creating an HTTP client.
   Use cases map that state to explicit unavailable, pending, or human-review
   results, and MCP exposes only the approved sanitized message where an
   unavailable exception reaches the adapter. Do not add migration logic for this
   pre-release configuration.
+- The operator approved promotion of the undecided-provider task as-is, with
+  no finding corrected and the test issue non-blocking. Direct undecided MCP
+  coverage is absent; the MCP unavailable message is shared, the models-show
+  informational-finding criterion is ambiguous, and null-field validator
+  wording is shared. Advisory analysis returned `finding_malformed` and remains
+  unresolved. Optional specialized gates were bypassed, and requested reviewer
+  models were not attested.
 - Package distributable libraries, catalog markers, and templates as
   `share/harpia` data-files; allow `HARPIA_DATA_DIR` to select a non-standard
   resource location.
