@@ -86,9 +86,34 @@ class DevSetupRequest:
     project_root: Path
     global_config_path: Path | None = None
     interaction: DevSetupInteraction | None = None
+    check: bool = False
+    repair: bool = False
+    refresh: bool = False
 
 
 DeveloperSetupRequest = DevSetupRequest
+
+
+@dataclass(frozen=True)
+class ShowModelsRequest:
+    directory: Path
+    raw: bool = False
+
+
+@dataclass(frozen=True)
+class DiagnosticsRequest:
+    """Read-only installation and project diagnostics."""
+
+    directory: Path
+    doctor: bool = False
+
+
+@dataclass(frozen=True)
+class ChangeModelsRequest:
+    directory: Path
+    scope: Literal["global", "local"]
+    models: tuple[str, ...]
+    dry_run: bool = False
 
 
 @dataclass(frozen=True)

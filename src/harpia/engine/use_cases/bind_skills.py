@@ -26,6 +26,14 @@ from harpia.skills.contextual import BoundSkillSelection
 from harpia.skills.loader import SkillLoader
 
 
+class BindingRollbackIncompleteError(RuntimeError):
+    """Report only instance-relative paths left for manual recovery."""
+
+    def __init__(self, recovery_paths: tuple[str, ...]) -> None:
+        self.recovery_paths = recovery_paths
+        super().__init__("Skill binding rollback incomplete")
+
+
 @dataclass(frozen=True)
 class BindSkillsResult:
     agent_id: str
@@ -64,6 +72,18 @@ def _replace_config_if_unchanged(
     try:
         return write_project_files(plan)
     except ProjectWriteError as exc:
+        if exc.recovery_paths:
+            relative_paths = []
+            for recovery_path in exc.recovery_paths:
+                try:
+                    relative = recovery_path.relative_to(root)
+                    if ".." in relative.parts:
+                        raise ValueError("unsafe recovery path")
+                    relative_paths.append(relative.as_posix())
+                except ValueError:
+                    # Preserve the signal without leaking an external path.
+                    continue
+            raise BindingRollbackIncompleteError(tuple(relative_paths)) from None
         raise ValueError(f"Project config conflict: write failed for {path}") from exc
 
 

@@ -447,6 +447,7 @@ def main(
     )
     for warning in result.warnings:
         print(f"Warning: {warning}")
+    print("Next step: run harpia dev setup in this checkout.")
     return 0
 
 

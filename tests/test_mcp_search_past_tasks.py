@@ -10,13 +10,18 @@ from typing import Any
 import pytest
 from fastmcp import Client
 
+import harpia.adapters.mcp.runtime as mcp_runtime
 import harpia.adapters.mcp.server as server
 import harpia.engine.use_cases.search_past_tasks as search_module
 from harpia.adapters.mcp.contracts import SearchPastTasksInput
-from harpia.adapters.mcp.translator import to_search_past_tasks_request
+from harpia.adapters.mcp.task_finalization import (
+    _SEARCH_PAST_TASKS_OUTPUT_SCHEMA,
+    to_search_past_tasks_request,
+)
 from harpia.config.global_config import GlobalConfig
 from harpia.decider.ollaya_client import ChoiceDecision, MultiChoiceDecision
 from harpia.decider.service import DecisionService
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.search_past_tasks import (
     SearchPastTasksHit,
     SearchPastTasksResult,
@@ -255,7 +260,7 @@ async def test_mcp_search_past_tasks_translates_and_has_closed_schema(
         seen_kwargs.append(kwargs)
         return _stub_result()
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
         result = await client.call_tool(
@@ -347,7 +352,7 @@ async def test_mcp_search_past_tasks_translates_and_has_closed_schema(
 
 
 def test_search_past_tasks_output_schema_is_closed() -> None:
-    schema = server._SEARCH_PAST_TASKS_OUTPUT_SCHEMA
+    schema = _SEARCH_PAST_TASKS_OUTPUT_SCHEMA
     assert schema["additionalProperties"] is False
     result_item = schema["properties"]["results"]["items"]
     assert result_item["additionalProperties"] is False
@@ -384,7 +389,7 @@ async def test_mcp_search_rejects_invalid_before_dispatch(
         seen.append(request)
         return _stub_result()
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Invalid search_past_tasks arguments"):
             await client.call_tool(
@@ -404,7 +409,7 @@ async def test_mcp_search_rejects_missing_and_extra_arguments(
         seen.append(request)
         return _stub_result()
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception, match="Invalid search_past_tasks arguments"):
             await client.call_tool(
@@ -451,7 +456,7 @@ async def test_mcp_search_end_to_end_decider_on_temporary_instance(
         }
     )
     monkeypatch.setattr(
-        server, "_decision_service", lambda: DecisionService(client)
+        mcp_runtime, "_decision_service", lambda: DecisionService(client)
     )
     before = {
         str(path.relative_to(root)): path.read_bytes()
@@ -501,7 +506,7 @@ async def test_mcp_search_provider_unavailable_degrades_to_keyword_fallback(
         objective="Plain archive",
         body="alpha alpha\n",
     )
-    monkeypatch.setattr(server, "_decision_service", lambda: None)
+    monkeypatch.setattr(mcp_runtime, "_decision_service", lambda: None)
     monkeypatch.setattr(
         search_module,
         "load_global_config",
@@ -525,7 +530,7 @@ async def test_mcp_search_sanitizes_unresolved_and_unsafe_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        server, "_decision_service", lambda: DecisionService(MappingClient({}))
+        mcp_runtime, "_decision_service", lambda: DecisionService(MappingClient({}))
     )
     bare = tmp_path / "bare"
     bare.mkdir()
@@ -559,13 +564,13 @@ async def test_mcp_search_sanitizes_dispatch_failure(
     _write_instance(root)
     _archive(root, task_id="TASK-A", keywords=["alpha"])
     monkeypatch.setattr(
-        server, "_decision_service", lambda: DecisionService(MappingClient({}))
+        mcp_runtime, "_decision_service", lambda: DecisionService(MappingClient({}))
     )
 
     def fail(_request: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("secret-token-value")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(
             Exception, match="Past-task search is temporarily unavailable"

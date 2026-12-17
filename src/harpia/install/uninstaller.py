@@ -379,6 +379,12 @@ def _print_plan(plan: UninstallPlan, *, dry_run: bool) -> None:
         )
         return
     print(f"{'Would remove' if dry_run else 'Disposable root'}: {plan.managed_root}")
+    for removable_item in plan.removable:
+        if removable_item.target != plan.managed_root:
+            print(
+                f"{'Would remove' if dry_run else 'External launcher'}: "
+                f"{removable_item.target}"
+            )
     for preserved_item in plan.preserved:
         print(f"Preserved: {preserved_item.target} ({preserved_item.description})")
     for registration_item in plan.registration_removable:

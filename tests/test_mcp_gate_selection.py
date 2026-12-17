@@ -6,6 +6,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.select_gates import GateSelectionResult
 
 
@@ -29,7 +30,7 @@ async def test_mcp_select_gates_translates_and_returns_declared_shape(
             Path("/tmp/project"),
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "select_gates",
@@ -56,7 +57,7 @@ async def test_mcp_gate_selection_sanitizes_dispatch_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda _, **kwargs: (_ for _ in ()).throw(RuntimeError("secret")),
     )

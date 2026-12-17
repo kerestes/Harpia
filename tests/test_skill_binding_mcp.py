@@ -205,7 +205,7 @@ def test_list_skills_is_body_free_and_binding_materializes_second_phase(
     assert bound.restart_harness is True
     assert bound.next_agent == "architect"
     assert root / ".harpia/project.yml" not in bound.preserved_files
-    from harpia.adapters.mcp.translator import bind_skills_payload
+    from harpia.adapters.mcp.skill_binding import bind_skills_payload
 
     payload = bind_skills_payload(bound)
     assert str(root / ".harpia/project.yml") not in payload["preserved_files"]
@@ -433,6 +433,74 @@ def test_config_write_failure_rolls_back_native_materialization(
     assert config_path.read_bytes() == before
     assert not (root / ".opencode/agents/planner.md").exists()
     assert not (root / ".opencode/skills/fastmcp-development/SKILL.md").exists()
+
+
+@pytest.mark.asyncio
+async def test_mcp_reports_incomplete_rollback_with_relative_recovery_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastmcp import Client
+    from fastmcp.exceptions import ToolError
+
+    import harpia.adapters.mcp.server as server
+    import harpia.scaffolding.writer as writer
+    from harpia.agents.materialization import plan_planner_materialization
+    from harpia.scaffolding.writer import ProjectWritePlan, write_project_files
+
+    root = _project(tmp_path)
+    _patch_global_config(monkeypatch, tmp_path)
+    write_project_files(
+        ProjectWritePlan(
+            root,
+            plan_planner_materialization(
+                root,
+                "OpenCode",
+                ProjectPolicy.free_with_git_restrictions(),
+                primary=True,
+            ).files,
+        )
+    )
+    target = root / ".opencode/agents/planner.md"
+    original_agent = target.read_bytes()
+    config = root / ".harpia/project.yml"
+    original_config = config.read_bytes()
+    original_write = writer._write_file
+    original_restore = writer._restore_file
+
+    def fail_config(
+        transaction, path, content, replace_existing=False, expected_bytes=None
+    ):
+        if path == config:
+            raise OSError("sensitive injected diagnostic")
+        return original_write(
+            transaction, path, content, replace_existing, expected_bytes
+        )
+
+    def fail_agent_restore(path, content, mode):
+        if path == target:
+            raise OSError("sensitive restore diagnostic")
+        return original_restore(path, content, mode)
+
+    monkeypatch.setattr(writer, "_write_file", fail_config)
+    monkeypatch.setattr(writer, "_restore_file", fail_agent_restore)
+    async with Client(server.mcp) as client:
+        with pytest.raises(ToolError) as error:
+            await client.call_tool(
+                "bind_skills",
+                {
+                    "directory": str(root),
+                    "agent_id": "planner",
+                    "skill_ids": ["fastmcp-development"],
+                },
+            )
+
+    message = str(error.value)
+    assert "rollback incomplete" in message
+    assert ".opencode/agents/planner.md" in message
+    assert str(root) not in message
+    assert "sensitive" not in message
+    assert target.read_bytes() != original_agent
+    assert config.read_bytes() == original_config
 
 
 def test_agent_write_boundary_expected_bytes_rejects_late_user_edit(

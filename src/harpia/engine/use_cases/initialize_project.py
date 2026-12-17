@@ -234,11 +234,7 @@ def _agents(
     request: InitializeProjectRequest,
     interaction: InitInteraction,
 ) -> list[AgentModelDeclaration]:
-    configured = list(global_config.harness.model_preferences)
-    if len(configured) > 2:
-        raise InitializationError(
-            "The installed configuration declares more than two agents."
-        )
+    configured = list(global_config.harness.model_preferences[:2])
     interaction.inform(
         "Two configured agents can improve project performance; "
         "project choices are a local snapshot."

@@ -5,7 +5,10 @@ import json
 import pytest
 from fastmcp import Client
 
+import harpia.adapters.mcp.runtime as mcp_runtime
 import harpia.adapters.mcp.server as server
+from harpia.adapters.mcp.findings_schemas import _REVIEW_FINDINGS_OUTPUT_SCHEMA
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.review_findings import (
     FindingReviewResult,
     ReviewFindingsResult,
@@ -35,7 +38,7 @@ async def test_mcp_review_findings_has_closed_serialized_shape(monkeypatch) -> N
             False,
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "harpia_review_findings",
@@ -66,9 +69,7 @@ def _schema_branches(schema) -> dict[str, dict]:
 
 
 def test_review_output_schema_requires_and_types_all_serialized_fields() -> None:
-    import harpia.adapters.mcp.server as server
-
-    schema = server._REVIEW_FINDINGS_OUTPUT_SCHEMA
+    schema = _REVIEW_FINDINGS_OUTPUT_SCHEMA
     branches = _schema_branches(schema)
     assert set(branches) == {"advisory", "participant"}
     item = branches["advisory"]["properties"]["finding_results"]["items"]
@@ -81,7 +82,7 @@ def test_review_output_schema_requires_and_types_all_serialized_fields() -> None
 
 def test_empty_findings_have_an_explicit_vacuous_result(tmp_path) -> None:
     from harpia.adapters.mcp.contracts import ReviewFindingsInput
-    from harpia.adapters.mcp.translator import to_review_findings_request
+    from harpia.adapters.mcp.findings_translator import to_review_findings_request
     from harpia.engine.use_cases.review_findings import review_findings
     task_path = tmp_path / ".harpia/tasks/current.md"
     task_path.parent.mkdir(parents=True)
@@ -100,7 +101,7 @@ def test_empty_findings_have_an_explicit_vacuous_result(tmp_path) -> None:
 
 def test_flexible_translator_isolates_malformed_core_aliases() -> None:
     from harpia.adapters.mcp.contracts import ReviewFindingsInput
-    from harpia.adapters.mcp.translator import to_review_findings_request
+    from harpia.adapters.mcp.findings_translator import to_review_findings_request
 
     request = to_review_findings_request(
         ReviewFindingsInput(
@@ -168,7 +169,7 @@ async def test_mcp_review_findings_serializes_nullable_position_and_populated_re
             False,
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "harpia_review_findings",
@@ -227,7 +228,7 @@ async def test_mcp_participant_submission_returns_compact_receipt(monkeypatch) -
             finding_count=1,
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "harpia_review_findings",
@@ -258,7 +259,7 @@ async def test_mcp_participant_strict_error_names_position_and_field_only(
         called.append(request)
         raise AssertionError("dispatch must not run for invalid participant input")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     bad = _participant_payload()
     bad["id"] = "F-2"
     bad.pop("cause")
@@ -312,7 +313,7 @@ async def test_mcp_advisory_payload_now_declares_mode(monkeypatch) -> None:
         assert request.participant_id is None
         return ReviewFindingsResult("no_suspicion_detected", (), True, False, False)
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "harpia_review_findings",
@@ -324,7 +325,7 @@ async def test_mcp_advisory_payload_now_declares_mode(monkeypatch) -> None:
 
 
 def test_review_output_schema_serves_both_modes_closed() -> None:
-    schema = server._REVIEW_FINDINGS_OUTPUT_SCHEMA
+    schema = _REVIEW_FINDINGS_OUTPUT_SCHEMA
     assert schema["additionalProperties"] is False
     assert "participant_id" in schema["properties"]
     assert "report_path" in schema["properties"]
@@ -373,16 +374,16 @@ def _participant_receipt_payload() -> dict:
 def test_review_output_schema_accepts_valid_advisory_and_participant_shapes() -> None:
     import jsonschema
 
-    jsonschema.validate(_advisory_payload(), server._REVIEW_FINDINGS_OUTPUT_SCHEMA)
+    jsonschema.validate(_advisory_payload(), _REVIEW_FINDINGS_OUTPUT_SCHEMA)
     jsonschema.validate(
-        _participant_receipt_payload(), server._REVIEW_FINDINGS_OUTPUT_SCHEMA
+        _participant_receipt_payload(), _REVIEW_FINDINGS_OUTPUT_SCHEMA
     )
 
 
 def test_review_output_schema_rejects_incomplete_and_hybrid_payloads() -> None:
     import jsonschema
 
-    schema = server._REVIEW_FINDINGS_OUTPUT_SCHEMA
+    schema = _REVIEW_FINDINGS_OUTPUT_SCHEMA
 
     incomplete_advisory = _advisory_payload()
     del incomplete_advisory["finding_results"]
@@ -488,7 +489,7 @@ async def test_mcp_participant_submission_then_resume_on_temporary_instance(
     service = DecisionService(client)
     # Only the decider seam is faked; client, translator, dispatcher, engine,
     # and the bounded writer all run for real on the temporary instance.
-    monkeypatch.setattr(server, "_decision_service", lambda: service)
+    monkeypatch.setattr(mcp_runtime, "_decision_service", lambda: service)
     async with Client(server.mcp) as mcp_client:
         submitted = await mcp_client.call_tool(
             "harpia_review_findings",

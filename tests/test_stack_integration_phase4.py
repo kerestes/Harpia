@@ -3,9 +3,10 @@
 import pytest
 from fastmcp import Client
 
+import harpia.adapters.mcp.runtime as runtime
 import harpia.adapters.mcp.server as server
 from harpia.adapters.mcp.contracts import ImplementStackInput
-from harpia.adapters.mcp.translator import to_implement_stack_request
+from harpia.adapters.mcp.implement_stack import to_implement_stack_request
 from harpia.decider.contracts import ChoiceDecision, ScoreDecision
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import CheckStackCompatibilityRequest, DecideStackRequest
@@ -108,7 +109,7 @@ async def test_mcp_decision_serializes_real_evidence(monkeypatch, tmp_path) -> N
             )
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(server, "_decision_service", lambda: DecisionService(Fake()))
+    monkeypatch.setattr(runtime, "_decision_service", lambda: DecisionService(Fake()))
     async with Client(server.mcp) as client:
         result = await client.call_tool("decide_stack", {"description": "API"})
     assert {

@@ -31,9 +31,49 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers CLI-only `status` and `doctor` with `--directory`
+  and `--json`. They aggregate installation, global configuration, local
+  instance, index, and reviewer evidence; doctor also requests family-scoped
+  reconciliation with `apply=False`. Unavailable dependencies can leave
+  checks `not_checked`. With valid global configuration but no valid local
+  instance, reviewer assignments are installation-only, with native
+  materialization not checked and drift unavailable; a valid local instance
+  with valid global configuration enables project-effective assignment and
+  native drift checks. Missing or invalid global configuration leaves reviewers
+  not checked. Status exits 0 for reported findings, while doctor exits 1 for
+  error-severity findings; command failures exit 1. CLI startup retains
+  managed-root logging.
+  Diagnostic global-config reading follows final symlinks to regular files,
+  checks the opened descriptor's type, and uses nonblocking open; it does not
+  bound regular-file size or provide atomic path resolution. The reconciliation
+  remedy includes the shell-quoted resolved project root without trailing
+  sentence punctuation. Non-HTTP URL-shaped model identifiers can expose
+  credentials in text and JSON output. These limitations and test coverage
+  findings remain unresolved; operator dispositions are in `decisions.md`.
+- The working tree registers CLI `models show`, `set`, and `clear`, using
+  typed engine requests and the shared live reviewer resolver. Show offers JSON
+  and raw scopes; mutations select global or local scope and support dry-run.
+  Global changes use validated temporary-file replacement; local changes use
+  the bounded project writer. Neither automatically rematerializes reviewers.
+  Non-URL identifiers containing `#` or `?` are preserved in display and
+  preview. The presenter retains a safe System One origin and marks omitted
+  URL components; its shape-based redaction also alters URL-shaped model
+  identifiers, so distinct identifiers can appear identical. Local incomplete
+  rollback has a separate sanitized notice, but only the metadata target is
+  reported: a surviving temporary recovery file may be omitted.
+  Global model reads and saves allow symlinked ancestor directories and reject
+  a symlinked final file. The shared global loader can nevertheless follow a
+  final symlink or block on a FIFO; installer finalization uses ordinary reads
+  before save rejects a symlink and can also block on a FIFO. Expected-byte
+  checks detect observed changes before
+  replacement, not a serialized compare-and-swap; path-based operations also
+  remain vulnerable to a concurrent parent-directory swap. These limitations
+  are accepted residuals, not corrected findings; see `decisions.md`.
 - Python package metadata, pinned runtime/development dependencies, and
   `harpia`/`harpia-mcp` entrypoints.
-- `harpia --version` and an MCP `harpia_status` tool served over stdio.
+- The working tree registers `harpia version` alongside `harpia --version`;
+  both present the package version. An MCP `harpia_status` tool is served
+  over stdio.
 - Linux-only `install.sh` prerequisite checks for a compatible Python 3.11-3.15
   interpreter with `venv`. `--dry-run` remains dependency-safe and
   non-destructive; `--apply` invokes the real installer from the repository
@@ -216,8 +256,22 @@ materialization path are implemented separately from initialization.
   observes supported reserved `harpia` entries, removes registrations before
   bounded external launchers and the managed root, and preserves unsafe,
   modified, conflicting, or unverifiable external targets. Explicit
-  confirmation is required; global configuration, projects, Ollaya, models,
-  drivers, and unrelated harness settings are preserved.
+  confirmation is required. The global configuration file is inside the
+  managed root and is removed when that root is removed. CLI uninstall help
+  states that global reviewer and decider model settings are removed with it,
+  while projects, credentials, external model artifacts, and unrelated harness
+  settings are preserved.
+  The working-tree CLI accepts exactly one of `uninstall --dry-run` and
+  `--apply`; preview delegates to the existing planner without applying removal.
+  CLI entrypoint logging may create the managed root and write a log even for
+  preview. For a safe, present managed root, the presenter lists recognized
+  removable external launcher paths alongside the root and removable reserved
+  registrations; preserved launchers are labeled separately. Unsafe or absent
+  roots return before presenting launchers as removable.
+  Corrective Low findings `REVIEW-CLI-008-CORR-002` (registration wording)
+  and `CLI-CORR-001` (conditional confirmation wording), and original
+  observations `QA-001`, `CLI-008-003`, and `QA-002`, remain unresolved
+  pending disposition; they are not silently accepted.
 - `src/harpia/secret_store.py` defines the `SecretStore` protocol, implements
    protected user-owned local-file storage, defers installer publication through
    `SecretCommit`, and provides non-echoing terminal credential input. Runtime
@@ -380,10 +434,7 @@ materialization path are implemented separately from initialization.
   unavailable index otherwise proceeds locally with the preserved
   identity, and multiple same-name families or a known empty family fail
   before writes. It writes normalized schema-version-2 local
-  `.harpia/project.yml` (a valid existing v2 identity is preserved exactly,
-  while any existing file invalid under the current model — including
-  pre-graph shapes, with no schema-v1 replacement peek — or a symlinked
-  file fails closed without overwriting), materializes the
+  `.harpia/project.yml` and materializes the
   curated 21-agent contributor profile—including user-facing `architect`,
   `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
   implementation/reviewer roles, all 13
@@ -393,21 +444,46 @@ materialization path are implemented separately from initialization.
   when none), and no other agent receives a model. It then registers best-effort in the central
   coordination index, reporting `coordination`/`coordination_diagnostic`; no
   registration outcome rolls back local files. Preserved-identity conflicts
-  fail before writes only for a family mismatch (the same `instance_id`
-  indexed under a different family) and a duplicate copy presenting the
-  same `instance_id` from a different resolved root. `dev setup` is
+  fail before writes for a family mismatch (the same `instance_id`
+  indexed under a different family), a duplicate copy presenting the
+  same `instance_id` from a different resolved root, or a derivation cycle.
+  Repair also refuses an unverifiable potential indexed duplicate. `dev setup` is
   Harpia-checkout-only and is never a healing trigger for generic projects.
   It applies
   the explicit Harpia development policy through the shared `ProjectPolicy`
   and effective resolver; this policy sets `git.worktree` to `approve` while
   retaining the other fixed policy values. Exact generated targets are
-  preserved or replaced only after explicit confirmation; bounded writer
+  preserved or replaced after explicit confirmation, or preauthorized by
+  `--refresh` for the disclosed changed generated targets; bounded writer
   rollback remains only for write/materialization failures inside the
   transaction. Rerunning `dev setup` in the same checkout preserves its
   identity and retries coordination registration. It does not create
   context/task scaffolding or change normal `harpia init`. Focused
   dev-setup tests repeat the operation with models to assert reviewer-file
   byte stability and no reconfirmation.
+  Checkout-only `--check` previews classification, identity decision,
+  targets, and conditional coordination in text or JSON without checkout or
+  index writes; CLI startup may still write a managed log. `--repair` permits
+  invalid metadata only when its identity validates independently and its
+  exact integer schema version is no newer than the current version. It
+  preserves identity fields and creates a non-overwriting byte-exact
+  `project.yml.bak` before replacement; invalid identity, unorderable or newer
+  schema, unsafe paths, and graph conflicts refuse repair. It reports reliably
+  identifiable regenerated fields and possible retired orphans without
+  deleting the latter. Expected-byte checks are not atomic compare-and-swap,
+  and rollback is not durable crash recovery. If metadata changes or disappears
+  before replacement, clean rollback removes the new backup, potentially losing
+  the original snapshot; the operator rejected further concurrency protection
+  for this local scenario. The setup classifier rejects duplicate YAML keys
+  even where the runtime loader accepts them; doctor can report different
+  classifications. Unquoted YAML timestamps can fail identity validation.
+  Preview reports a backup path even when an existing backup causes a refusal
+  diagnostic. These limitations remain unresolved. The all-mode preview test
+  does not compare bytes of existing checkout and index files across the matrix;
+  this is an evidence gap, not an observed preview write.
+  Doctor reports checkout classification separately from strict project
+  loading. Successful `harpia update` prints a manual developer-setup hint;
+  it does not run setup.
 - `src/harpia/config/instance_reconciliation.py` provides a pure, read-only,
   Git-free reconciliation report: `reconcile_instances(load_result,
   presented_locals)` compares presented locals (resolved through
@@ -534,11 +610,15 @@ materialization path are implemented separately from initialization.
   pre-replacement comparison, not a serialized atomic compare-and-swap
   against uncoordinated writers. Accepted CORR-002 residuals remain (see
   Accepted residual risks): two sibling opens still lack `O_NONBLOCK` for
-  the swap-in special-file interleaving, the MCP adapter collapses engine
-  diagnostics to one generic message, repository init evidence exercises the
+  the swap-in special-file interleaving, the MCP adapter collapses ordinary
+  engine `ValueError` diagnostics to one generic message, repository init evidence exercises the
   dedicated renderers rather than `initialize_project`, a native-target
   write conflict is misreported as a config failure, and rewritten paths
-  appear in neither receipt array.
+  appear in neither receipt array. Incomplete rollback is distinct: the engine
+  raises a typed exception carrying instance-relative recovery paths, and MCP
+  returns a fixed incomplete-rollback message with JSON-escaped paths; raw
+  exception text and absolute paths are not returned. A clean rollback retains
+  the generic failure behavior. This is not durable crash recovery.
   The loader supports repository and installed roots and validates metadata,
   classifications, activation boundaries, relationships, applicability
   structure, and registered source paths. Agent role bindings, explicit
@@ -1732,7 +1812,7 @@ materialization path are implemented separately from initialization.
 
 - Skill-binding CORR-002 (`HARPIA-SKILL-BINDING-MCP-004B-CORR-002`) was
   operator-approved for promotion on 2026-12-14 with five accepted
-  residuals, none described as corrected:
+  residuals at that promotion:
   `CORR002-SPECIAL-BLOCK-001` (Low) — the bounded-writer replace open
   (`scaffolding/writer.py`) and the no-follow project-config open
   (`config/project_config.py`) lack `O_NONBLOCK`, so a special file swapped
@@ -1744,7 +1824,9 @@ materialization path are implemented separately from initialization.
   `ValueError` to the single generic `Unable to bind skills` text
   (translator-phase failures use `Invalid bind_skills arguments`), so the
   one-time refusal and other safe domain distinctions are not observable at
-  the MCP wire. `CORR002-EVIDENCE-INIT-001` (Low) — planner/adopter
+  the MCP wire. A later correction distinguishes incomplete rollback and
+  reports relative recovery paths; it does not restore those ordinary
+  `ValueError` distinctions. `CORR002-EVIDENCE-INIT-001` (Low) — planner/adopter
   regression evidence binds against files written by directly calling
   `plan_planner_materialization`/`plan_adopter_materialization`, not by
   invoking `initialize_project`/`harpia init`; renderer-byte matching is

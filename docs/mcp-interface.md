@@ -10,7 +10,7 @@ also be launched manually for debugging and communicates over `stdio`.
 |---|---|---|
 | `harpia_status` | Return installed version and service status | No |
 | `decide_stack` | Produce read-only catalog-backed technology proposals from a project description (project-independent; no directory or registration required) | No |
-| `list_stack_catalog` | List the five catalog categories with canonical id/label entries | No |
+| `list_stack_catalog` | List the four catalog categories with canonical id/label entries | No |
 | `check_stack_compatibility` | Look up one technology in the declarative catalog | No |
 | `implement_stack` | Materialize agents and skills for an explicit approved plan | Bounded project writes |
 | `sign_task` | Create the exact instance's signed current-task header; a consented overwrite archives the predecessor first | Bounded project writes |

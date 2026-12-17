@@ -160,6 +160,9 @@ cd /path/to/Harpia
 harpia update
 ```
 
+After a successful update, run `harpia dev setup` manually in the Harpia
+checkout if you need to refresh contributor resources; update does not run it.
+
 The command validates the canonical checkout and the active managed
 interpreter, builds and verifies a candidate virtual environment from a
 neutral directory, and promotes it with bounded recovery on failure. Details
@@ -183,6 +186,13 @@ From the Harpia repository itself:
 ```bash
 harpia dev setup
 ```
+
+Preview with `harpia dev setup --check` (add `--json` for JSON). Startup may
+still write a managed log. See the setup guide for explicit repair and refresh.
+
+Inspect reviewer assignments with `harpia models show`, installation and
+project state with `harpia status`, and health with `harpia doctor`. These are
+CLI commands; `harpia_status` is a separate MCP tool.
 
 This is different from `harpia init`: it prepares the Harpia checkout as a
 contributor project and installs the curated contributor profile for the

@@ -108,6 +108,24 @@ def make_updater(runner: FakeRunner | None = None) -> tuple[Updater, FakeRunner]
     return Updater(runner=actual, venv_builder=FakeVenvBuilder()), actual
 
 
+def test_successful_update_suggests_dev_setup_without_running_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from harpia.install import updater as updater_module
+
+    checkout = make_checkout(tmp_path)
+    managed = make_active_installation(tmp_path)
+    updater, _ = make_updater()
+    monkeypatch.setattr(updater_module, "build_production_updater", lambda: updater)
+
+    assert updater_module.main(checkout, managed) == 0
+
+    output = capsys.readouterr().out
+    assert "Next step: run harpia dev setup" in output
+    assert not (checkout / ".harpia").exists()
+    assert not (checkout / ".opencode").exists()
+
+
 def test_invalid_checkout_fails_before_managed_mutation(tmp_path: Path) -> None:
     managed = make_active_installation(tmp_path)
     runner = FakeRunner()
@@ -317,7 +335,9 @@ def test_source_and_managed_root_overlap_fails_before_candidate_creation(
     builder = FakeVenvBuilder()
 
     with pytest.raises(UpdateError, match="overlaps"):
-        Updater(runner=FakeRunner(), venv_builder=builder).update(checkout, managed)
+        Updater(runner=FakeRunner(), venv_builder=builder).update(
+            checkout, managed
+        )
 
     assert builder.paths == []
 
@@ -334,9 +354,7 @@ def test_source_inside_managed_root_fails_before_candidate_creation(
     builder = FakeVenvBuilder()
 
     with pytest.raises(UpdateError, match="overlaps"):
-        Updater(runner=FakeRunner(), venv_builder=builder).update(
-            checkout, managed
-        )
+        Updater(runner=FakeRunner(), venv_builder=builder).update(checkout, managed)
 
     assert builder.paths == []
 

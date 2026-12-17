@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from harpia.engine import dispatcher
+
 FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
 INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
 
@@ -594,7 +596,7 @@ async def test_mcp_resolve_reviewer_models_translates_and_closes_payload(
             resolved_root=Path("/tmp/project"),
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "resolve_reviewer_models", {"directory": "~/project"}
@@ -724,7 +726,7 @@ async def test_mcp_resolve_reviewer_models_sanitizes_failure(
 
     _write_project(tmp_path)
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("secret detail")),
     )
@@ -738,7 +740,7 @@ async def test_mcp_resolve_reviewer_models_sanitizes_failure(
 
 def test_translator_rejects_blank_directory() -> None:
     from harpia.adapters.mcp.contracts import ResolveReviewerModelsInput
-    from harpia.adapters.mcp.translator import (
+    from harpia.adapters.mcp.findings import (
         to_resolve_reviewer_models_request,
     )
 

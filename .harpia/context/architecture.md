@@ -15,6 +15,15 @@ MCP input -> MCP translator ----/                       |
 CLI presenter <---------------- result ---------------- MCP presenter
 ```
 
+The CLI uses Typer with domain command registrations composed in `app.py`;
+the MCP `server.py` registers domain modules on the shared `runtime.py`
+FastMCP instance. Their managed entrypoints remain
+`harpia.adapters.cli.app:main` and `harpia.adapters.mcp.server:main`.
+Both adapter trees have a 450-physical-line module budget enforced by layout
+tests, with no recorded exceptions. The tests also reject several syntactic
+placeholder forms outside package initializers; they do not prove every
+substantive helper has a production consumer.
+
 The initial `harpia init` onboarding/reviewer materialization, canonical
 project-agent materialization for approved stack implementation and developer
 setup, and catalog-backed decision discovery, MCP `decide_stack`, project-independent
@@ -78,6 +87,17 @@ reprioritize severity, or decide promotion — `promote_task` only
 mechanically archives caller-declared finalization.
 
 ## Implemented reviewer-model resolution flow
+
+The working tree also exposes CLI `models show`, `set`, and `clear` through
+typed requests and `engine/use_cases/model_configuration.py`. Show delegates
+project resolution to the live resolver; mutations use the global config save
+owner or bounded project writer. The presenter redacts URL-shaped values,
+including model identifiers; the global models reader uses a no-follow,
+nonblocking final-file open, unlike the shared global loader and installer
+finalization's initial reads. Global replacement validates a temporary file and
+checks expected bytes, but is not a serialized compare-and-swap. Local rollback
+reporting exposes only the recognized metadata target, not all writer recovery
+paths. See `current_state.md` and `decisions.md` for accepted limitations.
 
 ```text
 MCP resolve_reviewer_models(directory)
@@ -215,8 +235,9 @@ linearizability: the expected-byte check is a pre-replacement comparison,
 not a serialized atomic compare-and-swap against uncoordinated writers.
 Accepted residuals remain: the writer replace-open and project-config open
 lack `O_NONBLOCK` for a special file swapped in after the type check
-(`CORR002-SPECIAL-BLOCK-001`); the MCP adapter collapses engine diagnostics
-to `Unable to bind skills` (`CORR002-MCP-DIAGNOSTIC-001`); repository init
+(`CORR002-SPECIAL-BLOCK-001`); the MCP adapter collapses ordinary dispatch
+`ValueError` diagnostics to `Unable to bind skills`
+(`CORR002-MCP-DIAGNOSTIC-001`); repository init
 evidence calls the dedicated renderers directly rather than
 `initialize_project` (`CORR002-EVIDENCE-INIT-001`); a native-target write
 conflict is misreported as a project-config failure
@@ -227,7 +248,11 @@ The operator retained the sequential lifecycle and explicitly accepted
 concurrency lock/journal work and power-loss/process-kill durable recovery as
 out of scope for this correction. Ordinary bounded-writer rollback is the
 available recovery for caught write failures; no durable recovery protocol is
-claimed.
+claimed. If rollback is incomplete, the engine raises
+`BindingRollbackIncompleteError` with instance-relative recovery paths; MCP
+returns a fixed incomplete-rollback error with JSON-escaped paths, not raw
+exception text or absolute paths. Clean rollback retains generic failure
+handling.
 `fastmcp-development` is task activated and has no compatible-role restriction
 in the registry, but remains available only through explicit contextual
 selection.
@@ -782,8 +807,8 @@ these instructions; it remains card 008.
 harpia dev setup
   -> Harpia checkout and managed-core validation
   -> typed DevSetupRequest / engine dispatcher
-  -> global harness load and curated developer-profile planning
-  -> bounded local metadata/native agent and skill writes
+  -> global harness load, checkout metadata classification and profile planning
+  -> optional read-only preview or bounded backup/metadata/native writes
   -> best-effort coordination registration (no rollback)
 ```
 
@@ -795,11 +820,11 @@ root; a later checkout in another folder joins the family with
 `derived_from_instance_id` set to `newest_instance_id(family)`; an
 unavailable index proceeds locally; multiple same-name families or a known
 empty family fail before writes), and creates or normalizes
-schema-version-2 `.harpia/project.yml` (preserving a valid existing v2
-identity exactly, and failing closed without overwriting on a symlinked
-file or any existing file invalid under the current model — there is no
-schema-v1 replacement peek; preserved-identity family-mismatch and
-duplicate-copy conflicts also fail before writes). `dev setup` is
+schema-version-2 `.harpia/project.yml`. Explicit repair permits independently
+valid identity from otherwise invalid metadata with an older or equal integer
+schema version, backing up the original bytes before replacement; unsafe,
+newer or unorderable metadata and identity/graph conflicts fail closed.
+See `current_state.md` for preview, recovery and accepted limitations. `dev setup` is
 checkout-only and never a generic healing trigger. It materializes the
 21-agent contributor profile—including user-facing `architect`,
 `feasibility-tester`, `solution-explorer`, and `screen-explorer`, all 13
@@ -809,7 +834,8 @@ OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a 
 central coordination index. The profile uses one explicit fixed Harpia
 development `ProjectPolicy`, including `git.worktree: approve`, through the
 shared effective resolver; it does not ask for policy choices. Existing exact
-generated targets are preserved unless explicitly confirmed for replacement;
+generated targets are preserved unless explicitly confirmed for replacement or
+preauthorized as changed targets by `--refresh`;
 no coordination registration outcome rolls back generated project files (the
 bounded writer still rolls back its own transaction on write/materialization
 failure). It does not create context/task scaffolding or expose an MCP

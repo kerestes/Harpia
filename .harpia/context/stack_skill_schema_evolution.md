@@ -174,10 +174,11 @@ Skills live outside the stack graph, in their own layer:
   combined bounded transaction, the receipt no longer reports the rewritten
   `project.yml` as preserved, the engine reports the one-time-binding rule,
   and composition evidence asserts observable phase-group ordering.
-  Five residuals remain accepted, not corrected (see `decisions.md`):
+  Five residuals were accepted at CORR-002 promotion (see `decisions.md`):
   `CORR002-SPECIAL-BLOCK-001` (writer/config opens lack `O_NONBLOCK` for a
   swapped-in special file), `CORR002-MCP-DIAGNOSTIC-001` (MCP adapter
-  collapses engine diagnostics to `Unable to bind skills`),
+  collapses ordinary dispatch `ValueError` diagnostics to `Unable to bind
+  skills`; incomplete rollback now has a distinct sanitized recovery error),
   `CORR002-EVIDENCE-INIT-001` (evidence calls the dedicated renderers
   directly, not `initialize_project`), `CORR002-DIAGNOSTIC-PATH-001`
   (native conflicts misreported as config failures), and

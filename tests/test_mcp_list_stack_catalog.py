@@ -10,6 +10,7 @@ from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
 from harpia.catalog.loader import load_catalog
+from harpia.engine import dispatcher
 from harpia.engine.requests import ListStackCatalogRequest
 from harpia.engine.use_cases.list_stack_catalog import (
     CatalogEntry,
@@ -39,7 +40,7 @@ async def test_list_stack_catalog_is_argument_free_and_json_safe(
             }
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool("list_stack_catalog", {})
 

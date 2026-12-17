@@ -9,6 +9,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 
 FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
 INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
@@ -215,7 +216,7 @@ async def test_mcp_promote_task_sanitizes_dispatch_failure(
     def fail(_: object) -> object:
         raise RuntimeError("secret-token-value")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(
             Exception, match="Task promotion is temporarily unavailable"

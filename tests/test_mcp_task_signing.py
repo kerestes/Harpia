@@ -11,6 +11,7 @@ from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
 import harpia.engine.use_cases.sign_task as sign_use_case
+from harpia.engine import dispatcher
 
 FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
 INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
@@ -125,7 +126,7 @@ async def test_sign_task_sanitizes_invalid_input_and_dispatch_failure(
     def fail(_: object) -> object:
         raise RuntimeError("secret")
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(
             Exception, match="Task signing is temporarily unavailable"

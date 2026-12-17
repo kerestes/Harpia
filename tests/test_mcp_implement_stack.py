@@ -9,6 +9,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 
 
 @pytest.mark.asyncio
@@ -31,7 +32,7 @@ async def test_implement_stack_translates_and_returns_structured_result(
             coordination_diagnostic=None,
         )
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", dispatch)
+    monkeypatch.setattr(dispatcher, "dispatch", dispatch)
     async with Client(server.mcp) as client:
         result = await client.call_tool(
             "implement_stack",
@@ -73,7 +74,7 @@ async def test_implement_stack_rejects_bad_explicit_ids_and_sanitizes_errors(
                 },
             )
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda _: (_ for _ in ()).throw(RuntimeError("secret")),
     )
@@ -276,7 +277,7 @@ async def test_implement_stack_invalid_rendering_mode_rejected_pre_dispatch(
 ) -> None:
     seen: list[object] = []
     monkeypatch.setattr(
-        server.dispatcher, "dispatch", lambda request: seen.append(request)
+        dispatcher, "dispatch", lambda request: seen.append(request)
     )
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
@@ -296,7 +297,7 @@ async def test_implement_stack_invalid_rendering_mode_rejected_pre_dispatch(
 
 def test_implement_stack_translator_rejects_invalid_technology_directly() -> None:
     from harpia.adapters.mcp.contracts import ImplementStackInput
-    from harpia.adapters.mcp.translator import to_implement_stack_request
+    from harpia.adapters.mcp.implement_stack import to_implement_stack_request
 
     with pytest.raises(ValueError):
         to_implement_stack_request(
@@ -403,7 +404,7 @@ async def test_mcp_does_not_expose_unsafe_dependency_ids(
     def fail(_: object) -> None:
         raise StackDependencyError("framework", "spring-boot", ("secret/path",))
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
             await client.call_tool(
@@ -425,7 +426,7 @@ async def test_mcp_rejects_malformed_typed_dependency_diagnostics(
     def fail(_: object) -> None:
         raise StackDependencyError("framework", "spring-boot", (alternative,))
 
-    monkeypatch.setattr(server.dispatcher, "dispatch", fail)
+    monkeypatch.setattr(dispatcher, "dispatch", fail)
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
             await client.call_tool(

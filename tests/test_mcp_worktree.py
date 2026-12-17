@@ -9,6 +9,7 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 import harpia.adapters.mcp.server as server
+from harpia.engine import dispatcher
 from harpia.engine.use_cases.create_worktree import WorktreeError, WorktreeResult
 
 
@@ -18,7 +19,7 @@ async def test_mcp_requires_explicit_target_and_dispatches_shared_request(
 ) -> None:
     seen: list[object] = []
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda request: (
             seen.append(request)
@@ -74,7 +75,7 @@ async def test_mcp_reports_surviving_worktree_recovery_information(
 ) -> None:
     target = "/tmp/surviving-target"
     monkeypatch.setattr(
-        server.dispatcher,
+        dispatcher,
         "dispatch",
         lambda _: (_ for _ in ()).throw(
             WorktreeError(

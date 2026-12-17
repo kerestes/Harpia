@@ -1,4 +1,7 @@
 import importlib
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -33,6 +36,277 @@ def test_version_command_prints_package_version() -> None:
     assert result.stdout.strip() == __version__
 
 
+def test_version_alias_and_uninstall_preview_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    root = tmp_path / "config" / "harpia"
+    root.mkdir(parents=True)
+    sentinel = root / "sentinel"
+    sentinel.write_text("keep")
+    runner = CliRunner()
+    version = runner.invoke(app, ["version"])
+    flag = runner.invoke(app, ["--version"])
+    assert version.exit_code == flag.exit_code == 0
+    assert version.stdout == flag.stdout
+    preview = runner.invoke(app, ["uninstall", "--dry-run"])
+    assert preview.exit_code == 0
+    assert sentinel.read_text() == "keep"
+    assert runner.invoke(app, ["uninstall", "--dry-run", "--apply"]).exit_code == 2
+    assert runner.invoke(app, ["uninstall"]).exit_code == 2
+
+
+def test_uninstall_modes_forward_without_applying_both(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        "harpia.install.uninstaller.main",
+        lambda args: calls.append(args) or 0,
+    )
+    runner = CliRunner()
+    assert runner.invoke(app, ["uninstall", "--dry-run"]).exit_code == 0
+    assert runner.invoke(app, ["uninstall", "--apply"]).exit_code == 0
+    assert runner.invoke(app, ["uninstall", "--apply", "--dry-run"]).exit_code == 2
+    assert calls == [["--dry-run"], ["--apply"]]
+
+
+def test_uninstall_help_describes_removed_config_and_preserved_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key, name in (
+        ("HOME", "home"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_CACHE_HOME", "cache"),
+        ("XDG_STATE_HOME", "state"),
+    ):
+        monkeypatch.setenv(key, str(tmp_path / name))
+    result = CliRunner().invoke(app, ["uninstall", "--help"], color=False)
+    text = " ".join(result.stdout.split())
+    assert result.exit_code == 0
+    assert "including Harpia's global config.yml" in text
+    assert "removed" in text
+    assert "global reviewer and decider model settings are removed" in text
+    assert "external model artifacts" in text
+
+
+def test_entrypoint_preview_lists_recognized_launchers(tmp_path: Path) -> None:
+    from harpia.install.paths import launcher_content
+
+    home = tmp_path / "home"
+    config = tmp_path / "config"
+    root = config / "harpia"
+    root.mkdir(parents=True)
+    interpreter = root / ".venv" / "bin" / "python"
+    launchers = {
+        home / ".local/bin/harpia": launcher_content(
+            interpreter, "harpia.adapters.cli.app", "harpia"
+        ),
+        home / ".local/bin/harpia-mcp": launcher_content(
+            interpreter, "harpia.adapters.mcp.server", "harpia-mcp"
+        ),
+    }
+    registration = home / ".config" / "opencode" / "opencode.json"
+    registration.parent.mkdir(parents=True)
+    registration_bytes = (
+        b'{"mcp":{"servers":{"harpia":{"type":"local","command":["harpia-mcp"]},'
+        b'"other":{"type":"local","command":["other"]}}}}'
+    )
+    registration.write_bytes(registration_bytes)
+    sentinel = root / "config.yml"
+    sentinel.write_bytes(b"synthetic config")
+    for path, content in launchers.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    env = os.environ.copy()
+    env.update(
+        HOME=str(home),
+        XDG_CONFIG_HOME=str(config),
+        XDG_DATA_HOME=str(tmp_path / "data"),
+        XDG_CACHE_HOME=str(tmp_path / "cache"),
+        XDG_STATE_HOME=str(tmp_path / "state"),
+    )
+    for _ in range(2):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from harpia.adapters.cli.app import main; main()",
+                "uninstall", "--dry-run",
+            ],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert f"Would remove: {root}" in result.stdout
+        assert f"Would remove: {registration}" in result.stdout
+        for path, content in launchers.items():
+            assert f"Would remove: {path}\n" in result.stdout
+            assert path.read_bytes() == content
+        assert registration.read_bytes() == registration_bytes
+        assert sentinel.read_bytes() == b"synthetic config"
+
+
+def test_help_documents_complete_lifecycle() -> None:
+    runner = CliRunner()
+    commands = [
+        [], ["init"], ["models"], ["models", "show"], ["models", "set"],
+        ["models", "clear"], ["status"], ["doctor"], ["reconcile"],
+        ["worktree"], ["dev"], ["dev", "setup"], ["update"], ["uninstall"],
+        ["version"],
+    ]
+    for command in commands:
+        result = runner.invoke(app, [*command, "--help"], color=False)
+        assert result.exit_code == 0, command
+        assert "Example" in result.stdout, command
+        assert "Exit" in result.stdout, command
+    root = runner.invoke(app, ["--help"], color=False).stdout
+    positions = [root.index(name) for name in (
+        "init", "models", "status", "doctor", "reconcile", "worktree",
+        "dev", "update", "uninstall",
+    )]
+    assert positions == sorted(positions)
+    for args, options in (
+        (["uninstall"], ("--apply", "--dry-run")),
+        (["dev", "setup"], ("--check", "--json", "--repair", "--refresh")),
+        (["status"], ("--directory", "--json")),
+        (["doctor"], ("--directory", "--json")),
+        (["models", "show"], ("--global", "--local", "--json")),
+        (["models", "set"], ("--global", "--local", "--dry-run")),
+        (["models", "clear"], ("--global", "--local", "--dry-run")),
+    ):
+        output = runner.invoke(app, [*args, "--help"], color=False).stdout
+        assert all(option in output for option in options), args
+
+
+def test_entrypoint_preview_preserves_artifacts_but_logs(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    config = tmp_path / "config"
+    data = tmp_path / "data"
+    home.mkdir()
+    root = config / "harpia"
+    root.mkdir(parents=True)
+    sentinel = root / "sentinel"
+    sentinel.write_bytes(b"managed")
+    launcher = home / ".local" / "bin" / "harpia"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_bytes(b"unrelated launcher")
+    registration = config / "opencode" / "opencode.json"
+    registration.parent.mkdir(parents=True)
+    registration.write_bytes(b'{"mcp": {"other": {}}}')
+    env = os.environ.copy()
+    env.update(
+        HOME=str(home), XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(data),
+        XDG_CACHE_HOME=str(tmp_path / "cache"), XDG_STATE_HOME=str(tmp_path / "state"),
+    )
+    result = subprocess.run(
+        [
+            sys.executable, "-c", "from harpia.adapters.cli.app import main; main()",
+            "uninstall", "--dry-run",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert sentinel.read_bytes() == b"managed"
+    assert launcher.read_bytes() == b"unrelated launcher"
+    assert registration.read_bytes() == b'{"mcp": {"other": {}}}'
+    log = root / "runtime" / "logs" / "harpia.log"
+    assert "command=uninstall" in log.read_text()
+
+
+def test_entrypoint_preview_can_create_managed_log_root(tmp_path: Path) -> None:
+    env = os.environ.copy()
+    env.update(
+        HOME=str(tmp_path / "home"),
+        XDG_CONFIG_HOME=str(tmp_path / "config"),
+        XDG_DATA_HOME=str(tmp_path / "data"),
+        XDG_CACHE_HOME=str(tmp_path / "cache"),
+        XDG_STATE_HOME=str(tmp_path / "state"),
+    )
+    result = subprocess.run(
+        [
+            sys.executable, "-c", "from harpia.adapters.cli.app import main; main()",
+            "uninstall", "--dry-run",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    log = tmp_path / "config" / "harpia" / "runtime" / "logs" / "harpia.log"
+    assert "command=uninstall" in log.read_text()
+
+
+def test_help_inventory_preserved() -> None:
+    runner = CliRunner()
+
+    for args in (
+        ["--help"],
+        ["dev", "--help"],
+        ["dev", "setup", "--help"],
+        ["init", "--help"],
+        ["update", "--help"],
+        ["uninstall", "--help"],
+        ["worktree", "--help"],
+        ["reconcile", "--help"],
+        ["models", "--help"],
+        ["models", "show", "--help"],
+        ["models", "set", "--help"],
+        ["models", "clear", "--help"],
+    ):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, args
+
+    version_result = runner.invoke(app, ["--version"])
+    assert version_result.exit_code == 0
+    assert version_result.stdout.strip() == __version__
+
+    for args in (
+        [],
+        ["uninstall"],
+        ["worktree"],
+        ["no-such-command"],
+    ):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 2, args
+
+    root_help = runner.invoke(app, ["--help"]).stdout
+    for name in (
+        "--version",
+        "dev",
+        "init",
+        "update",
+        "uninstall",
+        "worktree",
+        "reconcile",
+        "models",
+    ):
+        assert name in root_help
+
+    uninstall_help = runner.invoke(app, ["uninstall", "--help"]).stdout
+    assert "--apply" in uninstall_help
+
+    worktree_help = runner.invoke(app, ["worktree", "--help"]).stdout
+    for name in ("--branch", "--mode", "--source", "--path", "--prepare"):
+        assert name in worktree_help
+
+    reconcile_help = runner.invoke(app, ["reconcile", "--help"]).stdout
+    assert "--check" in reconcile_help
+    assert "directory" in reconcile_help
+
+
 GLOBAL_CONFIG = """
 schema_version: 1
 decider:
@@ -62,7 +336,9 @@ def test_init_cli_presents_complete_policy_and_rejects_before_writes(
     global_config = tmp_path / "global.yml"
     global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
 
-    cli_module = importlib.import_module("harpia.adapters.cli.app")
+    cli_module = importlib.import_module(
+        "harpia.adapters.cli.commands.project_lifecycle.init"
+    )
     initialization_module = importlib.import_module(
         "harpia.engine.use_cases.initialize_project"
     )
@@ -140,7 +416,9 @@ def test_cli_start_logs_command_and_process_without_arguments(tmp_path, monkeypa
 def test_permission_choices_retry_invalid_input_and_map_shortcuts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.app import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     answers = iter(("x", "A", "B", "c", "A", "Deny"))
     prompts: list[str] = []
@@ -150,8 +428,14 @@ def test_permission_choices_retry_invalid_input_and_map_shortcuts(
         prompts.append(text)
         return next(answers)
 
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.prompt", prompt)
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        prompt,
+    )
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        messages.append,
+    )
 
     interaction = TerminalInitInteraction()
     git = interaction.choose_git_policy()
@@ -178,11 +462,19 @@ def test_permission_choices_retry_invalid_input_and_map_shortcuts(
 def test_fixed_permission_choices_show_only_available_value(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.app import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.prompt", lambda *a, **k: "allow")
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        lambda *a, **k: "allow",
+    )
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        messages.append,
+    )
 
     interaction = TerminalInitInteraction()
     interaction.choose_filesystem_outside_read_policy()
@@ -194,10 +486,18 @@ def test_fixed_permission_choices_show_only_available_value(
 def test_permission_empty_answers_preserve_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.app import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.prompt", lambda *a, **k: "")
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        lambda *a, **k: "",
+    )
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        lambda *a, **k: None,
+    )
 
     interaction = TerminalInitInteraction()
     assert interaction.choose_filesystem_outside_read_policy() == "approve"
@@ -247,7 +547,9 @@ def test_update_failure_is_presented_on_stderr(
 def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from harpia.adapters.cli.app import TerminalInitInteraction
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
 
     confirmations: list[tuple[str, bool]] = []
     messages: list[str] = []
@@ -258,8 +560,14 @@ def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
         assert any("derived instance" in message for message in messages)
         return False
 
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.confirm", confirm)
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.confirm",
+        confirm,
+    )
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.echo",
+        messages.append,
+    )
 
     interaction = TerminalInitInteraction()
     answer = interaction.confirm_derived_instance("demo", "/tmp/parent", 3)
@@ -303,7 +611,9 @@ def test_init_cli_success_output_reflects_unavailable_coordination(
     global_config = tmp_path / "global.yml"
     global_config.write_text(GLOBAL_CONFIG, encoding="utf-8")
 
-    cli_module = importlib.import_module("harpia.adapters.cli.app")
+    cli_module = importlib.import_module(
+        "harpia.adapters.cli.commands.project_lifecycle.init"
+    )
     initialization_module = importlib.import_module(
         "harpia.engine.use_cases.initialize_project"
     )
@@ -371,10 +681,15 @@ def test_coordination_state_output_is_plain_language_with_next_step(
     phrase: str,
     next_step_fragment: str,
 ) -> None:
-    from harpia.adapters.cli.app import _echo_coordination_state
+    from harpia.adapters.cli.shared.coordination_presenter import (
+        _echo_coordination_state,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.shared.coordination_presenter.typer.echo",
+        messages.append,
+    )
     coordination = "unavailable" if diagnostic in (
         "index_corrupt",
         "unsupported_schema_version",
@@ -414,10 +729,15 @@ def test_coordination_healing_is_surfaced_when_registered(
     previous_parent: str | None,
     new_parent: str | None,
 ) -> None:
-    from harpia.adapters.cli.app import _echo_coordination_state
+    from harpia.adapters.cli.shared.coordination_presenter import (
+        _echo_coordination_state,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.shared.coordination_presenter.typer.echo",
+        messages.append,
+    )
 
     _echo_coordination_state(
         "registered message",
@@ -464,10 +784,15 @@ def test_coordination_retry_promise_is_dev_setup_only(
     coordination: str,
     diagnostic: str,
 ) -> None:
-    from harpia.adapters.cli.app import _echo_coordination_state
+    from harpia.adapters.cli.shared.coordination_presenter import (
+        _echo_coordination_state,
+    )
 
     messages: list[str] = []
-    monkeypatch.setattr("harpia.adapters.cli.app.typer.echo", messages.append)
+    monkeypatch.setattr(
+        "harpia.adapters.cli.shared.coordination_presenter.typer.echo",
+        messages.append,
+    )
 
     _echo_coordination_state(
         "registered message", coordination, diagnostic, retry_on_rerun=True

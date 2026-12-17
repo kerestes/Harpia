@@ -247,7 +247,7 @@ def test_probability_metrics_use_top_two_distribution_values(tmp_path: Path) -> 
 
 def test_reference_aliases_are_merged_and_optional_fields_stay_flexible() -> None:
     from harpia.adapters.mcp.contracts import ReviewFindingsInput
-    from harpia.adapters.mcp.translator import to_review_findings_request
+    from harpia.adapters.mcp.findings_translator import to_review_findings_request
 
     request = to_review_findings_request(
         ReviewFindingsInput(
@@ -463,7 +463,7 @@ def test_missing_ids_and_malformed_items_keep_positions_and_isolate_later_findin
     tmp_path: Path,
 ) -> None:
     from harpia.adapters.mcp.contracts import ReviewFindingsInput
-    from harpia.adapters.mcp.translator import to_review_findings_request
+    from harpia.adapters.mcp.findings_translator import to_review_findings_request
 
     task_path = tmp_path / ".harpia/tasks/current.md"
     task_path.parent.mkdir(parents=True)
