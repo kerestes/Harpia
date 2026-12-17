@@ -115,7 +115,11 @@ cd /path/to/Harpia
 harpia update
 ```
 
-La commande vérifie que vous êtes bien dans le clone canonique de Harpia et que l'interpréteur géré actif est sain, construit et teste un environnement virtuel candidat dans un répertoire neutre, puis seulement le promeut — toujours avec reprise en cas d'échec. Les détails sont dans [Installation, mise à jour et suppression](docs/installation.fr.md).
+Après une mise à jour réussie, lancez manuellement `harpia dev setup` dans le
+checkout Harpia si vous devez actualiser les ressources de contribution ;
+update ne lance pas cette étape.
+
+La commande vérifie le clone canonique et l'interpréteur géré, construit et teste un environnement virtuel candidat dans un répertoire neutre, puis le promeut en tentant une reprise en cas d'échec. Les détails sont dans [Installation, mise à jour et suppression](docs/installation.fr.md).
 
 ### Créer un nouveau projet
 
@@ -124,7 +128,7 @@ cd /path/to/your/project
 harpia init
 ```
 
-L'initialisation recueille les informations du projet, les déclarations de modèles et vos préférences de politique du dépôt. Rien n'est écrit sans votre confirmation de la politique. Voir [Configuration de projet](docs/project-setup.fr.md).
+L'initialisation recueille les informations du projet, les déclarations de modèles et vos préférences de politique du dépôt. Les données de projet et de coordination ne sont pas écrites sans confirmation de la politique ; le démarrage de la CLI peut écrire un journal géré. Voir [Configuration de projet](docs/project-setup.fr.md).
 
 ### Préparer votre copie pour contribuer à Harpia
 
@@ -133,6 +137,15 @@ Depuis le dépôt Harpia lui-même :
 ```bash
 harpia dev setup
 ```
+
+Prévisualisez avec `harpia dev setup --check` (ajoutez `--json` pour du JSON).
+Le démarrage de la CLI peut néanmoins écrire un journal géré. Le guide de
+configuration décrit la réparation et l'actualisation explicites.
+
+Consultez les affectations des réviseurs avec `harpia models show`, l'état de
+l'installation et du projet avec `harpia status`, et leur santé avec
+`harpia doctor`. Ce sont des commandes CLI ; `harpia_status` est un outil MCP
+distinct.
 
 Ne confondez pas avec `harpia init` : cette commande prépare le clone Harpia comme projet de contributeur et y installe le profil d'agents curaté pour le harness que vous avez configuré. Détails dans [Configuration de projet](docs/project-setup.fr.md) et dans le [guide de contribution](CONTRIBUTING.fr.md).
 

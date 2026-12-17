@@ -15,6 +15,15 @@ MCP input -> MCP translator ----/                       |
 CLI presenter <---------------- result ---------------- MCP presenter
 ```
 
+The CLI uses Typer with domain command registrations composed in `app.py`;
+the MCP `server.py` registers domain modules on the shared `runtime.py`
+FastMCP instance. Their managed entrypoints remain
+`harpia.adapters.cli.app:main` and `harpia.adapters.mcp.server:main`.
+Both adapter trees have a 450-physical-line module budget enforced by layout
+tests, with no recorded exceptions. The tests also reject several syntactic
+placeholder forms outside package initializers; they do not prove every
+substantive helper has a production consumer.
+
 The initial `harpia init` onboarding/reviewer materialization, canonical
 project-agent materialization for approved stack implementation and developer
 setup, and catalog-backed decision discovery, MCP `decide_stack`, project-independent

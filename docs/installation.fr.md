@@ -10,11 +10,11 @@ commandes rapides, revenez au [README](../README.fr.md).
 ```text
 install.sh
   -> validation des prérequis
-  -> onboarding du fournisseur (Ollaya, Jev ou aucun décodeur)
   -> environnement virtuel de staging
   -> copie propre des sources
   -> build et installation de la wheel
   -> test rapide d'import dans le runtime géré
+  -> onboarding du fournisseur (Ollaya, Jev ou aucun décodeur)
   -> continuation gérée
   -> finalisation de la configuration et des lanceurs
   -> enregistrement du MCP dans le harness
@@ -51,11 +51,17 @@ La commande exige que vous soyez dans le clone canonique de Harpia (avec ses
 métadonnées et marqueurs) et valide l'interpréteur géré actif. Elle construit
 ensuite un candidat dans un répertoire neutre, lance les vérifications de
 dépendances et d'import sans hériter de `PYTHONPATH`/`PYTHONHOME`, et ne le
-promeut que si tout passe — avec nettoyage et restauration en cas
-d'interruption ou d'échec, toujours signalés séparément. Configuration,
-lanceurs, projets, fichiers de harness et schémas MCP ne sont pas touchés.
+promeut que si tout passe — avec tentative de nettoyage et de restauration en
+cas d'interruption ou d'échec, dont les problèmes sont signalés séparément.
+Configuration, lanceurs, projets et fichiers de harness ne sont pas modifiés ;
+le runtime actualisé peut servir ses propres schémas MCP.
 Les modifications concurrentes pendant la mise à jour sortent de la garantie
 de cette phase initiale sous Linux.
+Après une mise à jour réussie, lancez manuellement `harpia dev setup` dans le
+checkout si vous devez actualiser les ressources de contribution ; update ne
+le lance pas. Prévisualisez avec `harpia dev setup --check` ; consultez
+[Configuration de projet](project-setup.fr.md) pour les limites de réparation et
+d'actualisation.
 
 ## Supprimer
 
@@ -71,8 +77,13 @@ Pour supprimer réellement :
 ./uninstall.sh --apply
 ```
 
-Via la CLI, l'équivalent est `harpia uninstall --apply`.
+Via la CLI, utilisez `harpia uninstall --dry-run` pour prévisualiser ou
+`harpia uninstall --apply` pour appliquer ; choisissez exactement un mode.
+La prévisualisation ne supprime pas d'artefacts, mais le démarrage de la CLI
+peut créer la racine gérée et écrire un journal.
 
-La désinstallation demande une confirmation explicite et reste chirurgicale :
-elle préserve les configurations de harness sans rapport, vos projets, vos
-modèles et les ressources Ollaya.
+La désinstallation demande une confirmation explicite et supprime la
+configuration globale gérée, notamment les paramètres globaux des modèles des
+réviseurs et du decider. Elle préserve les configurations de harness sans
+rapport, les projets, les credentials, les artefacts externes de modèles et
+les ressources Ollaya.

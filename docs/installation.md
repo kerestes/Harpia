@@ -10,11 +10,11 @@ commands, see the [README](../README.md).
 ```text
 install.sh
   -> prerequisite validation
-  -> provider onboarding (Ollaya, Jev, or no decider)
   -> staging virtual environment
   -> clean source copy
   -> wheel build and installation
   -> managed import smoke test
+  -> provider onboarding (Ollaya, Jev, or no decider)
   -> managed continuation
   -> configuration and launcher finalization
   -> harness MCP registration
@@ -51,8 +51,13 @@ without inherited Python import path overrides. It promotes the candidate at
 the stable managed `.venv` path and attempts cleanup and restoration if
 promotion or final verification is interrupted or fails. Restoration failures
 and cleanup warnings are reported separately. Configuration, launchers,
-project data, harness files, and MCP schemas are not changed; concurrent
+project data, and harness files are not changed by update; the updated runtime
+can serve its own MCP tool schemas. Concurrent
 update/launcher activity is outside this local Linux MVP guarantee.
+After a successful update, run `harpia dev setup` manually in the checkout if
+you need to refresh contributor resources; update does not run it. Preview with
+`harpia dev setup --check` first; see [Project setup](project-setup.md) for
+repair and refresh limitations.
 
 ## Removal
 
@@ -71,8 +76,12 @@ Apply managed removal:
 The CLI also provides:
 
 ```bash
+harpia uninstall --dry-run
 harpia uninstall --apply
 ```
 
-Uninstallation requires explicit confirmation and preserves unrelated
-harness settings, projects, models, and Ollaya resources.
+Choose exactly one mode. CLI preview does not remove artifacts, but CLI startup
+may create the managed root and write a log. Apply requires confirmation.
+Removal deletes the managed global configuration, including global reviewer
+and decider model settings; projects, credentials, external model artifacts,
+Ollaya resources, and unrelated harness settings are preserved.

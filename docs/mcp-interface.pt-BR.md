@@ -24,6 +24,8 @@ na mão; o `harpia-mcp` roda manualmente apenas para depuração.
 | `create_worktree` | Cria um worktree Git genérico, com preparação Harpia opcional | Efeitos no Git; escritas limitadas quando preparado |
 | `search_skills` | Busca em descrições de skills contextuais e retorna metadados | Não |
 | `load_skill` | Carrega metadados e o corpo completo de uma skill contextual | Não |
+| `list_skills` | Lista metadados de skills sem corpos, independentemente do projeto | Não |
+| `bind_skills` | Vincula skills explícitas à instância local e as materializa | Escritas limitadas no projeto |
 
 As fronteiras que mais importam:
 
@@ -55,6 +57,12 @@ As fronteiras que mais importam:
   divulgadas, não escondidas.
 - **Skills não são permissão.** Buscar e carregar uma skill é uma operação de
   consulta a recursos — não concede direito de execução de coisa alguma.
+- `list_skills` descobre metadados sem corpos; `bind_skills` vincula IDs
+  explícitos não identitários a um agente após confirmação, preservando a
+  composição da stack. Uma repetição idêntica é permitida, mas uma configuração
+  divergente ou um `implement_stack` posterior é recusado. Após o vínculo,
+  reinicie o harness e selecione `architect`; arquivos gerados modificados ou
+  inseguros são recusados.
 
 ## Findings: o que são e o que a revisão de revisões faz com eles
 
@@ -82,10 +90,8 @@ As quatro ferramentas de stack trabalham sobre os mesmos IDs canônicos do
 catálogo validado — e foram desenhadas para não se confundirem:
 
 - `list_stack_catalog` apenas descobre: sem argumentos, lista somente
-  `language`, `framework`, `database` e `auxiliary_store` como pares
-  `id`/`label`. Inclui os sentinelas `no-framework` e `no-auxiliary-store`;
-  o sentinela de modelo de dados `no-primary-database` fica de fora, de
-  propósito.
+  `language`, `framework`, `storage` e `frontend_technology` como pares
+  `id`/`label`. Eixos opcionais são representados por ausência, sem sentinelas.
 - `check_stack_compatibility` confere **uma** tecnologia, numa **única**
   categoria. Aceita IDs canônicos e aliases conhecidos e responde nomes não
   suportados com a lista determinística `available_ids`. Versões e
@@ -95,7 +101,11 @@ catálogo validado — e foram desenhadas para não se confundirem:
   instância, sem registro. Não aprova stack e não escreve arquivo.
 - `implement_stack` aplica: consome IDs canônicos explícitos e aprovados para
   materializar agentes e skills pelo writer limitado. Não gera código de
-  aplicação nem aprova compatibilidade.
+  aplicação nem aprova compatibilidade. Recebe `directory` absoluto,
+  `technology_ids` não vazio e `component_agent_ids` explícito, ambos
+  confirmados pelo usuário. Dependências de linguagem declaradas são validadas,
+  não escolhidas automaticamente; skills selecionadas sem destinatário
+  elegível fazem a operação falhar antes das escritas.
 
 Em resumo: descoberta, decisão e aplicação são três fronteiras separadas. Um
 ID do catálogo pode viajar de uma ferramenta à outra — mas nenhuma delas chama

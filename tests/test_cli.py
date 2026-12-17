@@ -174,6 +174,7 @@ def test_help_documents_complete_lifecycle() -> None:
     assert positions == sorted(positions)
     for args, options in (
         (["uninstall"], ("--apply", "--dry-run")),
+        (["dev", "setup"], ("--check", "--json", "--repair", "--refresh")),
         (["status"], ("--directory", "--json")),
         (["doctor"], ("--directory", "--json")),
         (["models", "show"], ("--global", "--local", "--json")),

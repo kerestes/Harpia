@@ -1,3 +1,4 @@
+import ast
 from pathlib import Path
 
 # Recorded exceptions to the 450-line adapter budget are maintained in
@@ -28,3 +29,26 @@ def test_cli_modules_within_line_budget() -> None:
             failures.append(f"{relative}: {lines} lines > {limit}")
 
     assert not failures, "\n".join(failures)
+
+
+def test_cli_has_no_placeholder_modules() -> None:
+    for path in CLI_ROOT.rglob("*.py"):
+        if path.name == "__init__.py":
+            continue
+        statements = ast.parse(path.read_text(encoding="utf-8")).body
+        substantive = [
+            node
+            for node in statements
+            if not isinstance(node, (ast.Import, ast.ImportFrom, ast.Pass))
+            and not (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, (str, type(Ellipsis)))
+            )
+        ]
+        assert substantive, f"Placeholder module: {path.relative_to(CLI_ROOT)}"
+
+
+def test_interim_cli_modules_are_absent() -> None:
+    for name in ("interactions.py", "presenters.py"):
+        assert not (CLI_ROOT / name).exists(), name

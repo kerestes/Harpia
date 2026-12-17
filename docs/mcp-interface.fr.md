@@ -24,6 +24,8 @@ lancer à la main ; `harpia-mcp` ne se lance manuellement que pour déboguer.
 | `create_worktree` | Crée un worktree Git générique, avec préparation Harpia optionnelle | Effets Git ; écritures bornées si préparé |
 | `search_skills` | Cherche dans les descriptions de skills contextuelles et retourne les métadonnées | Non |
 | `load_skill` | Charge les métadonnées et le corps complet d'une skill contextuelle | Non |
+| `list_skills` | Liste les métadonnées des skills sans leurs corps, indépendamment du projet | Non |
+| `bind_skills` | Lie des skills explicites à l'instance locale et les matérialise | Écritures bornées dans le projet |
 
 Les frontières qui comptent le plus :
 
@@ -59,6 +61,12 @@ Les frontières qui comptent le plus :
 - **Les skills ne sont pas des permissions.** Chercher et charger une skill est
   une opération de consultation de ressources — cela n'accorde aucun droit
   d'exécution.
+- `list_skills` découvre les métadonnées sans les corps ; `bind_skills` lie des
+  identifiants explicites non identitaires à un agent après confirmation, en
+  préservant la composition de la stack. Une répétition identique est admise,
+  mais une reconfiguration divergente ou un `implement_stack` ultérieur est
+  refusé. Après liaison, redémarrez le harness et sélectionnez `architect` ;
+  les cibles générées modifiées ou dangereuses sont refusées.
 
 ## Findings : ce que c'est et ce que la révision des révisions en fait
 
@@ -89,10 +97,9 @@ Les quatre outils de stack travaillent sur les mêmes identifiants canoniques du
 catalogue validé — et ont été dessinés pour ne pas se confondre :
 
 - `list_stack_catalog` ne fait que découvrir : sans argument, il ne liste que
-  `language`, `framework`, `database` et `auxiliary_store` sous forme de paires
-  `id`/`label`. Il inclut les sentinelles `no-framework` et
-  `no-auxiliary-store` ; la sentinelle de modèle de données
-  `no-primary-database` reste dehors, à dessein.
+  `language`, `framework`, `storage` et `frontend_technology` sous forme de
+  paires `id`/`label`. Les axes optionnels sont représentés par leur absence,
+  sans sentinelles.
 - `check_stack_compatibility` vérifie **une** technologie, dans **une seule**
   catégorie. Il accepte les identifiants canoniques et les alias connus et
   répond aux noms non pris en charge avec la liste déterministe
@@ -104,7 +111,11 @@ catalogue validé — et ont été dessinés pour ne pas se confondre :
 - `implement_stack` applique : il consomme des identifiants canoniques
   explicites et approuvés pour matérialiser agents et skills via le writer
   borné. Il ne génère pas de code d'application et n'approuve pas la
-  compatibilité.
+  compatibilité. Il reçoit un `directory` absolu, un `technology_ids` non vide
+  et un `component_agent_ids` explicite, tous deux confirmés par l'utilisateur.
+  Les dépendances déclarées de langage sont vérifiées, pas choisies
+  automatiquement ; une skill sélectionnée sans destinataire éligible fait
+  échouer l'opération avant les écritures.
 
 En résumé : découverte, décision et application sont trois frontières distinctes.
 Un identifiant du catalogue peut voyager d'un outil à l'autre — mais aucun

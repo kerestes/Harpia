@@ -115,7 +115,11 @@ cd /path/to/Harpia
 harpia update
 ```
 
-O comando confere se você está no checkout canônico do Harpia e se o interpretador gerenciado ativo está são, monta e testa um ambiente virtual candidato num diretório neutro e só então o promove — sempre com recuperação em caso de falha. Os detalhes estão em [Instalação, atualização e remoção](docs/installation.pt-BR.md).
+Após uma atualização bem-sucedida, execute `harpia dev setup` manualmente no
+checkout do Harpia se precisar atualizar os recursos de contribuição; o update
+não executa esse passo.
+
+O comando confere o checkout canônico e o interpretador gerenciado, monta e testa um ambiente virtual candidato num diretório neutro e só então o promove, tentando recuperar em caso de falha. Os detalhes estão em [Instalação, atualização e remoção](docs/installation.pt-BR.md).
 
 ### Criar um projeto novo
 
@@ -124,7 +128,7 @@ cd /path/to/your/project
 harpia init
 ```
 
-A inicialização coleta as informações do projeto, as declarações de modelo e as preferências de política do repositório. Nada é escrito sem a sua confirmação da política. Veja [Preparação de projetos](docs/project-setup.pt-BR.md).
+A inicialização coleta as informações do projeto, as declarações de modelo e as preferências de política do repositório. Os dados de projeto e coordenação não são gravados sem a confirmação da política; a inicialização da CLI pode gravar um log gerenciado. Veja [Preparação de projetos](docs/project-setup.pt-BR.md).
 
 ### Preparar sua cópia para contribuir com o Harpia
 
@@ -133,6 +137,14 @@ Estando no próprio repositório:
 ```bash
 harpia dev setup
 ```
+
+Para pré-visualizar, use `harpia dev setup --check` (adicione `--json` para
+JSON). A inicialização da CLI ainda pode gravar um log gerenciado. O guia de
+preparação explica o reparo e a atualização explícitos.
+
+Consulte as atribuições dos revisores com `harpia models show`, o estado da
+instalação e do projeto com `harpia status` e a saúde com `harpia doctor`.
+São comandos da CLI; `harpia_status` é uma ferramenta MCP distinta.
 
 Não confunda com o `harpia init`: este comando prepara o checkout do Harpia como projeto de contribuidor e instala o perfil curado de agentes para o harness que você configurou. Detalhes em [Preparação de projetos](docs/project-setup.pt-BR.md) e no [guia de contribuição](CONTRIBUTING.pt-BR.md).
 

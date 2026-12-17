@@ -29,7 +29,8 @@ Concrètement :
 - en présence d'un conflit dur (par exemple un `.harpia` déjà existant), il
   s'arrête **avant** toute interaction ou écriture ;
 - crée `.harpia/project.yml` et le squelette de contexte/tâches ;
-- matérialise les agents canoniques dans le harness configuré ;
+- matérialise planner ou adopter selon le mode, context-reviewer et la paire de
+  réviseurs dans le harness configuré, pas le profil canonique complet ;
 - préserve les fichiers natifs sans rapport qui étaient déjà là ;
 - demande confirmation avant de remplacer une cible exacte de Harpia ;
 - n'écrit que via le writer borné, avec validation de chemins et rollback ;
@@ -54,6 +55,45 @@ harpia dev setup
 Un détail important : si l'enregistrement dans l'index central échoue, **rien
 n'est défait** — les fichiers locaux restent tels quels. Le writer borné ne
 fait de rollback que de ses propres échecs d'écriture/de matérialisation.
+
+Dans le checkout Harpia, `harpia dev setup --check` prévisualise sans écrire
+dans le checkout ni l'index ; `--check --json` produit du JSON. `--json` exige
+`--check`. Le démarrage de la CLI peut néanmoins créer la racine gérée et
+écrire un journal. `--repair` répare explicitement les métadonnées invalides
+éligibles seulement si leur identité est valide indépendamment et si leur
+version entière de schéma n'est pas plus récente ; il crée un
+`project.yml.bak` identique aux octets d'origine sans écraser un fichier
+existant. Chemins dangereux, identité invalide, versions plus récentes ou non
+ordonnables et conflits du graphe sont refusés. Les éventuels orphelins
+anciens sont signalés, pas supprimés. `--refresh` préautorise le remplacement
+des cibles générées modifiées et annoncées ; sinon, une confirmation est
+nécessaire. Prévisualisez ces modes avec `--check` avant application. La
+vérification des snapshots n'est pas un compare-and-swap atomique et le
+rollback n'est pas une récupération durable après panne.
+
+## Modèles et diagnostics
+
+`harpia models show` affiche les affectations actuelles des réviseurs et les
+paramètres System One en lecture seule ; `--global` ou `--local` affiche aussi
+la portée brute correspondante, et `--json` produit du JSON. Les déclarations du
+projet pour le harness configuré priment sur les préférences de l'installation ;
+un seul modèle est partagé par les deux réviseurs. Prévisualisez les changements
+avec `harpia models set --global --dry-run provider/model` ou
+`harpia models clear --local --dry-run`. Set accepte un ou deux identifiants ;
+set et clear exigent exactement une option parmi `--global` et `--local`. Sans
+`--dry-run`, ils écrivent dans cette portée sans rematérialiser les agents.
+Les paramètres System One sont seulement affichés ici. Le masquage des
+identifiants en forme d'URL peut les rendre indiscernables ; n'y mettez pas
+d'identifiants secrets.
+
+`harpia status --directory . --json` présente les éléments de l'installation,
+du projet, de l'index et des réviseurs ; `harpia doctor --directory . --json`
+vérifie aussi la santé et la réconciliation sans l'appliquer. Certains
+contrôles peuvent être indisponibles. Status renvoie 0 pour les constats
+signalés ; doctor renvoie 1 pour les erreurs. Les deux peuvent échouer et le
+démarrage de la CLI peut écrire un journal géré. Les identifiants en forme
+d'URL non HTTP peuvent exposer des secrets dans les diagnostics : évitez d'y
+placer des secrets.
 
 Le profil de contributeur donne au travail d'implémentation un périmètre
 restreint au dépôt, et à l'architect une autorité typée d'inspection et de
