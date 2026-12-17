@@ -6,7 +6,7 @@ import os
 import stat
 import tempfile
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -18,6 +18,18 @@ class ProjectFile:
     content: str
     replace_existing: bool = False
     expected_bytes: bytes | None = None
+    retain_on_rollback_failure: bool = False
+
+
+@dataclass(frozen=True)
+class ProjectBinaryFile:
+    """A byte-exact project backup, created without overwriting."""
+
+    path: Path
+    content: bytes
+    replace_existing: bool = False
+    expected_bytes: bytes | None = None
+    retain_on_rollback_failure: bool = True
 
 
 @dataclass(frozen=True)
@@ -25,7 +37,7 @@ class ProjectWritePlan:
     """The bounded set of new files a project write may create."""
 
     root: Path
-    files: tuple[ProjectFile, ...]
+    files: tuple[ProjectFile | ProjectBinaryFile, ...]
 
 
 class ProjectWriteError(RuntimeError):
@@ -58,6 +70,7 @@ class ProjectWriteTransaction:
     _created_files: list[Path] = field(default_factory=list)
     _created_directories: list[Path] = field(default_factory=list)
     _replaced_files: dict[Path, tuple[bytes, int]] = field(default_factory=dict)
+    _recovery_files: set[Path] = field(default_factory=set)
 
     @property
     def created_files(self) -> tuple[Path, ...]:
@@ -95,6 +108,9 @@ class ProjectWriteTransaction:
             except OSError:
                 failures.append(path)
         for path in reversed(self._created_files):
+            if failures and path in self._recovery_files:
+                failures.append(path)
+                continue
             try:
                 _remove_created_file(path)
             except OSError:
@@ -143,7 +159,9 @@ def _remove_created_directory(path: Path) -> None:
     path.rmdir()
 
 
-def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, ...]]:
+def _validated_files(
+    plan: ProjectWritePlan,
+) -> tuple[Path, tuple[ProjectFile | ProjectBinaryFile, ...]]:
     root = plan.root.expanduser().resolve()
     try:
         root_mode = root.lstat().st_mode
@@ -152,7 +170,7 @@ def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, .
     if not stat.S_ISDIR(root_mode):
         raise ProjectWriteError(f"Project write root is not a directory: {root}")
 
-    resolved: list[ProjectFile] = []
+    resolved: list[ProjectFile | ProjectBinaryFile] = []
     seen: set[Path] = set()
     for planned in plan.files:
         candidate = planned.path if planned.path.is_absolute() else root / planned.path
@@ -239,14 +257,7 @@ def _validated_files(plan: ProjectWritePlan) -> tuple[Path, tuple[ProjectFile, .
                 raise ProjectWriteError(
                     f"Replacement target is not a regular file: {target}"
                 )
-        resolved.append(
-            ProjectFile(
-                target,
-                planned.content,
-                planned.replace_existing,
-                planned.expected_bytes,
-            )
-        )
+        resolved.append(replace(planned, path=target))
     return root, tuple(resolved)
 
 
@@ -274,7 +285,7 @@ def _ensure_parent(transaction: ProjectWriteTransaction, parent: Path) -> None:
 def _write_file(
     transaction: ProjectWriteTransaction,
     target: Path,
-    content: str,
+    content: str | bytes,
     replace_existing: bool = False,
     expected_bytes: bytes | None = None,
 ) -> None:
@@ -284,12 +295,14 @@ def _write_file(
         target_mode = target.lstat().st_mode
     except FileNotFoundError:
         target_mode = None
+    if target_mode is None and replace_existing and expected_bytes is not None:
+        raise OSError(f"Replacement target changed: {target}")
     if target_mode is not None:
         if not replace_existing:
             raise FileExistsError(target)
         if not stat.S_ISREG(target_mode):
             raise OSError(f"Replacement target is not a regular file: {target}")
-        descriptor = os.open(target, os.O_RDONLY | os.O_NOFOLLOW)
+        descriptor = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             descriptor_mode = os.fstat(descriptor).st_mode
             if not stat.S_ISREG(descriptor_mode):
@@ -318,7 +331,10 @@ def _write_file(
     transaction._record_file(temporary)
     try:
         os.close(fd)
-        temporary.write_text(content, encoding="utf-8")
+        if isinstance(content, bytes):
+            temporary.write_bytes(content)
+        else:
+            temporary.write_text(content, encoding="utf-8")
         if replace_existing and target_mode is not None:
             os.chmod(temporary, stat.S_IMODE(target_mode))
             os.replace(temporary, target)
@@ -345,6 +361,8 @@ def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
     try:
         for planned in files:
             _ensure_parent(transaction, planned.path.parent)
+            if planned.retain_on_rollback_failure:
+                transaction._recovery_files.add(planned.path)
             if planned.replace_existing:
                 _write_file(
                     transaction,
@@ -368,6 +386,7 @@ def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
 
 __all__ = [
     "ProjectFile",
+    "ProjectBinaryFile",
     "ProjectWriteError",
     "ProjectWritePlan",
     "ProjectWriteTransaction",

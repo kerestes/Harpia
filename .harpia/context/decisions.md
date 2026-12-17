@@ -2,6 +2,15 @@
 
 ## Confirmed
 
+- For developer-setup resilience the operator authorized promotion, rejected
+  `REV-001` as disproportionate local concurrency protection (the
+  changed-snapshot backup-loss risk remains), treated `QA-009-001` as
+  nonblocking (the preview-matrix byte-snapshot evidence gap remains), and
+  accepted `REV-002` unresolved (duplicate-key loader/classifier mismatch).
+  Informational `REV-003` and `REV-004` remain observations, not corrections.
+  The selected system-design, auth-and-secrets, filesystem, and security gates
+  were bypassed; reviewer-2 and CLI reports have no participant receipts.
+  Requested reviewer model identities were not attested by launch metadata.
 - For CLI diagnostics, the operator approved the corrective task limited to
   the trailing period in the reconciliation command and omission of global
   reviewer assignments outside a valid local project. The operator accepted
@@ -100,14 +109,16 @@
   `newest_instance_id(family)` by `(created_at, instance_id)`, superseding
   the former smallest-instance fallback; no Git common-dir bootstrap hint,
   index lookup only), create normalized local `.harpia/project.yml`
-  (preserved valid new-model v2 identity exactly; any existing file invalid
-  under the current model fails closed without overwriting), materialize the curated
+  (preserving valid identity exactly; explicit checkout-only repair may
+  regenerate otherwise invalid metadata when identity validates and its exact
+  integer version is older than or equal to the current schema), materialize the curated
   21-agent contributor profile (including user-facing `architect`,
   `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
   roles, reviewers, context handoff, and all 13
   optional gates) and registry-backed skills for the configured harness, and
   register best-effort in the central coordination index. Use bounded writes,
-  preserve unrelated native files, require explicit replacement confirmation;
+  preserve unrelated native files, require explicit replacement confirmation
+  unless `--refresh` preauthorizes disclosed changed generated targets;
   no coordination registration outcome rolls back local files. Do not create
   context/task scaffolding or an MCP adapter for this CLI workflow.
 - Make project configuration a clean break at schema version 2 with no backward
@@ -121,17 +132,17 @@
   `invocation_address` plus the legacy path-bound origin resolver are
   removed. Generic projects get no upgrade path, and pre-graph
   project/index files are unsupported.
-- Superseded: there is no schema-v1 exception in `harpia dev setup`. The
-  command no longer peeks for or replaces recognized integer-`1` metadata;
-  any existing file invalid under the current graph model fails closed in
-  `dev setup` without overwriting (the operator regenerates checkout
-  metadata manually during a fresh reinstall). This is a fresh application
-  with no backward compatibility, not loader compatibility or a migration
-  helper. A symlinked existing file also fails closed.
+- The previous dev-setup refusal of all invalid metadata is superseded by
+  explicit checkout-only `--repair`: preserve independently validated identity,
+  refuse newer or unorderable versions and unsafe metadata, and back up exact
+  original bytes before replacement. This regenerates developer configuration,
+  not generic project migration or runtime loader compatibility. A symlinked
+  existing file still fails closed.
 - Use one strict-int `schema_version` policy for project config, the
   coordination index, and both catalog roots (`questions.yml` and
   `technologies.yml`): loaders accept only integer `2` (`2.0`, `true`,
-  and `"2"` are rejected); no legacy-schema peek remains in any flow.
+  and `"2"` are rejected). Checkout-only repair separately inspects the
+  source version without relaxing these loaders.
 - Resolve local instances by lexical marker presence: the nearest ancestor's
   `.harpia/project.yml` governs, and a lexically present non-regular, dangling,
   dir-pointing, or unreadable marker — or a non-directory `.harpia` — fails

@@ -86,6 +86,9 @@ class DevSetupRequest:
     project_root: Path
     global_config_path: Path | None = None
     interaction: DevSetupInteraction | None = None
+    check: bool = False
+    repair: bool = False
+    refresh: bool = False
 
 
 DeveloperSetupRequest = DevSetupRequest

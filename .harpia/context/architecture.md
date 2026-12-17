@@ -798,8 +798,8 @@ these instructions; it remains card 008.
 harpia dev setup
   -> Harpia checkout and managed-core validation
   -> typed DevSetupRequest / engine dispatcher
-  -> global harness load and curated developer-profile planning
-  -> bounded local metadata/native agent and skill writes
+  -> global harness load, checkout metadata classification and profile planning
+  -> optional read-only preview or bounded backup/metadata/native writes
   -> best-effort coordination registration (no rollback)
 ```
 
@@ -811,11 +811,11 @@ root; a later checkout in another folder joins the family with
 `derived_from_instance_id` set to `newest_instance_id(family)`; an
 unavailable index proceeds locally; multiple same-name families or a known
 empty family fail before writes), and creates or normalizes
-schema-version-2 `.harpia/project.yml` (preserving a valid existing v2
-identity exactly, and failing closed without overwriting on a symlinked
-file or any existing file invalid under the current model — there is no
-schema-v1 replacement peek; preserved-identity family-mismatch and
-duplicate-copy conflicts also fail before writes). `dev setup` is
+schema-version-2 `.harpia/project.yml`. Explicit repair permits independently
+valid identity from otherwise invalid metadata with an older or equal integer
+schema version, backing up the original bytes before replacement; unsafe,
+newer or unorderable metadata and identity/graph conflicts fail closed.
+See `current_state.md` for preview, recovery and accepted limitations. `dev setup` is
 checkout-only and never a generic healing trigger. It materializes the
 21-agent contributor profile—including user-facing `architect`,
 `feasibility-tester`, `solution-explorer`, and `screen-explorer`, all 13
@@ -825,7 +825,8 @@ OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a 
 central coordination index. The profile uses one explicit fixed Harpia
 development `ProjectPolicy`, including `git.worktree: approve`, through the
 shared effective resolver; it does not ask for policy choices. Existing exact
-generated targets are preserved unless explicitly confirmed for replacement;
+generated targets are preserved unless explicitly confirmed for replacement or
+preauthorized as changed targets by `--refresh`;
 no coordination registration outcome rolls back generated project files (the
 bounded writer still rolls back its own transaction on write/materialization
 failure). It does not create context/task scaffolding or expose an MCP

@@ -261,6 +261,638 @@ def _v2_document(
     )
 
 
+@pytest.mark.parametrize(
+    "flags", [[], ["--repair"], ["--refresh"], ["--repair", "--refresh"]]
+)
+def test_check_previews_modes_without_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    import importlib
+    import json
+
+    target = _checkout(tmp_path / "harpia")
+    index = tmp_path / "index.yml"
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "coordination_index_path", lambda: index)
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    before = sorted(str(p.relative_to(target)) for p in target.rglob("*"))
+    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--json", *flags])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert report["classification"] == "absent"
+    assert report["identity_decision"] != "preserved"
+    assert report["coordination"] == "conditional"
+    assert sorted(str(p.relative_to(target)) for p in target.rglob("*")) == before
+    assert not index.exists()
+
+
+def test_json_without_check_is_rejected_without_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _checkout(tmp_path / "harpia")
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--json"])
+    assert result.exit_code == 2
+    assert "requires --check" in result.output
+    assert not (target / ".harpia").exists()
+
+
+def test_text_and_json_check_agree_without_minting_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import json
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+
+    def no_mint(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("preview minted an identity")
+
+    monkeypatch.setattr(module, "create_project_identity", no_mint)
+    monkeypatch.chdir(target)
+    text = CliRunner().invoke(app, ["dev", "setup", "--check", "--refresh"])
+    data = CliRunner().invoke(app, ["dev", "setup", "--check", "--refresh", "--json"])
+    assert text.exit_code == data.exit_code == 0
+    text_fields = {
+        key: json.loads(value)
+        for line in text.output.splitlines()
+        for key, value in [line.split(": ", 1)]
+    }
+    assert text_fields == json.loads(data.output)
+
+
+def test_repair_preserves_identity_and_exact_original_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = (
+        _v2_document().replace("schema_version: 2", "schema_version: 1")
+        + "retired_field: kept in backup\n"
+    ).encode("utf-16")
+    config_path.write_bytes(original)
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+
+    assert result.exit_code == 0, result.output
+    assert (config_path.parent / "project.yml.bak").read_bytes() == original
+    assert load_project_config(config_path).identity.instance_id == "inst_" + "a" * 32
+    assert "retired_field" in result.output
+    repaired = config_path.read_bytes()
+    retry = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert retry.exit_code == 0, retry.output
+    assert config_path.read_bytes() == repaired
+    assert (config_path.parent / "project.yml.bak").read_bytes() == original
+
+
+@pytest.mark.parametrize("version", ["3", "true", '"2"'])
+def test_repair_refuses_newer_or_unorderable_schema_without_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    import importlib
+    import json
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = (
+        _v2_document()
+        .replace("schema_version: 2", f"schema_version: {version}")
+        .encode()
+    )
+    config_path.write_bytes(original)
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    preview = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    assert preview.exit_code == 0, preview.output
+    assert json.loads(preview.output)["classification"] == "invalid"
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    assert config_path.read_bytes() == original
+    assert not config_path.with_name("project.yml.bak").exists()
+    assert not (tmp_path / "index.yml").exists()
+
+
+def test_repair_rejects_graph_cycle_before_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = _v2_document(derived="inst_" + "b" * 32) + "retired: true\n"
+    config_path.write_text(original)
+    index = tmp_path / "index.yml"
+    _seed_index(
+        index,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
+                        locator=str(target),
+                    ),
+                    CoordinationInstance(
+                        instance_id="inst_" + "b" * 32,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id="inst_" + "a" * 32,
+                        locator=str(tmp_path / "other"),
+                    ),
+                ],
+            )
+        ],
+    )
+    before_index = index.read_bytes()
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "coordination_index_path", lambda: index)
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    assert config_path.read_text() == original
+    assert index.read_bytes() == before_index
+    assert not config_path.with_name("project.yml.bak").exists()
+
+
+def test_check_reports_graph_refusal_without_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import json
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = _v2_document() + "retired: true\n"
+    config_path.write_text(original)
+    index = tmp_path / "index.yml"
+    _seed_index(
+        index,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "b" * 32,
+                family_name="harpia",
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
+                        locator=str(target),
+                    ),
+                ],
+            )
+        ],
+    )
+    before_index = index.read_bytes()
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "coordination_index_path", lambda: index)
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert report["classification"] == "repairable"
+    assert report["identity_decision"] == "refused"
+    assert "family" in report["diagnostic"].lower()
+    assert config_path.read_text() == original
+    assert index.read_bytes() == before_index
+    assert not config_path.with_name("project.yml.bak").exists()
+
+
+def test_refresh_discloses_and_replaces_only_changed_generated_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import json
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    first = CliRunner().invoke(app, ["dev", "setup"])
+    assert first.exit_code == 0, first.output
+    agent = target / ".opencode/agents/architect.md"
+    expected = agent.read_bytes()
+    agent.write_text("changed")
+    unrelated = target / ".opencode/agents/unrelated.md"
+    unrelated.write_text("keep")
+    preview = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--refresh", "--json"]
+    )
+    assert preview.exit_code == 0, preview.output
+    assert str(agent) in json.loads(preview.output)["changed_targets"]
+    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"])
+    assert result.exit_code == 0, result.output
+    assert f"Refreshing generated target: {agent}" in result.output
+    assert agent.read_bytes() == expected
+    assert unrelated.read_text() == "keep"
+
+
+def test_doctor_reports_checkout_repairability_without_relaxing_project_loading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from harpia.config.project_config import ProjectConfigError
+
+    target, config_path = _preserved_checkout(tmp_path)
+    config_path.write_text(_v2_document() + "retired: true\n")
+    monkeypatch.chdir(target)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    result = CliRunner().invoke(app, ["doctor", "--directory", str(target), "--json"])
+    report = json.loads(result.output)
+    assert report["project"]["state"] == "invalid"
+    assert report["developer_setup"]["classification"] == "repairable"
+    with pytest.raises(ProjectConfigError):
+        load_project_config(config_path)
+
+
+def test_repair_keeps_backup_if_metadata_rollback_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    import harpia.scaffolding.writer as writer
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = (_v2_document() + "retired: true\n").encode()
+    config_path.write_bytes(original)
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    original_write = writer._write_file
+
+    def fail_native(transaction, path, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if ".opencode" in path.parts:
+            raise OSError("injected native failure")
+        return original_write(transaction, path, *args, **kwargs)
+
+    def fail_restore(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise OSError("injected restore failure")
+
+    monkeypatch.setattr(writer, "_write_file", fail_native)
+    monkeypatch.setattr(writer, "_restore_file", fail_restore)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    backup = config_path.with_name("project.yml.bak")
+    assert backup.read_bytes() == original
+    assert str(backup) in result.output
+    assert not (tmp_path / "index.yml").exists()
+
+
+def test_repair_does_not_overwrite_existing_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = _v2_document() + "retired: true\n"
+    config_path.write_text(original)
+    backup = config_path.with_name("project.yml.bak")
+    backup.write_bytes(b"earlier backup")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    assert config_path.read_text() == original
+    assert backup.read_bytes() == b"earlier backup"
+    assert not (tmp_path / "index.yml").exists()
+
+
+def test_repair_rejects_changed_metadata_snapshot_and_rolls_back_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target, config_path = _preserved_checkout(tmp_path)
+    config_path.write_text(_v2_document() + "retired: true\n")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    write = module.write_project_files
+    newer = b"concurrent change"
+
+    def change_then_write(plan):  # type: ignore[no-untyped-def]
+        config_path.write_bytes(newer)
+        return write(plan)
+
+    monkeypatch.setattr(module, "write_project_files", change_then_write)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    assert config_path.read_bytes() == newer
+    assert not config_path.with_name("project.yml.bak").exists()
+    assert not (tmp_path / "index.yml").exists()
+
+
+def test_preview_rejects_nonregular_native_target_without_blocking_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import os
+
+    target = _checkout(tmp_path / "harpia")
+    native = target / ".opencode/agents/architect.md"
+    native.parent.mkdir(parents=True)
+    os.mkfifo(native)
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    original = Path.read_bytes
+
+    def reject_fifo_read(path):  # type: ignore[no-untyped-def]
+        assert path != native, "attempted blocking FIFO read"
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", reject_fifo_read)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--check"])
+    assert result.exit_code == 1, result.exception
+    assert "Developer setup failed" in result.output
+    assert not (tmp_path / "index.yml").exists()
+
+
+def test_repair_rejects_duplicate_with_invalid_metadata_at_indexed_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    original = _checkout(tmp_path / "original")
+    copy = _checkout(tmp_path / "copy")
+    raw = (_v2_document() + "retired: true\n").encode()
+    for root in (original, copy):
+        (root / ".harpia").mkdir()
+        (root / ".harpia/project.yml").write_bytes(raw)
+    index = tmp_path / "index.yml"
+    _seed_index(
+        index,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
+                        locator=str(original),
+                    ),
+                ],
+            )
+        ],
+    )
+    before_index = index.read_bytes()
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "coordination_index_path", lambda: index)
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(copy)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    assert "duplicate" in result.output.lower()
+    assert (copy / ".harpia/project.yml").read_bytes() == raw
+    assert not (copy / ".harpia/project.yml.bak").exists()
+    assert index.read_bytes() == before_index
+
+
+def test_repair_refuses_unverifiable_indexed_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    original = _checkout(tmp_path / "original")
+    copy = _checkout(tmp_path / "copy")
+    for root, content in (
+        (original, b"unreadable metadata"),
+        (copy, (_v2_document() + "retired: true\n").encode()),
+    ):
+        (root / ".harpia").mkdir()
+        (root / ".harpia/project.yml").write_bytes(content)
+    index = tmp_path / "index.yml"
+    _seed_index(
+        index,
+        [
+            CoordinationFamily(
+                family_id="fam_" + "a" * 32,
+                family_name="harpia",
+                instances=[
+                    CoordinationInstance(
+                        instance_id="inst_" + "a" * 32,
+                        created_at=CREATED_AT,
+                        derived_from_instance_id=None,
+                        locator=str(original),
+                    ),
+                ],
+            )
+        ],
+    )
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "coordination_index_path", lambda: index)
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(copy)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 1
+    assert not (copy / ".harpia/project.yml.bak").exists()
+
+
+def test_preview_reports_retired_inventory_and_preserves_orphan_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import json
+
+    target, config_path = _preserved_checkout(tmp_path)
+    config_path.write_text(
+        _v2_document()
+        + (
+            "agent_inventory:\n"
+            "  - agent_id: retired-agent\n"
+            "    required_skill_ids: []\n"
+        )
+    )
+    orphan = target / ".opencode/agents/retired-agent.md"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text("keep this file")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert "retired-agent" in report["retired_inventory"]
+    assert str(orphan) in report["possible_orphans"]
+    assert orphan.read_text() == "keep this file"
+
+
+def test_preview_reports_retired_skill_inventory_and_preserves_orphan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import json
+
+    target, config_path = _preserved_checkout(tmp_path)
+    config_path.write_text(
+        _v2_document()
+        + (
+            "agent_inventory:\n"
+            "  - agent_id: backend-developer\n"
+            "    required_skill_ids: [retired-skill]\n"
+        )
+    )
+    orphan = target / ".opencode/skills/retired-skill/SKILL.md"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text("keep this file")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.output)
+    assert "retired-skill" in report["retired_skills"]
+    assert str(orphan) in report["possible_orphans"]
+    assert orphan.read_text() == "keep this file"
+
+
+def test_setup_preserves_accepted_identity_fields_without_normalizing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target, config_path = _preserved_checkout(tmp_path)
+    original = _v2_document().replace("family_name: harpia", 'family_name: " harpia "')
+    config_path.write_text(original)
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    assert result.exit_code == 0, result.output
+    before = yaml.safe_load(original)["identity"]
+    after = yaml.safe_load(config_path.read_bytes())["identity"]
+    assert before == after
+
+
+def test_classification_compares_against_simulated_newer_implementation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target, config_path = _preserved_checkout(tmp_path)
+    config_path.write_text(_v2_document() + "retired: true\n")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "_current_schema_version", lambda: 3)
+    assert module.classify_checkout_metadata(target).classification == "repairable"
+    config_path.write_text(
+        _v2_document().replace("schema_version: 2", "schema_version: 4")
+    )
+    assert module.classify_checkout_metadata(target).classification == "invalid"
+
+
+def test_refresh_updates_native_skill_package_reference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import json
+
+    from harpia.config.resources import resource_root
+
+    source = resource_root()
+    resources = tmp_path / "resources"
+    shutil.copytree(source / "libraries", resources / "libraries")
+    reference = resources / "libraries/skills/backend-development/references/example.md"
+    reference.parent.mkdir(parents=True)
+    reference.write_text("version one")
+    monkeypatch.setenv("HARPIA_DATA_DIR", str(resources))
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    first = CliRunner().invoke(app, ["dev", "setup"])
+    assert first.exit_code == 0, first.output
+    native = target / ".opencode/skills/backend-development/references/example.md"
+    assert native.read_text() == "version one"
+    reference.write_text("version two")
+    preview = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--refresh", "--json"]
+    )
+    assert preview.exit_code == 0, preview.output
+    assert str(native) in json.loads(preview.output)["changed_targets"]
+    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"])
+    assert result.exit_code == 0, result.output
+    assert native.read_text() == "version two"
+
+
+def test_refresh_refuses_new_target_not_disclosed_by_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
+    monkeypatch.chdir(target)
+    first = CliRunner().invoke(app, ["dev", "setup"])
+    assert first.exit_code == 0, first.output
+    target_file = target / ".opencode/agents/architect.md"
+    inspect_targets = module._changed_targets
+
+    def remove_after_preview(*args, **kwargs):  # type: ignore[no-untyped-def]
+        result = inspect_targets(*args, **kwargs)
+        target_file.unlink()
+        return result
+
+    monkeypatch.setattr(module, "_changed_targets", remove_after_preview)
+    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"])
+    assert result.exit_code == 1
+    assert "plan changed" in result.output.lower()
+    assert not target_file.exists()
+
+
 def test_dev_setup_preserves_existing_v2_identity_exactly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

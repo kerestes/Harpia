@@ -11,6 +11,25 @@ from harpia.scaffolding.writer import (
 )
 
 
+def test_replacement_snapshot_refuses_target_removed_after_plan_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "metadata"
+    target.write_bytes(b"original")
+    ensure_parent = writer._ensure_parent
+
+    def remove_target(transaction, parent):  # type: ignore[no-untyped-def]
+        ensure_parent(transaction, parent)
+        target.unlink()
+
+    monkeypatch.setattr(writer, "_ensure_parent", remove_target)
+    with pytest.raises(ProjectWriteError):
+        write_project_files(
+            ProjectWritePlan(tmp_path, (ProjectFile(target, "new", True, b"original"),))
+        )
+    assert not target.exists()
+
+
 @pytest.mark.parametrize("failure_name", ["second.md", "third.md"])
 def test_project_writer_rolls_back_at_each_write_point(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_name: str

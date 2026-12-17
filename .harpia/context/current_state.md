@@ -434,10 +434,7 @@ materialization path are implemented separately from initialization.
   unavailable index otherwise proceeds locally with the preserved
   identity, and multiple same-name families or a known empty family fail
   before writes. It writes normalized schema-version-2 local
-  `.harpia/project.yml` (a valid existing v2 identity is preserved exactly,
-  while any existing file invalid under the current model — including
-  pre-graph shapes, with no schema-v1 replacement peek — or a symlinked
-  file fails closed without overwriting), materializes the
+  `.harpia/project.yml` and materializes the
   curated 21-agent contributor profile—including user-facing `architect`,
   `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
   implementation/reviewer roles, all 13
@@ -447,21 +444,46 @@ materialization path are implemented separately from initialization.
   when none), and no other agent receives a model. It then registers best-effort in the central
   coordination index, reporting `coordination`/`coordination_diagnostic`; no
   registration outcome rolls back local files. Preserved-identity conflicts
-  fail before writes only for a family mismatch (the same `instance_id`
-  indexed under a different family) and a duplicate copy presenting the
-  same `instance_id` from a different resolved root. `dev setup` is
+  fail before writes for a family mismatch (the same `instance_id`
+  indexed under a different family), a duplicate copy presenting the
+  same `instance_id` from a different resolved root, or a derivation cycle.
+  Repair also refuses an unverifiable potential indexed duplicate. `dev setup` is
   Harpia-checkout-only and is never a healing trigger for generic projects.
   It applies
   the explicit Harpia development policy through the shared `ProjectPolicy`
   and effective resolver; this policy sets `git.worktree` to `approve` while
   retaining the other fixed policy values. Exact generated targets are
-  preserved or replaced only after explicit confirmation; bounded writer
+  preserved or replaced after explicit confirmation, or preauthorized by
+  `--refresh` for the disclosed changed generated targets; bounded writer
   rollback remains only for write/materialization failures inside the
   transaction. Rerunning `dev setup` in the same checkout preserves its
   identity and retries coordination registration. It does not create
   context/task scaffolding or change normal `harpia init`. Focused
   dev-setup tests repeat the operation with models to assert reviewer-file
   byte stability and no reconfirmation.
+  Checkout-only `--check` previews classification, identity decision,
+  targets, and conditional coordination in text or JSON without checkout or
+  index writes; CLI startup may still write a managed log. `--repair` permits
+  invalid metadata only when its identity validates independently and its
+  exact integer schema version is no newer than the current version. It
+  preserves identity fields and creates a non-overwriting byte-exact
+  `project.yml.bak` before replacement; invalid identity, unorderable or newer
+  schema, unsafe paths, and graph conflicts refuse repair. It reports reliably
+  identifiable regenerated fields and possible retired orphans without
+  deleting the latter. Expected-byte checks are not atomic compare-and-swap,
+  and rollback is not durable crash recovery. If metadata changes or disappears
+  before replacement, clean rollback removes the new backup, potentially losing
+  the original snapshot; the operator rejected further concurrency protection
+  for this local scenario. The setup classifier rejects duplicate YAML keys
+  even where the runtime loader accepts them; doctor can report different
+  classifications. Unquoted YAML timestamps can fail identity validation.
+  Preview reports a backup path even when an existing backup causes a refusal
+  diagnostic. These limitations remain unresolved. The all-mode preview test
+  does not compare bytes of existing checkout and index files across the matrix;
+  this is an evidence gap, not an observed preview write.
+  Doctor reports checkout classification separately from strict project
+  loading. Successful `harpia update` prints a manual developer-setup hint;
+  it does not run setup.
 - `src/harpia/config/instance_reconciliation.py` provides a pure, read-only,
   Git-free reconciliation report: `reconcile_instances(load_result,
   presented_locals)` compares presented locals (resolved through

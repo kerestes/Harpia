@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import os
+import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 import yaml
 
 from harpia.agents.materialization import (
     DEVELOPER_PROFILE_AGENTS,
     DeveloperProfileMaterialization,
+    _read_native_regular_bytes,
     plan_developer_profile_materialization,
 )
 from harpia.config.coordination_index import (
@@ -35,8 +39,8 @@ from harpia.config.project_config import (
     ProjectInfo,
     ProjectPolicy,
     StackSelection,
+    _validate_project_config,
     create_project_identity,
-    load_project_config,
 )
 from harpia.config.project_origin import (
     LocalInstance,
@@ -46,6 +50,7 @@ from harpia.config.project_origin import (
 )
 from harpia.engine.requests import DevSetupInteraction, DevSetupRequest
 from harpia.scaffolding.writer import (
+    ProjectBinaryFile,
     ProjectFile,
     ProjectWriteError,
     ProjectWritePlan,
@@ -70,6 +75,33 @@ class DevSetupResult:
     locator_healed: bool = False
     previous_derived_from_instance_id: str | None = None
     new_derived_from_instance_id: str | None = None
+    backup_path: Path | None = None
+    discarded_fields: tuple[str, ...] = ()
+    retired_inventory: tuple[str, ...] = ()
+    retired_skills: tuple[str, ...] = ()
+    possible_orphans: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DevSetupPreview:
+    classification: str
+    identity_decision: str
+    coordination: str
+    created_targets: tuple[str, ...]
+    changed_targets: tuple[str, ...]
+    repair: bool
+    refresh: bool
+    backup_path: str | None = None
+    discarded_fields: tuple[str, ...] = ()
+    diagnostic: str | None = None
+    retired_inventory: tuple[str, ...] = ()
+    retired_skills: tuple[str, ...] = ()
+    possible_orphans: tuple[str, ...] = ()
+    replacement_action: str = "none"
+    limitation: str = (
+        "CLI startup may write a managed log. Snapshot checks are not atomic "
+        "compare-and-swap; rollback is not durable crash recovery."
+    )
 
 
 DeveloperSetupResult = DevSetupResult
@@ -94,26 +126,169 @@ def _is_harpia_checkout(root: Path) -> bool:
     )
 
 
-def _existing_identity(config_path: Path) -> ProjectConfig | None:
-    """Return a valid existing config, or ``None`` when no file exists.
+@dataclass(frozen=True)
+class MetadataSnapshot:
+    classification: str
+    raw: bytes | None = None
+    config: ProjectConfig | None = None
+    identity: ProjectIdentity | None = None
+    identity_data: dict[str, object] | None = None
+    discarded: tuple[str, ...] = ()
+    diagnostic: str | None = None
+    inventory_ids: tuple[str, ...] = ()
+    skill_ids: tuple[str, ...] = ()
 
-    Any existing file that is invalid under the current model fails
-    closed without overwriting; no legacy shape is migrated or
-    replaced (fresh application, no backward compatibility).
-    """
 
-    if config_path.is_symlink():
-        raise DeveloperSetupError(
-            f"Existing Harpia project metadata is a symlink: {config_path}"
-        )
-    if not config_path.exists():
-        return None
+class _UniqueLoader(yaml.SafeLoader):
+    pass
+
+
+def _unique_mapping(
+    loader: _UniqueLoader, node: yaml.MappingNode
+) -> dict[object, object]:
+    result: dict[object, object] = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node)
+        if key in result:
+            raise ValueError("Duplicate metadata key")
+        result[key] = loader.construct_object(value_node)
+    return result
+
+
+_UniqueLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping
+)
+
+
+def _current_schema_version() -> object:
+    versions = get_args(ProjectConfig.model_fields["schema_version"].annotation)
+    return versions[0] if len(versions) == 1 else None
+
+
+def classify_checkout_metadata(root: Path) -> MetadataSnapshot:
+    """Inspect checkout metadata without following symlinks or mutating state."""
+    parent = root / ".harpia"
+    path = parent / "project.yml"
     try:
-        return load_project_config(config_path)
-    except ValueError as exc:
-        raise DeveloperSetupError(
-            f"Existing Harpia project metadata is invalid: {config_path}"
-        ) from exc
+        try:
+            parent_mode = parent.lstat().st_mode
+        except FileNotFoundError:
+            return MetadataSnapshot("absent")
+        if not stat.S_ISDIR(parent_mode):
+            return MetadataSnapshot(
+                "unsafe", diagnostic="Metadata directory is unsafe."
+            )
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            return MetadataSnapshot("absent")
+        if not stat.S_ISREG(mode):
+            return MetadataSnapshot(
+                "unsafe", diagnostic="Metadata is not a regular file."
+            )
+        parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open(
+                path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent_fd
+            )
+            try:
+                opened = os.fstat(fd)
+                if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(
+                    opened, path.lstat()
+                ):
+                    raise OSError("Metadata changed while opening")
+                with os.fdopen(fd, "rb") as stream:
+                    fd = -1
+                    raw = stream.read()
+            finally:
+                if fd != -1:
+                    os.close(fd)
+        finally:
+            os.close(parent_fd)
+    except OSError:
+        return MetadataSnapshot("unsafe", diagnostic="Cannot safely read metadata.")
+    try:
+        data = yaml.load(raw, Loader=_UniqueLoader)
+        if not isinstance(data, dict):
+            raise ValueError("Metadata is not a mapping")
+        try:
+            config = _validate_project_config(raw, path)
+        except (ValueError, RecursionError):
+            config = None
+        identity_data = data.get("identity")
+        if not isinstance(identity_data, dict) or not all(
+            isinstance(key, str) for key in identity_data
+        ):
+            raise ValueError("Identity cannot be extracted")
+        identity = ProjectIdentity.model_validate(identity_data)
+        if config is not None:
+            return MetadataSnapshot(
+                "valid",
+                raw=raw,
+                config=config,
+                identity=config.identity,
+                identity_data=identity_data,
+            )
+        version = data.get("schema_version")
+        current_version = _current_schema_version()
+        if type(version) is not int or type(current_version) is not int:
+            raise ValueError("Schema version cannot be ordered")
+        if version > current_version:
+            raise ValueError("Metadata schema is newer than this implementation")
+        discarded = tuple(sorted(str(key) for key in data if key != "identity"))
+        inventory = data.get("agent_inventory")
+        ids = (
+            tuple(
+                dict.fromkeys(
+                    item["agent_id"]
+                    for item in inventory
+                    if isinstance(item, dict)
+                    and isinstance(item.get("agent_id"), str)
+                    and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", item["agent_id"])
+                )
+            )
+            if isinstance(inventory, list)
+            else ()
+        )
+        skills = (
+            tuple(
+                dict.fromkeys(
+                    skill
+                    for item in inventory
+                    if isinstance(item, dict)
+                    and isinstance(item.get("required_skill_ids"), list)
+                    for skill in item["required_skill_ids"]
+                    if isinstance(skill, str)
+                    and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", skill)
+                )
+            )
+            if isinstance(inventory, list)
+            else ()
+        )
+        return MetadataSnapshot(
+            "repairable",
+            raw=raw,
+            identity=identity,
+            identity_data=identity_data,
+            discarded=discarded,
+            inventory_ids=ids,
+            skill_ids=skills,
+        )
+    except (
+        ValueError,
+        TypeError,
+        yaml.YAMLError,
+        RecursionError,
+        OverflowError,
+    ) as exc:
+        return MetadataSnapshot(
+            "invalid",
+            raw=raw,
+            diagnostic=(
+                f"Invalid Harpia project metadata; cannot repair safely: {exc}. "
+                "Restore valid metadata with its original identity."
+            ),
+        )
 
 
 def _project_config(
@@ -140,7 +315,7 @@ def _project_config(
 
 
 def _still_presents_same_instance(
-    entry: CoordinationInstance, instance_id: str, root: Path
+    entry: CoordinationInstance, instance_id: str, root: Path, *, repair: bool
 ) -> bool:
     try:
         resolved = resolve_local_instance(Path(entry.locator))
@@ -150,24 +325,54 @@ def _still_presents_same_instance(
         OSError,
         RuntimeError,
     ):
+        location = Path(entry.locator)
+        for directory in (location, *location.parents):
+            marker = directory / ".harpia" / "project.yml"
+            if marker.exists() or marker.is_symlink():
+                if directory == root:
+                    return False
+                snapshot = classify_checkout_metadata(directory)
+                if repair and snapshot.identity is None:
+                    raise DeveloperSetupError(
+                        "Cannot verify the indexed checkout's identity; "
+                        "resolve the potential duplicate before repair."
+                    ) from None
+                return (
+                    snapshot.identity is not None
+                    and snapshot.identity.instance_id == instance_id
+                )
         return False
-    return (
-        resolved.directory != root
-        and resolved.identity.instance_id == instance_id
-    )
+    return resolved.directory != root and resolved.identity.instance_id == instance_id
 
 
 def _decide_identity(
     root: Path,
-    existing: ProjectConfig | None,
+    existing: ProjectIdentity | None,
     loaded: CoordinationIndexLoadResult,
+    *,
+    repair: bool = False,
 ) -> ProjectIdentity:
     """Decide the checkout identity before any project-file writes."""
 
     if existing is not None:
-        identity = existing.identity
+        identity = existing
         if loaded.state == "unavailable":
             return identity
+        parents = {
+            entry.instance_id: entry.derived_from_instance_id
+            for family in loaded.index.families
+            for entry in family.instances
+        }
+        parents[identity.instance_id] = identity.derived_from_instance_id
+        seen: set[str] = set()
+        node: str | None = identity.instance_id
+        while node is not None and node in parents:
+            if node in seen:
+                raise DeveloperSetupError(
+                    "The proposed identity creates a derivation cycle."
+                )
+            seen.add(node)
+            node = parents[node]
         found = find_family_and_instance_by_instance_id(
             loaded.index, identity.instance_id
         )
@@ -179,7 +384,7 @@ def _decide_identity(
                     f"family: {root}"
                 )
             if entry.locator != str(root) and _still_presents_same_instance(
-                entry, identity.instance_id, root
+                entry, identity.instance_id, root, repair=repair
             ):
                 raise DeveloperSetupError(
                     "Existing Harpia instance is a duplicate copy of the "
@@ -216,10 +421,10 @@ def _decide_identity(
 
 
 def _changed_targets(
-    candidates: DeveloperProfileMaterialization, preserved: tuple[Path, ...]
-) -> tuple[Path, ...]:
+    root: Path, candidates: DeveloperProfileMaterialization, preserved: tuple[Path, ...]
+) -> dict[Path, bytes]:
     preserved_set = set(preserved)
-    changed: list[Path] = []
+    changed: dict[Path, bytes] = {}
     for item in candidates.files:
         if item.path not in preserved_set:
             continue
@@ -228,14 +433,15 @@ def _changed_targets(
                 f"Exact Harpia target is a symlink and cannot be replaced: {item.path}"
             )
         try:
-            current = item.path.read_text(encoding="utf-8")
-        except OSError as exc:
+            current = _read_native_regular_bytes(root, item.path)
+        except (OSError, ValueError) as exc:
             raise DeveloperSetupError(
                 f"Cannot inspect existing Harpia target: {item.path}"
             ) from exc
-        if current != item.content:
-            changed.append(item.path)
-    return tuple(changed)
+        expected = item.content.encode()
+        if current != expected:
+            changed[item.path] = current
+    return changed
 
 
 def _notify_degradations(
@@ -251,7 +457,7 @@ def _notify_degradations(
         )
 
 
-def dev_setup(request: DevSetupRequest) -> DevSetupResult:
+def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     """Validate, materialize, and register one Harpia contributor checkout."""
     root = request.project_root.expanduser().resolve()
     if not root.is_dir():
@@ -270,10 +476,106 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
     policy = ProjectPolicy.free_with_git_restrictions()
     config_path = root / ".harpia" / "project.yml"
     index_path = coordination_index_path()
-    existing = _existing_identity(config_path)
+    snapshot = classify_checkout_metadata(root)
+    existing = snapshot.config
+    if request.check and snapshot.classification in {"invalid", "unsafe"}:
+        return DevSetupPreview(
+            classification=snapshot.classification,
+            identity_decision="refused",
+            coordination="conditional",
+            created_targets=(),
+            changed_targets=(),
+            repair=request.repair,
+            refresh=request.refresh,
+            diagnostic=snapshot.diagnostic,
+        )
+    if snapshot.classification == "unsafe":
+        raise DeveloperSetupError(snapshot.diagnostic or "Unsafe project metadata.")
+    if snapshot.classification == "invalid":
+        raise DeveloperSetupError(snapshot.diagnostic or "Invalid project metadata.")
+    if snapshot.classification == "repairable" and not (
+        request.repair or request.check
+    ):
+        raise DeveloperSetupError(
+            "Existing Harpia project metadata is invalid; inspect it with "
+            "harpia dev setup --check and use --repair if appropriate."
+        )
     loaded = load_coordination_index(index_path)
-    identity = _decide_identity(root, existing, loaded)
+    try:
+        if request.check and snapshot.identity is None:
+            if loaded.state != "unavailable":
+                matches = families_by_display_name(loaded.index, "harpia")
+                if len(matches) > 1:
+                    raise DeveloperSetupError(
+                        "Multiple project families named 'harpia'."
+                    )
+                if matches and not matches[0].instances:
+                    raise DeveloperSetupError(
+                        "Known Harpia family has no known instance."
+                    )
+            decision = "new or derived identity at apply time"
+            identity = None
+        else:
+            identity = _decide_identity(
+                root,
+                snapshot.identity,
+                loaded,
+                repair=snapshot.classification == "repairable",
+            )
+            decision = (
+                "preserved" if snapshot.identity is not None else "new or derived"
+            )
+    except DeveloperSetupError as exc:
+        if not request.check:
+            raise
+        return DevSetupPreview(
+            classification=snapshot.classification,
+            identity_decision="refused",
+            coordination="conditional",
+            created_targets=(),
+            changed_targets=(),
+            repair=request.repair,
+            refresh=request.refresh,
+            diagnostic=str(exc),
+        )
     installation_models = tuple(global_config.harness.model_preferences)[:2]
+    from harpia.agents.loader import load_agent_registry
+    from harpia.config.resources import resource_root
+    from harpia.skills.loader import load_skill_registry
+
+    canonical_ids = {entry.id for entry in load_agent_registry(resource_root()).agents}
+    retired_inventory = tuple(
+        i for i in snapshot.inventory_ids if i not in canonical_ids
+    )
+    canonical_skills = {
+        entry.id for entry in load_skill_registry(resource_root()).skills
+    }
+    retired_skills = tuple(i for i in snapshot.skill_ids if i not in canonical_skills)
+    agent_roots = {
+        "OpenCode": (".opencode/agents", ".md"),
+        "Codex": (".codex/agents", ".toml"),
+        "Claude Code": (".claude/agents", ".md"),
+    }
+    native_dir, suffix = agent_roots[global_config.harness.name]
+    possible_orphans = tuple(
+        str(path)
+        for name in retired_inventory
+        if (path := root / native_dir / (name + suffix)).is_file()
+        and not path.is_symlink()
+    )
+    skill_roots = {
+        "OpenCode": ".opencode/skills",
+        "Codex": ".agents/skills",
+        "Claude Code": ".claude/skills",
+    }
+    possible_orphans += tuple(
+        str(path)
+        for name in retired_skills
+        if (
+            path := root / skill_roots[global_config.harness.name] / name / "SKILL.md"
+        ).is_file()
+        and not path.is_symlink()
+    )
     try:
         materialization = plan_developer_profile_materialization(
             root,
@@ -288,20 +590,33 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
             )
             for plan in materialization.plans
         ]
-        config = _project_config(
-            existing, identity, global_config.harness.name, policy, inventory
+        config = (
+            _project_config(
+                existing, identity, global_config.harness.name, policy, inventory
+            )
+            if identity is not None
+            else None
         )
     except DeveloperSetupError:
         raise
     except (OSError, ValueError) as exc:
         raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc
     address = str(root)
-    config_content = yaml.safe_dump(config.model_dump(mode="json"), sort_keys=False)
-    files: list[ProjectFile] = []
-    if not config_path.exists() or config_path.read_bytes() != config_content.encode():
+    if config is not None:
+        serialized = config.model_dump(mode="json")
+        if snapshot.identity_data is not None:
+            serialized["identity"] = snapshot.identity_data
+        config_content = yaml.safe_dump(serialized, sort_keys=False)
+    else:
+        config_content = ""
+    files: list[ProjectFile | ProjectBinaryFile] = []
+    if snapshot.raw is None or snapshot.raw != config_content.encode():
         files.append(
             ProjectFile(
-                config_path, config_content, replace_existing=config_path.exists()
+                config_path,
+                config_content,
+                replace_existing=snapshot.raw is not None,
+                expected_bytes=snapshot.raw,
             )
         )
 
@@ -315,19 +630,64 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
             replace_targets=materialization.preserved,
             installation_models=installation_models,
         )
-        replacements = _changed_targets(candidates, materialization.preserved)
+        replacement_snapshots = _changed_targets(
+            root, candidates, materialization.preserved
+        )
+        replacements = tuple(replacement_snapshots)
     except DeveloperSetupError:
         raise
     except (OSError, ValueError) as exc:
         raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc
+    if request.check:
+        backup_candidate = config_path.with_name("project.yml.bak")
+        diagnostic = None
+        if snapshot.classification == "repairable":
+            if not request.repair:
+                diagnostic = "Repair requires --repair."
+            elif backup_candidate.exists() or backup_candidate.is_symlink():
+                diagnostic = "Backup already exists; repair would be refused."
+        return DevSetupPreview(
+            classification=snapshot.classification,
+            identity_decision=decision,
+            coordination="conditional",
+            created_targets=tuple(str(p.path) for p in materialization.files)
+            + ((str(config_path),) if snapshot.raw is None else ()),
+            changed_targets=tuple(str(p) for p in replacements)
+            + ((str(config_path),) if snapshot.raw is not None and files else ()),
+            repair=request.repair,
+            refresh=request.refresh,
+            backup_path=(
+                str(config_path.with_name("project.yml.bak"))
+                if snapshot.classification == "repairable" and request.repair
+                else None
+            ),
+            discarded_fields=snapshot.discarded,
+            retired_inventory=retired_inventory,
+            retired_skills=retired_skills,
+            possible_orphans=possible_orphans,
+            replacement_action=(
+                "none"
+                if not replacements
+                else "preauthorized"
+                if request.refresh
+                else "confirmation_required"
+            ),
+            diagnostic=diagnostic,
+        )
     if replacements:
         interaction = request.interaction
-        if interaction is None or not interaction.confirm_replacement(
-            "Harpia developer agent/skill", replacements
+        if not request.refresh and (
+            interaction is None
+            or not interaction.confirm_replacement(
+                "Harpia developer agent/skill", replacements
+            )
         ):
             raise DeveloperSetupError(
                 "Harpia developer agent/skill replacement was not confirmed."
             )
+        if request.refresh and interaction is not None:
+            for path in replacements:
+                interaction.inform(f"Refreshing generated target: {path}")
 
     try:
         final_materialization = plan_developer_profile_materialization(
@@ -339,7 +699,34 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
         )
     except (OSError, ValueError) as exc:
         raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc
-    files.extend(final_materialization.files)
+    authorized_targets = {item.path for item in materialization.files} | set(
+        replacements
+    )
+    if any(item.path not in authorized_targets for item in final_materialization.files):
+        raise DeveloperSetupError(
+            "Developer setup plan changed after inspection; rerun before writing."
+        )
+    files.extend(
+        ProjectFile(
+            item.path,
+            item.content,
+            item.replace_existing,
+            replacement_snapshots.get(item.path),
+        )
+        for item in final_materialization.files
+    )
+    backup_path = None
+    if snapshot.classification == "repairable":
+        assert snapshot.raw is not None
+        backup_path = config_path.with_name("project.yml.bak")
+        if backup_path.exists() or backup_path.is_symlink():
+            raise DeveloperSetupError(f"Backup already exists: {backup_path}")
+        files.insert(
+            0,
+            ProjectBinaryFile(
+                backup_path, snapshot.raw, retain_on_rollback_failure=True
+            ),
+        )
     _notify_degradations(request.interaction, final_materialization.degradations)
 
     try:
@@ -349,6 +736,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
 
     # Best-effort central coordination: the local transaction has committed,
     # so no registration outcome may roll back the generated project files.
+    assert config is not None
     registration = register_or_reconcile_local_instance(
         index_path, LocalInstance(root, config)
     )
@@ -359,7 +747,11 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
         coordination_diagnostic = "locator_healed"
 
     preserved = tuple(
-        dict.fromkeys((*materialization.preserved, *final_materialization.preserved))
+        path
+        for path in dict.fromkeys(
+            (*materialization.preserved, *final_materialization.preserved)
+        )
+        if path not in replacements
     )
     skill_ids = tuple(
         dict.fromkeys(
@@ -382,6 +774,11 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult:
             registration.previous_derived_from_instance_id
         ),
         new_derived_from_instance_id=registration.new_derived_from_instance_id,
+        backup_path=backup_path,
+        discarded_fields=snapshot.discarded,
+        retired_inventory=retired_inventory,
+        retired_skills=retired_skills,
+        possible_orphans=possible_orphans,
     )
 
 

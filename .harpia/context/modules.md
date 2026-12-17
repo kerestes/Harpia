@@ -55,6 +55,13 @@ The CLI models capability is registered by `commands/models.py`;
 implemented, and the operator authorized promotion with accepted unresolved
 residuals described in `current_state.md` and `decisions.md`.
 
+CLI `dev setup` translates `--check`, `--repair`, and `--refresh` into
+`DevSetupRequest`; `engine/use_cases/dev_setup.py` owns checkout classification,
+planning, repair and post-commit coordination. `scaffolding/writer.py` owns
+bounded binary backup writes and recovery reporting. Doctor consumes the
+checkout classifier, and `install/updater.py` prints the manual setup hint.
+See `current_state.md` for the behavior and unresolved limitations.
+
 CLI `status` and `doctor` are registered by `commands/diagnostics.py`;
 `DiagnosticsRequest` dispatches to `engine/use_cases/diagnostics.py`. The
 working-tree implementation and its unresolved findings are summarized in

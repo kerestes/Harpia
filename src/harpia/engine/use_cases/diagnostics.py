@@ -115,6 +115,30 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
         "reconciliation": {"state": "not_checked"},
         "findings": [],
     }
+    if request.doctor:
+        from harpia.engine.use_cases.dev_setup import (
+            _is_harpia_checkout,
+            classify_checkout_metadata,
+        )
+
+        resolved = directory.resolve()
+        if resolved.is_file():
+            resolved = resolved.parent
+        checkout = next(
+            (
+                path
+                for path in (resolved, *resolved.parents)
+                if _is_harpia_checkout(path)
+            ),
+            None,
+        )
+        if checkout is not None:
+            snapshot = classify_checkout_metadata(checkout)
+            result["developer_setup"] = {
+                "root": str(checkout),
+                "classification": snapshot.classification,
+                "diagnostic": snapshot.diagnostic,
+            }
     if not managed.is_dir():
         _finding(
             result,
