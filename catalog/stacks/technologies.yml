@@ -7,6 +7,10 @@ entities:
     category: language
     label: Java
     aliases: [java language]
+  - id: kotlin
+    category: language
+    label: Kotlin
+    aliases: [kotlin language]
   - id: csharp
     category: language
     label: C#
@@ -19,14 +23,30 @@ entities:
     category: language
     label: JavaScript (Node.js)
     aliases: [js, ecmascript]
+  - id: typescript
+    category: language
+    label: TypeScript
+    aliases: [ts]
   - id: php
     category: language
     label: PHP
     aliases: [php language]
+  - id: go
+    category: language
+    label: Go
+    aliases: [golang]
+  - id: rust
+    category: language
+    label: Rust
+    aliases: []
   - id: spring-boot
     category: framework
     label: Spring Boot
     aliases: [java spring, spring]
+  - id: ktor
+    category: framework
+    label: Ktor
+    aliases: []
   - id: aspnet-core-mvc
     category: framework
     label: ASP.NET Core MVC
@@ -34,6 +54,14 @@ entities:
   - id: django
     category: framework
     label: Django
+    aliases: []
+  - id: fastapi
+    category: framework
+    label: FastAPI
+    aliases: []
+  - id: axum
+    category: framework
+    label: Axum
     aliases: []
   - id: express
     category: framework
@@ -63,6 +91,14 @@ entities:
     category: frontend_technology
     label: Next.js
     aliases: [next]
+  - id: angular
+    category: frontend_technology
+    label: Angular
+    aliases: []
+  - id: vue
+    category: frontend_technology
+    label: Vue
+    aliases: []
   - id: postgresql
     category: storage
     label: PostgreSQL
@@ -93,14 +129,29 @@ relations:
     source: spring-boot
     target: java
   - type: implemented_under
+    source: spring-boot
+    target: kotlin
+  - type: implemented_under
+    source: ktor
+    target: kotlin
+  - type: implemented_under
     source: aspnet-core-mvc
     target: csharp
   - type: implemented_under
     source: django
     target: python
   - type: implemented_under
+    source: fastapi
+    target: python
+  - type: implemented_under
+    source: axum
+    target: rust
+  - type: implemented_under
     source: express
     target: javascript
+  - type: implemented_under
+    source: express
+    target: typescript
   - type: implemented_under
     source: symfony
     target: php

@@ -10,7 +10,10 @@ application architecture, validation, authentication, or persistence. Inspect
 the installed Express major, Node engine, lockfile, app/router registration,
 error middleware, proxy topology, and existing HTTP tests before changing a
 route. Keep request handling as an adapter to the project's application
-operations.
+operations. In TypeScript services, request/response/session types are
+compile-time only: when the plan selects `typescript`, its definition skill
+owns compiler guidance and this skill owns the Express pipeline and runtime
+behavior; typed handlers still validate every untrusted value at runtime.
 
 ## Pipeline and routing
 

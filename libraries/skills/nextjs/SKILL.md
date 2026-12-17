@@ -10,7 +10,10 @@ build tooling, and deployment conventions. First identify the installed Next.js,
 React/React DOM, and Node versions; determine whether the project uses App
 Router (`app/`) or Pages Router (`pages/`), its rendering mode, and deployment
 target. The two routers have different data fetching, layouts, request APIs,
-and migration constraints.
+and migration constraints. New Next.js applications are TypeScript-first:
+generated projects are TS/TSX, so when the plan selects `typescript` its
+definition skill owns compiler and typing guidance, and this skill owns
+Next.js routing, rendering, data, and cache behavior.
 
 ## Server/client and routing boundaries
 

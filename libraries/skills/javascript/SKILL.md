@@ -13,6 +13,11 @@ lockfiles, bundler/transpiler targets, CI, and supported browsers. Do not
 assume ESM/CommonJS from a filename alone when package scope or tooling changes
 its interpretation.
 
+In Vue single-file components written in JavaScript, props and emits are
+checked with runtime validators rather than compile-time types; the `vue`
+definition skill owns Vue behavior in both JavaScript and TypeScript
+projects and is selected independently of the language skill.
+
 ## Values, objects, and runtime validation
 
 - Distinguish missing properties, `undefined`, `null`, and empty values. Optional

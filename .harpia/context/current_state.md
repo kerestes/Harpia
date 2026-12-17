@@ -26,7 +26,7 @@ receive no model. It merges the project agent inventory through bounded
 writes.
   Complete stack compatibility
 approval and application-source generation remain unimplemented. A strict
-75-resource skill library, typed composition boundary, and direct native skill
+86-resource skill library, typed composition boundary, and direct native skill
 materialization path are implemented separately from initialization.
 
 ## Implemented
@@ -542,22 +542,43 @@ materialization path are implemented separately from initialization.
   degradations and require confirmation before planner files are written. Claude
   Code planner output includes `name: planner` and `description`.
 - `libraries/skills/registry.yml` is a strict schema-version-2 allowlist
-  (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 75
-  portable skill packages (46 definition, 15 identity, 14 contextual; the
-  prior classifications and activations are unchanged). Every entry carries
-  an explicit, mandatory `applies_to`: 19 skills declare a concrete `entity`
-  selector for a catalog technology, `relational-data-modeling` and
-  `document-data-modeling` declare `category: storage` with the
-  matching `data_category` tag (`relational` / `document`), and the other
-  54 entries declare `[]` (not stack-derived, distinct from agent
-  bindability), including the rendering-mode skills (`server-rendered`,
-  `client-rendered`, `hybrid`) and renderer template skills (`jsp`, `razor`,
-  `django-templates`, `twig`, `blade`). A selector sets exactly one of
-  `entity` / `category`; `data_category` is allowed only with
+  (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 86
+  portable skill packages (55 definition, 15 identity, 16 contextual). Every
+  entry carries an explicit, mandatory `applies_to`: 28 skills declare a
+  concrete `entity` selector for a catalog technology,
+  `relational-data-modeling` and `document-data-modeling` declare
+  `category: storage` with the matching `data_category` tag (`relational` /
+  `document`), and the other 56 entries declare `[]` (not stack-derived,
+  distinct from agent bindability), including the rendering-mode skills
+  (`server-rendered`, `client-rendered`, `hybrid`), renderer template
+  skills (`jsp`, `razor`, `django-templates`, `twig`, `blade`), and the
+  contextual `angular-ssr` and `vue-ssr` skills (task-activated,
+  `applies_to: []`, compatible role `frontend-developer`). The definition
+  skills `kotlin` (`entity: kotlin`, recipient `backend-developer`), `ktor`
+  (`entity: ktor`, recipient `backend-developer`), `typescript`
+  (`entity: typescript`, recipients `backend-developer` and
+  `frontend-developer`), `angular` (`entity: angular`, recipient
+  `frontend-developer`), `go` (`entity: go`, recipient
+  `backend-developer`), `fastapi` (`entity: fastapi`, recipient
+  `backend-developer`), `vue` (`entity: vue`, recipient
+  `frontend-developer`), `rust` (`entity: rust`, recipient
+  `backend-developer`), and `axum` (`entity: axum`, recipient
+  `backend-developer`) each have approved-plan activation only. There is
+  no `axum-ssr` skill; templating guidance is conditional content inside
+  the `axum` skill. The
+  shared `spring-boot` definition skill serves both Java and Kotlin plans
+  and carries a scoped "Kotlin applications" section for Kotlin plans
+  (no separate delta skill and no selector-schema change). The `python`
+  skill notes that with FastAPI selected, Pydantic models are the
+  transport contract validated at the HTTP/ASGI boundary owned by the
+  `fastapi` skill; the `javascript` skill notes that Vue single-file
+  components in JavaScript use runtime validators for props/emits and
+  that `vue` is selected independently of the language skill. A selector sets
+  exactly one of `entity` / `category`; `data_category` is allowed only with
   `category: storage`, and an untagged category selector matches
   any entity of that category. `SKILL.md` frontmatter remains name/
   description only. Provenance (`source` + `license` + `adaptation_note`,
-  all-or-nothing) is present on 0 of 75 production entries. Each skill is a
+  all-or-nothing) is present on 0 of 86 production entries. Each skill is a
   package: one `SKILL.md` body plus an optional contained `references/`
   directory (no production package ships `references/` files today); the
   loader derives the package root from the registered source, enumerates
@@ -635,6 +656,11 @@ materialization path are implemented separately from initialization.
   selection order, with storage category selectors before entity selectors
   and duplicate skills omitted. Rendering and renderer skills remain explicit
   usage-mode bindings; the `nodejs` runtime itself selects no skill.
+  TypeScript joins Express through the `express -> typescript` graph edge
+  and joins Angular/React/Next.js only when explicitly co-selected in the
+  plan (no frontend-to-language graph edge); pure Kotlin validates by
+  framework absence, while mismatched pairs such as Java+Ktor are rejected
+  with graph-declared alternatives.
   `implement_stack` takes explicit component agent IDs alongside canonical
   base agents. Each automatically selected skill must declare registered
   recipients and intersect the selected agents, or the operation fails before
@@ -725,7 +751,7 @@ materialization path are implemented separately from initialization.
   deterministic recovery paths. Project initialization uses this writer.
 - Resource lookup supports repository, installed, or `HARPIA_DATA_DIR` content;
   package data-files declare the libraries, catalog marker, and templates.
-- The current canonical planner, `project-discovery` skill, expanded 75-resource
+- The current canonical planner, `project-discovery` skill, expanded 86-resource
   skill library, project/global starter templates, architecture guidance, and
   task templates are present and package-declared. Generic skill composition is
   explicit and typed; it is not inferred from free-form text. The
@@ -790,14 +816,22 @@ materialization path are implemented separately from initialization.
   the active task; they are not runtime behavior changes.
 - The declarative catalog at `catalog/stacks/` is schema-version-2 flat YAML
   validated by strict typed models and cross-resource reference checks. In
-  this working tree, `technologies.yml` carries 20 shallow entities
+  `technologies.yml` carries 29 shallow entities
   (`id`, `category`, `label`, `aliases`, plus
-  `data_category` only on `storage`: 5 languages, 6 frameworks,
-  the selectable `nodejs` runtime, 3 frontend technologies and 5 storage
-  technologies including `redis`) and 7 relations (6 `implemented_under`
-  framework→language edges — one canonical `spring-boot` entity — and one
-  `runs_on` `javascript -> nodejs` edge). There are no sentinel, data-model,
-  substrate-runtime, rendering-mode, `supported_roles`, or `server_rendering`
+  `data_category` only on `storage`: 9 languages including `kotlin`,
+  `typescript`, `go` (alias `golang`), and `rust` (no aliases),
+  9 frameworks including `ktor`, `fastapi`, and `axum` (with one
+  canonical shared `spring-boot` entity), the
+  selectable `nodejs` runtime, 5 frontend technologies including
+  `angular` and `vue`, and 5 storage technologies including
+  `redis`) and 12 relations (11 `implemented_under` framework→language
+  edges — `spring-boot -> java`, `spring-boot -> kotlin`,
+  `ktor -> kotlin`, `express -> javascript`, `express -> typescript`,
+  `fastapi -> python`, and `axum -> rust` among them — and one `runs_on`
+  `javascript -> nodejs` edge; there is
+  no `typescript -> nodejs` edge, which preserves `node -> javascript`).
+  There are no sentinel, data-model, substrate-runtime, rendering-mode,
+  `supported_roles`, or `server_rendering`
   entities/fields, and no `skill_references` (the canonical
   technology-to-skill link is the skill-side `applies_to` in the skills
   registry). `questions.yml` (schema version 2, file order governs) has
@@ -832,13 +866,18 @@ materialization path are implemented separately from initialization.
   non-blank name in exactly `language`, `framework`, `storage`, or
   `frontend_technology`. Catalog IDs and curated aliases are matched case-insensitively
   after punctuation and spacing are removed; unknown or ambiguous names return a
-  deterministic unsupported result. Language resolution also matches the
+  deterministic unsupported result. `kotlin`, `ktor`, `spring` (for
+  `spring-boot`), `angular`, `go` (alias `golang`), `fastapi`, `vue`,
+  `rust`, and `axum`
+  resolve by ID/alias, and the `ts` alias resolves to `typescript`.
+  Language resolution also matches the
   ID/aliases of runtimes reachable via `runs_on`, so Node aliases (`node`,
-  `nodejs`, `NodeJs`, `node.js`) resolve to canonical ID `javascript`;
-  substrate names (`jvm`, `java virtual machine`, `dotnet`, `cpython`,
-  `php-runtime`, `php interpreter`), sentinel names, and rendering-mode
-  names in `frontend_technology` are unsupported. `redis` is supported in
-  the storage category. The MCP validation middleware applies
+  `nodejs`, `NodeJs`, `node.js`) resolve to canonical ID `javascript`
+  (preserved by the absence of a `typescript -> nodejs` edge); substrate
+  names (`jvm`, `java virtual machine`, `dotnet`, `cpython`,
+  `php-runtime`, `php interpreter`), `angularjs`, sentinel names, and
+  rendering-mode names in `frontend_technology` are unsupported. `redis`
+  is supported in the storage category. The MCP validation middleware applies
   its category-enumerating message for `check_stack_compatibility` only
   when the failure concerns `category`; a missing/wrongly-typed `name`
   or unexpected arguments receive the generic sanitized message with no
@@ -1542,8 +1581,8 @@ materialization path are implemented separately from initialization.
   post-load additions are silently omitted and check-to-read remains
   path-based (TOCTOU). `DEV-INF-002` — provenance fields are
   unauthenticated, length-unbounded free text with no verifying consumer;
-  the production registry carries none (audit 0/75), so the field is
-  currently inert.
+  the production registry carries none (currently 0 of 86), so the field
+  is currently inert.
 - Reviewer materialization has an accepted residual coverage gap:
   `HARPIA-CORRECTION-MEDIUM-001` remains accepted because focused tests do not
   assert every Codex metadata field or parameterize preservation across all

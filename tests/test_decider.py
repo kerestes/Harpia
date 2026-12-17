@@ -47,7 +47,7 @@ def test_sequential_executor_renders_catalog_and_structured_prior_answers() -> N
         if call["question"]
         == "Which backend framework candidates fit the selected language?"
     )
-    assert {item["id"] for item in framework_call["options"]} == {"django"}
+    assert {item["id"] for item in framework_call["options"]} == {"django", "fastapi"}
     assert all(
         "question_id" in entry
         for call in fake.calls

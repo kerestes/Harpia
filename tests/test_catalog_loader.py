@@ -30,13 +30,20 @@ ROOT = Path(__file__).parents[1]
 
 EXPECTED_IDS = [
     "java",
+    "kotlin",
     "csharp",
     "python",
     "javascript",
+    "typescript",
     "php",
+    "go",
+    "rust",
     "spring-boot",
+    "ktor",
     "aspnet-core-mvc",
     "django",
+    "fastapi",
+    "axum",
     "express",
     "symfony",
     "laravel",
@@ -44,6 +51,8 @@ EXPECTED_IDS = [
     "vanilla-web",
     "react",
     "nextjs",
+    "angular",
+    "vue",
     "postgresql",
     "sqlite",
     "mongodb",
@@ -61,19 +70,26 @@ def test_loads_schema_v2_approved_catalog() -> None:
     assert catalog.questions.schema_version == 2
     assert catalog.technologies.schema_version == 2
     assert [item.id for item in catalog.technologies.entities] == EXPECTED_IDS
-    assert len(catalog.technologies.entities) == 20
-    assert len(catalog.technologies.relations) == 7
+    assert len(catalog.technologies.entities) == 29
+    assert len(catalog.technologies.relations) == 12
     assert [item.id for item in entities_by_category(catalog, "language")] == [
         "java",
+        "kotlin",
         "csharp",
         "python",
         "javascript",
+        "typescript",
         "php",
+        "go",
+        "rust",
     ]
     assert [item.id for item in entities_by_category(catalog, "framework")] == [
         "spring-boot",
+        "ktor",
         "aspnet-core-mvc",
         "django",
+        "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",
@@ -81,7 +97,7 @@ def test_loads_schema_v2_approved_catalog() -> None:
     assert [item.id for item in entities_by_category(catalog, "runtime")] == ["nodejs"]
     assert [
         item.id for item in entities_by_category(catalog, "frontend_technology")
-    ] == ["vanilla-web", "react", "nextjs"]
+    ] == ["vanilla-web", "react", "nextjs", "angular", "vue"]
 
 
 def test_no_sentinel_substrate_or_rendering_entities_remain() -> None:
@@ -166,7 +182,36 @@ def test_adjacency_helpers_follow_relation_order() -> None:
         item.id
         for item in incoming_entities(catalog, "java", "implemented_under")
     ] == ["spring-boot"]
+    assert [
+        item.id
+        for item in incoming_entities(catalog, "kotlin", "implemented_under")
+    ] == ["spring-boot", "ktor"]
+    assert [
+        item.id
+        for item in incoming_entities(catalog, "typescript", "implemented_under")
+    ] == ["express"]
+    assert [
+        item.id
+        for item in outgoing_entities(catalog, "spring-boot", "implemented_under")
+    ] == ["java", "kotlin"]
     assert outgoing_entities(catalog, "java", "runs_on") == ()
+    assert incoming_entities(catalog, "go", "implemented_under") == ()
+    assert [
+        item.id
+        for item in incoming_entities(catalog, "rust", "implemented_under")
+    ] == ["axum"]
+    assert [
+        item.id
+        for item in outgoing_entities(catalog, "axum", "implemented_under")
+    ] == ["rust"]
+    assert [
+        item.id
+        for item in incoming_entities(catalog, "python", "implemented_under")
+    ] == ["django", "fastapi"]
+    assert [
+        item.id
+        for item in outgoing_entities(catalog, "fastapi", "implemented_under")
+    ] == ["python"]
 
 
 def test_duplicate_entity_ids_are_rejected() -> None:
@@ -418,7 +463,37 @@ def test_question_options_resolve_over_graph() -> None:
         for item in resolve_question_options(
             catalog, "backend_framework", selected_backend_language="python"
         )
-    ] == ["django"]
+    ] == ["django", "fastapi"]
+    assert [
+        item.id
+        for item in resolve_question_options(
+            catalog, "backend_framework", selected_backend_language="go"
+        )
+    ] == []
+    assert [
+        item.id
+        for item in resolve_question_options(
+            catalog, "backend_framework", selected_backend_language="rust"
+        )
+    ] == ["axum"]
+    assert [
+        item.id
+        for item in resolve_question_options(
+            catalog, "backend_framework", selected_backend_language="kotlin"
+        )
+    ] == ["spring-boot", "ktor"]
+    assert [
+        item.id
+        for item in resolve_question_options(
+            catalog, "backend_framework", selected_backend_language="typescript"
+        )
+    ] == ["express"]
+    assert [
+        item.id
+        for item in resolve_question_options(
+            catalog, "backend_framework", selected_backend_language="java"
+        )
+    ] == ["spring-boot"]
     assert [
         item.id for item in resolve_question_options(catalog, "storage")
     ] == ["postgresql", "sqlite", "mongodb", "mysql", "redis"]
@@ -456,8 +531,11 @@ def test_compatibility_catalog_entries_follow_file_order_without_sentinels() -> 
         entry_id for entry_id, _ in list_technology_entries(catalog, "framework")
     ] == [
         "spring-boot",
+        "ktor",
         "aspnet-core-mvc",
         "django",
+        "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",
@@ -465,7 +543,7 @@ def test_compatibility_catalog_entries_follow_file_order_without_sentinels() -> 
     assert [
         entry_id
         for entry_id, _ in list_technology_entries(catalog, "frontend_technology")
-    ] == ["vanilla-web", "react", "nextjs"]
+    ] == ["vanilla-web", "react", "nextjs", "angular", "vue"]
     assert [
         entry_id for entry_id, _ in list_technology_entries(catalog, "storage")
     ] == [

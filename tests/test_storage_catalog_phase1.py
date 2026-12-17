@@ -113,7 +113,7 @@ def test_catalog_preserves_multiple_declared_framework_languages() -> None:
         item.id
         for item in outgoing_entities(catalog, "spring-boot", "implemented_under")
     ] == [
-        "java", "example-language"
+        "java", "kotlin", "example-language"
     ]
 
 

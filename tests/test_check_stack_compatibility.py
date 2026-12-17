@@ -25,6 +25,45 @@ def test_javascript_language_aliases_are_supported(name: str) -> None:
     assert result.reason is None
 
 
+def test_kotlin_ktor_typescript_and_angular_resolve() -> None:
+    catalog = load_catalog(ROOT)
+
+    for category, name, canonical_id in (
+        ("language", "kotlin", "kotlin"),
+        ("language", "kotlin language", "kotlin"),
+        ("language", "typescript", "typescript"),
+        ("language", "ts", "typescript"),
+        ("language", "node", "javascript"),
+        ("framework", "ktor", "ktor"),
+        ("framework", "spring", "spring-boot"),
+        ("framework", "spring-boot", "spring-boot"),
+        ("frontend_technology", "angular", "angular"),
+        ("language", "go", "go"),
+        ("language", "golang", "go"),
+        ("framework", "fastapi", "fastapi"),
+        ("language", "rust", "rust"),
+        ("framework", "axum", "axum"),
+        ("frontend_technology", "vue", "vue"),
+    ):
+        result = check_stack_compatibility(
+            CheckStackCompatibilityRequest(category=category, name=name),  # type: ignore[arg-type]
+            catalog=catalog,
+        )
+        assert result.supported is True, (category, name)
+        assert result.canonical_id == canonical_id, (category, name)
+
+    for category, name in (
+        ("frontend_technology", "angularjs"),
+        ("language", "jvm"),
+    ):
+        result = check_stack_compatibility(
+            CheckStackCompatibilityRequest(category=category, name=name),  # type: ignore[arg-type]
+            catalog=catalog,
+        )
+        assert result.supported is False, (category, name)
+        assert result.canonical_id is None, (category, name)
+
+
 def test_supported_framework_database_and_auxiliary_store_are_catalog_backed() -> None:
     catalog = load_catalog(ROOT)
 
@@ -74,8 +113,11 @@ def test_unknown_name_is_unsupported_without_a_catalog_fallback() -> None:
         reason="Technology is not supported in the requested category.",
         available_ids=(
             "spring-boot",
+            "ktor",
             "aspnet-core-mvc",
             "django",
+            "fastapi",
+            "axum",
             "express",
             "symfony",
             "laravel",
@@ -129,8 +171,11 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
     assert result.supported is False
     assert result.available_ids == (
         "spring-boot",
+        "ktor",
         "aspnet-core-mvc",
         "django",
+        "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",
@@ -144,6 +189,7 @@ def test_unknown_name_exposes_deterministic_available_ids() -> None:
         ("frontend_technology", "client-rendered"),
         ("frontend_technology", "hybrid"),
         ("frontend_technology", "ssr"),
+        ("frontend_technology", "angularjs"),
         ("framework", "no framework"),
         ("framework", "no-framework"),
         ("storage", "no-primary-database"),
@@ -174,4 +220,4 @@ def test_frontend_technology_unknown_exposes_new_available_ids() -> None:
         catalog=load_catalog(ROOT),
     )
     assert result.supported is False
-    assert result.available_ids == ("vanilla-web", "react", "nextjs")
+    assert result.available_ids == ("vanilla-web", "react", "nextjs", "angular", "vue")

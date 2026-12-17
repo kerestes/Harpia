@@ -84,6 +84,8 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `parallel-worktree-orchestration` | contextual | Plans isolated parallel worktrees when approved tasks have independent ownership, integration order, and verification boundaries. |
 | `performance-investigation` | contextual | Investigates observed performance behavior through repeatable workload measurements, bottleneck evidence, and correctness-preserving experiments without inventing budgets. |
 | `playwright-browser-testing` | contextual | Exercises frontend behavior in a real browser with Playwright, using stable user-facing locators, state-based waits, and isolated browser contexts. |
+| `angular-ssr` | contextual | Configures Angular server-side and hybrid rendering, from server entry and per-route modes through hydration, transfer state, caching, and deployment verification. |
+| `vue-ssr` | contextual | Configures and operates Vue server-side and hybrid rendering, from per-request app creation and streaming render through hydration, serialized state, caching, deployment, and production verification. |
 | `project-discovery` | definition | Collect a concise structured brief before stack decisions. |
 | `queue-processing` | contextual | Designs asynchronous job delivery and processing semantics, including acknowledgement, idempotency, retry, ordering, and terminal failure handling. |
 | `schema-migration-change` | contextual | Teaches how to evolve application mappings and persisted data together without breaking readers, writers, or domain meaning. |
@@ -94,15 +96,22 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `verification` | contextual | Evaluates whether fresh, scoped evidence actually supports a software-quality claim, including what the evidence cannot establish. |
 | `visual-regression-testing` | contextual | Detects unintended visual changes by comparing the same approved UI states under controlled viewport, data, and rendering conditions. |
 | `java` | definition | Java release compatibility, type design, resource ownership, and exception semantics. |
+| `kotlin` | definition | Kotlin/JVM null safety, Java platform types, coroutine structured concurrency, and final/open interop effects. |
+| `go` | definition | Go toolchain and module versions, goroutine and channel ownership, consumer-side interfaces, error wrapping, and stdlib HTTP boundaries. |
+| `rust` | definition | Rust edition, toolchain, and MSRV pinning, ownership and borrowing, traits and generics, error and async ownership boundaries, and unsafe safety contracts. |
 | `spring-boot` | definition | Spring Boot configuration, auto-configuration, proxy/transaction boundaries, and managed dependency compatibility. |
+| `ktor` | definition | Ktor module/plugin composition, coroutine handler lifecycle, engine choice, and pipeline-aware verification. |
 | `jsp` | definition | Servlet JSP view composition, EL/JSTL, contextual escaping, and container compatibility. |
 | `csharp` | definition | C# language/runtime compatibility, nullable analysis, async cancellation, and disposal. |
 | `aspnet-core-mvc` | definition | MVC request binding, validation, middleware, antiforgery, authorization, and integration tests. |
 | `razor` | definition | Razor view/component boundaries, output encoding, composition, and rendering states. |
 | `python` | definition | Python package/interpreter compatibility, typing, iterators, context management, and async boundaries. |
 | `django` | definition | Django request flow, QuerySet evaluation, migrations, constraints, CSRF, and transaction limits. |
+| `fastapi` | definition | FastAPI routing and dependency ownership, Pydantic transport contracts, ASGI boundaries, and HTTP-level verification. |
+| `axum` | definition | Axum routing and extractors, Tower layer composition, State ownership, IntoResponse error mapping, and router-level HTTP verification. |
 | `django-templates` | definition | Django template inheritance, autoescape, context ownership, and rendered behavior. |
 | `javascript` | definition | JavaScript runtime/module boundaries, promises/event loop, cancellation, and browser safety. |
+| `typescript` | definition | TypeScript strictness and configuration, erased types at runtime boundaries, and declaration alignment. |
 | `express` | definition | Express middleware ordering, routing, async errors, proxy trust, and HTTP-boundary validation. |
 | `php` | definition | PHP/Composer/SAPI compatibility, types, autoloading, parameterization, and contextual output safety. |
 | `symfony` | definition | Symfony service-container lifetimes, HTTP boundaries, voters, events, and versioned deprecations. |
@@ -115,6 +124,8 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `vanilla-web` | definition | Native HTML behavior, progressive enhancement, DOM safety, focus, and browser platform compatibility. |
 | `react` | definition | React state ownership, keys, hooks/effects, boundaries, and stable-versus-experimental APIs. |
 | `nextjs` | definition | App/Pages Router distinction, server/client boundaries, caching, mutations, and version-specific APIs. |
+| `angular` | definition | Angular major-version compatibility, standalone components and signals, forms and HTTP by era, and strict templates. |
+| `vue` | definition | Vue major and build-tool compatibility, Composition API and `<script setup>` ownership, typed props and emits, and single-file-component boundaries. |
 | `postgresql` | definition | PostgreSQL MVCC, constraints, query plans, row security, migrations, and major-version compatibility. |
 | `sqlite` | definition | Embedded deployment semantics, foreign-key enforcement, WAL, busy handling, and file-based integration tests. |
 | `mongodb` | definition | MongoDB document atomicity, index/query design, retry semantics, topology, and feature compatibility. |
@@ -123,4 +134,4 @@ select technologies, grant permissions, or imply complete stack implementation.
 
 ## Packaging and provenance
 
-The registry contains exactly 75 schema-version-1 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.
+The registry contains exactly 86 schema-version-2 resources. The repository and installed/package roots must load the same registry and every registered `SKILL.md`; Wheel verification checks the packaged README, registry, and resources. The library is maintained content, not an external skill source mirror: external material may inform a bounded adaptation but must not be copied verbatim without an approved reference and adaptation.

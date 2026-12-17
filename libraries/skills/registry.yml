@@ -375,6 +375,28 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: angular-ssr
+  source: angular-ssr/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles:
+  - frontend-developer
+  applies_to: []
+  references: []
+  dependencies: []
+  conflicts: []
+- id: vue-ssr
+  source: vue-ssr/SKILL.md
+  classification: contextual
+  activations:
+  - task
+  compatible_roles:
+  - frontend-developer
+  applies_to: []
+  references: []
+  dependencies: []
+  conflicts: []
 - id: project-discovery
   source: project-discovery/SKILL.md
   classification: definition
@@ -485,6 +507,39 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: kotlin
+  stack_recipients: [backend-developer]
+  source: kotlin/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: kotlin
+  references: []
+  dependencies: []
+  conflicts: []
+- id: go
+  stack_recipients: [backend-developer]
+  source: go/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: go
+  references: []
+  dependencies: []
+  conflicts: []
+- id: rust
+  stack_recipients: [backend-developer]
+  source: rust/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: rust
+  references: []
+  dependencies: []
+  conflicts: []
 - id: spring-boot
   stack_recipients: [backend-developer]
   source: spring-boot/SKILL.md
@@ -493,6 +548,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: spring-boot
+  references: []
+  dependencies: []
+  conflicts: []
+- id: ktor
+  stack_recipients: [backend-developer]
+  source: ktor/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: ktor
   references: []
   dependencies: []
   conflicts: []
@@ -558,6 +624,28 @@ skills:
   references: []
   dependencies: []
   conflicts: []
+- id: fastapi
+  stack_recipients: [backend-developer]
+  source: fastapi/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: fastapi
+  references: []
+  dependencies: []
+  conflicts: []
+- id: axum
+  stack_recipients: [backend-developer]
+  source: axum/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: axum
+  references: []
+  dependencies: []
+  conflicts: []
 - id: django-templates
   source: django-templates/SKILL.md
   classification: definition
@@ -575,6 +663,17 @@ skills:
   - approved-plan
   applies_to:
   - entity: javascript
+  references: []
+  dependencies: []
+  conflicts: []
+- id: typescript
+  stack_recipients: [backend-developer, frontend-developer]
+  source: typescript/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: typescript
   references: []
   dependencies: []
   conflicts: []
@@ -697,6 +796,28 @@ skills:
   - approved-plan
   applies_to:
   - entity: nextjs
+  references: []
+  dependencies: []
+  conflicts: []
+- id: angular
+  stack_recipients: [frontend-developer]
+  source: angular/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: angular
+  references: []
+  dependencies: []
+  conflicts: []
+- id: vue
+  stack_recipients: [frontend-developer]
+  source: vue/SKILL.md
+  classification: definition
+  activations:
+  - approved-plan
+  applies_to:
+  - entity: vue
   references: []
   dependencies: []
   conflicts: []

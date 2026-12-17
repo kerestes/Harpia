@@ -73,10 +73,14 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
     ]
     expected_framework_segments = [
         ("java", ["spring-boot"]),
+        ("kotlin", ["spring-boot", "ktor"]),
         ("csharp", ["aspnet-core-mvc"]),
-        ("python", ["django"]),
+        ("python", ["django", "fastapi"]),
         ("javascript", ["express"]),
+        ("typescript", ["express"]),
         ("php", ["symfony", "laravel"]),
+        ("go", []),
+        ("rust", ["axum"]),
     ]
     assert language_candidate_ids == [
         language for language, _ in expected_framework_segments
@@ -111,8 +115,11 @@ def test_decide_stack_preserves_catalog_candidates_without_writes(
     )
     assert {item.id for item in result.backend_frameworks} <= {
         "spring-boot",
+        "ktor",
         "aspnet-core-mvc",
         "django",
+        "fastapi",
+        "axum",
         "express",
         "symfony",
         "laravel",
