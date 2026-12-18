@@ -32,6 +32,9 @@ _LEVEL_RANK: dict[str, int] = {
 _SYSTEM_ONE_STATUSES: frozenset[str] = frozenset(
     {"no_suspicion_detected", "alert_detected", "human_review_required"}
 )
+_INFORMATIONAL_DIAGNOSTICS: frozenset[str] = frozenset(
+    {"context_budget_exceeded", "finding_budget_exceeded"}
+)
 _DISPOSITION_BY_STATUS: dict[str, str] = {
     "no_suspicion_detected": "consistent",
     "alert_detected": "flagged",
@@ -308,10 +311,10 @@ class ParsedReport:
 
     def aggregate_status(self) -> str:
         statuses = [entry.system_one_review.status for entry in self.findings]
-        if "human_review_required" in statuses:
-            return "human_review_required"
         if "alert_detected" in statuses:
             return "alert_detected"
+        if "human_review_required" in statuses:
+            return "human_review_required"
         return "no_suspicion_detected"
 
 
@@ -570,8 +573,12 @@ def _parse_system_one_review(value: object) -> SystemOneReviewSummary:
     # when the result is merely ambiguous).
     if status == "no_suspicion_detected" and (alerts or diagnostics):
         raise _invalid("Stored report system_one_review status is incoherent")
-    if status == "alert_detected" and (not alerts or diagnostics):
+    if status == "alert_detected" and not alerts:
         raise _invalid("Stored report system_one_review status is incoherent")
+    if status == "alert_detected" and any(
+        diagnostic not in _INFORMATIONAL_DIAGNOSTICS for diagnostic in diagnostics
+    ):
+        raise _invalid("Stored report system_one_review diagnostics are incoherent")
     return SystemOneReviewSummary(status, str(disposition), triage, alerts, diagnostics)
 
 

@@ -158,7 +158,7 @@ def test_missing_provider_requires_human_review_with_stable_diagnostic(
     assert result.findings[0].diagnostics == ("decider_unavailable",)
 
 
-def test_ambiguous_result_is_retried_with_bounded_context_and_requires_review(
+def test_ambiguous_compact_result_is_not_retried_with_complete_task_body(
     tmp_path: Path,
 ) -> None:
     task_path = tmp_path / ".harpia/tasks/current.md"
@@ -187,10 +187,33 @@ def test_ambiguous_result_is_retried_with_bounded_context_and_requires_review(
         _request(tmp_path, _finding()), service=DecisionService(client)
     )
 
-    assert len(client.calls) == 2
-    assert len(client.calls[1]["state"]) <= 12000  # type: ignore[arg-type]
+    assert len(client.calls) == 1
+    state = json.loads(client.calls[0]["state"])
+    assert "task_body" not in state["task"]
     assert result.findings[0].status == "human_review_required"
     assert result.findings[0].diagnostics == ()
+
+
+def test_compact_state_contains_bounded_scope_aggregates_not_task_body(
+    tmp_path: Path,
+) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    _write_instance(tmp_path)
+    task_path.write_text(
+        TASK
+        + "\n## Scope and non-goals\n\n### Included\n\n- Engine review policy.\n"
+        + "\n### Excluded\n\n- Live provider calls.\n",
+        encoding="utf-8",
+    )
+    client = FakeClient()
+
+    review_findings(_request(tmp_path, _finding()), service=DecisionService(client))
+
+    state = json.loads(client.calls[0]["state"])
+    assert state["task"]["included_scope"] == ["Engine review policy."]
+    assert state["task"]["excluded_scope"] == ["Live provider calls."]
+    assert "task_body" not in state["task"]
 
 
 def test_missing_or_symlinked_task_context_returns_review_results(
@@ -287,7 +310,7 @@ def test_oversized_finding_returns_review_diagnostic_without_model_call(
 
     assert client.calls == []
     assert result.findings[0].status == "human_review_required"
-    assert result.findings[0].diagnostics == ("finding_too_long",)
+    assert result.findings[0].diagnostics == ("finding_budget_exceeded",)
     assert result.findings[0].original_content == "x" * 20_000
 
 
@@ -361,11 +384,14 @@ def test_provider_neutral_decider_failures_keep_stable_diagnostics(
     assert "provider details" not in repr(result)
 
 
-def test_oversized_expanded_context_is_not_submitted(tmp_path: Path) -> None:
+def test_oversized_compact_context_is_not_submitted(tmp_path: Path) -> None:
     task_path = tmp_path / ".harpia/tasks/current.md"
     task_path.parent.mkdir(parents=True)
     _write_instance(tmp_path)
-    task_path.write_text(TASK + "\n## Appendix\n" + ("x" * 8_000), encoding="utf-8")
+    task_path.write_text(
+        TASK.replace("objective: Analyze review findings", f"objective: {'x' * 8_000}"),
+        encoding="utf-8",
+    )
     client = FakeClient()
     client.choices = ["unclear"] * 5
 
@@ -373,9 +399,9 @@ def test_oversized_expanded_context_is_not_submitted(tmp_path: Path) -> None:
         _request(tmp_path, _finding()), service=DecisionService(client)
     )
 
-    assert len(client.calls) == 1
+    assert client.calls == []
     assert result.findings[0].status == "human_review_required"
-    assert result.findings[0].diagnostics == ("review_context_unavailable",)
+    assert result.findings[0].diagnostics == ("context_budget_exceeded",)
 
 
 def test_prompt_injection_text_remains_data_in_valid_json_state(tmp_path: Path) -> None:
@@ -417,7 +443,190 @@ def test_alert_mapping_emits_stable_alert_type(tmp_path: Path) -> None:
     assert result.findings[0].status == "alert_detected"
 
 
-def test_confidence_policy_accepts_exact_boundaries_and_rejects_below(
+class _PolicyClient(FakeClient):
+    def __init__(
+        self,
+        choices: dict[str, str],
+        probabilities: dict[str, dict[str, float]],
+    ) -> None:
+        super().__init__()
+        self._policy_choices = choices
+        self._policy_probabilities = probabilities
+
+    def decide_many(self, **kwargs: object) -> MultiChoiceDecision:
+        self.calls.append(kwargs)
+        options = kwargs["options"]
+        assert isinstance(options, dict)
+        answers = {}
+        for key, option_set in options.items():
+            choice = self._policy_choices[key]
+            assert choice in {option["id"] for option in option_set}
+            answers[key] = ChoiceDecision(
+                "test", self._policy_probabilities[key], choice=choice
+            )
+        return MultiChoiceDecision("test", answers)
+
+
+def _policy_client(
+    *,
+    choices: dict[str, str],
+    probabilities: dict[str, dict[str, float]] | None = None,
+) -> _PolicyClient:
+    default_probabilities = {
+        key: {choice: 0.4, "unclear": 0.3}
+        for key, choice in choices.items()
+    }
+    return _PolicyClient(choices, probabilities or default_probabilities)
+
+
+def test_one_strong_alert_survives_ambiguous_other_dimensions(tmp_path: Path) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    _write_instance(tmp_path)
+    task_path.write_text(TASK, encoding="utf-8")
+    choices = {
+        "evidence_relation": "aligned",
+        "scope_relation": "outside",
+        "reachability": "unclear",
+        "solution_proportionality": "unclear",
+        "criterion_relation": "unclear",
+    }
+    probabilities = {
+        key: {choice: 0.4, "aligned": 0.3}
+        for key, choice in choices.items()
+    }
+    probabilities["scope_relation"] = {"outside": 0.85, "within": 0.55}
+    client = _policy_client(choices=choices, probabilities=probabilities)
+
+    result = review_findings(
+        _request(tmp_path, _finding()), service=DecisionService(client)
+    )
+
+    assert result.findings[0].status == "alert_detected"
+    assert [alert.type for alert in result.findings[0].alerts] == [
+        "SCOPE_CLAIM_INCONSISTENCY"
+    ]
+
+
+def test_two_confident_alerts_use_exact_approved_thresholds(
+    tmp_path: Path,
+) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    _write_instance(tmp_path)
+    task_path.write_text(TASK, encoding="utf-8")
+    choices = {
+        "evidence_relation": "inconsistent",
+        "scope_relation": "outside",
+        "reachability": "unclear",
+        "solution_proportionality": "unclear",
+        "criterion_relation": "unclear",
+    }
+    probabilities = {
+        key: {choice: 0.4, "aligned": 0.3}
+        for key, choice in choices.items()
+    }
+    probabilities["evidence_relation"] = {"inconsistent": 0.65, "aligned": 0.50}
+    probabilities["scope_relation"] = {"outside": 0.65, "within": 0.50}
+    client = _policy_client(choices=choices, probabilities=probabilities)
+
+    result = review_findings(
+        _request(tmp_path, _finding()), service=DecisionService(client)
+    )
+
+    assert result.findings[0].status == "alert_detected"
+    assert len(result.findings[0].alerts) == 2
+
+
+def test_four_benign_dimensions_allow_no_suspicion_but_adverse_uncertainty_blocks(
+    tmp_path: Path,
+) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    _write_instance(tmp_path)
+    task_path.write_text(TASK, encoding="utf-8")
+    benign = {
+        "evidence_relation": "aligned",
+        "scope_relation": "within",
+        "reachability": "reachable",
+        "solution_proportionality": "proportionate",
+        "criterion_relation": "aligned",
+    }
+    benign_boundary = {
+        key: {choice: 0.55, "unclear": 0.45}
+        for key, choice in benign.items()
+    }
+    benign_boundary["criterion_relation"] = {"unclear": 0.54, "aligned": 0.46}
+    client = _policy_client(
+        choices={**benign, "criterion_relation": "unclear"},
+        probabilities=benign_boundary,
+    )
+
+    result = review_findings(
+        _request(tmp_path, _finding()), service=DecisionService(client)
+    )
+    assert result.findings[0].status == "no_suspicion_detected"
+
+    blocking_probabilities = dict(benign_boundary)
+    blocking_probabilities["criterion_relation"] = {"unclear": 0.55, "aligned": 0.45}
+    blocking = _policy_client(
+        choices={**benign, "criterion_relation": "unclear"},
+        probabilities=blocking_probabilities,
+    )
+    blocked_result = review_findings(
+        _request(tmp_path, _finding("F-2")), service=DecisionService(blocking)
+    )
+    assert blocked_result.findings[0].status == "human_review_required"
+
+
+def test_alert_wins_batch_aggregation_over_human_review(tmp_path: Path) -> None:
+    task_path = tmp_path / ".harpia/tasks/current.md"
+    task_path.parent.mkdir(parents=True)
+    _write_instance(tmp_path)
+    task_path.write_text(TASK, encoding="utf-8")
+
+    class Mixed(FakeClient):
+        def decide_many(self, **kwargs: object) -> MultiChoiceDecision:
+            self.calls.append(kwargs)
+            options = kwargs["options"]
+            assert isinstance(options, dict)
+            if len(self.calls) == 1:
+                answers = {
+                    key: ChoiceDecision("test", {"unclear": 0.4, "aligned": 0.3},
+                                        choice="unclear")
+                    for key in options
+                }
+            else:
+                answers = {}
+                for key, option_set in options.items():
+                    choice = (
+                        "outside"
+                        if key == "scope_relation"
+                        else option_set[0]["id"]
+                    )
+                    probabilities = (
+                        {"outside": 0.85, "within": 0.55}
+                        if key == "scope_relation"
+                        else {choice: 0.4, "unclear": 0.3}
+                    )
+                    answers[key] = ChoiceDecision(
+                        "test", probabilities, choice=choice
+                    )
+            return MultiChoiceDecision("test", answers)
+
+    result = review_findings(
+        _request(tmp_path, _finding("F-1"), _finding("F-2")),
+        service=DecisionService(Mixed()),
+    )
+
+    assert [item.status for item in result.findings] == [
+        "human_review_required",
+        "alert_detected",
+    ]
+    assert result.status == "alert_detected"
+
+
+def test_benign_confidence_policy_accepts_exact_boundary_and_rejects_below(
     tmp_path: Path,
 ) -> None:
     task_path = tmp_path / ".harpia/tasks/current.md"
@@ -439,23 +648,23 @@ def test_confidence_policy_accepts_exact_boundaries_and_rejects_below(
                 choice = option_set[0]["id"]
                 answers[key] = ChoiceDecision(
                     "test",
-                    {choice: self.dominant, option_set[1]["id"]: 0.55},
+                    {choice: self.dominant, option_set[1]["id"]: 0.45},
                     choice=choice,
                 )
             return MultiChoiceDecision("test", answers)
 
-    exact = Boundary(0.75)
+    exact = Boundary(0.55)
     exact_result = review_findings(
         _request(tmp_path, _finding()), service=DecisionService(exact)
     )
     assert len(exact.calls) == 1
     assert exact_result.findings[0].status == "no_suspicion_detected"
 
-    below = Boundary(0.74)
+    below = Boundary(0.54)
     below_result = review_findings(
         _request(tmp_path, _finding()), service=DecisionService(below)
     )
-    assert len(below.calls) == 2
+    assert len(below.calls) == 1
     assert below_result.findings[0].status == "human_review_required"
 
 
@@ -1035,6 +1244,69 @@ def test_participant_transport_failure_still_persists_human_review_report(
     assert review["status"] == "human_review_required"
     assert review["diagnostics"] == ["ollaya_transport_failure"]
     assert "provider details" not in text
+
+
+def test_report_parser_accepts_new_budget_diagnostic_and_alert_aggregate(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    from harpia.tasks.review_report import (
+        ParticipantFindingData,
+        ReportEntry,
+        compact_system_one_review,
+        parse_report_front_matter,
+        render_report,
+    )
+
+    finding = ParticipantFindingData(
+        finding_id="F-1",
+        level="High",
+        summary="Summary.",
+        cause="Cause.",
+        impact="Impact.",
+        evidence="Evidence.",
+        references=("ref:1",),
+        violated_criterion="Criterion.",
+        detail="Detail.",
+        potential_solution="Solution.",
+        position=0,
+    )
+    human = ReportEntry(
+        finding,
+        compact_system_one_review(
+            "human_review_required",
+            ["SCOPE_CLAIM_INCONSISTENCY"],
+            ["review_context_unavailable"],
+        ),
+    )
+    alert = ReportEntry(
+        replace(finding, finding_id="F-2", position=1),
+        compact_system_one_review(
+            "alert_detected",
+            ["SCOPE_CLAIM_INCONSISTENCY"],
+            ["context_budget_exceeded"],
+        ),
+    )
+    report = tmp_path / "report.md"
+    report.write_text(
+        render_report(
+            participant_id="reviewer",
+            task_id="TASK-1",
+            family_id="fam_0123456789abcdef0123456789abcdef",
+            instance_id="inst_0123456789abcdef0123456789abcdef",
+            submission_sha256="a" * 64,
+            entries=(human, alert),
+        ),
+        encoding="utf-8",
+    )
+
+    parsed = parse_report_front_matter(report)
+
+    assert parsed.findings[1].system_one_review.diagnostics == (
+        "context_budget_exceeded",
+    )
+    assert parsed.aggregate_status() == "alert_detected"
 
 
 def test_advisory_mode_writes_nothing(tmp_path: Path) -> None:

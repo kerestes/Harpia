@@ -23,6 +23,8 @@ class ReviewTaskContext:
     scope_summary: str
     acceptance_criteria: tuple[str, ...]
     body: str
+    included_scope: tuple[str, ...] = ()
+    excluded_scope: tuple[str, ...] = ()
 
     def compact(self) -> dict[str, Any]:
         return {
@@ -30,6 +32,8 @@ class ReviewTaskContext:
             "objective": self.objective,
             "scope_summary": self.scope_summary,
             "acceptance_criteria": list(self.acceptance_criteria),
+            "included_scope": list(self.included_scope),
+            "excluded_scope": list(self.excluded_scope),
         }
 
     def expanded(self, limit: int | None = None) -> dict[str, Any]:
@@ -75,12 +79,15 @@ def load_review_task_context(repository: Path) -> ReviewTaskContext:
     criteria = _acceptance_criteria(body)
     if not criteria:
         raise ReviewContextError("current task acceptance criteria are required")
+    included, excluded = _scope_aggregates(body)
     return ReviewTaskContext(
         cast(str, task_id),
         cast(str, objective).strip(),
         cast(str, scope).strip(),
         criteria,
         body,
+        included,
+        excluded,
     )
 
 
@@ -120,3 +127,29 @@ def _acceptance_criteria(body: str) -> tuple[str, ...]:
         if value:
             criteria.append(value)
     return tuple(criteria)
+
+
+def _scope_aggregates(body: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Extract only bullet summaries from optional included/excluded sections."""
+    headings = list(
+        re.finditer(r"(?im)^(?P<marks>#{2,3})[ \t]+(?P<title>[^\r\n]+)", body)
+    )
+    aggregates: dict[str, list[str]] = {"included": [], "excluded": []}
+    for index, heading in enumerate(headings):
+        title = heading.group("title").strip().casefold()
+        key = (
+            "included"
+            if title in {"included", "included scope"}
+            else "excluded"
+            if title in {"excluded", "excluded scope"}
+            else None
+        )
+        if key is None:
+            continue
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(body)
+        section = body[heading.end() : end]
+        for line in section.splitlines():
+            value = re.sub(r"^\s*[-*]\s+(?:\[[ xX]\]\s*)?", "", line).strip()
+            if value:
+                aggregates[key].append(value)
+    return tuple(aggregates["included"]), tuple(aggregates["excluded"])

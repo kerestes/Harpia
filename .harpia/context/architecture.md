@@ -434,10 +434,16 @@ construction/calls or writes (unique normalized `id`, non-negative unique
 `position`, valid `level`, all mandatory text fields, ≥1 reference; sanitized
 position/field errors only); the strict version-2 signed header — not the
 loose advisory context loader — derives `task_id`, while review-criteria
-context is still loaded for analysis. Analysis reuses the sequential
-five-dimension review unchanged (structured budgets before serialization,
-bounded expanded-context retry, ≥2 valid probabilities and the `0.75`
-dominant / `0.20` margin policy). `tasks/review_report.py` owns the
+context is still loaded for analysis. Analysis uses one sequential
+five-dimension decision over bounded compact state: objective, scope summary,
+acceptance criteria, and optional bullet-only included/excluded aggregates;
+complete task bodies are never retried or sent. Finding/context overflow
+produces distinct diagnostics without a provider call. An alert requires two
+confident alert dimensions at `>=0.65`/`>=0.15`, or one strong alert at
+`>=0.85`/`>=0.30`; no suspicion requires four benign dimensions at
+`>=0.55`/`>=0.10` with no confident adverse non-alert dimension. Otherwise
+human review is required, and batch aggregation gives alerts precedence.
+`tasks/review_report.py` owns the
 deterministic report: YAML front matter with server-derived identity,
 `submission_sha256`, and level-ordered summarized entries copied
 field-by-field, followed by the complete detailed body with grouped
@@ -453,7 +459,9 @@ or ambiguous participant batches still persist as `human_review_required`.
 
 `resume_findings` reads only collected front-matter bytes until the closing
 delimiter, so an invalid-UTF-8 body cannot block it, and rejects
-non-canonical front matter fail-closed. It is scoped to the resolved
+non-canonical front matter fail-closed; alert status permits only the
+explicitly informational budget diagnostics, while malformed-response
+diagnostics remain subject to coherence validation. It is scoped to the resolved
 instance (no sibling aggregation), returns only participants actually
 present, and never claims expected/missing participants; the architect reads
 full bodies on demand via the returned paths. Accepted alias-normalization,

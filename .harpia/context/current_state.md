@@ -950,12 +950,22 @@ materialization path are implemented separately from initialization.
   Provider-unavailable or ambiguous analysis still persists the report with
   `human_review_required` diagnostics. Neither mode enables automatic
   correction or promotion, substitutes a sibling instance, or accepts a
-  caller-supplied path/task id. Compact context is used first in both modes;
-  structured finding/context budgets are checked before serialization, and
-  invalid or degenerate distributions (fewer than two valid probabilities, or
-  below the `0.75` dominant/`0.20` margin policy) require human review. The
-  closed MCP output schema discriminates `mode` (`anyOf` branches: advisory
-  requires its full payload fields, participant its non-null receipt fields).
+  caller-supplied path/task id. Compact context is used first in both modes:
+  the decision state contains the objective, scope summary, acceptance criteria,
+  and optional bullet-only included/excluded scope aggregates; the complete
+  task body is never sent to the decider. Structured finding/context budgets
+  are checked before serialization, with distinct `finding_budget_exceeded`
+  and `context_budget_exceeded` diagnostics and no provider call on overflow.
+  Confidence uses at least two valid probabilities per dimension. An
+  `alert_detected` result requires two confident alert dimensions at dominant
+  probability `>=0.65` and margin `>=0.15`, or one strong alert dimension at
+  `>=0.85` and margin `>=0.30`. `no_suspicion_detected` requires at least four
+  confident benign dimensions at `>=0.55` and margin `>=0.10`, without a
+  confident adverse non-alert dimension; all other outcomes require human
+  review. Batch aggregation gives `alert_detected` precedence over human
+  review, which takes precedence over no suspicion. The closed MCP output
+  schema discriminates `mode` (`anyOf` branches: advisory requires its full
+  payload fields, participant its non-null receipt fields).
   The advisory result keeps nullable IDs, positions, references, alerts,
   dimensions, diagnostics, model metadata, and explicit false automatic-action
   flags. Expected decider failures are classified through provider-neutral
@@ -991,7 +1001,9 @@ materialization path are implemented separately from initialization.
   invalid-UTF-8 body cannot block resume) and fails closed on non-canonical
   front matter (closed alert vocabulary, status/alert/disposition/triage
   coherence, unique ids/positions, trimmed non-blank texts, stripped/deduped
-  references, non-blank diagnostics). It returns `task_id` and resolved
+  references, non-blank diagnostics). Alert reports may carry only the
+  explicitly informational budget diagnostics; malformed-response diagnostics
+  remain subject to the parser's coherence checks. It returns `task_id` and resolved
   identity plus each participant actually present (participant-major order)
   with `report_path`, `submission_sha256`, and level-ordered front-matter
   findings including compact `system_one_review`; it writes nothing, never
@@ -1194,14 +1206,16 @@ materialization path are implemented separately from initialization.
   the pure core nor the writing use case validates or structurally indexes
   these body events. `search_past_tasks` keyword-searches archived bodies
   locally as plain text but does not structurally index lifecycle events.
-- The corrected finding-review state is covered by the focused engine/MCP
-  participant and resume tests (`tests/test_review_findings.py`,
-  `tests/test_mcp_review_findings.py`, `tests/test_resume_findings.py`,
-  `tests/test_mcp_resume_findings.py`, including a permanent temporary-instance
-  MCP participant→resume composition test) and the architect-recorded complete
-  suite on the corrected frozen state: `.venv/bin/python -m pytest -q` exit 0,
-  1239 passed. Verification used deterministic synthetic/fake boundaries only;
-  no live provider call or external MCP interoperability run was performed.
+- The current finding-review correction has focused evidence from
+  `uv run pytest tests/test_review_findings.py tests/test_mcp_review_findings.py -q`
+  (60 passed), plus `git diff --check` before the authorized formatting
+  correction. `uv run mypy` passed with no issues in 128 source files and
+  `uv run ruff check .` passed after that correction. The architect's single
+  `uv run pytest -q` run passed 1763 tests before the one-line test formatting
+  correction; the operator explicitly accepted the missing post-correction
+  full-suite rerun, so that historical result is not current evidence.
+  Verification uses deterministic synthetic/fake boundaries only; no live
+  provider call or external MCP interoperability run was performed.
 - The gate-selection/objectives and reviewer-model corrections, including
   the CORR-002 `C-01` fix, and the instance derivation-graph/reconciliation
   waves on the merged tree are architect-verified by 1138 passed full-suite
@@ -1667,7 +1681,7 @@ materialization path are implemented separately from initialization.
 - The finding-review correction retains accepted residuals: null ID aliases
   alongside a real ID are treated as conflicting, blank IDs are not normalized
   as missing, focused schema tests do not directly assert nullable IDs and
-  required positions, and malformed/degenerate retry responses can retain empty
+  required positions, and malformed/degenerate responses can retain empty
   diagnostics. The selected-choice/argmax distinction and internal position
   defaults are inherited or helper-level observations. These limitations are
   not described as corrected; exact dispositions remain in the corrective task
@@ -1701,7 +1715,18 @@ materialization path are implemented separately from initialization.
   subset of the closed alert vocabulary, including non-generatable alert
   sets). The eight origin findings accepted for correction
   (`C007-MED-001`..`003`, `C007-LOW-001`/`002`/`004`/`005`/`006`) are
-  corrected, not residuals.
+   corrected, not residuals.
+
+- The current finding-review gate correction retains operator-accepted residuals:
+  `REVIEW-020-001` is a parser/generator coherence mismatch on a reachable
+  malformed-partial-response shape and was reclassified from High to Low, not
+  fixed; `REVIEW-020-002` is an accepted focused-test coverage gap;
+  `REVIEW-020-003` is an accepted risk that included/excluded scope aggregates
+  have no per-entry or count cap; `REVIEW-020-004` records the accepted
+  conservative policy interpretation that a non-strong alert blocks no
+  suspicion; and `REVIEW-020-005` records the accepted absence of a
+  post-correction full-suite result. These are limitations, not claims of
+  corrected behavior.
 - Card 009 `promote_task` accepted Low residuals (not corrected; deferred
   to the next archive-touching change): receipt echo
   derivation, lookup finalization comparison, destination-bundle

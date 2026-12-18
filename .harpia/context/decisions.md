@@ -1112,11 +1112,20 @@
   adapter. Preserve the existing finding-review diagnostic strings and map
   unclassified failures to `review_decision_unavailable` without exposing
   exception details.
-- Require at least two valid probabilities before calculating confidence for a
-  finding dimension. Apply the approved `0.75` dominant-probability and `0.20`
-  top-two-margin policy to valid distributions; insufficient or ambiguous model
-  evidence requires human review. Keep structured context/finding budgets and
-  stable closed MCP output fields, including nullable IDs and required positions.
+- For the finding-review gate diagnosis, retain five dimensions in one compact
+  decision call. The state contains objective, scope summary, acceptance
+  criteria, and bounded included/excluded scope aggregates when available; the
+  complete task body is never retried or sent to the decider. Finding and
+  context budget overflow is distinct from context unavailability, produces a
+  safe human-review result, and makes no provider call. `alert_detected`
+  requires two confident alert dimensions at dominant probability `>=0.65`
+  and margin `>=0.15`, or one strong alert dimension at `>=0.85` and
+  `>=0.30`. `no_suspicion_detected` requires at least four of five benign
+  dimensions at `>=0.55` and `>=0.10`, with no confident adverse non-alert
+  dimension; all other outcomes are `human_review_required`. Batch
+  aggregation gives alert precedence, then human review, then no suspicion.
+  Automatic correction/promotion remain false, and severity/operator
+  disposition remain outside System One.
   Do not add a global findings-count limit or registry authentication to this
   tool; participant validation checks declared registry membership only and
   claims no authentication.
@@ -1708,11 +1717,22 @@
 - The finding-review correction retains accepted residuals rather than
   treating them as fixed: null aliases can conflict with a real ID, blank IDs
   are rejected instead of normalized as missing, direct nullable-ID/position
-  schema assertions are limited, malformed or degenerate retry responses can
+  schema assertions are limited, malformed or degenerate responses can
   have empty diagnostics, and helper constructors default an omitted position
   to zero. The selected-choice/argmax distinction remains an inherited
   informational boundary. Exact evidence and dispositions are recorded in
   `.harpia/tasks/current.md`.
+
+- For `HARPIA-FINDING-REVIEW-GATE-DIAGNOSIS-020`, the operator approved
+  promotion with accepted residual findings and no corrective cycle:
+  `REVIEW-020-001` was reclassified from High to Low but remains an unfixed
+  parser/generator coherence mismatch; `REVIEW-020-002` (focused regression
+  coverage), `REVIEW-020-003` (uncapped scope-aggregate entries/count), and
+  `REVIEW-020-004` (conservative non-strong-alert interpretation) remain
+  accepted limitations. `REVIEW-020-005` records the explicit acceptance of no
+  post-correction full-suite result; the pre-correction 1763-pass result is
+  historical evidence only. These dispositions do not claim the findings are
+  fixed.
 
 - The operator approved promotion of `HARPIA-STACK-AGENT-SKILLS-001-CORR-002`
   with non-blocking residual observations accepted, not corrected. For plans
