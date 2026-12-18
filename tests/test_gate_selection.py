@@ -347,7 +347,8 @@ def test_missing_provider_returns_pending_without_selected_gates(
             "keep_alive": None,
             "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
 
     result = select_gates(

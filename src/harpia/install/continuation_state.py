@@ -22,7 +22,8 @@ class ContinuationState:
     managed_root: Path
     endpoint_url: str | None
     model: str | None
-    harness: str
+    detected_harnesses: tuple[str, ...]
+    compatible_harnesses: tuple[str, ...]
     model_preferences: tuple[str, ...]
     compute_target: str
     authorize_config: bool
@@ -57,7 +58,14 @@ class ContinuationState:
                 raise ValueError("provider ollaya requires endpoint and model")
             OllayaEndpoint.from_url(self.endpoint_url)
             validate_model_identifier(self.model)
-        validate_harness(self.harness)
+        for name in (*self.detected_harnesses, *self.compatible_harnesses):
+            validate_harness(name)
+        if (
+            len(set(self.detected_harnesses)) != len(self.detected_harnesses)
+            or len(set(self.compatible_harnesses)) != len(self.compatible_harnesses)
+            or not set(self.compatible_harnesses).issubset(self.detected_harnesses)
+        ):
+            raise ValueError("Invalid harness detection state")
         validate_model_preferences(self.model_preferences)
         if self.compute_target not in {"cpu", "gpu", "remote", "unknown"}:
             raise ValueError("compute_target must be cpu, gpu, remote, or unknown")
@@ -67,7 +75,8 @@ class ContinuationState:
             "managed_root": str(self.managed_root),
             "endpoint_url": self.endpoint_url,
             "model": self.model,
-            "harness": self.harness,
+            "detected_harnesses": list(self.detected_harnesses),
+            "compatible_harnesses": list(self.compatible_harnesses),
             "model_preferences": list(self.model_preferences),
             "compute_target": self.compute_target,
             "authorize_config": self.authorize_config,
@@ -85,7 +94,8 @@ class ContinuationState:
             "managed_root",
             "endpoint_url",
             "model",
-            "harness",
+            "detected_harnesses",
+            "compatible_harnesses",
             "model_preferences",
             "compute_target",
             "authorize_config",
@@ -97,7 +107,7 @@ class ContinuationState:
         preferences = value["model_preferences"]
         if not isinstance(root, str) or not isinstance(preferences, list):
             raise ValueError("Continuation state has invalid path or preferences")
-        scalar_names = ("harness", "compute_target", "provider")
+        scalar_names = ("compute_target", "provider")
         if any(not isinstance(value[name], str) for name in scalar_names):
             raise ValueError("Continuation state has invalid text fields")
         if value["endpoint_url"] is not None and not isinstance(
@@ -110,11 +120,16 @@ class ContinuationState:
             raise ValueError("Continuation state has invalid authorization")
         if any(not isinstance(item, str) for item in preferences):
             raise ValueError("Continuation preferences must be strings")
+        detected = value["detected_harnesses"]
+        compatible = value["compatible_harnesses"]
+        if not isinstance(detected, list) or not isinstance(compatible, list):
+            raise ValueError("Continuation harnesses must be lists")
         return cls(
             managed_root=Path(root),
             endpoint_url=value["endpoint_url"],
             model=value["model"],
-            harness=value["harness"],
+            detected_harnesses=tuple(detected),
+            compatible_harnesses=tuple(compatible),
             model_preferences=tuple(preferences),
             compute_target=value["compute_target"],
             authorize_config=value["authorize_config"],

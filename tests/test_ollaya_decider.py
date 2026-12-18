@@ -548,7 +548,8 @@ def test_disabled_provider_fails_before_constructing_http_client(
             "keep_alive": None,
             "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     monkeypatch.setattr(factory, "OllayaClient", unexpected_client)
 

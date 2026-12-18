@@ -145,7 +145,8 @@ def test_missing_provider_requires_human_review_with_stable_diagnostic(
             "keep_alive": None,
             "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
 
     result = review_findings(
@@ -949,7 +950,8 @@ def test_participant_provider_unavailable_still_persists_human_review_report(
             "keep_alive": None,
             "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     result = review_findings(
         _participant_request(

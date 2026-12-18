@@ -1,5 +1,21 @@
 # Current state
 
+**Redesign-branch limitation:** Installer harness detection and registration are
+in transition. Global `HarnessSettings` now records `detected`, `compatible`,
+and `registered` lists and model preferences, not `name`; downstream init,
+developer setup, diagnostics, model configuration, reviewer resolution, stack
+implementation, and skill binding still reference `harness.name`. Descriptions
+below of those selected-global-harness workflows describe their existing code,
+not currently verified end-to-end operation. The operator authorized transient
+trail breakage, not a merge to main before restoration.
+
+The architect's recorded full suite returned 1667 passed and 116 skipped;
+the skips are missing evidence, including rollback, symlink, privacy and
+recovery checks, not passing tests. Mypy failed with 22 errors in seven files.
+The installer corrective changes are in the working tree; operator-requested
+promotion remains pending its receipt. See `decisions.md` and the active task
+for residual findings, review bypasses and restoration requirements.
+
 Harpia is an initial Python framework scaffold with working
 metadata/configuration utilities, project initialization and registration,
 minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
@@ -213,12 +229,23 @@ materialization path are implemented separately from initialization.
   status, and uniqueness; warning and registration messages are sanitized
   before presentation. Target paths are checked as absolute with expected
   basenames, not bound to a harness-specific config path. The staging
-  continuation has no selected-harness requirement, but post-promotion
-  continuation requires exactly one completed, owned record for the selected
-  harness; nonzero continuation/pip failures may still display bounded
+  continuation uses detected compatible harnesses rather than a selected
+  global harness; nonzero continuation/pip failures may still display bounded
   sanitized child output.
-- The installer requires OpenCode `>=2.1.0` from `opencode --version` before
-  installation when OpenCode is selected. Selected-harness health uses the
+- The installer detects available supported harnesses and excludes OpenCode
+  when its `opencode --version` is incompatible with `>=2.1.0`. Registration
+  attempts compatible harnesses and requires at least one completed owned
+  result; partial failures are reported. Pre-existing symlinked harness targets
+  and launcher paths are excluded from relevant rollback snapshots; expected
+  operational registration failures are sanitized and remaining adapters are
+  attempted after successful recovery. Unexpected exceptions remain explicit.
+  This is bounded recovery, not protection against concurrent symlink swaps or
+  uncoordinated writers. Tests for integrated preserved launcher symlinks do not
+  directly assert that the symlink entry survives rollback (accepted Low evidence
+  gap). A completed-but-not-owned warning can end in `completed` when its
+  message is empty; production reachability is unestablished (accepted
+  Informational observation).
+  Adapter-specific health verification uses the
   adapter-specific bounded command (`opencode api mcp.list` with a directory
   parameter, `codex mcp list`, or `claude mcp get harpia`) with a 30-second
   timeout. OpenCode retries the alternate `v2.mcp.list` operation only after a recognized
@@ -256,7 +283,8 @@ materialization path are implemented separately from initialization.
   user-scope adapters. Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
   `decider.provider` (`ollaya`, `jev`, or `none`), decider settings,
-  `decider.compute_target`, and harness name/preferences. `provider: none` loads
+  `decider.compute_target`, and detected/compatible/registered harness lists
+  with model preferences. `provider: none` loads
   only when the required `endpoint_url` and `model` fields are explicitly null
   and `auth_reference` is absent or null. The factory raises
   `DecisionUnavailableError` before constructing an HTTP client, so this

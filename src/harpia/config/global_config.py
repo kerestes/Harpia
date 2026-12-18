@@ -60,8 +60,7 @@ class DeciderSettings(BaseModel):
                 or not self.auth_reference
                 or self.auth_reference != self.auth_reference.strip()
                 or any(
-                    ord(char) < 32 or ord(char) == 127
-                    for char in self.auth_reference
+                    ord(char) < 32 or ord(char) == 127 for char in self.auth_reference
                 )
             ):
                 raise ValueError("Jev requires a non-empty auth_reference")
@@ -86,8 +85,23 @@ HarnessName = Literal["OpenCode", "Claude Code", "Codex"]
 class HarnessSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: HarnessName
+    detected: list[HarnessName]
+    compatible: list[HarnessName]
+    registered: list[HarnessName]
     model_preferences: list[str] = Field(max_length=3)
+
+    @model_validator(mode="after")
+    def validate_harness_outcomes(self) -> HarnessSettings:
+        if any(
+            len(set(items)) != len(items)
+            for items in (self.detected, self.compatible, self.registered)
+        ):
+            raise ValueError("duplicate harnesses")
+        if not set(self.compatible).issubset(self.detected):
+            raise ValueError("compatible harnesses must be detected")
+        if not set(self.registered).issubset(self.compatible):
+            raise ValueError("registered harnesses must be compatible")
+        return self
 
     @field_validator("model_preferences")
     @classmethod

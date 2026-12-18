@@ -73,6 +73,13 @@ the dispatcher route it to `engine/use_cases/implementation_triage.py`;
 extracts explicit objectives. See `current_state.md` for limitations and
 the preserved `ValueError` classification residual.
 
+Installer detection now belongs to `install/harness_detection.py`
+(`detect_available_harnesses`, `detect_compatible_harnesses`,
+`require_compatible_harnesses`); `install/registration.py` exposes
+`register_harnesses` for per-adapter attempts. The selected-harness descriptions
+above include downstream code awaiting redesign integration; see the transition
+limitation in `current_state.md`.
+
 The working-tree CLI registers `version` in `app.py` and supports
 `uninstall --dry-run` and `--apply` through `commands/install_lifecycle.py`;
 the latter delegates to `install.uninstaller`. `LifecycleGroup` in

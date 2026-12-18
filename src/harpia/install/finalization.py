@@ -109,11 +109,14 @@ def finalize_local_installation(
             "compute_target": state.compute_target,
             **(
                 {"auth_reference": JEV_AUTH_REFERENCE}
-                if state.provider == "jev" else {}
+                if state.provider == "jev"
+                else {}
             ),
         },
         "harness": {
-            "name": state.harness,
+            "detected": list(state.detected_harnesses),
+            "compatible": list(state.compatible_harnesses),
+            "registered": [],
             "model_preferences": list(state.model_preferences),
         },
     }

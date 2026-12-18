@@ -36,7 +36,8 @@ def isolate_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for name in ("opencode", "codex", "claude"):
         executable = bin_dir / name
         executable.write_text(
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'opencode 2.1.0\n'; else printf 'harpia connected\n'; fi\n", encoding="utf-8"  # noqa: E501
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'opencode 2.1.0\n'; else printf 'harpia connected\n'; fi\n",  # noqa: E501
+            encoding="utf-8",  # noqa: E501
         )
         executable.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
@@ -87,65 +88,69 @@ class FakeRunner:
                 (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
                 registrations = []
                 if "--staging" not in args:
-                    harness = state["harness"]
-                    target_name = {
-                        "OpenCode": "opencode.json",
-                        "Codex": "config.toml",
-                        "Claude Code": ".claude.json",
-                    }[harness]
-                    definition = (
-                        {
-                        "type": "local",
-                        "command": [str(root / "bin/harpia-mcp")],
-                        "protocol": "2026-07-28",
-                    }
-                        if harness == "OpenCode"
-                        else {
-                            "type": "stdio",
-                            "command": str(root / "bin/harpia-mcp"),
-                            "args": [],
-                        }
-                        if harness == "Claude Code"
-                        else {"command": str(root / "bin/harpia-mcp"), "args": []}
-                    )
-                    config_home = Path.home()
-                    if harness == "OpenCode":
-                        target = config_home / ".config" / "opencode" / "opencode.json"
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_text(
-                            json.dumps({"mcp": {"servers": {"harpia": definition}}}),
-                            encoding="utf-8",
+                    for harness in state["compatible_harnesses"]:
+                        target_name = {
+                            "OpenCode": "opencode.json",
+                            "Codex": "config.toml",
+                            "Claude Code": ".claude.json",
+                        }[harness]
+                        definition = (
+                            {
+                                "type": "local",
+                                "command": [str(root / "bin/harpia-mcp")],
+                                "protocol": "2026-07-28",
+                            }
+                            if harness == "OpenCode"
+                            else {
+                                "type": "stdio",
+                                "command": str(root / "bin/harpia-mcp"),
+                                "args": [],
+                            }
+                            if harness == "Claude Code"
+                            else {"command": str(root / "bin/harpia-mcp"), "args": []}
                         )
-                    elif harness == "Codex":
-                        target = config_home / ".codex" / "config.toml"
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_text(
-                            (
-                                "[mcp_servers.harpia]\n"
-                                f"command = {json.dumps(definition['command'])}\n"
-                                "args = []\n"
-                            ),
-                            encoding="utf-8",
+                        config_home = Path.home()
+                        if harness == "OpenCode":
+                            target = (
+                                config_home / ".config" / "opencode" / "opencode.json"
+                            )
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text(
+                                json.dumps(
+                                    {"mcp": {"servers": {"harpia": definition}}}
+                                ),
+                                encoding="utf-8",
+                            )
+                        elif harness == "Codex":
+                            target = config_home / ".codex" / "config.toml"
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text(
+                                (
+                                    "[mcp_servers.harpia]\n"
+                                    f"command = {json.dumps(definition['command'])}\n"
+                                    "args = []\n"
+                                ),
+                                encoding="utf-8",
+                            )
+                        else:
+                            target = config_home / ".claude.json"
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text(
+                                json.dumps({"mcpServers": {"harpia": definition}}),
+                                encoding="utf-8",
+                            )
+                        registrations.append(
+                            {
+                                "harness": harness,
+                                "scope": "user",
+                                "name": "harpia",
+                                "status": "completed",
+                                "definition": definition,
+                                "target": str(root / target_name),
+                                "message": "",
+                                "owned": True,
+                            }
                         )
-                    else:
-                        target = config_home / ".claude.json"
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_text(
-                            json.dumps({"mcpServers": {"harpia": definition}}),
-                            encoding="utf-8",
-                        )
-                    registrations.append(
-                        {
-                            "harness": harness,
-                            "scope": "user",
-                            "name": "harpia",
-                            "status": "completed",
-                            "definition": definition,
-                            "target": str(root / target_name),
-                            "message": "",
-                            "owned": True,
-                        }
-                    )
                 return Result(
                     0,
                     json.dumps(
@@ -235,7 +240,6 @@ def request(repo: Path, managed: Path) -> InstallRequest:
         managed_root=managed,
         endpoint_url="http://127.0.0.1:11435",
         decider_model="model:one",
-        harness="OpenCode",
         model_preferences=(),
         compute_target="cpu",
         authorize_config=True,
@@ -268,7 +272,8 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
     assert runner.calls[2][0][3] == "install"
     assert runner.calls[2][0][-1].endswith(".whl")
     import_call = next(
-        call for call, _ in runner.calls
+        call
+        for call, _ in runner.calls
         if call[1:3] == ("-c", "import harpia.adapters.mcp.server")
     )
     assert import_call[1] == "-c"
@@ -287,7 +292,8 @@ def test_install_transfers_typed_state_to_managed_interpreter(tmp_path: Path) ->
         "managed_root",
         "endpoint_url",
         "model",
-        "harness",
+        "detected_harnesses",
+        "compatible_harnesses",
         "model_preferences",
         "compute_target",
         "authorize_config",
@@ -326,11 +332,11 @@ def test_managed_onboarding_starts_only_after_runtime_preparation(
         managed_session_factory=start,
     )
 
+    installer._prompt.choose = lambda *args: pytest.fail("unexpected harness selection")
     installer.install(
         InstallRequest(
             repository_root=repo,
             managed_root=tmp_path / "managed",
-            harness="Codex",
             model_preferences=(),
             authorize_config=True,
             provider="none",
@@ -380,7 +386,6 @@ def test_install_none_choice_skips_ollaya_and_gpu_and_stages_none_state(
     install_request = InstallRequest(
         repository_root=repo,
         managed_root=tmp_path / "managed-none",
-        harness="Codex",
         model_preferences=(),
         authorize_config=True,
         provider=None,
@@ -404,11 +409,16 @@ def test_install_none_choice_skips_ollaya_and_gpu_and_stages_none_state(
 @pytest.mark.parametrize(
     "existing,replace,scenario",
     [
-        (False, False, "success"), (True, False, "reuse"),
-        (True, True, "replace"), (False, False, "staging failure"),
-        (True, False, "invalid authentication"), (False, False, "bad readiness"),
-        (False, False, "invalid selection"), (False, False, "storage unavailable"),
-        (True, True, "bad readiness"), (False, False, "store failed"),
+        (False, False, "success"),
+        (True, False, "reuse"),
+        (True, True, "replace"),
+        (False, False, "staging failure"),
+        (True, False, "invalid authentication"),
+        (False, False, "bad readiness"),
+        (False, False, "invalid selection"),
+        (False, False, "storage unavailable"),
+        (True, True, "bad readiness"),
+        (False, False, "store failed"),
         (False, False, "provider unavailable"),
     ],
 )
@@ -478,11 +488,21 @@ def test_jev_enrollment(
         events.append("readiness")
         if scenario == "bad readiness":
             return httpx.Response(200, json={})
-        return httpx.Response(200, json={
-            "model": "effective", "usage": {"input_tokens": 1, "output_tokens": 1},
-            "answers": {"decision": {"type": "choice", "value": "ready",
-                                     "confidence": 1, "probabilities": {"ready": 1}}},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "model": "effective",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+                "answers": {
+                    "decision": {
+                        "type": "choice",
+                        "value": "ready",
+                        "confidence": 1,
+                        "probabilities": {"ready": 1},
+                    }
+                },
+            },
+        )
 
     def stage(self, *, root, continuation, **kwargs):
         if scenario == "staging failure":
@@ -502,15 +522,20 @@ def test_jev_enrollment(
     installer._prompt = JevPrompt()
     installer._ollaya_detector = installer._gpu_detector = installer._gateway = object()
     request = InstallRequest(
-        make_repo(tmp_path), tmp_path / "managed", harness="Codex",
-        model_preferences=(), authorize_config=True,
+        make_repo(tmp_path),
+        tmp_path / "managed",
+        model_preferences=(),
+        authorize_config=True,
         provider="jev" if scenario == "reuse" else None,
     )
     errors = {
-        "bad readiness": "response", "invalid authentication": "authentication",
-        "storage unavailable": "storage", "invalid selection": "selection",
+        "bad readiness": "response",
+        "invalid authentication": "authentication",
+        "storage unavailable": "storage",
+        "invalid selection": "selection",
         "staging failure": "staging failed",
-        "store failed": "storage", "provider unavailable": "provider unavailable",
+        "store failed": "storage",
+        "provider unavailable": "provider unavailable",
     }
     if scenario in errors:
         with pytest.raises(RealInstallError, match=errors[scenario]) as failure:
@@ -519,10 +544,19 @@ def test_jev_enrollment(
     else:
         result = installer.install(request)
         config = load_global_config(result.config_path).decider
-        assert (config.provider, config.auth_reference, config.model,
-                config.compute_target, config.endpoint_url) == (
-                    "jev", "jev", "selected", "remote", "https://api.typesafe.ai",
-                )
+        assert (
+            config.provider,
+            config.auth_reference,
+            config.model,
+            config.compute_target,
+            config.endpoint_url,
+        ) == (
+            "jev",
+            "jev",
+            "selected",
+            "remote",
+            "https://api.typesafe.ai",
+        )
         assert credential not in result.config_path.read_text()
     wrote = scenario in {"success", "replace", "staging failure"}
     assert ("stored" in events) == wrote
@@ -530,7 +564,12 @@ def test_jev_enrollment(
     assert ("input" in events) == (
         (not existing or replace) and scenario != "storage unavailable"
     )
-    assert not runner.calls and not runner.shell_calls
+    if scenario not in errors or scenario == "staging failure":
+        assert any(call == ("opencode", "--version") for call, _ in runner.calls)
+    else:
+        assert not runner.calls
+    assert all(call == ("opencode", "--version") for call, _ in runner.calls)
+    assert not runner.shell_calls
     assert credential not in str(capsys.readouterr())
 
 
@@ -612,37 +651,37 @@ def main():
     (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
     registrations = []
     if "--staging" not in sys.argv:
-        harness = state["harness"]
-        target_name = {
-            "OpenCode": "opencode.json",
-            "Codex": "config.toml",
-            "Claude Code": ".claude.json",
-        }[harness]
-        if harness == "OpenCode":
-            definition = {
-                        "type": "local",
-                        "command": [str(root / "bin/harpia-mcp")],
-                        "protocol": "2026-07-28",
-                    }
-            target = Path.home() / ".config" / "opencode" / "opencode.json"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(
-                json.dumps({"mcp": {"servers": {"harpia": definition}}}),
-                encoding="utf-8",
+        for harness in state["compatible_harnesses"]:
+            target_name = {
+                "OpenCode": "opencode.json",
+                "Codex": "config.toml",
+                "Claude Code": ".claude.json",
+            }[harness]
+            if harness == "OpenCode":
+                definition = {
+                            "type": "local",
+                            "command": [str(root / "bin/harpia-mcp")],
+                            "protocol": "2026-07-28",
+                        }
+                target = Path.home() / ".config" / "opencode" / "opencode.json"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(
+                    json.dumps({"mcp": {"servers": {"harpia": definition}}}),
+                    encoding="utf-8",
+                )
+            elif harness == "Claude Code":
+                definition = {
+                    "type": "stdio", "command": str(root / "bin/harpia-mcp"), "args": []
+                }
+            else:
+                definition = {"command": str(root / "bin/harpia-mcp"), "args": []}
+            registrations.append(
+                {
+                    "harness": harness, "scope": "user", "name": "harpia",
+                    "status": "completed", "definition": definition,
+                    "target": str(root / target_name), "message": "", "owned": True,
+                }
             )
-        elif harness == "Claude Code":
-            definition = {
-                "type": "stdio", "command": str(root / "bin/harpia-mcp"), "args": []
-            }
-        else:
-            definition = {"command": str(root / "bin/harpia-mcp"), "args": []}
-        registrations.append(
-            {
-                "harness": harness, "scope": "user", "name": "harpia",
-                "status": "completed", "definition": definition,
-                "target": str(root / target_name), "message": "", "owned": True,
-            }
-        )
     print(
         json.dumps(
             {"status": "completed", "warnings": [], "registrations": registrations}
@@ -720,7 +759,7 @@ def test_production_lifecycle_imports_current_mcp_from_managed_venv(
         "        json.dump({'mcp': {'servers': {'harpia': "
         "{'type': 'local', 'command': [sys.argv[-1]]}}}}, stream)\n"
         "else:\n"
-        "    print('{\"location\":{\"directory\":\".\"},\"data\":[{\"name\":\"harpia\",\"status\":{\"status\":\"connected\"},\"integrationID\":\"local\"}]}')\n",  # noqa: E501
+        '    print(\'{"location":{"directory":"."},"data":[{"name":"harpia","status":{"status":"connected"},"integrationID":"local"}]}\')\n',  # noqa: E501
         encoding="utf-8",
     )
     opencode.chmod(0o755)
@@ -873,6 +912,14 @@ def test_reinstall_migrates_staging_launcher_and_jsonc_registration(
         continuation_module, "verify_managed_runtime", lambda root: "test smoke"
     )
     adapter = OpenCodeAdapter(home=home)
+    from harpia.install import installer as installer_module
+    from harpia.install.harness_detection import HarnessDetection
+
+    monkeypatch.setattr(
+        installer_module,
+        "require_compatible_harnesses",
+        lambda runner: HarnessDetection(("OpenCode",), ("OpenCode",), ()),
+    )
     monkeypatch.setattr(
         registration_module,
         "supported_adapters",
@@ -1177,3 +1224,185 @@ def test_managed_runtime_smoke_reports_paths_and_sanitized_stderr(
     assert str(launcher) in output
     assert "password=secret-value" not in output
     assert "child failed" in output
+
+
+def test_install_detects_all_harnesses_without_selection(tmp_path: Path, monkeypatch):
+    from harpia.install import installer as module
+
+    captured = []
+
+    def install(self, **kwargs):
+        captured.append(kwargs["continuation"])
+        return (), ()
+
+    monkeypatch.setattr(module.StagingLifecycle, "install", install)
+    instance, _ = make_installer()
+    instance._prompt.choose = lambda *args: pytest.fail("unexpected harness selection")
+    instance.install(
+        InstallRequest(
+            repository_root=make_repo(tmp_path),
+            managed_root=tmp_path / "managed",
+            provider="none",
+            model_preferences=(),
+            authorize_config=True,
+        )
+    )
+    assert captured[0].detected_harnesses == ("OpenCode", "Codex", "Claude Code")
+    assert captured[0].compatible_harnesses == captured[0].detected_harnesses
+
+
+@pytest.mark.parametrize("managed_session", [False, True])
+@pytest.mark.parametrize("harness_link", ["parent", "file"])
+def test_installer_failure_preserves_symlinked_references_and_restores_safe_files(
+    tmp_path, monkeypatch, managed_session, harness_link
+):
+    home = Path.home()
+    home.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    protected = outside / "config.toml"
+    protected.write_bytes(b"protected harness")
+    os.utime(protected, ns=(1000000000, 1000000000))
+    if harness_link == "parent":
+        (home / ".codex").symlink_to(outside, target_is_directory=True)
+    else:
+        (home / ".codex").mkdir()
+        (home / ".codex" / "config.toml").symlink_to(protected)
+    safe_harness = home / ".claude.json"
+    safe_harness.write_bytes(b"old harness")
+    launchers = home / ".local" / "bin"
+    launchers.mkdir(parents=True)
+    protected_launcher = outside / "launcher"
+    protected_launcher.write_bytes(b"protected launcher")
+    os.utime(protected_launcher, ns=(1000000000, 1000000000))
+    (launchers / "harpia").symlink_to(protected_launcher)
+    safe_launcher = launchers / "harpia-mcp"
+    safe_launcher.write_bytes(b"old launcher")
+
+    class FailingRunner(FakeRunner):
+        def run(self, args, *, cwd=None, env=None):
+            if "harpia.install.continuation" in args and "--staging" not in args:
+                safe_harness.write_bytes(b"partial harness")
+                safe_launcher.write_bytes(b"partial launcher")
+                return Result(1, stderr="synthetic final failure")
+            return super().run(args, cwd=cwd, env=env)
+
+    class Session:
+        def rollback(self):
+            pass
+
+        def commit(self):
+            pass
+
+    def start(*args, **kwargs):
+        return Session(), ManagedOnboardingResult("none", None, None, "unknown")
+
+    runner = FailingRunner([], [])
+    installer, _ = make_installer(runner)
+    if managed_session:
+        installer._managed_session_factory = start
+    repo = make_repo(tmp_path)
+    with pytest.raises(RealInstallError, match="synthetic final failure"):
+        installer.install(
+            InstallRequest(
+                repo,
+                tmp_path / "managed",
+                provider="none",
+                model_preferences=(),
+                authorize_config=True,
+            )
+        )
+    assert protected.read_bytes() == b"protected harness"
+    assert protected.stat().st_mtime_ns == 1000000000
+    assert protected_launcher.read_bytes() == b"protected launcher"
+    assert protected_launcher.stat().st_mtime_ns == 1000000000
+    assert (launchers / "harpia").is_symlink()
+    assert safe_harness.read_bytes() == b"old harness"
+    assert safe_launcher.read_bytes() == b"old launcher"
+    assert not (tmp_path / "managed").exists()
+
+
+@pytest.mark.parametrize("managed_session", [False, True])
+def test_installer_rejects_symlinked_launcher_parent_before_mutation(
+    tmp_path, managed_session
+):
+    home = Path.home()
+    (home / ".local").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    protected = outside / "harpia"
+    protected.write_bytes(b"protected")
+    os.utime(protected, ns=(1000000000, 1000000000))
+    (home / ".local" / "bin").symlink_to(outside, target_is_directory=True)
+    installer, runner = make_installer()
+    if managed_session:
+        installer._managed_session_factory = lambda *a, **kw: pytest.fail(
+            "must not start"
+        )
+    with pytest.raises(RealInstallError, match="symlinked path component"):
+        installer.install(
+            InstallRequest(
+                make_repo(tmp_path),
+                tmp_path / "managed",
+                provider="none",
+                model_preferences=(),
+                authorize_config=True,
+            )
+        )
+    assert protected.read_bytes() == b"protected"
+    assert protected.stat().st_mtime_ns == 1000000000
+    assert not runner.calls
+    assert not (outside / "harpia-mcp").exists()
+
+
+@pytest.mark.parametrize("managed_session", [False, True])
+def test_installer_reports_incomplete_lifecycle_reference_recovery(
+    tmp_path, monkeypatch, managed_session
+):
+    home = Path.home()
+    home.mkdir()
+    target = home / ".claude.json"
+    target.write_bytes(b"old")
+    write = Path.write_bytes
+
+    def fail_restore(path, content):
+        if path == target and content == b"old":
+            raise OSError("synthetic recovery failure")
+        return write(path, content)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_restore)
+
+    class Runner(FakeRunner):
+        def run(self, args, *, cwd=None, env=None):
+            if "harpia.install.continuation" in args and "--staging" not in args:
+                target.write_bytes(b"partial")
+                return Result(1, stderr="final failure")
+            return super().run(args, cwd=cwd, env=env)
+
+    class Session:
+        def rollback(self):
+            pass
+
+        def commit(self):
+            pass
+
+    installer, _ = make_installer(Runner([], []))
+    if managed_session:
+        installer._managed_session_factory = lambda *a, **kw: (
+            Session(),
+            ManagedOnboardingResult("none", None, None, "unknown"),
+        )
+    with pytest.raises(
+        RealInstallError,
+        match="safe lifecycle rollback failed.*synthetic recovery failure",
+    ):
+        installer.install(
+            InstallRequest(
+                make_repo(tmp_path),
+                tmp_path / "managed",
+                provider="none",
+                model_preferences=(),
+                authorize_config=True,
+            )
+        )
+    assert target.read_bytes() == b"partial"

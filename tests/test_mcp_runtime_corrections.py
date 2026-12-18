@@ -91,11 +91,7 @@ class Runner:
         self.calls.append(tuple(args))
         if tuple(args) == ("opencode", "--version"):
             return SimpleNamespace(returncode=0, stdout="2.1.0\n", stderr="")
-        if (
-            len(args) >= 3
-            and args[1] == "-c"
-            and "find_spec('harpia')" in args[2]
-        ):
+        if len(args) >= 3 and args[1] == "-c" and "find_spec('harpia')" in args[2]:
             purelib = "/managed/site-packages"
             return SimpleNamespace(
                 returncode=0,
@@ -141,7 +137,6 @@ def request(repo: Path, managed: Path) -> InstallRequest:
         managed_root=managed,
         endpoint_url="http://127.0.0.1:11435",
         decider_model="model:one",
-        harness="OpenCode",
         model_preferences=(),
         compute_target="cpu",
         authorize_config=True,
@@ -185,7 +180,8 @@ def test_state_round_trip_has_no_secret_or_credential_fields() -> None:
         Path("/tmp/managed"),
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("OpenCode",),
+        ("OpenCode",),
         (),
         "cpu",
         True,
@@ -194,7 +190,8 @@ def test_state_round_trip_has_no_secret_or_credential_fields() -> None:
         "managed_root",
         "endpoint_url",
         "model",
-        "harness",
+        "detected_harnesses",
+        "compatible_harnesses",
         "model_preferences",
         "compute_target",
         "authorize_config",
@@ -268,10 +265,32 @@ def test_continuation_protocol_requires_finalized_artifacts(tmp_path: Path) -> N
     with pytest.raises(RealInstallError, match="required artifacts"):
         _read_continuation(
             CommandResult(
-                0, stdout='{"status":"completed","warnings":[],"registrations":[]}'
+                0,
+                stdout=json.dumps(
+                    {
+                        "status": "completed",
+                        "warnings": [],
+                        "registrations": [
+                            {
+                                "harness": "Codex",
+                                "scope": "user",
+                                "name": "harpia",
+                                "status": "completed",
+                                "definition": {
+                                    "command": str(root / "bin/harpia-mcp"),
+                                    "args": [],
+                                },
+                                "target": str(root / "config.toml"),
+                                "message": "",
+                                "owned": True,
+                            }
+                        ],
+                    }
+                ),
             ),
             root,
             staging=False,
+            compatible_harnesses=("Codex",),
         )
 
 
@@ -280,8 +299,13 @@ def test_exact_old_external_launchers_migrate_but_conflicts_are_preserved(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     import harpia.install.registration as registration_module
+    from harpia.adapters.harness import CodexAdapter
 
-    monkeypatch.setattr(registration_module, "supported_adapters", lambda home: {})
+    monkeypatch.setattr(
+        registration_module,
+        "supported_adapters",
+        lambda home: {"Codex": CodexAdapter(home=home)},
+    )
     old_root = tmp_path / "managed"
     new_root = tmp_path / "replacement"
     for root in (old_root, new_root):
@@ -291,7 +315,8 @@ def test_exact_old_external_launchers_migrate_but_conflicts_are_preserved(
         new_root,
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("Codex",),
+        ("Codex",),
         (),
         "cpu",
         True,
@@ -396,7 +421,8 @@ def test_reinstall_registration_targets_new_canonical_launcher(
         root,
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("OpenCode",),
+        ("OpenCode",),
         (),
         "cpu",
         True,
@@ -435,14 +461,14 @@ def test_partial_registration_failure_restores_previous_harness_files(
                 owned=not self.fail,
             )
 
-    first = Adapter("first", fail=False)
-    second = Adapter("second", fail=True)
+    first = Adapter("Codex", fail=False)
+    second = Adapter("Claude Code", fail=True)
     first.target.write_text("old-first", encoding="utf-8")
     second.target.write_text("old-second", encoding="utf-8")
     monkeypatch.setattr(
         registration_module,
         "supported_adapters",
-        lambda home: {"first": first, "second": second},
+        lambda home: {"Codex": first, "Claude Code": second},
     )
     root = tmp_path / "managed"
     (root / ".venv" / "bin").mkdir(parents=True)
@@ -451,16 +477,18 @@ def test_partial_registration_failure_restores_previous_harness_files(
         root,
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("Codex", "Claude Code"),
+        ("Codex", "Claude Code"),
         (),
         "cpu",
         True,
     )
 
-    with pytest.raises(RuntimeError, match="second MCP registration failed"):
-        finalize_installation(state)
+    warnings, results = finalize_installation(state)
 
-    assert first.target.read_text(encoding="utf-8") == "old-first"
+    assert [item.status for item in results] == ["completed", "failed"]
+    assert any("Claude Code" in item for item in warnings)
+    assert first.target.read_text(encoding="utf-8") == "harpia"
     assert second.target.read_text(encoding="utf-8") == "old-second"
 
 
@@ -561,9 +589,9 @@ def test_registration_rejects_selected_unavailable_harness(
     monkeypatch.setattr(module, "supported_adapters", lambda home: adapters)
     content = b"#!/bin/sh\n"
 
-    with pytest.raises(RuntimeError, match="completed.*owned"):
+    with pytest.raises(RuntimeError, match="No harness registration succeeded"):
         module.register_installation(
-            tmp_path / "harpia-mcp", content, content, selected_harness="OpenCode"
+            tmp_path / "harpia-mcp", content, content, harnesses=("OpenCode",)
         )
 
 
@@ -641,7 +669,7 @@ def test_reinstall_aborts_on_previously_owned_opencode_layer_conflict(
             b"harpia launcher",
             b"harpia-mcp launcher",
             previous_root=tmp_path / "old",
-            selected_harness="OpenCode",
+            harnesses=("OpenCode",),
         )
 
     assert (json_path.read_bytes(), jsonc_path.read_bytes()) == before

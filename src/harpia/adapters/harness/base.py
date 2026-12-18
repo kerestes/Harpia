@@ -48,6 +48,10 @@ class FileHarnessAdapter:
     def definition(self, server: McpServerDefinition) -> dict[str, object]:
         raise NotImplementedError
 
+    def available(self) -> bool:
+        """Report whether the adapter executable is available on PATH."""
+        return self._available()
+
     def _available(self) -> bool:
         return shutil.which(self.executable) is not None
 

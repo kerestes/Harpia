@@ -28,6 +28,28 @@
   termination behavior is a separate unresolved contract question.
   Synthetic and fake-provider experiments do not establish daily-use value
   or decision/model accuracy.
+- Installation redesign replaces manual global harness selection with
+  detection of OpenCode, Codex and Claude Code, registration of compatible
+  harnesses, and separate detected, compatible and registered machine state.
+  No temporary global selection or backwards compatibility is required.
+  Intermediate breakage, including downstream workflows, and affected test
+  skips are authorized only on the redesign trail; functionality and skipped
+  coverage must be restored before merge to main. Card 005 owns init
+  restoration, and a reconciliation card is required after corrective changes.
+  Earlier selected-global-harness decisions below describe the prior contract
+  where they conflict with this transition, not a working interim integration.
+- The operator requested promotion of corrective task
+  `HARPIA-INSTALL-HARNESS-003-CORR-001` with the Low launcher-symlink
+  assertion gap and Informational completed-but-not-owned warning observation
+  unresolved. Concurrent updates and concurrent symlink substitution remain
+  accepted risks, not fixes. The operator bypassed specialized gate reruns and
+  fresh persisted MCP reviewer batches for the same-task continuation; fresh
+  reviewer assessments were returned in conversation, with model identities
+  unattested and no family-diversity claim. Promotion is not established until
+  its receipt. Dry-run alignment belongs to card 004. Card 005 and the future
+  trail reconciliation plan must restore downstream functionality and
+  verification before merge to main; the card 005 artifact in the original
+  worktree remains inaccessible for update.
 - For developer-setup resilience the operator authorized promotion, rejected
   `REV-001` as disproportionate local concurrency protection (the
   changed-snapshot backup-loss risk remains), treated `QA-009-001` as
@@ -76,7 +98,7 @@
   unknown fields. Global settings use a platform-specific `platformdirs` path;
   config loading must not create the file.
 - Keep global configuration schema version 1, with `decider.compute_target`
-  and validated `harness.name`/`harness.model_preferences` in the same
+  and validated harness availability and `harness.model_preferences` in the same
   document. `decider.provider` accepts `ollaya`, `jev`, or explicit `none`;
   the last requires endpoint and model fields to be present and null and
   permits an omitted or null authentication reference. The central factory

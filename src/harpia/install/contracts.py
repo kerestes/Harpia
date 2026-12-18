@@ -140,6 +140,10 @@ class InstallRequest:
     authorize_config: bool | None = None
     provider: str | None = None
 
+    def __post_init__(self) -> None:
+        if self.harness is not None:
+            raise InstallError("Installer harness selection is no longer supported")
+
 
 @dataclass(frozen=True)
 class OllayaEndpoint:
@@ -152,15 +156,11 @@ class OllayaEndpoint:
         """Validate and normalize an Ollaya endpoint without contacting it."""
 
         if not isinstance(value, str):
-            raise InstallError(
-                "Ollaya endpoint must be an absolute http or https URL"
-            )
+            raise InstallError("Ollaya endpoint must be an absolute http or https URL")
         candidate = value.strip().rstrip("/")
         parsed = urlsplit(candidate)
         if parsed.scheme not in {"http", "https"} and "://" in candidate:
-            raise InstallError(
-                "Ollaya endpoint must be an absolute http or https URL"
-            )
+            raise InstallError("Ollaya endpoint must be an absolute http or https URL")
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             address, separator, port = candidate.partition(":")
             if separator:
@@ -346,9 +346,7 @@ def _validate_decision_fields(
         raise _malformed_response()
     if answer_type == "boolean" and not isinstance(answer, bool):
         raise _malformed_response()
-    if answer_type == "choice" and (
-        not isinstance(answer, str) or not answer.strip()
-    ):
+    if answer_type == "choice" and (not isinstance(answer, str) or not answer.strip()):
         raise _malformed_response()
     if answer_type == "noul" and (
         isinstance(answer, bool)

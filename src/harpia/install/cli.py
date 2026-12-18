@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     print("  3. Discover available Ollaya models through /api/tags")
     print("  4. Select and confirm the Ollaya decider model")
     print("  5. Verify it with typed data from /api/decide")
-    print("  6. Select OpenCode, Claude Code, or Codex")
+    print("  6. Detect OpenCode, Codex, and Claude Code during installation")
     print("  7. Prepare up to three model preferences without generating agents")
     if model is not None:
         print(f"Preview decider model: {model}")

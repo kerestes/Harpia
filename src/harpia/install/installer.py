@@ -25,7 +25,6 @@ from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 
 from harpia.adapters.harness import RegistrationResult, supported_adapters
-from harpia.adapters.harness.base import _safe_diagnostic
 from harpia.secret_store import SecretCommit, defer_secret_persistence
 
 from .continuation_state import ContinuationState
@@ -33,7 +32,6 @@ from .contracts import (
     CONFIG_FILENAME,
     DEFAULT_OLLAYA_ENDPOINT,
     JEV_ENDPOINT_URL,
-    OPENCODE_MINIMUM_VERSION,
     CommandResult,
     CommandRunner,
     DecisionVerification,
@@ -42,10 +40,8 @@ from .contracts import (
     OllayaEndpoint,
     OllayaGateway,
     OllayaResponseError,
-    OpenCodeCompatibilityError,
     TagsResponse,
     VenvBuilder,
-    validate_harness,
     validate_model_identifier,
     validate_model_preferences,
 )
@@ -54,6 +50,9 @@ from .contracts import (
 )
 from .contracts import (
     RealInstallError as RealInstallError,
+)
+from .harness_detection import (
+    require_compatible_harnesses,
 )
 from .managed_session import ManagedOnboardingResult, ManagedOnboardingSession
 from .onboarding import coordinate_onboarding, enroll_jev, select_provider
@@ -619,30 +618,6 @@ def compute_target(endpoint: OllayaEndpoint, gpu: GpuInfo | None) -> str:
     return "gpu" if gpu.available else "cpu"
 
 
-_OPENCODE_VERSION_PATTERN = re.compile(
-    r"^\s*(?:opencode(?:\s+version)?\s+)?v?(\d+)\.(\d+)\.(\d+)(?:\s+.*)?$",
-    re.IGNORECASE,
-)
-
-
-def _parse_opencode_version(output: str) -> tuple[int, int, int] | None:
-    match = _OPENCODE_VERSION_PATTERN.match(output.strip())
-    if match is None:
-        return None
-    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
-
-
-def _require_opencode_compatibility(runner: CommandRunner) -> None:
-    result = runner.run(("opencode", "--version"))
-    detected = _safe_diagnostic((result.stdout or result.stderr).strip())
-    version = _parse_opencode_version(result.stdout) if result.returncode == 0 else None
-    if version is None or version < OPENCODE_MINIMUM_VERSION:
-        detail = detected or "no version output"
-        raise OpenCodeCompatibilityError(
-            "OpenCode >= 2.1.0 is required; detected: " + detail
-        )
-
-
 class Installer:
     """Apply the approved Linux installation flow through injectable seams."""
 
@@ -858,13 +833,17 @@ class Installer:
             )
             for target in targets:
                 try:
+                    if any(part.is_symlink() for part in (target, *target.parents)):
+                        continue
+                    if target.exists() and not target.is_file():
+                        continue
                     snapshots[target] = (
-                        target.read_bytes()
-                        if target.is_file() and not target.is_symlink()
-                        else None
+                        target.read_bytes() if target.is_file() else None
                     )
-                except OSError:
-                    snapshots[target] = None
+                except OSError as exc:
+                    raise RealInstallError(
+                        f"Cannot inspect harness configuration: {target}"
+                    ) from exc
         return snapshots
 
     @staticmethod
@@ -1018,7 +997,7 @@ class Installer:
                 path.parent, label="User-local launcher directory"
             )
             if path.is_symlink():
-                external_before[path] = None
+                continue
             elif path.is_file():
                 external_before[path] = path.read_bytes()
             else:
@@ -1053,11 +1032,7 @@ class Installer:
             model = onboarding.model
             target = onboarding.compute_target
             if provider == "none":
-                if (
-                    endpoint_url is not None
-                    or model is not None
-                    or target != "unknown"
-                ):
+                if endpoint_url is not None or model is not None or target != "unknown":
                     raise RealInstallError(
                         "Managed onboarding returned invalid none state"
                     )
@@ -1079,12 +1054,9 @@ class Installer:
             else:
                 raise RealInstallError("Managed onboarding returned invalid provider")
 
-            harness = request.harness or self._prompt.choose(
-                "Select the harness", ("OpenCode", "Claude Code", "Codex")
-            )
-            harness = validate_harness(harness)
-            if harness == "OpenCode":
-                _require_opencode_compatibility(self._runner)
+            detection = require_compatible_harnesses(self._runner)
+            for diagnostic in detection.diagnostics:
+                self._progress(diagnostic)
             preferences = request.model_preferences
             if preferences is None:
                 collected: list[str] = []
@@ -1113,7 +1085,8 @@ class Installer:
                 managed_root=root,
                 endpoint_url=endpoint_url,
                 model=model,
-                harness=harness,
+                detected_harnesses=detection.available,
+                compatible_harnesses=detection.compatible,
                 model_preferences=preferences or (),
                 compute_target=target,
                 authorize_config=True,
@@ -1196,7 +1169,7 @@ class Installer:
                     path.parent, label="User-local launcher directory"
                 )
                 if path.is_symlink():
-                    external_before[path] = None
+                    continue
                 elif path.is_file():
                     external_before[path] = path.read_bytes()
                 else:
@@ -1244,12 +1217,9 @@ class Installer:
                 )
             else:
                 target = compute_target(endpoint, None)
-        harness = request.harness or self._prompt.choose(
-            "Select the harness", ("OpenCode", "Claude Code", "Codex")
-        )
-        harness = validate_harness(harness)
-        if harness == "OpenCode":
-            _require_opencode_compatibility(self._runner)
+        detection = require_compatible_harnesses(self._runner)
+        for diagnostic in detection.diagnostics:
+            self._progress(diagnostic)
         preferences = request.model_preferences
         if preferences is None:
             collected: list[str] = []
@@ -1280,7 +1250,8 @@ class Installer:
             managed_root=root,
             endpoint_url=endpoint_url,
             model=model,
-            harness=harness,
+            detected_harnesses=detection.available,
+            compatible_harnesses=detection.compatible,
             model_preferences=preferences or (),
             compute_target=target or "cpu",
             authorize_config=True,
