@@ -9,7 +9,7 @@ import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -43,8 +43,8 @@ class SecretCommit:
 
     _store: _LocalFileSecretStore
     _reference: str
-    _secret: str
-    _previous: str | None
+    _secret: str = field(repr=False)
+    _previous: str | None = field(repr=False)
     _had_previous: bool
     _published: bool = False
 

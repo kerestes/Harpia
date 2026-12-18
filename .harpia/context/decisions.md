@@ -50,6 +50,16 @@
   trail reconciliation plan must restore downstream functionality and
   verification before merge to main; the card 005 artifact in the original
   worktree remains inaccessible for update.
+- For the System One set correction, the operator approved promotion as-is
+  after final context handoff; the promotion receipt was pending at that
+  decision. The operator rejected the finding requesting extra authorization:
+  explicit `--model <id>` expresses model selection. Ollaya installation and
+  download still require separate consent. The operator
+  accepted unresolved `QA-CORR-001`: interruption during credential
+  publication can leave changed config with an inaccurate cancellation notice.
+  The duplicate `CLI-CORR-001` / `AUTH-CORR-001` noninteractive CLI Jev
+  limitation and the Low compensation-test assertion weakness also remain
+  unresolved. No additional corrective cycle was authorized.
 - For developer-setup resilience the operator authorized promotion, rejected
   `REV-001` as disproportionate local concurrency protection (the
   changed-snapshot backup-loss risk remains), treated `QA-009-001` as

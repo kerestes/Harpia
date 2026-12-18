@@ -18,6 +18,7 @@ from harpia.adapters.cli.commands.project_lifecycle import (
 )
 from harpia.adapters.cli.commands.reconcile import register_reconcile
 from harpia.adapters.cli.commands.root import LifecycleGroup, command_group, version
+from harpia.adapters.cli.commands.system_one import register_systemone
 from harpia.adapters.cli.commands.worktree import register_worktree
 
 __all__ = ["app", "dev_app", "main"]
@@ -51,6 +52,7 @@ register_install_lifecycle(app)
 register_worktree(app)
 register_reconcile(app)
 register_models(app)
+register_systemone(app)
 register_diagnostics(app)
 app.command("version")(version)
 

@@ -80,6 +80,19 @@ materialization path are implemented separately from initialization.
   do not establish real-model accuracy, and no daily-use benefit or model
   accuracy is established. The architect-recorded full suite for the
   corrective cycle passed (1797 passed, 2 FastMCP deprecation warnings).
+- The working tree registers CLI `systemone set` for global provider, model,
+  and Jev credential changes through a typed engine request. Provider selection
+  reuses the installer Ollaya coordinator; Jev changes use discovery and
+  liveness checks with deferred credential publication and compensation.
+  Successful changes warn that an MCP session may need restarting. An explicitly
+  requested Ollaya model is retained or the operation fails; installation and
+  download require separate consent. The engine can reuse a valid stored Jev
+  credential with explicit provider and model without an interaction object,
+  but the CLI supplies a terminal interaction and noninteractive Jev selection
+  remains unsupported. Config and credential publication are not atomic:
+  interruption during publication may leave changed config with an inaccurate
+  cancellation notice. Compensation tests retain an assertion weakness; see
+  `decisions.md` for the operator's disposition.
 - The working tree registers CLI-only `status` and `doctor` with `--directory`
   and `--json`. They aggregate installation, global configuration, local
   instance, index, and reviewer evidence; doctor also requests family-scoped
@@ -292,8 +305,8 @@ materialization path are implemented separately from initialization.
   `provider: undecided` likewise requires null endpoint and model, an absent
   or null authentication reference, and `compute_target: unknown`. The factory
   raises a distinct unavailable diagnostic before client construction or
-  secret lookup. `models show` includes the pending state and a hint that the
-  planned `harpia systemone set` command is not yet available; `status` and
+  secret lookup. `models show` includes the pending state and points to
+  `harpia systemone set`; `status` and
   `doctor` also emit an informational `decider_undecided` finding. The shared
   null-field validator still says "disabled decider" for both providers.
   Direct undecided-specific MCP tests are absent, and the MCP unavailable

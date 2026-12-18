@@ -93,6 +93,12 @@ The CLI models capability is registered by `commands/models.py`;
 implemented, and the operator authorized promotion with accepted unresolved
 residuals described in `current_state.md` and `decisions.md`.
 
+The working-tree CLI `systemone set` is registered by
+`commands/system_one.py`; `SetSystemOneRequest` dispatches to
+`engine/use_cases/set_system_one.py`, which uses the installer onboarding
+  coordinator and secret-store publication boundary. Accepted unresolved
+  limitations are summarized in `current_state.md` and `decisions.md`.
+
 CLI `dev setup` translates `--check`, `--repair`, and `--refresh` into
 `DevSetupRequest`; `engine/use_cases/dev_setup.py` owns checkout classification,
 planning, repair and post-commit coordination. `scaffolding/writer.py` owns

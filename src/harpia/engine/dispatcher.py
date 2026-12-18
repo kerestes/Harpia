@@ -31,6 +31,7 @@ from .requests import (
     SearchPastTasksRequest,
     SearchSkillsRequest,
     SelectGatesRequest,
+    SetSystemOneRequest,
     ShowModelsRequest,
     SignTaskRequest,
 )
@@ -56,6 +57,7 @@ from .use_cases.resume_findings import resume_findings
 from .use_cases.review_findings import review_findings
 from .use_cases.search_past_tasks import search_past_tasks
 from .use_cases.select_gates import select_gates
+from .use_cases.set_system_one import set_system_one
 from .use_cases.sign_task import finalize_task, sign_task
 
 
@@ -70,6 +72,8 @@ def dispatch(request: object, *, service: DecisionService | None = None) -> Any:
         return show_models(request)
     if isinstance(request, ChangeModelsRequest):
         return change_models(request)
+    if isinstance(request, SetSystemOneRequest):
+        return set_system_one(request)
     if isinstance(request, ListStackCatalogRequest):
         return list_stack_catalog(request)
     if isinstance(request, ListSkillsRequest):

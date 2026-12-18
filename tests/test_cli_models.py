@@ -97,8 +97,8 @@ def test_undecided_provider_is_reported_without_changes(
             result = runner.invoke(app, [*args, *suffix])
             assert result.exit_code == 0, result.output
             assert "undecided" in result.output
-            assert "harpia systemone set" in result.output
-            assert "not yet available" in result.output.lower()
+            assert "run harpia systemone set" in result.output
+            assert "not yet available" not in result.output.lower()
             if suffix and args[0] != "models":
                 finding = next(
                     item for item in json.loads(result.stdout)["findings"]

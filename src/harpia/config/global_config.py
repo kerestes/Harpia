@@ -23,8 +23,7 @@ from pydantic import (
 from harpia.install.contracts import OllayaEndpoint, validate_model_identifier
 
 UNDECIDED_HINT = (
-    "System One selection is pending; the planned harpia systemone set "
-    "command is not yet available."
+    "System One selection is pending; run harpia systemone set to configure it."
 )
 
 
@@ -180,8 +179,17 @@ def save_global_config(
     path: Path | None = None,
     *,
     expected_bytes: bytes | None = None,
+    restore_bytes: bytes | None = None,
 ) -> None:
     """Validate a temporary replacement before atomically replacing a regular file."""
+    if restore_bytes is not None:
+        try:
+            if yaml.safe_load(restore_bytes) != document:
+                raise GlobalConfigError(
+                    "Restored configuration does not match document"
+                )
+        except yaml.YAMLError:
+            raise GlobalConfigError("Invalid restored configuration") from None
     target = (path or global_config_path()).absolute()
     parent = target.parent
     for component in (parent, *parent.parents):
@@ -201,7 +209,11 @@ def save_global_config(
     temporary = Path(temporary_name)
     try:
         with os.fdopen(fd, "wb") as stream:
-            stream.write(yaml.safe_dump(document, sort_keys=False).encode("utf-8"))
+            stream.write(
+                restore_bytes
+                if restore_bytes is not None
+                else yaml.safe_dump(document, sort_keys=False).encode("utf-8")
+            )
         load_global_config(temporary)
         if mode is not None:
             os.chmod(temporary, stat.S_IMODE(mode))
