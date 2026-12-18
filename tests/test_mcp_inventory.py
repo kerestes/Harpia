@@ -15,6 +15,7 @@ import pytest
 from fastmcp import Client
 
 import harpia.adapters.mcp.findings_schemas as findings_schemas
+import harpia.adapters.mcp.implementation_triage as implementation_triage
 import harpia.adapters.mcp.server as server
 import harpia.adapters.mcp.skill_binding as skill_binding
 import harpia.adapters.mcp.skills as skills
@@ -41,6 +42,7 @@ EXPECTED_TOOL_NAMES: tuple[str, ...] = (
     "load_skill",
     "list_skills",
     "bind_skills",
+    "implementation_triage",
 )
 
 EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
@@ -70,6 +72,7 @@ EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
     "load_skill": (skills, "_LOAD_SKILL_OUTPUT_SCHEMA"),
     "list_skills": (skill_binding, "_LIST_SKILLS_OUTPUT_SCHEMA"),
     "bind_skills": (skill_binding, "_BIND_SKILLS_OUTPUT_SCHEMA"),
+    "implementation_triage": (implementation_triage, "_IMPLEMENTATION_TRIAGE_OUTPUT_SCHEMA"),
 }
 
 

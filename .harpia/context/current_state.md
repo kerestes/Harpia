@@ -31,6 +31,39 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers the read-only, instance-bound MCP
+  `implementation_triage` operation. It reads the signed current task's
+  explicit `## Plan objectives` and compares them with the caller's factual
+  report using configured System One `answer_many`. Results preserve task and
+  instance identity, original objectives, categorical choices and available
+  provider metadata; missing objectives are `not_evaluable` and invalid or
+  failed provider responses are unavailable rather than assessments. The report
+  may be sent to the configured provider. The comparison is advisory about an
+  unverified report, not evidence of implementation or completion.
+  The working-tree architect contract calls for triage before the full suite,
+  with a recorded manual comparison on unavailability. Task authoring and the
+  local task template specify compact objective IDs; implementer handoffs ask
+  for concrete work and known limitations.
+  Corrective task
+  `HARPIA-IMPLEMENTATION-REPORT-TRIAGE-001-CORR-001` corrects the three
+  accepted findings: deterministic fake-provider tests assert that the actual
+  provider question states generic completion claims and IDs/status labels
+  alone do not establish coverage, and that the report reaches the provider;
+  the MCP adapter separates sanitized invalid-argument, expected
+  task-resolution `ValueError`, and other unexpected-failure responses (with
+  structured provider-unavailable results remaining advisory); and the
+  middleware attributes `implementation_triage` lifecycle and framework
+  schema-validation events to that tool name. A preserved residual remains:
+  an unexpected dispatch `ValueError` is still classified with expected
+  task-resolution failures, so separation is type-based rather than
+  origin-based; it remains sanitized and non-successful, and strict
+  separation would require shared typed exceptions outside that corrective
+  whitelist. A separate alleged silent-inclusion example instead
+  raised `ValueError` in the architect's recorded check; whether a level-3
+  heading should terminate the section remains undecided. Fake-provider tests
+  do not establish real-model accuracy, and no daily-use benefit or model
+  accuracy is established. The architect-recorded full suite for the
+  corrective cycle passed (1797 passed, 2 FastMCP deprecation warnings).
 - The working tree registers CLI-only `status` and `doctor` with `--directory`
   and `--json`. They aggregate installation, global configuration, local
   instance, index, and reviewer evidence; doctor also requests family-scoped

@@ -57,6 +57,11 @@ events: []
 
 <Observable outcome>
 
+## Plan objectives
+
+- OBJ-001: <Short objective>
+- OBJ-002: <Short objective>
+
 ## Context and approved decisions
 
 <Relevant facts and context paths>

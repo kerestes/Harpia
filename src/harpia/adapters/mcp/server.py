@@ -6,6 +6,7 @@ from harpia.logging import log_process_start
 
 from .findings import register_findings
 from .implement_stack import register_implement_stack
+from .implementation_triage import register_implementation_triage
 from .runtime import mcp
 from .skill_binding import register_skill_binding
 from .skills import register_skills
@@ -24,6 +25,7 @@ register_findings(mcp)
 register_task_finalization(mcp)
 register_skills(mcp)
 register_skill_binding(mcp)
+register_implementation_triage(mcp)
 
 
 def main() -> None:

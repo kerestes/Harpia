@@ -23,6 +23,12 @@ from harpia.config.project_config import (
 from harpia.skills.models import ApprovedStackPlan
 
 
+@dataclass(frozen=True)
+class ImplementationTriageRequest:
+    directory: Path
+    report: str
+
+
 class InitInteraction(Protocol):
     """Interaction boundary injected by terminal or other adapters."""
 

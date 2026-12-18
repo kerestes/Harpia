@@ -122,4 +122,7 @@ within the active task scope.
 Print the completion report in the terminal response. Include changed files,
 RED/GREEN/REFACTOR evidence for production behavior, exact validation commands
 and results, warnings, limitations, blockers, and any deviation. State when a
-validation step was not run; do not imply that it passed.
+validation step was not run; do not imply that it passed. Describe concrete work
+performed and known unfinished work or blockers if any; objective IDs may be
+used as association hints but do not require a separate declaration that
+nothing remains for each objective.

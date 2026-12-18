@@ -2,6 +2,32 @@
 
 ## Confirmed
 
+- For implementation-report triage, the operator requested correction of
+  `QA-TRIAGE-001`, `REV-001`, and `REV-002` in
+  `HARPIA-IMPLEMENTATION-REPORT-TRIAGE-001-CORR-001`; the three corrections
+  are implemented (provider guardrail tests, MCP error separation, and
+  middleware attribution; see `current_state.md`). The operator then approved
+  promotion ("pode promover") after the consolidated review, leaving the
+  Low/Informational residual disclosed: an unexpected dispatch `ValueError`
+  is still classified as a task-resolution failure (type-based, not
+  origin-based separation). No further corrective cycle was requested for
+  that residual. The operator explicitly dispensed `reviewer-2` after
+  repeated provider usage-limit failures; no substitute model was used and
+  no reviewer-2 report is claimed. Gate selection returned
+  `mcp-protocol-reviewer`, `qa-regression-reviewer`, and
+  `observability-reviewer`; the operator chose exactly the QA regression and
+  security gates, so the MCP protocol and observability gates were bypassed
+  and are not treated as passed. The security gate reported no confirmed
+  finding and submitted no receipt (empty batches are rejected), which is
+  not a submitted security report. The operator rejected `QA-TRIAGE-002` as
+  a finding; the reported full-suite duration discrepancy remains an
+  evidence limitation. The architect recommended rejecting
+  `REV2-TRIAGE-001`'s silent-inclusion claim after its example raised
+  `ValueError`; the operator did not include it in the corrective scope, but
+  no explicit rejection is recorded. A level-3 heading's intended
+  termination behavior is a separate unresolved contract question.
+  Synthetic and fake-provider experiments do not establish daily-use value
+  or decision/model accuracy.
 - For developer-setup resilience the operator authorized promotion, rejected
   `REV-001` as disproportionate local concurrency protection (the
   changed-snapshot backup-loss risk remains), treated `QA-009-001` as

@@ -22,6 +22,12 @@ non-goals, exact permitted files, acceptance criteria, verification commands,
 risks, and unresolved choices. Keep acceptance criteria observable and
 project-specific; do not invent frameworks, budgets, commands, or behavior.
 
+In the task body add `## Plan objectives` with one compact bullet per
+objective, using stable unique IDs such as `- OBJ-001: Short outcome.` and
+`- OBJ-002: Another outcome.` Keep the normal objective, scope, and detailed
+acceptance criteria. IDs are association hints, not evidence or a requirement
+for an implementer to declare each objective complete.
+
 ## Verification ownership
 
 Every active task separates test ownership explicitly:

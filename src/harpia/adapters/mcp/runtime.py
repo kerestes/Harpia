@@ -51,6 +51,7 @@ class _ValidationErrorBoundary(Middleware):
             "load_skill",
             "list_skills",
             "bind_skills",
+            "implementation_triage",
         }:
             name = "MCP tool"
         _log_tool_event(logging.INFO, "started", name)

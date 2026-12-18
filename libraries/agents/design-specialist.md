@@ -82,4 +82,7 @@ scope, visual work produced, files or artifacts changed, validation commands and
 results, evidence and its status (specified, approved for production delivery,
 or implemented),
 unresolved decisions, warnings, limitations, and any deviation. Do not create a
-report file unless the active task explicitly requests one.
+report file unless the active task explicitly requests one. Describe concrete
+design work performed and known unfinished work or blockers if any; objective
+IDs may be association hints, not mandatory declarations that nothing remains.
+Do not present design specifications as frontend implementation.

@@ -17,8 +17,11 @@ the tested symlink protections, not complete containment: an existing hard link
 can still redirect writes outside the managed root. If initialization fails,
 file logging is omitted and diagnostics remain available on stderr.
 
-MCP tool middleware records generic start, completion, and failure events using
-the tool name and process PID. It does not record tool arguments or descriptions.
+MCP tool middleware records start, completion, and failure events using
+an allowlisted tool name and process PID. `implementation_triage` is
+allowlisted, so its lifecycle events and framework schema-validation
+failures are attributed to that tool name (validation failures remain
+sanitized). The middleware does not record tool arguments or descriptions.
 MCP stdio protocol output remains on stdout; diagnostics use stderr and the
 managed log. The installer and continuation configure managed file logging
 during staging and after promotion; the handler is reconfigured for the

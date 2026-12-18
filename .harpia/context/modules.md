@@ -41,12 +41,21 @@ translators and closed output schemas. `stack_schemas.py` owns closed decision
 and stack-implementation schemas. `server.py` calls `register_skill_binding(mcp)` after
 the contextual skill tools. The corresponding integration evidence includes
 `test_skill_binding_mcp.py` and `test_stack_integration_phase4.py`.
-The integrated ordered MCP inventory contains 17 tools: the original 15 plus
-`list_skills` and `bind_skills`. `tests/test_mcp_inventory.py` checks this
+The working-tree ordered MCP inventory contains 18 tools, including
+`list_skills`, `bind_skills`, and `implementation_triage`. `tests/test_mcp_inventory.py` checks this
 order and compares served explicit output schemas with current module
 constants; that comparison alone is not an independent historical schema
 baseline. The former central MCP `schemas.py` and `translator.py`, and former
 top-level CLI `interactions.py` and `presenters.py`, are absent.
+
+MCP `implementation_triage.py` registers and serializes the advisory report
+comparison with a closed output schema, mapping invalid arguments,
+task-resolution `ValueError`s, and other unexpected failures to distinct
+sanitized `ToolError` responses. `ImplementationTriageRequest` and
+the dispatcher route it to `engine/use_cases/implementation_triage.py`;
+`tasks/plan_objectives.py` reads and validates the current task snapshot and
+extracts explicit objectives. See `current_state.md` for limitations and
+the preserved `ValueError` classification residual.
 
 The working-tree CLI registers `version` in `app.py` and supports
 `uninstall --dry-run` and `--apply` through `commands/install_lifecycle.py`;

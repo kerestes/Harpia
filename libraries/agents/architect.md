@@ -196,8 +196,17 @@ After an unambiguous user request to implement a scoped change:
    result permits launch. Every delegated agent reads
    `AGENTS.md`, `.harpia/context/index.md`, and
    `.harpia/tasks/current.md` before acting.
- 6. Inspect the current repository and the implementer's task-perimeter test
-    evidence. Then run the task-declared complete test suite exactly once as the
+  6. Before the complete suite, call Harpia MCP `implementation_triage` with
+     the exact task-instance directory and the implementer's factual report.
+     Examine the advisory comparison against the unverified report; it is not
+     proof of implementation, tests, reviews, or completion. Verify relevant
+     discrepancies and request clarification or resume the same implementer
+     session within the existing task scope as needed. If triage is unavailable,
+     manually compare objectives and report and record the failure and manual
+     check limitation; do not call it successful triage. The report may be sent
+     to the configured System One provider.
+     Inspect the current repository and the implementer's task-perimeter test
+     evidence. Then run the task-declared complete test suite exactly once as the
     architect-owned hard gate, before review launch. Record the exact command,
     exit code, warnings, duration if available, and limitations. If the suite
     fails, block progression and return the failure for an authorized correction;

@@ -16,6 +16,7 @@ from .requests import (
     DiagnosticsRequest,
     FinalizeTaskRequest,
     ImplementStackRequest,
+    ImplementationTriageRequest,
     InitializeProjectRequest,
     ListSkillsRequest,
     ListStackCatalogRequest,
@@ -39,6 +40,7 @@ from .use_cases.decide_stack import decide_stack
 from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.diagnostics import diagnostics
 from .use_cases.implement_stack import implement_stack
+from .use_cases.implementation_triage import implementation_triage
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
 from .use_cases.list_skills import list_skills
 from .use_cases.list_stack_catalog import list_stack_catalog
@@ -80,6 +82,8 @@ def dispatch(request: object, *, service: DecisionService | None = None) -> Any:
         return reconcile_instances(request)
     if isinstance(request, ImplementStackRequest):
         return implement_stack(request)
+    if isinstance(request, ImplementationTriageRequest):
+        return implementation_triage(request, service=service)
     if isinstance(request, InitializeProjectRequest):
         return initialize_project(request)
     if isinstance(request, SelectGatesRequest):
