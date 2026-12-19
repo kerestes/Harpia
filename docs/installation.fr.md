@@ -33,11 +33,23 @@ enregistrement déclaré déclenche une reprise.
 
 `./install.sh --dry-run` valide et montre le plan, sans réseau et sans rien
 toucher. `--apply` installe pour de vrai — et seulement avec votre autorisation.
-L'installateur est réservé à Linux et ne fonctionne qu'à partir des sources du
-dépôt. Une installation neuve laisse System One indécis (« undecided ») ;
-configurez-le plus tard avec `harpia systemone set` et gérez les préférences
-de modèles avec `harpia models`. Une réinstallation préserve les réglages de
-décodeur et les préférences de modèles existants valides ; une configuration
+Le workflow local `install.sh` est réservé à Linux et part d'un clone Harpia.
+Sans clone, utilisez le bootstrap distant fixé :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+Le bootstrap distant lie les métadonnées et les deux fichiers à une même
+release stable, vérifie `SHA256SUMS`, extrait un arbre temporaire sûr et délègue
+à l'installeur existant. Son origine réseau n'est pas authentifiée
+indépendamment et les étapes qui demandent des réponses ne sont pas totalement
+non interactives.
+
+Une installation locale ou distante laisse System One indécis (« undecided ») ;
+configurez-le plus tard avec `harpia systemone set` et gérez les préférences de
+modèles avec `harpia models`. Une réinstallation préserve les réglages de
+décideur et les préférences de modèles existants valides ; une configuration
 invalide ou dangereuse n'est pas remplacée. L'installateur n'accède pas aux
 credentials. Il tente l'enregistrement auprès de chaque harness compatible
 détecté et signale les échecs partiels.

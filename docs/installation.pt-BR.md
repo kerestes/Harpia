@@ -33,13 +33,24 @@ recuperação.
 
 O `./install.sh --dry-run` apenas valida e mostra o plano — sem rede e sem
 mexer em nada. O `--apply` instala de verdade, e só com a sua autorização. O
-instalador é somente para Linux e usa apenas os fontes do repositório. Uma
-instalação nova deixa o System One indeciso ("undecided"); configure-o depois
-com `harpia systemone set` e gerencie as preferências de modelo com
-`harpia models`. A reinstalação preserva as configurações válidas existentes
-do decider e as preferências de modelo; configuração inválida ou insegura não
-é substituída. O instalador não acessa credenciais. Ele tenta registrar em
-cada harness compatível detectado e relata falhas parciais.
+fluxo local do `install.sh` é somente para Linux e começa em um checkout do
+Harpia. Sem um checkout, use o bootstrap remoto fixado:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+O bootstrap remoto vincula os metadados e os dois arquivos à mesma release
+estável, verifica `SHA256SUMS`, extrai uma árvore temporária segura e delega ao
+instalador existente. A origem de rede não é autenticada de forma independente
+e etapas que exigem respostas não são totalmente não interativas.
+
+Uma instalação local ou remota deixa o System One indeciso ("undecided");
+configure-o depois com `harpia systemone set` e gerencie as preferências de
+modelo com `harpia models`. A reinstalação preserva as configurações válidas
+existentes do decider e as preferências de modelo; configuração inválida ou
+insegura não é substituída. O instalador não acessa credenciais. Ele tenta
+registrar em cada harness compatível detectado e relata falhas parciais.
 
 ## Atualizando a partir do repositório
 

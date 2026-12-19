@@ -140,7 +140,11 @@ cd /path/to/your/project
 harpia init
 ```
 
-A inicialização coleta as informações do projeto, as declarações de modelo e as preferências de política do repositório. Os dados de projeto e coordenação não são gravados sem a confirmação da política; a inicialização da CLI pode gravar um log gerenciado. Veja [Preparação de projetos](docs/project-setup.pt-BR.md).
+A inicialização seleciona um harness registrado e coleta as informações do
+projeto, os modelos locais e as preferências de política do repositório. Se o
+System One estiver `undecided`, ela oferece configuração imediata ou o estado
+explícito `none`, com a orientação `harpia systemone set` para depois. Nada é
+escrito sem a sua confirmação da política. Veja [Preparação de projetos](docs/project-setup.pt-BR.md).
 
 ### Preparar sua cópia para contribuir com o Harpia
 
@@ -159,6 +163,9 @@ instalação e do projeto com `harpia status` e a saúde com `harpia doctor`.
 São comandos da CLI; `harpia_status` é uma ferramenta MCP distinta.
 
 Não confunda com o `harpia init`: este comando prepara o checkout do Harpia como projeto de contribuidor e instala o perfil curado de agentes para o harness que você configurou. Detalhes em [Preparação de projetos](docs/project-setup.pt-BR.md) e no [guia de contribuição](CONTRIBUTING.pt-BR.md).
+Não confunda com o `harpia init`: este comando prepara o checkout do Harpia
+como projeto de contribuidor e instala o perfil curado de agentes para um
+harness registrado e selecionado. Detalhes em [Preparação de projetos](docs/project-setup.pt-BR.md) e no [guia de contribuição](CONTRIBUTING.pt-BR.md).
 
 ## Estrutura do repositório
 

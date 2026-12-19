@@ -188,9 +188,12 @@ cd /path/to/your/project
 harpia init
 ```
 
-Initialization collects project information, model declarations, and
-repository-policy preferences. The operator confirms the policy before Harpia
-writes project or coordination data. See [Project setup](docs/project-setup.md).
+Initialization selects a registered harness, collects project information,
+project-local model declarations, and repository-policy preferences. If System
+One is undecided, the flow offers immediate configuration or an explicit
+`none` state with a later `harpia systemone set` hint. The operator confirms
+the policy before Harpia writes project or coordination data. See
+[Project setup](docs/project-setup.md).
 
 ### Prepare a Harpia contributor checkout
 
@@ -208,8 +211,8 @@ project state with `harpia status`, and health with `harpia doctor`. These are
 CLI commands; `harpia_status` is a separate MCP tool.
 
 This is different from `harpia init`: it prepares the Harpia checkout as a
-contributor project and installs the curated contributor profile for the
-configured harness. See [Project setup](docs/project-setup.md) and
+contributor project and installs the curated contributor profile for a
+registered, selected harness. See [Project setup](docs/project-setup.md) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Repository structure

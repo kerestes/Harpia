@@ -12,7 +12,7 @@ local identities, and Git worktree creation can mint derived instances.
 ```text
 harpia init
   -> invocation-directory and conflict validation
-  -> repository and model interaction
+  -> registered-harness, System One, and project-model interaction
   -> repository-policy selection
   -> explicit operator confirmation
   -> typed engine request
@@ -26,16 +26,25 @@ Initialization:
 
 - targets the current invocation directory;
 - stops before interaction or writes when hard conflicts are found;
+- selects only a registered harness; detected or compatible but unregistered
+  harnesses are informational, and no registered harness fails before writes;
+- when System One is `undecided`, asks whether to configure it now; declining
+  applies the explicit `none` state and shows the `harpia systemone set` hint;
+- always collects project-local model declarations in the interactive flow;
+  global model preferences are suggestions or fallback, not a mutation path;
 - creates `.harpia/project.yml` and the structured context/task skeleton;
 - materializes the mode-selected planner or adopter, context-reviewer and
-  reviewer pair for the configured harness, not the full canonical profile;
+  reviewer pair for the configured harness, not the full canonical profile, and
+  persists the selected harness in the project;
 - preserves unrelated native harness files;
 - requires confirmation before replacing exact Harpia targets;
 - writes through a bounded writer with path validation and rollback;
 - does not generate application source or infer a complete technology
   stack.
 
-The supported native harnesses are OpenCode, Codex, and Claude Code.
+The supported native harnesses are OpenCode, Codex, and Claude Code. The
+selected harness is persisted in the project and is used by later project
+materialization and reviewer-model resolution.
 
 ## Developer setup pipeline
 
@@ -44,7 +53,8 @@ The supported native harnesses are OpenCode, Codex, and Claude Code.
 ```text
 harpia dev setup
   -> Harpia checkout validation
-  -> installed-core and global-harness validation
+  -> installed-core and registered-harness validation
+  -> deferred System One and project-local model interaction
   -> local project metadata normalization
   -> curated contributor-agent planning
   -> registered-skill materialization

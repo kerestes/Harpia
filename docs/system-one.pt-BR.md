@@ -41,6 +41,11 @@ evidências — continua com os agentes System Two.
 
 ## Como o System One roda hoje
 
+Uma instalação nova começa com `decider.provider: undecided`. Esse é um estado
+seguro de espera: endpoint, modelo e referência de autenticação são nulos,
+nenhum cliente é criado e nenhuma credencial é consultada. Configure o provedor
+depois com `harpia systemone set`.
+
 Três jeitos de rodar, todos explícitos na sua configuração:
 
 - **Ollaya**, o serviço compatível configurado (local ou remoto, conforme o
@@ -83,3 +88,10 @@ equivalente.
 Para fechar, o limite que nunca muda: o System One pode recomendar e
 classificar — nunca descartar findings calado, autorizar implementação, aprovar
 mudança de arquitetura ou promover tarefa.
+
+Durante `harpia init` ou `harpia dev setup` interativos, o estado `undecided`
+pergunta se o System One deve ser configurado. Recusar escolhe explicitamente
+`none` e mostra a orientação `harpia systemone set`; isso não é um fallback
+implícito de provedor. Os modelos do projeto são coletados separadamente, e as
+preferências globais servem apenas como sugestão ou fallback para materializar
+os revisores.

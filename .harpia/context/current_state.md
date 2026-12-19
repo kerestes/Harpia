@@ -12,37 +12,25 @@ skill binding, reviewer-model resolution, and diagnostics. Global model
 preferences remain suggestions/fallbacks; interactive initialization collects a
 project-local model snapshot, including when global preferences are empty.
 
-The corrective implementation for
-`HARPIA-INSTALL-INIT-DEFERRED-005-CORR-001` adds the shared registered-harness
-selection and deferred System One paths to init and developer setup, blocks
-non-check developer setup before writes when an undecided System One has no
-interaction, collects project-local models through bounded terminal prompt
-retries, repairs factory-less System One delegation, and routes downstream
-materialization, binding, reviewer resolution, and diagnostics from the
-persisted project harness. It also removes the production compatibility
-fallbacks for the removed global `harness.name` field and adds bounded handling
-for several System One failures.
+Initialization and developer setup share the registered-harness selection and
+deferred System One boundaries. They collect project-local models through
+bounded terminal prompts, route downstream materialization and reviewer
+resolution from the persisted project harness, and do not use the removed
+global `harness.name` field. When System One is `undecided`, the interactive
+flows ask whether to configure it; an explicit refusal selects `none` and
+shows the `harpia systemone set` hint. Project policy remains local metadata,
+while this undecided-provider choice may update the global decider state through
+the shared System One use case. Global reviewer model preferences remain
+suggestions or fallback and are not changed by init or developer setup.
 
-The corrective review still found evidence gaps and residual behavior:
-public init/dev-setup and downstream precedence paths remain partly skipped,
-Click/Typer cancellation is not mapped to the deliberate cancellation wording,
-some System One factory/provider exceptions can escape or retain raw text,
-shared custom-interaction invalid harness answers do not retry, several
-legacy-shaped test doubles remain, and cancellation/model/preference and
-downstream precedence oracles are incomplete. The remaining informational
-observations include a silent no-op init interaction double and one
-card-005-named skip. These are accepted residuals, not claims that the
-findings were corrected; detailed IDs and disposition are in `decisions.md`
-and the corrective task findings.
+Known limitations include incomplete public-flow and downstream precedence
+oracles, Click/Typer cancellation wording gaps, some System One
+factory/provider diagnostic paths, missing retry behavior for one custom
+interaction harness path, and several legacy-shaped test doubles. These are
+behavior or evidence limitations, not claims that the affected paths are
+fully verified.
 
-The final architect gate for the corrective task recorded `uv run pytest`
-passing with 1803 passed and 71 skipped, with two existing FastMCP deprecation
-warnings. Ruff, mypy, and `git diff --check` also passed. On 2026-12-19 the
-operator approved promotion with all current findings accepted as
-non-blocking residuals; no finding is claimed corrected and the promotion
-operation has not been performed in this handoff.
-
-**Simplified-installer state (HARPIA-INSTALL-SIMPLIFIED-004-CORR-001):**
+**Simplified installer state:**
 `Installer.install` does not perform provider onboarding, provider/model
 questions, secrets access, provider calls, model selection/download, GPU
 probes, or harness model-preference collection, including through injected
@@ -77,23 +65,13 @@ config-mode preservation (`test_reinstall_staging_copy_preserves_config_mode`),
 secret-store preservation (`test_reinstall_preserves_secret_store_without_exposure`),
 and EOF authorization behavior. The dry-run help/presentation and English,
 French, and Portuguese installation documentation and READMEs describe the
-simplified undecided flow. Recorded verification for this corrective change:
-the focused perimeter reported 113 passed and 1 skipped; architect
-`uv run pytest` exited 0 with 1762 passed and 104 skipped in 439.92 s, with
-two warnings; `uv run ruff check .` and `git diff --check` exited 0.
-The historical corrective check reported 18 downstream `HarnessSettings.name`
-errors in six files; those downstream consumers were subsequently migrated by
-the harness-selection transition described above. No promotion is claimed for
-this corrective task.
-
-The operator accepted the closed-file-descriptor stdin automation limitation
-as non-blocking/unsupported; empty-stdin handling is tested. The top-level
-`install.sh --help` finding is accepted because `install.sh` is not a public
-standalone command in this scope; the dry-run help path describes the
-simplified preview. The test-oracle gap and scope-attribution observation are
-accepted residuals. Retained managed onboarding remains the
-`REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual. The later
-harness-selection transition restored downstream typing checks.
+The simplified undecided flow is described in the three installation documents
+and READMEs. The dry-run path is network-free and non-destructive, and empty
+stdin is handled as an authorization failure. The top-level `install.sh`
+wrapper is intentionally narrow; the public dry-run help describes the
+simplified preview. Retained managed onboarding remains the
+`REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual. Downstream consumers now
+use the selected project harness rather than the removed global harness name.
 
 Harpia is an initial Python framework scaffold with working
 metadata/configuration utilities, project initialization and registration,
@@ -281,14 +259,9 @@ materialization path are implemented separately from initialization.
   diagnostics. Focused tests cover simulated downloads and installer behavior,
   including SIGTERM during download and installer execution; they do not
   establish signal coverage for every phase and signal, or full non-interactive
-  behavior of the real installer. The architect recorded `uv run pytest` exit 0
-  after the latest corrections: 1777 passed, 104 skipped, two warnings in
-  438.32 seconds. Skips are not passing evidence. Post-change independent
-  reviews and optional gates were bypassed by the operator, so earlier review
-  findings have not been independently re-evaluated. Prior mypy reported 18
-  downstream errors and was not rerun after these changes. No live GitHub
-  release or clean-machine test was run; the checksum does not independently
-  authenticate the download origin.
+  behavior of the real installer. No live GitHub release or clean-machine test
+  has been run; the checksum does not independently authenticate the download
+  origin.
 - Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
   on port `11435` by default, and retains an explicitly supplied port. Existing
   absolute HTTP(S) URL normalization remains supported; IPv6 is unsupported.

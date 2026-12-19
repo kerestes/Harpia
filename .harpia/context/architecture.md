@@ -806,8 +806,10 @@ unrelated native files are preserved. Reviewer models use project declarations
 before installation preferences, distribute one model to both reviewers,
 preserve two-model order, and omit the field when both sources are empty;
 OpenCode and Claude Code preserve model identifiers as YAML strings, and Codex
-uses `developer_instructions`. Project policy is local
-metadata; initialization does not modify installation-wide configuration.
+uses `developer_instructions`. Project policy remains local metadata. When
+  System One is `undecided`, initialization may update the global decider state
+  through the shared `set_system_one` use case; it does not change global
+  reviewer model preferences.
 Interactive initialization always asks for project-local models, even when
 global preferences are empty. The
 CLI presents all current policy fields with concise descriptions and
@@ -1107,8 +1109,8 @@ one latest-release response and does not independently authenticate the
 `curl` origin. No-terminal operation is best-effort: prompt-dependent installer
 paths remain interactive and are not represented as fully non-interactive.
 Signal traps attempt to forward signals to the active child and wait before
-exit cleanup. These corrections and the revised test oracles have not received
-post-change independent review; see current state for verification limits.
+exit cleanup. Prompt-dependent paths remain interactive and live-release
+behavior is not claimed without a real release or clean-machine test.
 
 The installer builds a replacement in a staging root. It copies the repository
 to a disposable source tree excluding generated build artifacts, builds exactly

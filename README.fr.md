@@ -140,7 +140,12 @@ cd /path/to/your/project
 harpia init
 ```
 
-L'initialisation recueille les informations du projet, les déclarations de modèles et vos préférences de politique du dépôt. Les données de projet et de coordination ne sont pas écrites sans confirmation de la politique ; le démarrage de la CLI peut écrire un journal géré. Voir [Configuration de projet](docs/project-setup.fr.md).
+L'initialisation sélectionne un harness enregistré et recueille les informations
+du projet, les modèles locaux et vos préférences de politique du dépôt. Si
+System One est `undecided`, elle propose de le configurer ou de choisir
+explicitement `none`, avec l'indication `harpia systemone set` pour plus tard.
+Rien n'est écrit sans votre confirmation de la politique. Voir
+[Configuration de projet](docs/project-setup.fr.md).
 
 ### Préparer votre copie pour contribuer à Harpia
 
@@ -160,6 +165,9 @@ l'installation et du projet avec `harpia status`, et leur santé avec
 distinct.
 
 Ne confondez pas avec `harpia init` : cette commande prépare le clone Harpia comme projet de contributeur et y installe le profil d'agents curaté pour le harness que vous avez configuré. Détails dans [Configuration de projet](docs/project-setup.fr.md) et dans le [guide de contribution](CONTRIBUTING.fr.md).
+Ne confondez pas avec `harpia init` : cette commande prépare le clone Harpia
+comme projet de contributeur et y installe le profil d'agents curaté pour un
+harness enregistré et sélectionné. Détails dans [Configuration de projet](docs/project-setup.fr.md) et dans le [guide de contribution](CONTRIBUTING.fr.md).
 
 ## Structure du dépôt
 

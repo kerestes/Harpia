@@ -30,13 +30,25 @@ and staged configuration checks succeed. Registration happens after promotion;
 failure to complete any owned registration triggers recovery.
 
 `--dry-run` is a network-free, non-destructive validation and presentation
-path. `--apply` performs the authorized installation. The current installer
-is Linux-only and repository-source-only. Fresh configuration leaves System One
-undecided; use `harpia systemone set` to configure it later and `harpia models`
-to manage model preferences. Reinstallation preserves valid existing decider
-settings and model preferences; invalid or unsafe configuration is not replaced.
-The installer does not access credentials. It attempts registration with every
-compatible detected harness and reports partial failures.
+path. `--apply` performs the authorized installation. The local `install.sh`
+workflow is Linux-only and starts from a Harpia checkout. Without a checkout,
+use the pinned remote bootstrap:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+The remote bootstrap binds the release metadata and both assets to one stable
+release, verifies `SHA256SUMS`, extracts a safe temporary source tree, and
+delegates to the existing installer. Its network origin is not independently
+authenticated, and prompt-dependent operations are not fully non-interactive.
+
+Fresh local or remote installation leaves System One undecided; use
+`harpia systemone set` to configure it later and `harpia models` to manage model
+preferences. Reinstallation preserves valid existing decider settings and model
+preferences; invalid or unsafe configuration is not replaced. The installer
+does not access credentials. It attempts registration with every compatible
+detected harness and reports partial failures.
 
 ## Update from a Harpia checkout
 
