@@ -178,7 +178,9 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
             {
                 "state": "valid",
                 "harness": {
-                    "name": config.harness.name,
+                    "detected": list(config.harness.detected),
+                    "compatible": list(config.harness.compatible),
+                    "registered": list(config.harness.registered),
                     "model_preferences": [
                         _identifier(v) for v in config.harness.model_preferences
                     ],
@@ -222,6 +224,7 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
             "family_id": local.family_id,
             "instance_id": local.instance_id,
             "derived_from_instance_id": local.derived_from_instance_id,
+            "harnesses": list(local.metadata.harnesses),
         }
 
     index = load_coordination_index(index_path)

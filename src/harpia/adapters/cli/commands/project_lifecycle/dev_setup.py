@@ -44,7 +44,9 @@ def dev_setup(
         result = dispatch(
             DevSetupRequest(
                 project_root=Path.cwd(),
-                interaction=TerminalDevSetupInteraction(),
+                interaction=(
+                    None if json_output and check else TerminalDevSetupInteraction()
+                ),
                 check=check,
                 repair=repair,
                 refresh=refresh,

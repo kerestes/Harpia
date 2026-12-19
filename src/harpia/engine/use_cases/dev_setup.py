@@ -29,9 +29,13 @@ from harpia.config.coordination_index import (
     newest_instance_id,
     register_or_reconcile_local_instance,
 )
-from harpia.config.global_config import GlobalConfigError, load_global_config
+from harpia.config.global_config import (
+    GlobalConfigError,
+    load_global_config,
+)
 from harpia.config.paths import coordination_index_path
 from harpia.config.project_config import (
+    AgentModelDeclaration,
     AgentSkillInventory,
     LibraryVersions,
     ProjectConfig,
@@ -49,6 +53,11 @@ from harpia.config.project_origin import (
     resolve_local_instance,
 )
 from harpia.engine.requests import DevSetupInteraction, DevSetupRequest
+from harpia.engine.use_cases.harness_selection import (
+    HarnessSelectionError,
+    configure_undecided_system_one,
+    select_registered_harness,
+)
 from harpia.scaffolding.writer import (
     ProjectBinaryFile,
     ProjectFile,
@@ -297,6 +306,7 @@ def _project_config(
     harness: str,
     policy: ProjectPolicy,
     inventory: list[AgentSkillInventory],
+    agents: list[AgentModelDeclaration],
 ) -> ProjectConfig:
     return ProjectConfig(
         schema_version=2,
@@ -309,7 +319,7 @@ def _project_config(
         harnesses=[harness],
         libraries=existing.libraries if existing else LibraryVersions(),
         policy=policy,
-        agents=[],
+        agents=agents,
         agent_inventory=inventory,
     )
 
@@ -472,6 +482,28 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         global_config = load_global_config(request.global_config_path)
     except GlobalConfigError as exc:
         raise DeveloperSetupError(str(exc)) from exc
+    try:
+        selection = select_registered_harness(
+            global_config,
+            request.interaction,
+            non_interactive=request.check and request.interaction is None,
+        )
+        if not request.check:
+            if (
+                global_config.decider.provider == "undecided"
+                and request.interaction is None
+            ):
+                raise DeveloperSetupError(
+                    "Interactive System One configuration is required before "
+                    "developer setup can write project files."
+                )
+            if request.interaction is not None:
+                configure_undecided_system_one(
+                    global_config, request.global_config_path, request.interaction
+                )
+    except HarnessSelectionError as exc:
+        raise DeveloperSetupError(str(exc)) from exc
+    harness = selection.harness
 
     policy = ProjectPolicy.free_with_git_restrictions()
     config_path = root / ".harpia" / "project.yml"
@@ -539,6 +571,43 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
             diagnostic=str(exc),
         )
     installation_models = tuple(global_config.harness.model_preferences)[:2]
+    existing_models = [
+        declaration.model
+        for declaration in (snapshot.config.agents if snapshot.config else ())
+        if declaration.agent == harness
+    ]
+    if request.interaction is not None and not request.check:
+        suggestions = existing_models or list(installation_models)
+        choose_agents = getattr(request.interaction, "choose_agents", None)
+        if not callable(choose_agents):
+            raise DeveloperSetupError(
+                "Interactive developer setup requires project-local model selection."
+            )
+        try:
+            selected_agents = choose_agents(harness, suggestions)
+        except (EOFError, StopIteration) as exc:
+            raise DeveloperSetupError(
+                "Project-local model selection was cancelled."
+            ) from exc
+        except ValueError as exc:
+            raise DeveloperSetupError(
+                "Invalid project-local model; enter a non-empty identifier "
+                "without whitespace."
+            ) from exc
+    elif existing_models:
+        selected_agents = [
+            AgentModelDeclaration(agent=harness, model=model)
+            for model in existing_models[:2]
+        ]
+    else:
+        selected_agents = [
+            AgentModelDeclaration(agent=harness, model=model)
+            for model in installation_models[:2]
+        ]
+    if not 0 <= len(selected_agents) <= 2:
+        raise DeveloperSetupError(
+            "Developer setup allows zero, one, or two project-local models."
+        )
     from harpia.agents.loader import load_agent_registry
     from harpia.config.resources import resource_root
     from harpia.skills.loader import load_skill_registry
@@ -556,7 +625,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         "Codex": (".codex/agents", ".toml"),
         "Claude Code": (".claude/agents", ".md"),
     }
-    native_dir, suffix = agent_roots[global_config.harness.name]
+    native_dir, suffix = agent_roots[harness]
     possible_orphans = tuple(
         str(path)
         for name in retired_inventory
@@ -571,16 +640,16 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     possible_orphans += tuple(
         str(path)
         for name in retired_skills
-        if (
-            path := root / skill_roots[global_config.harness.name] / name / "SKILL.md"
-        ).is_file()
+        if (path := root / skill_roots[harness] / name / "SKILL.md").is_file()
         and not path.is_symlink()
     )
     try:
+        project_models = tuple(declaration.model for declaration in selected_agents)
         materialization = plan_developer_profile_materialization(
             root,
-            global_config.harness.name,
+            harness,
             policy,
+            project_models=project_models,
             installation_models=installation_models,
         )
         inventory = [
@@ -592,7 +661,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         ]
         config = (
             _project_config(
-                existing, identity, global_config.harness.name, policy, inventory
+                existing, identity, harness, policy, inventory, selected_agents
             )
             if identity is not None
             else None
@@ -625,9 +694,10 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     try:
         candidates = plan_developer_profile_materialization(
             root,
-            global_config.harness.name,
+            harness,
             policy,
             replace_targets=materialization.preserved,
+            project_models=project_models,
             installation_models=installation_models,
         )
         replacement_snapshots = _changed_targets(
@@ -692,9 +762,10 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     try:
         final_materialization = plan_developer_profile_materialization(
             root,
-            global_config.harness.name,
+            harness,
             policy,
             replace_targets=replacements,
+            project_models=project_models,
             installation_models=installation_models,
         )
     except (OSError, ValueError) as exc:

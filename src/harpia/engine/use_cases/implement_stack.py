@@ -29,6 +29,7 @@ from harpia.config.project_config import AgentSkillInventory
 from harpia.config.project_origin import resolve_local_instance
 from harpia.config.resources import resource_root
 from harpia.engine.requests import ImplementStackRequest
+from harpia.engine.use_cases.harness_selection import selected_project_harness
 from harpia.scaffolding.writer import (
     ProjectFile,
     ProjectWritePlan,
@@ -115,7 +116,7 @@ def implement_stack(
         )
     config_path = root / ".harpia" / "project.yml"
     global_config = load_global_config()
-    harness = global_config.harness.name
+    harness = selected_project_harness(config.harnesses)
     resource = resource_root()
     resolved_stack = resolve_approved_stack_plan(request.plan, resource_root=resource)
     catalog = load_catalog(resource)
@@ -173,8 +174,12 @@ def implement_stack(
             skill_id for skill_id in item.required_skill_ids if skill_id not in role_ids
         )
         baseline = resolve_agent_plan(
-            item.agent_id, resource_root=resource, project_policy=config.policy,
-            project_root=root, harness=harness, approved_stack_skill_ids=approved,
+            item.agent_id,
+            resource_root=resource,
+            project_policy=config.policy,
+            project_root=root,
+            harness=harness,
+            approved_stack_skill_ids=approved,
         )
         if tuple(item.required_skill_ids) != baseline.skill_plan.skill_ids:
             raise ValueError(f"Agent inventory conflict: {item.agent_id}")

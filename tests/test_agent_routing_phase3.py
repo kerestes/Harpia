@@ -18,7 +18,10 @@ ROOT = Path(__file__).parents[1]
 
 
 def setup_project(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resource: Path
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    resource: Path,
+    harness: str = "OpenCode",
 ) -> Path:
     import harpia.engine.use_cases.implement_stack as module
 
@@ -32,15 +35,21 @@ def setup_project(
         '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project: {name: Example}\nstack: {id: null, catalog_version: null}\n"
-        "harnesses: [OpenCode]\n"
+        f"harnesses: [{harness}]\n"
         "libraries: {agents_version: null, skills_version: null}\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(module, "resource_root", lambda: resource)
     monkeypatch.setattr(
-        module, "load_global_config",
+        module,
+        "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=[],
+            )
         ),
     )
     return marker
@@ -67,12 +76,14 @@ def test_stack_agents_reject_ineligible_ids(agent: str) -> None:
 def test_routing_does_not_change_permissions_or_explicit_binding() -> None:
     baseline = resolve_agent_plan("database-specialist", resource_root=ROOT)
     routed = resolve_agent_plan(
-        "database-specialist", resource_root=ROOT,
+        "database-specialist",
+        resource_root=ROOT,
         approved_stack_skill_ids=("mongodb",),
     )
     assert baseline.permissions == routed.permissions
     bound = resolve_agent_plan(
-        "database-specialist", resource_root=ROOT,
+        "database-specialist",
+        resource_root=ROOT,
         bound_selection=BoundSkillSelection(
             role="database-specialist", skill_ids=["javascript"]
         ),
@@ -106,7 +117,8 @@ def test_server_frameworks_route_to_backend_not_frontend(
     assert "backend-developer" in skill.entry.stack_recipients
     assert "frontend-developer" not in skill.entry.stack_recipients
     explicitly_bound = resolve_agent_plan(
-        "frontend-developer", resource_root=ROOT,
+        "frontend-developer",
+        resource_root=ROOT,
         bound_selection=BoundSkillSelection(
             role="frontend-developer", skill_ids=[framework]
         ),
@@ -126,7 +138,8 @@ def test_server_framework_distribution_for_selected_agents(
     marker = setup_project(tmp_path, monkeypatch, ROOT)
     implementation.implement_stack(
         ImplementStackRequest(
-            tmp_path, ApprovedStackPlan(technology_ids=(language, framework)),
+            tmp_path,
+            ApprovedStackPlan(technology_ids=(language, framework)),
             ("backend-developer", "frontend-developer"),
         ),
         index_path=tmp_path / "index",
@@ -173,7 +186,8 @@ def test_init_support_agents_use_stack_renderer(
     primary = agent_id == "adopter"
     initial = (
         plan_adopter_materialization(tmp_path, harness, primary=True)
-        if primary else plan_context_reviewer_materialization(tmp_path, harness)
+        if primary
+        else plan_context_reviewer_materialization(tmp_path, harness)
     )
     plan = resolve_agent_plan(
         agent_id, resource_root=ROOT, project_root=tmp_path, harness=harness
@@ -194,7 +208,10 @@ def test_init_planner_uses_stack_renderer(tmp_path: Path, harness: str) -> None:
     policy = ProjectPolicy.free_with_git_restrictions()
     initial = plan_planner_materialization(tmp_path, harness, policy)
     plan = resolve_agent_plan(
-        "planner", resource_root=ROOT, project_root=tmp_path, harness=harness,
+        "planner",
+        resource_root=ROOT,
+        project_root=tmp_path,
+        harness=harness,
         project_policy=policy,
     )
     expected = _stack_agent_file(plan, harness, primary=True)
@@ -238,7 +255,8 @@ def test_actual_init_stack_and_binding(
         )
     )
     request = ImplementStackRequest(
-        root, ApprovedStackPlan(technology_ids=("javascript",)),
+        root,
+        ApprovedStackPlan(technology_ids=("javascript",)),
         ("backend-developer",),
     )
     implementation.implement_stack(request, index_path=tmp_path / "index")
@@ -268,30 +286,48 @@ def test_actual_init_stack_and_binding(
     assert (agents / f"reviewer-2{suffix}").read_bytes() == reviewer2
     inventory = yaml.safe_load((root / ".harpia" / "project.yml").read_text())
     required = next(
-        x["required_skill_ids"] for x in inventory["agent_inventory"]
+        x["required_skill_ids"]
+        for x in inventory["agent_inventory"]
         if x["agent_id"] == "backend-developer"
     )
     assert required.index("javascript") < required.index("fastmcp-development")
 
 
-@pytest.mark.parametrize("harness,folder,suffix", [
-    ("OpenCode", ".opencode", ".md"),
-    ("Codex", ".codex", ".toml"),
-    ("Claude Code", ".claude", ".md"),
-])
+@pytest.mark.parametrize(
+    "harness,folder,suffix",
+    [
+        ("OpenCode", ".opencode", ".md"),
+        ("Codex", ".codex", ".toml"),
+        ("Claude Code", ".claude", ".md"),
+    ],
+)
 def test_pristine_stack_agent_updates_when_plan_changes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str,
-    folder: str, suffix: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    folder: str,
+    suffix: str,
 ) -> None:
     import harpia.engine.use_cases.implement_stack as implementation
 
-    marker = setup_project(tmp_path, monkeypatch, ROOT)
-    monkeypatch.setattr(implementation, "load_global_config", lambda: SimpleNamespace(
-        harness=SimpleNamespace(name=harness, model_preferences=[])
-    ))
+    marker = setup_project(tmp_path, monkeypatch, ROOT, harness=harness)
+    monkeypatch.setattr(
+        implementation,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                detected=[harness],
+                compatible=[harness],
+                registered=[harness],
+                model_preferences=[],
+            )
+        ),
+    )
+
     def request(technology: str) -> ImplementStackRequest:
         return ImplementStackRequest(
-            tmp_path, ApprovedStackPlan(technology_ids=(technology,)),
+            tmp_path,
+            ApprovedStackPlan(technology_ids=(technology,)),
             ("backend-developer",),
         )
 
@@ -309,24 +345,41 @@ def test_pristine_stack_agent_updates_when_plan_changes(
     assert "python" not in agent["required_skill_ids"]
 
 
-@pytest.mark.parametrize("harness,folder,suffix", [
-    ("OpenCode", ".opencode", ".md"),
-    ("Codex", ".codex", ".toml"),
-    ("Claude Code", ".claude", ".md"),
-])
+@pytest.mark.parametrize(
+    "harness,folder,suffix",
+    [
+        ("OpenCode", ".opencode", ".md"),
+        ("Codex", ".codex", ".toml"),
+        ("Claude Code", ".claude", ".md"),
+    ],
+)
 def test_modified_stack_agent_blocks_changed_plan_without_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str,
-    folder: str, suffix: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    folder: str,
+    suffix: str,
 ) -> None:
     import harpia.engine.use_cases.implement_stack as implementation
 
-    marker = setup_project(tmp_path, monkeypatch, ROOT)
-    monkeypatch.setattr(implementation, "load_global_config", lambda: SimpleNamespace(
-        harness=SimpleNamespace(name=harness, model_preferences=[])
-    ))
+    marker = setup_project(tmp_path, monkeypatch, ROOT, harness=harness)
+    monkeypatch.setattr(
+        implementation,
+        "load_global_config",
+        lambda: SimpleNamespace(
+            harness=SimpleNamespace(
+                detected=[harness],
+                compatible=[harness],
+                registered=[harness],
+                model_preferences=[],
+            )
+        ),
+    )
+
     def request(technology: str) -> ImplementStackRequest:
         return ImplementStackRequest(
-            tmp_path, ApprovedStackPlan(technology_ids=(technology,)),
+            tmp_path,
+            ApprovedStackPlan(technology_ids=(technology,)),
             ("backend-developer",),
         )
 
@@ -345,22 +398,34 @@ def test_modified_stack_agent_blocks_changed_plan_without_writes(
     assert {path.relative_to(tmp_path) for path in tmp_path.rglob("*")} == before_paths
 
 
-@pytest.mark.parametrize("harness,folder,suffix", [
-    ("OpenCode", ".opencode", ".md"),
-    ("Codex", ".codex", ".toml"),
-    ("Claude Code", ".claude", ".md"),
-])
+@pytest.mark.parametrize(
+    "harness,folder,suffix",
+    [
+        ("OpenCode", ".opencode", ".md"),
+        ("Codex", ".codex", ".toml"),
+        ("Claude Code", ".claude", ".md"),
+    ],
+)
 def test_existing_modified_native_agent_fails_before_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-    harness: str, folder: str, suffix: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    folder: str,
+    suffix: str,
 ) -> None:
     import harpia.engine.use_cases.implement_stack as module
 
-    marker = setup_project(tmp_path, monkeypatch, ROOT)
+    marker = setup_project(tmp_path, monkeypatch, ROOT, harness=harness)
     monkeypatch.setattr(
-        module, "load_global_config",
+        module,
+        "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name=harness, model_preferences=[])
+            harness=SimpleNamespace(
+                detected=[harness],
+                compatible=[harness],
+                registered=[harness],
+                model_preferences=[],
+            )
         ),
     )
     target = tmp_path / folder / "agents" / f"backend-developer{suffix}"
@@ -370,7 +435,8 @@ def test_existing_modified_native_agent_fails_before_writes(
     with pytest.raises(ValueError, match="conflict"):
         module.implement_stack(
             ImplementStackRequest(
-                tmp_path, ApprovedStackPlan(technology_ids=("javascript",)),
+                tmp_path,
+                ApprovedStackPlan(technology_ids=("javascript",)),
                 ("backend-developer",),
             ),
             index_path=tmp_path / "index.yml",
@@ -380,11 +446,14 @@ def test_existing_modified_native_agent_fails_before_writes(
     assert not (tmp_path / "index.yml").exists()
 
 
-@pytest.mark.parametrize("harness,folder,suffix", [
-    ("OpenCode", ".opencode", ".md"),
-    ("Codex", ".codex", ".toml"),
-    ("Claude Code", ".claude", ".md"),
-])
+@pytest.mark.parametrize(
+    "harness,folder,suffix",
+    [
+        ("OpenCode", ".opencode", ".md"),
+        ("Codex", ".codex", ".toml"),
+        ("Claude Code", ".claude", ".md"),
+    ],
+)
 def test_equivalent_stack_definition_is_preserved(
     tmp_path: Path, harness: str, folder: str, suffix: str
 ) -> None:
@@ -392,7 +461,9 @@ def test_equivalent_stack_definition_is_preserved(
     from harpia.scaffolding.writer import ProjectWritePlan, write_project_files
 
     plan = resolve_agent_plan(
-        "backend-developer", resource_root=ROOT, project_root=tmp_path,
+        "backend-developer",
+        resource_root=ROOT,
+        project_root=tmp_path,
         approved_stack_skill_ids=("javascript",),
     )
     first = plan_stack_agent_materialization(tmp_path, harness, (plan,))
@@ -424,9 +495,7 @@ def test_symlink_native_definition_fails_closed(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
-def test_init_reviewer_matches_stack_plan(
-    tmp_path: Path, harness: str
-) -> None:
+def test_init_reviewer_matches_stack_plan(tmp_path: Path, harness: str) -> None:
     from harpia.agents.materialization import (
         plan_reviewer_materialization,
         plan_stack_agent_materialization,
@@ -459,8 +528,10 @@ def test_routes_selected_skills_without_selecting_frontend(
         ),
         index_path=tmp_path / "index.yml",
     )
-    inventory = {item["agent_id"]: item["required_skill_ids"] for item in
-                 yaml.safe_load(marker.read_text())["agent_inventory"]}
+    inventory = {
+        item["agent_id"]: item["required_skill_ids"]
+        for item in yaml.safe_load(marker.read_text())["agent_inventory"]
+    }
     assert "frontend-developer" not in result.agent_ids
     assert "javascript" in inventory["backend-developer"]
     assert "mongodb" in inventory["database-specialist"]
@@ -493,14 +564,16 @@ def test_invalid_recipients_fail_before_writes(
     with pytest.raises(ValueError, match="recipient"):
         module.implement_stack(
             ImplementStackRequest(
-                project, ApprovedStackPlan(technology_ids=("javascript",)),
+                project,
+                ApprovedStackPlan(technology_ids=("javascript",)),
                 ("backend-developer",),
             ),
             index_path=tmp_path / "index.yml",
         )
     assert marker.read_bytes() == before
     assert sorted(str(p.relative_to(project)) for p in project.rglob("*")) == [
-        ".harpia", ".harpia/project.yml"
+        ".harpia",
+        ".harpia/project.yml",
     ]
     assert not (tmp_path / "index.yml").exists()
 
@@ -534,13 +607,16 @@ def test_selected_recipient_receives_automatic_skill(
     marker = setup_project(tmp_path, monkeypatch, ROOT)
     result = module.implement_stack(
         ImplementStackRequest(
-            tmp_path, ApprovedStackPlan(technology_ids=("react",)),
+            tmp_path,
+            ApprovedStackPlan(technology_ids=("react",)),
             ("frontend-developer",),
         ),
         index_path=tmp_path / "index",
     )
-    inventory = {item["agent_id"]: item["required_skill_ids"] for item in
-                 yaml.safe_load(marker.read_text())["agent_inventory"]}
+    inventory = {
+        item["agent_id"]: item["required_skill_ids"]
+        for item in yaml.safe_load(marker.read_text())["agent_inventory"]
+    }
     assert "react" in inventory["frontend-developer"]
     assert "backend-developer" not in result.agent_ids
 
@@ -553,12 +629,15 @@ def test_multiple_selected_and_base_recipients_receive_skill(
     marker = setup_project(tmp_path, monkeypatch, ROOT)
     module.implement_stack(
         ImplementStackRequest(
-            tmp_path, ApprovedStackPlan(technology_ids=("postgresql",)),
+            tmp_path,
+            ApprovedStackPlan(technology_ids=("postgresql",)),
             ("backend-developer", "database-specialist"),
         ),
         index_path=tmp_path / "index",
     )
-    inventory = {item["agent_id"]: item["required_skill_ids"] for item in
-                 yaml.safe_load(marker.read_text())["agent_inventory"]}
+    inventory = {
+        item["agent_id"]: item["required_skill_ids"]
+        for item in yaml.safe_load(marker.read_text())["agent_inventory"]
+    }
     for agent_id in ("backend-developer", "database-specialist", "dba-reviewer"):
         assert "postgresql" in inventory[agent_id]

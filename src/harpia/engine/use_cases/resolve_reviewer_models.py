@@ -29,6 +29,7 @@ from harpia.agents.reviewer_models import (
 from harpia.config.global_config import GlobalConfig, load_global_config
 from harpia.config.project_origin import resolve_local_instance
 from harpia.engine.requests import ResolveReviewerModelsRequest
+from harpia.engine.use_cases.harness_selection import selected_project_harness
 
 
 class ReviewerModelResolutionError(ValueError):
@@ -107,7 +108,7 @@ def resolve_reviewer_models(
     config = global_config
     if config is None:
         config = load_global_config(global_config_path)
-    harness = config.harness.name
+    harness = selected_project_harness(instance.metadata.harnesses)
     project_models = tuple(
         declaration.model
         for declaration in instance.metadata.agents

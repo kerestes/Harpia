@@ -30,7 +30,9 @@ def _global_config(name: str = "OpenCode", preferences: tuple[str, ...] = ()):
                 "compute_target": "unknown",
             },
             "harness": {
-                "detected": [name], "compatible": [name], "registered": [name],
+                "detected": [name],
+                "compatible": [name],
+                "registered": [name],
                 "model_preferences": list(preferences),
             },
         }
@@ -52,8 +54,7 @@ def _write_project(
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\n"
         f"harnesses: [{harness}]\n"
-        "libraries:\n  agents_version: null\n  skills_version: null\n"
-        + agents_yaml,
+        "libraries:\n  agents_version: null\n  skills_version: null\n" + agents_yaml,
         encoding="utf-8",
     )
     return root
@@ -301,7 +302,12 @@ def test_live_resolver_rejects_whitespace_model_from_injected_config(
         module,
         "load_global_config",
         lambda *_a, **_k: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=["bad model"])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=["bad model"],
+            )
         ),
     )
     with pytest.raises(ValueError, match="model"):
@@ -461,9 +467,7 @@ def test_absent_model_field_with_live_model_is_model_absent_not_drifted(
 
     result = resolve_reviewer_models(
         ResolveReviewerModelsRequest(tmp_path),
-        global_config=_global_config(
-            name=harness, preferences=("live-a", "live-b")
-        ),
+        global_config=_global_config(name=harness, preferences=("live-a", "live-b")),
     )
 
     assert [(s.materialized_model, s.materialized_status) for s in result.slots] == [
@@ -658,9 +662,7 @@ async def test_mcp_resolve_reviewer_models_full_closure_live(
     import harpia.adapters.mcp.server as server
     import harpia.engine.use_cases.resolve_reviewer_models as module
 
-    _write_project(
-        tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b"))
-    )
+    _write_project(tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b")))
     _write_native(tmp_path, "OpenCode", "live-a", "stale-b")
     monkeypatch.setattr(
         module,
@@ -709,9 +711,7 @@ async def test_mcp_resolve_reviewer_models_model_absent_through_boundary(
     import harpia.adapters.mcp.server as server
     import harpia.engine.use_cases.resolve_reviewer_models as module
 
-    _write_project(
-        tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b"))
-    )
+    _write_project(tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b")))
     _write_native(tmp_path, "OpenCode", None, "live-b")
     monkeypatch.setattr(
         module,

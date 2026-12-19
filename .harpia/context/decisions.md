@@ -28,6 +28,37 @@
   termination behavior is a separate unresolved contract question.
   Synthetic and fake-provider experiments do not establish daily-use value
   or decision/model accuracy.
+- `HARPIA-INSTALL-INIT-DEFERRED-005` established the registered-harness,
+  deferred-System-One, project-local-model, and persisted-project-harness
+  contracts for init and developer setup. Its corrective task
+  `HARPIA-INSTALL-INIT-DEFERRED-005-CORR-001` implements the shared selection
+  boundary, pre-write undecided-System-One safety, factory-less delegation,
+  terminal prompt retries, removal of production `harness.name` fallbacks, and
+  downstream project-harness routing. Global model preferences remain
+  suggestions/fallbacks and are not mutated by either flow.
+- The corrective task's final architect gate recorded `uv run pytest` with
+  1803 passed, 71 skipped, and two existing FastMCP deprecation warnings;
+  Ruff, mypy, and `git diff --check` also passed. The corrective review retained
+  accepted residuals: `QA-REG-CORR-001` /
+  `REVIEWER-CORR-005-001` (missing public-flow and downstream precedence
+  evidence), `CLI-CORR-001-SYSTEMONE-CANCEL` /
+  `REVIEWER2-CORR001-001` (Click/Typer cancellation classification),
+  `CLI-CORR-002-SYSTEMONE-FACTORY` /
+  `QA-REG-CORR-002` /
+  `REVIEWER2-CORR001-005` /
+  `SEC-CORR-INIT-005-001` (factory/provider diagnostic sanitization),
+  `REVIEWER2-CORR001-002` and `REVIEWER2-CORR001-003` (missing cancellation
+  and model-input/preference oracles), `QA-REG-CORR-003` (shared custom
+  harness-answer retry), `REVIEWER2-CORR001-004` (legacy-shaped test
+  doubles), and `REVIEWER2-CORR001-006` (bind-skills/reviewer-resolution
+  precedence evidence). Informational residuals
+  `REVIEWER2-CORR001-007` and `REVIEWER2-CORR001-008` concern the no-op init
+  interaction double and a remaining card-005 skip marker.
+- On 2026-12-19 the operator accepted all current corrective findings as
+  non-blocking residuals and approved promotion. No finding is claimed
+  corrected by that disposition, and no promotion operation has been performed
+  in this handoff.
+
 - HARPIA-INSTALL-SIMPLIFIED-004 (operator-authorized): the installer is
   simplified to remove System One onboarding entirely from install apply —
   no provider/model/harness/preference questions, secrets access, provider
@@ -307,9 +338,8 @@
   native files are preserved. Agent permissions remain semantic; native
   harness enforcement is not guaranteed. Expose `implement_stack` as a typed engine use case and thin MCP adapter for
   explicit approved stack plans. It selects and materializes registered agents
-  and required skills only for the harness named in Harpia's installation-wide
-  global configuration; project-local harness metadata and caller-supplied
-  overrides do not select the target. It merges project inventory through the
+  and required skills only for the harness persisted by the exact project;
+  caller-supplied overrides do not select the target. It merges project inventory through the
   bounded writer and does not approve complete stack compatibility or generate
   application source/scaffolds.
   Card 005 supersedes card 003's rendering-mode plan field and presence
@@ -832,19 +862,18 @@
   rejected; neither missing submission is a passed gate. Advisory analysis
   required human review. Requested independent-reviewer models were not
   attested by harness metadata.
-- In `implement_stack`, bind project snapshot models to the materialization
-  harness: filter declarations by `declaration.agent == harness` (the
-  installation-wide global harness) before precedence resolution. A snapshot
-  declared for another harness falls back to installation preferences sliced
-  `[:2]`, or omits `model` when no source exists, so a model ID captured
-  under one harness is never emitted into another harness's reviewer
-  definitions. Model IDs remain opaque; no per-harness format/catalog
-  validation or namespace translation is added.
+- In `implement_stack`, bind project snapshot models to the selected project
+  harness: filter declarations by `declaration.agent == harness` before
+  precedence resolution. A snapshot declared for another harness falls back to
+  installation preferences sliced `[:2]`, or omits `model` when no source
+  exists, so a model ID captured under one harness is never emitted into
+  another harness's reviewer definitions. Model IDs remain opaque; no
+  per-harness format/catalog validation or namespace translation is added.
 - Make the live MCP `resolve_reviewer_models(directory)` operation the single
   launch-time source of truth for the reviewer pair's models (operator
   decisions for task `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`, 2026-12-11):
-  resolve the exact local instance, filter project declarations by the
-  installation-wide global harness, and apply positional single-source
+  resolve the exact local instance, select its persisted project harness, and
+  apply positional single-source
   precedence — 1st model → `reviewer`, 2nd → `reviewer-2`; project
   declarations for that harness win outright with no per-slot mixing,
   installation `harness.model_preferences` sliced to at most two apply only
@@ -1777,8 +1806,10 @@
   non-blocking, accepted top-level `install.sh --help` because the wrapper is
   not a public standalone command in this scope, and accepted the test-oracle
   and scope-attribution observations. Retained managed onboarding remains
-  `REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001`; 18 downstream mypy
-  `HarnessSettings.name` errors remain outside this correction.
+  `REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001`; the 18 downstream mypy
+  `HarnessSettings.name` errors reported at that checkpoint were later
+  migrated by the harness-selection transition and are not current typing
+  failures.
 - The architectural migration sequence's durable facts live in the permanent
   context documents (the Confirmed decisions above, `current_state.md`,
   `architecture.md`, and `modules.md`); the stack/skill schema-evolution

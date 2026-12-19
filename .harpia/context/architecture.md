@@ -38,7 +38,7 @@ MCP implement_stack(plan, directory)
   -> typed ImplementStackRequest
   -> engine dispatcher / implement_stack use case
   -> resolve_local_instance(directory) (exact instance; before planning)
-  -> installation-wide global harness selection
+  -> persisted project-harness selection
   -> canonical base agents plus explicitly selected component agents
   -> resolve technology skills and validate effective recipients before writes
   -> selected-harness agent/skill write plans anchored at the resolved root
@@ -47,14 +47,14 @@ MCP implement_stack(plan, directory)
   -> structured MCP result (identity + coordination receipt fields)
 ```
 
-The operation uses explicit catalog-backed selections and loads the installation-
-wide global configuration as its sole harness-selection source; project-local
-harness metadata and caller-supplied overrides do not select the materialization
-target. Only `reviewer`/`reviewer-2` definitions carry a model, via the
-shared project-over-installation assignment: project snapshot declarations
-are first filtered by `declaration.agent == harness` (the installation-wide
-global harness), falling back to installation preferences sliced `[:2]` or
-omission; model IDs remain opaque with no format/catalog validation. The
+The operation uses explicit catalog-backed selections and resolves the exact
+local instance before selecting the one harness persisted in that project's
+metadata; project-local harness metadata is the source of the materialization
+target and caller-supplied overrides do not select it. Only `reviewer`/`reviewer-2`
+definitions carry a model, via the shared project-over-installation assignment:
+project snapshot declarations for the selected harness win, falling back to
+installation preferences sliced `[:2]` or omission; model IDs remain opaque
+with no format/catalog validation. The
 same shared resolver also backs the live MCP `resolve_reviewer_models`
 operation (see below), so materialization and launch-time resolution share
 one precedence implementation.
@@ -150,7 +150,7 @@ MCP resolve_reviewer_models(directory)
   -> typed ResolveReviewerModelsRequest
   -> engine dispatcher / resolve_reviewer_models use case
   -> resolve_local_instance(directory) (exact instance)
-  -> installation-wide global harness name filters project declarations
+  -> persisted project harness selects the native format and filters project declarations
   -> shared agents.reviewer_models.resolve_reviewer_model_assignment
      (project single-source > installation sliced [:2] > explicit none;
       positional 1->reviewer / 2->reviewer-2; one model shared)
@@ -250,7 +250,7 @@ applicability, dependencies, conflicts) is exposed through the
 project-independent `list_skills` MCP operation without bodies.
 `bind_skills(directory, agent_id, skill_ids)` resolves the exact local
 instance, validates explicit non-identity skill IDs and the target agent,
-loads the installation-wide harness, resolves a bound selection, persists
+loads the exact project's persisted harness, resolves a bound selection, persists
 `skill_bindings` and derived `agent_inventory` in the project config, and
 materializes the target agent and selected packages through the bounded
 writer. Its receipt directs a harness restart and selection of
@@ -745,7 +745,8 @@ harpia init
   -> InitializeProjectRequest
   -> explicit engine dispatcher
   -> initialize_project use case
-      -> global harness/model snapshot
+      -> registered-harness selection and deferred System One handling
+      -> project-local model selection with global suggestions/fallback
       -> repository-local ProjectPolicy construction and confirmation
       -> mode-specific planner/adopter, context-reviewer, and reviewer plans
       -> coordination-index lookup (identity decision) and reusable
@@ -765,7 +766,13 @@ role), the five core context documents
 (including `objectives.md`, scaffolded from template and later
 bootstrapped/maintained by the context-reviewer) and task files,
 context-reviewer and reviewer-pair artifacts, and only the mode-selected
-onboarding agent for the selected harness. Starter-only projects materialize
+onboarding agent for the selected project harness. Only registered harnesses
+are selectable; multiple registered harnesses are offered only to the
+interactive choice, while no registered harness fails before writes and
+reports detected/compatible non-operational state. When System One is
+undecided, initialization delegates the yes/no choice to shared
+`set_system_one`; an explicit no uses provider `none` and presents the
+approved `harpia systemone set` hint. Starter-only projects materialize
 planner as the primary onboarding agent; adoption-mode projects materialize
 adopter as primary. `harpia init` does not materialize `architect`,
 `feasibility-tester`, `solution-explorer`, `screen-explorer`, `vibe-coder`, or the 13
@@ -800,7 +807,9 @@ before installation preferences, distribute one model to both reviewers,
 preserve two-model order, and omit the field when both sources are empty;
 OpenCode and Claude Code preserve model identifiers as YAML strings, and Codex
 uses `developer_instructions`. Project policy is local
-metadata; initialization does not modify installation-wide configuration. The
+metadata; initialization does not modify installation-wide configuration.
+Interactive initialization always asks for project-local models, even when
+global preferences are empty. The
 CLI presents all current policy fields with concise descriptions and
 requires explicit confirmation before project files are written.
 Configurable prompts list full values and matching letter shortcuts, accept
@@ -862,7 +871,9 @@ these instructions; it remains card 008.
 harpia dev setup
   -> Harpia checkout and managed-core validation
   -> typed DevSetupRequest / engine dispatcher
-  -> global harness load, checkout metadata classification and profile planning
+  -> registered-harness selection, deferred System One handling, and
+     project-local model collection
+  -> checkout metadata classification and profile planning
   -> optional read-only preview or bounded backup/metadata/native writes
   -> best-effort coordination registration (no rollback)
 ```
@@ -879,13 +890,22 @@ schema-version-2 `.harpia/project.yml`. Explicit repair permits independently
 valid identity from otherwise invalid metadata with an older or equal integer
 schema version, backing up the original bytes before replacement; unsafe,
 newer or unorderable metadata and identity/graph conflicts fail closed.
-See `current_state.md` for preview, recovery and accepted limitations. `dev setup` is
+See `current_state.md` for preview, recovery and accepted limitations. Before
+metadata planning, it selects only a registered harness using the shared
+selection boundary and reports unregistered detected/compatible harnesses as
+informational. An undecided System One provider is offered through the shared
+System One use case on interactive setup; `--check --json` remains write-free
+and prompt-free. The validated interactive setup path collects project-local
+models, with global preferences used only as suggestions/fallback. `dev setup` is
 checkout-only and never a generic healing trigger. It materializes the
 14-agent contributor profile—including user-facing `architect`, `vibe-coder`,
 `feasibility-tester`, and `solution-explorer`, the approved implementation/
 reviewer roles and selected governance gates, and excluding `adopter` and
-`planner`—and its registered skills for the configured
-OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a model, from installation preferences sliced `[:2]` through the shared assignment (one shared when only one exists, omitted when none). It then registers best-effort in the
+`planner`—and its registered skills for the selected
+project harness. Only `reviewer`/`reviewer-2` receive a model, from the
+project snapshot with installation preferences sliced `[:2]` as fallback
+(one shared when only one exists, omitted when none). It then registers
+best-effort in the
 central coordination index. The profile uses one explicit fixed Harpia
 development `ProjectPolicy`, including `git.worktree: approve`, through the
 shared effective resolver; it does not ask for policy choices. Existing exact

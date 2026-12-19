@@ -1,21 +1,46 @@
 # Current state
 
-**Redesign-branch limitation:** Installer harness detection and registration are
-in transition. Global `HarnessSettings` now records `detected`, `compatible`,
-and `registered` lists and model preferences, not `name`; downstream init,
-developer setup, diagnostics, model configuration, reviewer resolution, stack
-implementation, and skill binding still reference `harness.name`. Descriptions
-below of those selected-global-harness workflows describe their existing code,
-not currently verified end-to-end operation. The operator authorized transient
-trail breakage, not a merge to main before restoration.
+The working-tree installer harness transition is integrated through the current
+initialization and developer-setup implementation. Global `HarnessSettings`
+records `detected`, `compatible`, and `registered` lists plus model
+preferences; it has no `name` field. A shared harness-selection use case lets
+`harpia init` and `harpia dev setup` select only registered harnesses, reports
+detected/compatible but unregistered harnesses as informational, and fails
+before project writes when no registered harness is available. The selected
+harness is persisted in project metadata and is used by stack implementation,
+skill binding, reviewer-model resolution, and diagnostics. Global model
+preferences remain suggestions/fallbacks; interactive initialization collects a
+project-local model snapshot, including when global preferences are empty.
 
-The pre-corrective merged-trail verification returned 1728 passed and 117 skipped;
-the skips are missing evidence, including rollback, symlink, privacy and
-recovery checks, not passing tests. That pre-corrective mypy run failed with
-22 errors in seven files; the corrective run leaves 18 downstream errors.
-The origin simplified-installer task is archived; the corrective task and
-`decisions.md` record its verification, accepted residual findings, review
-limitations, and restoration requirements. No promotion is claimed here.
+The corrective implementation for
+`HARPIA-INSTALL-INIT-DEFERRED-005-CORR-001` adds the shared registered-harness
+selection and deferred System One paths to init and developer setup, blocks
+non-check developer setup before writes when an undecided System One has no
+interaction, collects project-local models through bounded terminal prompt
+retries, repairs factory-less System One delegation, and routes downstream
+materialization, binding, reviewer resolution, and diagnostics from the
+persisted project harness. It also removes the production compatibility
+fallbacks for the removed global `harness.name` field and adds bounded handling
+for several System One failures.
+
+The corrective review still found evidence gaps and residual behavior:
+public init/dev-setup and downstream precedence paths remain partly skipped,
+Click/Typer cancellation is not mapped to the deliberate cancellation wording,
+some System One factory/provider exceptions can escape or retain raw text,
+shared custom-interaction invalid harness answers do not retry, several
+legacy-shaped test doubles remain, and cancellation/model/preference and
+downstream precedence oracles are incomplete. The remaining informational
+observations include a silent no-op init interaction double and one
+card-005-named skip. These are accepted residuals, not claims that the
+findings were corrected; detailed IDs and disposition are in `decisions.md`
+and the corrective task findings.
+
+The final architect gate for the corrective task recorded `uv run pytest`
+passing with 1803 passed and 71 skipped, with two existing FastMCP deprecation
+warnings. Ruff, mypy, and `git diff --check` also passed. On 2026-12-19 the
+operator approved promotion with all current findings accepted as
+non-blocking residuals; no finding is claimed corrected and the promotion
+operation has not been performed in this handoff.
 
 **Simplified-installer state (HARPIA-INSTALL-SIMPLIFIED-004-CORR-001):**
 `Installer.install` does not perform provider onboarding, provider/model
@@ -56,9 +81,10 @@ simplified undecided flow. Recorded verification for this corrective change:
 the focused perimeter reported 113 passed and 1 skipped; architect
 `uv run pytest` exited 0 with 1762 passed and 104 skipped in 439.92 s, with
 two warnings; `uv run ruff check .` and `git diff --check` exited 0.
-`uv run mypy` exited 1 with 18 downstream `HarnessSettings.name` errors in six
-files; model-configuration errors from REV2-01 are gone. Mypy is failing and
-not waived. No promotion is claimed for this corrective task.
+The historical corrective check reported 18 downstream `HarnessSettings.name`
+errors in six files; those downstream consumers were subsequently migrated by
+the harness-selection transition described above. No promotion is claimed for
+this corrective task.
 
 The operator accepted the closed-file-descriptor stdin automation limitation
 as non-blocking/unsupported; empty-stdin handling is tested. The top-level
@@ -66,8 +92,8 @@ as non-blocking/unsupported; empty-stdin handling is tested. The top-level
 standalone command in this scope; the dry-run help path describes the
 simplified preview. The test-oracle gap and scope-attribution observation are
 accepted residuals. Retained managed onboarding remains the
-`REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual, and downstream mypy
-errors remain for later restoration.
+`REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual. The later
+harness-selection transition restored downstream typing checks.
 
 Harpia is an initial Python framework scaffold with working
 metadata/configuration utilities, project initialization and registration,
@@ -86,7 +112,8 @@ MCP adapters are implemented. The `implement_stack` engine/MCP workflow
 resolves the exact local instance before planning or writes, anchors all
 writes at the resolved root, validates explicit approved stack plans, always
 includes the canonical agents and skills, and materializes them only for the
-harness named by the installation-wide global configuration; best-effort
+harness persisted by that project; global model preferences remain an
+installation-wide fallback; best-effort
 identity-only coordination is reported on its receipt and central
 registration is never required. Reviewer definitions receive the
 shared project-over-installation model assignment (project snapshot filtered
@@ -570,7 +597,7 @@ materialization path are implemented separately from initialization.
   (`.harpia/project.yml` is Git-ignored and untracked here), so it becomes
   an instance only through `dev setup` (or `init`).
   It validates repository and canonical-library markers, requires the
-  configured global harness, and decides identity before any
+registered-harness selection, and decides identity before any
   project-file writes from the existing local metadata plus a coordination-index
   lookup for family `harpia`: a valid existing identity is preserved
   exactly; the first checkout (no known family, or an unavailable index
@@ -585,10 +612,12 @@ materialization path are implemented separately from initialization.
   `vibe-coder`, `feasibility-tester`, and `solution-explorer`, the approved
   implementation/reviewer roles and selected governance gates, and excluding
   `adopter`/`planner`—and its registry-backed
-  skills for the selected harness; `reviewer`/`reviewer-2` receive the shared assignment from installation
-  preferences sliced `[:2]` (one model shared when only one exists, omitted
-  when none), and no other agent receives a model. It then registers best-effort in the central
-  coordination index, reporting `coordination`/`coordination_diagnostic`; no
+  skills for the selected harness. The validated interactive path
+collects project-local model declarations, using installation preferences only
+as suggestions or fallback. `reviewer`/`reviewer-2` receive the shared
+assignment from the project snapshot (with installation preferences sliced
+`[:2]` as fallback), and no other agent receives a model. It then registers
+best-effort in the central  coordination index, reporting `coordination`/`coordination_diagnostic`; no
   registration outcome rolls back local files. Preserved-identity conflicts
   fail before writes for a family mismatch (the same `instance_id`
   indexed under a different family), a duplicate copy presenting the
@@ -843,8 +872,9 @@ materialization path are implemented separately from initialization.
   `unknown_operations` field, while effective permission resolution keeps
   omitted/unrepresented operations permissive; policy choices are stored in
   project metadata, never in global configuration, and `init` no longer writes
-  a legacy installation-local registry snapshot. The selected global harness and one or two validated
-  project-scoped agent/model declarations are copied into local metadata.
+a legacy installation-local registry snapshot. The selected project harness and
+zero to two validated project-scoped agent/model declarations are copied into
+local metadata.
 - The typed permission resolver starts each effective plan from a permissive
   capability baseline, then applies systemic denials, project policy,
   task/component/invocation scopes, and harness capability disclosures.
@@ -951,6 +981,9 @@ materialization path are implemented separately from initialization.
   `review-contract`; `context-reviewer` binds `project-governance`,
   `context-review`, and `context-maintenance`.
   With no model sources, initialization creates no project agent declarations.
+  Interactive initialization still asks for project-local models when no global
+  model suggestions exist; non-interactive callers may supply an explicit empty
+  declaration list.
  - The working tree adds instance-bound MCP/engine `list_agents` discovery and
   additive `materialize_agent` writes. Discovery reports registry metadata and
   compares project inventory, all resolved required native skill package files,
@@ -984,8 +1017,7 @@ materialization path are implemented separately from initialization.
    because empty batches are rejected, and live concurrency, power-loss,
    TOCTOU, and harness-reload behavior were not tested. These limitations do
    not reopen the two corrected findings or establish guarantees beyond the
-   verified bounded paths.
-- The selected onboarding agent calls `context-reviewer` after a successful
+   verified bounded paths.- The selected onboarding agent calls `context-reviewer` after a successful
   future `implement_stack` operation, then requests an independent read-only
   review from the materialized `architect`. Reviewer/gate instructions require
   one complete participant batch submission through `harpia_review_findings`
@@ -1359,8 +1391,8 @@ materialization path are implemented separately from initialization.
 - MCP `resolve_reviewer_models(directory)` is an implemented read-only,
   instance-bound engine operation (`ResolveReviewerModelsRequest` →
   `resolve_reviewer_models` use case) that resolves the exact local instance,
-  filters its project model declarations by the installation-wide global
-  harness, and returns the ordered reviewer/reviewer-2 pair with per-slot
+selects the harness persisted by the exact project, and returns the ordered
+reviewer/reviewer-2 pair with per-slot
   source (`project`/`installation`/`none`), distinct/shared/none semantics,
   and per-slot materialized status (`matched`/`drifted`/`model_absent`/`absent`/
   `unparseable`; a parseable model-less native file while a live model exists
@@ -2113,7 +2145,10 @@ materialization path are implemented separately from initialization.
   because the wrapper is not a public standalone command in this scope, the
   test-oracle gap, and the scope-attribution observation. Retained managed
   onboarding (`REV2-02` and `SEC-INSTALL-SIMPLIFIED-004-001`) remains a
-  residual, and 18 downstream mypy `HarnessSettings.name` errors remain.
+  residual. At that task's recorded checkpoint, 18 downstream mypy
+  `HarnessSettings.name` errors remained; the later harness-selection
+  transition migrated those consumers, and the corrective gate above reports
+  mypy clean.
   The advisory review result was unavailable/uncertain (`human_review_required`
   with `finding_malformed` records) and did not change the disposition.
 - Participant-review context loading requires a literal `## Acceptance
