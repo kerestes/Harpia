@@ -145,8 +145,9 @@ Apply the installation explicitly:
 ./install.sh --apply
 ```
 
-The installer supports Python 3.11–3.15 and performs the provider onboarding
-(Ollaya, Jev, or no decider) that you authorize. It does not modify shell
+The installer supports Python 3.11–3.15. A fresh installation leaves System One
+undecided; configure it later with `harpia systemone set`. Valid existing
+System One and model preferences are preserved on reinstall. It does not modify shell
 startup files, install GPU drivers, or remove Ollaya, models, or project
 files. The full lifecycle is documented in
 [Installation, update, and removal](docs/installation.md).

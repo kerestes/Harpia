@@ -38,9 +38,10 @@ class ContinuationState:
             "ollaya",
             "jev",
             "none",
+            "undecided",
         }:
-            raise ValueError("provider must be ollaya, jev, or none")
-        if self.provider == "none":
+            raise ValueError("provider must be ollaya, jev, none, or undecided")
+        if self.provider in {"none", "undecided"}:
             if (
                 self.endpoint_url is not None
                 or self.model is not None

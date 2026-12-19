@@ -19,19 +19,17 @@ import urllib.error
 import urllib.request
 import venv
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 
 from harpia.adapters.harness import RegistrationResult, supported_adapters
-from harpia.secret_store import SecretCommit, defer_secret_persistence
 
 from .continuation_state import ContinuationState
 from .contracts import (
     CONFIG_FILENAME,
     DEFAULT_OLLAYA_ENDPOINT,
-    JEV_ENDPOINT_URL,
     CommandResult,
     CommandRunner,
     DecisionVerification,
@@ -43,7 +41,6 @@ from .contracts import (
     TagsResponse,
     VenvBuilder,
     validate_model_identifier,
-    validate_model_preferences,
 )
 from .contracts import (
     InstallRequest as InstallRequest,
@@ -54,8 +51,7 @@ from .contracts import (
 from .harness_detection import (
     require_compatible_harnesses,
 )
-from .managed_session import ManagedOnboardingResult, ManagedOnboardingSession
-from .onboarding import coordinate_onboarding, enroll_jev, select_provider
+from .onboarding import coordinate_onboarding
 from .paths import external_launcher_path, external_mcp_launcher_path
 from .staging import StagingLifecycle
 
@@ -959,187 +955,6 @@ class Installer:
             raise OSError("; ".join(errors))
 
     def install(self, request: InstallRequest) -> InstallResult:
-        """Prepare the managed runtime before entering provider onboarding."""
-
-        # Existing injected collaborators are intentionally retained as a
-        # compatibility seam for deterministic legacy unit tests. Production
-        # always uses the managed subprocess session below.
-        if self._managed_session_factory is None and (
-            not isinstance(self._runner, SubprocessRunner)
-            or not isinstance(self._gateway, UrllibOllayaGateway)
-            or not isinstance(self._ollaya_detector, CliOllayaDetector)
-        ):
-            return self._install_legacy(request)
-        if self._system_name != "Linux":
-            raise RealInstallError("Harpia installation is Linux only")
-        if not ((3, 11) <= sys.version_info[:2] < (3, 16)):
-            raise RealInstallError(
-                "Python 3.11-3.15 is required for Harpia installation"
-            )
-
-        root = _lexical_path(request.managed_root)
-        _ensure_no_symlink_components(root, label="Managed installation root")
-        repository = _lexical_path(request.repository_root)
-        if not (repository / "pyproject.toml").is_file():
-            raise RealInstallError(
-                f"Repository root does not contain pyproject.toml: {repository}"
-            )
-        if root.exists() and (root.is_symlink() or not root.is_dir()):
-            raise RealInstallError(
-                f"Managed installation root is not a directory: {root}"
-            )
-
-        external_command = external_launcher_path()
-        external_mcp_command = external_mcp_launcher_path()
-        external_before: dict[Path, bytes | None] = {}
-        for path in (external_command, external_mcp_command):
-            _ensure_no_symlink_components(
-                path.parent, label="User-local launcher directory"
-            )
-            if path.is_symlink():
-                continue
-            elif path.is_file():
-                external_before[path] = path.read_bytes()
-            else:
-                external_before[path] = None
-
-        harness_before = self._snapshot_harness_files()
-        lifecycle = StagingLifecycle(
-            runner=self._runner,
-            venv_builder=self._venv_builder,
-            progress=self._progress,
-        )
-        prepared = lifecycle.prepare(root=root, repository=repository)
-        session: object | None = None
-        try:
-            factory = self._managed_session_factory
-            if factory is None:
-                factory = ManagedOnboardingSession.start
-            started = factory(
-                prepared.staging_root / ".venv" / "bin" / "python",
-                request,
-                cwd=prepared.staging_root,
-            )
-            if (
-                not isinstance(started, tuple)
-                or len(started) != 2
-                or not isinstance(started[1], ManagedOnboardingResult)
-            ):
-                raise RealInstallError("Managed onboarding returned an invalid session")
-            session, onboarding = started
-            provider = onboarding.provider
-            endpoint_url = onboarding.endpoint_url
-            model = onboarding.model
-            target = onboarding.compute_target
-            if provider == "none":
-                if endpoint_url is not None or model is not None or target != "unknown":
-                    raise RealInstallError(
-                        "Managed onboarding returned invalid none state"
-                    )
-            elif provider == "jev":
-                if (
-                    endpoint_url != JEV_ENDPOINT_URL
-                    or model is None
-                    or target != "remote"
-                ):
-                    raise RealInstallError(
-                        "Managed onboarding returned invalid Jev state"
-                    )
-            elif provider == "ollaya":
-                if endpoint_url is None or model is None:
-                    raise RealInstallError(
-                        "Managed onboarding returned incomplete Ollaya state"
-                    )
-                OllayaEndpoint.from_url(endpoint_url)
-            else:
-                raise RealInstallError("Managed onboarding returned invalid provider")
-
-            detection = require_compatible_harnesses(self._runner)
-            for diagnostic in detection.diagnostics:
-                self._progress(diagnostic)
-            preferences = request.model_preferences
-            if preferences is None:
-                collected: list[str] = []
-                for number in range(1, 4):
-                    value = self._prompt.text(
-                        "Preferred harness model "
-                        f"{number} (optional; press Enter to continue):"
-                    )
-                    if not value:
-                        break
-                    collected.append(value)
-                preferences = tuple(collected)
-            preferences = validate_model_preferences(preferences)
-            authorize_config = request.authorize_config
-            if authorize_config is None:
-                authorize_config = self._prompt.confirm(
-                    "Write validated Harpia global configuration to "
-                    f"{root / CONFIG_FILENAME}?"
-                )
-            if not authorize_config:
-                raise RealInstallError(
-                    "Writing Harpia global configuration was not authorized"
-                )
-
-            continuation = ContinuationState(
-                managed_root=root,
-                endpoint_url=endpoint_url,
-                model=model,
-                detected_harnesses=detection.available,
-                compatible_harnesses=detection.compatible,
-                model_preferences=preferences or (),
-                compute_target=target,
-                authorize_config=True,
-                provider=provider,
-            )
-            session_handle = cast(Any, session)
-            warnings, registrations = lifecycle.commit(
-                prepared=prepared,
-                continuation=continuation,
-                restore_references=lambda: self._restore_lifecycle_references(
-                    harness_before, external_before, root
-                ),
-                commit_secret=session_handle.commit,
-                restore_secret=session_handle.rollback,
-            )
-        except Exception:
-            if session is not None:
-                rollback = getattr(session, "rollback", None)
-                if callable(rollback):
-                    try:
-                        rollback()
-                    except Exception:
-                        pass
-                if prepared.staging_root.exists():
-                    prepared.abort()
-            elif prepared.staging_root.exists():
-                prepared.abort()
-            raise
-
-        close = getattr(session, "close", None)
-        if callable(close):
-            close()
-        warning_items = list(warnings)
-        path_entries = os.environ.get("PATH", "").split(os.pathsep)
-        if str(external_command.parent) not in path_entries:
-            warning_items.append(
-                "User-local command directory is not on PATH: "
-                f"{external_command.parent}; shell startup files were not modified"
-            )
-        return InstallResult(
-            managed_root=root,
-            virtual_environment=root / ".venv",
-            managed_command=root / "bin" / MANAGED_COMMAND_NAME,
-            external_command=external_command,
-            managed_mcp_command=root / "bin" / MANAGED_MCP_COMMAND_NAME,
-            external_mcp_command=external_mcp_command,
-            config_path=root / CONFIG_FILENAME,
-            conflicts=tuple(warning_items),
-            warnings=tuple(warning_items),
-            registrations=registrations,
-        )
-
-    def _install_legacy(self, request: InstallRequest) -> InstallResult:
         """Build in a staging root and swap only after managed finalization."""
         if self._system_name != "Linux":
             raise RealInstallError("Harpia installation is Linux only")
@@ -1181,58 +996,9 @@ class Installer:
                         f"Cannot inspect external launcher: {path}"
                     ) from exc
 
-        provider = select_provider(request.provider, self._prompt)
-        secret_commit: SecretCommit | None = None
-        if provider == "none":
-            endpoint_url = None
-            model = None
-            target = "unknown"
-        elif provider == "jev":
-            with defer_secret_persistence() as persistence:
-                model = enroll_jev(self._prompt)
-            secret_commit = persistence.commit
-            endpoint_url = JEV_ENDPOINT_URL
-            target = "remote"
-        else:
-            self._progress("Detecting Ollaya")
-            detector_present = self._ollaya_detector.detect()
-            # Model recommendations are deliberately independent of local hardware.
-            endpoint, model, _verification = self._onboard(
-                replace(request, provider=provider),
-                GpuInfo(False, "GPU detection deferred"),
-                detector_present,
-            )
-            if endpoint is None or model is None:
-                raise RealInstallError("Ollaya onboarding did not select a model")
-            endpoint_url = endpoint.base_url
-            if _is_loopback_endpoint(endpoint):
-                try:
-                    gpu = self._gpu_detector.detect()
-                except Exception:
-                    gpu = GpuInfo(
-                        False, "Local GPU detection failed", detection_failed=True
-                    )
-                target = compute_target(
-                    endpoint, gpu if isinstance(gpu, GpuInfo) else None
-                )
-            else:
-                target = compute_target(endpoint, None)
         detection = require_compatible_harnesses(self._runner)
         for diagnostic in detection.diagnostics:
             self._progress(diagnostic)
-        preferences = request.model_preferences
-        if preferences is None:
-            collected: list[str] = []
-            for number in range(1, 4):
-                value = self._prompt.text(
-                    "Preferred harness model "
-                    f"{number} (optional; press Enter to continue):"
-                )
-                if not value:
-                    break
-                collected.append(value)
-            preferences = tuple(collected)
-        preferences = validate_model_preferences(preferences)
         authorize_config = request.authorize_config
         if authorize_config is None:
             authorize_config = self._prompt.confirm(
@@ -1248,14 +1014,14 @@ class Installer:
         harness_before = self._snapshot_harness_files()
         continuation = ContinuationState(
             managed_root=root,
-            endpoint_url=endpoint_url,
-            model=model,
+            endpoint_url=None,
+            model=None,
             detected_harnesses=detection.available,
             compatible_harnesses=detection.compatible,
-            model_preferences=preferences or (),
-            compute_target=target or "cpu",
+            model_preferences=(),
+            compute_target="unknown",
             authorize_config=True,
-            provider=provider,
+            provider="undecided",
         )
         warnings, registrations = StagingLifecycle(
             runner=self._runner,
@@ -1267,14 +1033,6 @@ class Installer:
             continuation=continuation,
             restore_references=lambda: self._restore_lifecycle_references(
                 harness_before, external_before, root
-            ),
-            **(
-                {
-                    "commit_secret": secret_commit.commit,
-                    "restore_secret": secret_commit.rollback,
-                }
-                if secret_commit is not None
-                else {}
             ),
         )
         warning_items = list(warnings)
@@ -1310,7 +1068,11 @@ def _flush_pending_tty_input() -> None:
 class ConsolePrompt:
     def confirm(self, message: str) -> bool:
         _flush_pending_tty_input()
-        answer = input(f"{message} [y/N] ").strip().lower()
+        print(f"{message} [y/N] ", end="", file=sys.stderr, flush=True)
+        try:
+            answer = input().strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            return False
         return answer in {"y", "yes"}
 
     def choose(self, message: str, options: Sequence[str]) -> str:

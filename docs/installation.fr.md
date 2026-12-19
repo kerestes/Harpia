@@ -10,32 +10,37 @@ commandes rapides, revenez au [README](../README.fr.md).
 ```text
 install.sh
   -> validation des prérequis
+  -> détection des harnesses et autorisation d'écriture de la configuration
   -> environnement virtuel de staging
   -> copie propre des sources
   -> build et installation de la wheel
   -> test rapide d'import dans le runtime géré
   -> onboarding du fournisseur (Ollaya, Jev ou aucun décodeur)
   -> continuation gérée
-  -> finalisation de la configuration et des lanceurs
-  -> enregistrement du MCP dans le harness
-  -> vérification de santé du harness choisi
-  -> promotion ou reprise
+  -> validation de la configuration en staging
+  -> promotion
+  -> finalisation des lanceurs et enregistrement MCP de chaque harness compatible
+  -> reprise en cas d'échec
 ```
 
 Comptez deux phases. La première, légère, tourne avec votre Python et se
 contente de valider l'environnement pendant qu'elle prépare une racine de
 staging jetable. La seconde tourne avec l'interpréteur géré et fait le travail
-qui dépend des dépendances. Rien ne devient « l'installation officielle » avant
-que la wheel, l'installation, l'import, la configuration et l'enregistrement
-aient passé toutes les vérifications.
+qui dépend des dépendances. Le runtime n'est promu qu'après la réussite de la
+wheel, de l'installation, de l'import et des vérifications de configuration en
+staging. L'enregistrement a lieu après la promotion ; l'échec d'un
+enregistrement déclaré déclenche une reprise.
 
 `./install.sh --dry-run` valide et montre le plan, sans réseau et sans rien
 toucher. `--apply` installe pour de vrai — et seulement avec votre autorisation.
-
-L'onboarding du fournisseur est toujours votre choix explicite : Ollaya, Jev ou
-aucun décodeur, chacun avec sa propre autorisation. Les credentials vivent
-uniquement dans le magasin de secrets local protégé de Harpia — ni variable
-d'environnement ni keyring comme raccourci.
+L'installateur est réservé à Linux et ne fonctionne qu'à partir des sources du
+dépôt. Une installation neuve laisse System One indécis (« undecided ») ;
+configurez-le plus tard avec `harpia systemone set` et gérez les préférences
+de modèles avec `harpia models`. Une réinstallation préserve les réglages de
+décodeur et les préférences de modèles existants valides ; une configuration
+invalide ou dangereuse n'est pas remplacée. L'installateur n'accède pas aux
+credentials. Il tente l'enregistrement auprès de chaque harness compatible
+détecté et signale les échecs partiels.
 
 ## Mettre à jour depuis le dépôt
 

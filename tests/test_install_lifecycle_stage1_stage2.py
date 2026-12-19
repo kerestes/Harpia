@@ -306,7 +306,6 @@ def test_install_invokes_real_managed_interpreter_continuation(
             managed_root=managed,
             endpoint_url="http://127.0.0.1:11435",
             decider_model="model:one",
-            model_preferences=(),
             compute_target="cpu",
             authorize_config=True,
             provider="ollaya",
@@ -468,7 +467,7 @@ def test_disposable_uninstall_removes_root_and_reserved_entry_only(
     assert remaining["mcpServers"] == {"other": {"command": "other"}}
 
 
-def test_optional_preference_prompt_wording_and_blank_termination(
+def test_install_does_not_prompt_for_preferences(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = tmp_path / "home"
@@ -505,16 +504,13 @@ def test_optional_preference_prompt_wording_and_blank_termination(
             managed_root=tmp_path / "managed",
             endpoint_url="http://127.0.0.1:11435",
             decider_model="model:one",
-            model_preferences=None,
             compute_target="cpu",
             authorize_config=True,
             provider="ollaya",
         )
     )
 
-    assert prompt.text_messages == [
-        "Preferred harness model 1 (optional; press Enter to continue):"
-    ]
+    assert prompt.text_messages == []
 
 
 def test_installer_and_staging_share_contract_definitions() -> None:

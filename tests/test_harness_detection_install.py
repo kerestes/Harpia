@@ -474,7 +474,7 @@ def test_installer_preview_describes_detection_not_selection(capsys):
 
     assert main(["--dry-run"]) == 0
     output = capsys.readouterr().out
-    assert "Detect OpenCode, Codex, and Claude Code" in output
+    assert "detects supported harnesses" in output
     assert "Select OpenCode" not in output
 
 

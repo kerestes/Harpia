@@ -137,7 +137,6 @@ def request(repo: Path, managed: Path) -> InstallRequest:
         managed_root=managed,
         endpoint_url="http://127.0.0.1:11435",
         decider_model="model:one",
-        model_preferences=(),
         compute_target="cpu",
         authorize_config=True,
         provider="ollaya",

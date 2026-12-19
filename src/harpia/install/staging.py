@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import stat
 import tempfile
 import uuid
 from collections.abc import Callable
@@ -528,6 +529,36 @@ class StagingLifecycle:
             registrations.extend(continuation_registrations)
 
         try:
+            previous_config = root / CONFIG_FILENAME
+            try:
+                descriptor = os.open(
+                    previous_config, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                )
+            except FileNotFoundError:
+                descriptor = None
+            except OSError as exc:
+                raise RealInstallError("Unsafe existing global configuration") from exc
+            if descriptor is not None:
+                with os.fdopen(descriptor, "rb") as source:
+                    source_stat = os.fstat(source.fileno())
+                    if not stat.S_ISREG(source_stat.st_mode):
+                        raise RealInstallError("Unsafe existing global configuration")
+                    source_mode = stat.S_IMODE(source_stat.st_mode)
+                    data = source.read()
+                staged_path = stage / CONFIG_FILENAME
+                staged_fd = os.open(
+                    staged_path,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    source_mode,
+                )
+                try:
+                    os.fchmod(staged_fd, source_mode)
+                    with os.fdopen(staged_fd, "wb") as staged:
+                        staged_fd = -1
+                        staged.write(data)
+                finally:
+                    if staged_fd != -1:
+                        os.close(staged_fd)
             self._progress("Preparing under the managed interpreter")
             run_continuation(stage, staging=True)
             _require_managed_package_origin(

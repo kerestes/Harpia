@@ -129,10 +129,15 @@ mechanically archives caller-declared finalization.
 
 ## Implemented reviewer-model resolution flow
 
-The working tree also exposes CLI `models show`, `set`, and `clear` through
-typed requests and `engine/use_cases/model_configuration.py`. Show delegates
-project resolution to the live resolver; mutations use the global config save
-owner or bounded project writer. The presenter redacts URL-shaped values,
+The working tree exposes CLI `models show`, `set`, and `clear` through typed
+requests and `engine/use_cases/model_configuration.py`. The corrective
+implementation no longer references the removed `HarnessSettings.name`:
+global output uses detected/compatible/registered harness lists, global
+preferences persist through set/clear, and project/local behavior remains
+available. Show resolves the local project snapshot through the shared
+reviewer-model assignment and materialization assessment; mutations use the
+global config save owner or bounded project writer. The presenter redacts
+URL-shaped values,
 including model identifiers; the global models reader uses a no-follow,
 nonblocking final-file open, unlike the shared global loader and installer
 finalization's initial reads. Global replacement validates a temporary file and
@@ -1043,13 +1048,15 @@ remain outside the local Linux MVP guarantee.
 ```text
 install.sh
   -> dependency-light host bootstrap
-  -> disposable/staging managed root
+  -> harness detection + explicit configuration-write authorization
+  -> disposable/staging managed root (previous valid config copied in)
   -> managed .venv creation
   -> clean wheel/package-origin/import validation
-  -> managed-interpreter provider onboarding
-  -> provider-specific typed liveness when a provider is selected
-  -> managed-interpreter continuation/finalization
-  -> reserved harness MCP registration
+  -> managed-interpreter continuation/finalization (provider undecided;
+     valid existing decider/model preferences preserved)
+  -> promotion
+  -> reserved harness MCP registration for every compatible harness
+     (recovery if none completes owned)
 
 uninstall.sh or harpia uninstall
   -> canonical-root validation
@@ -1062,15 +1069,33 @@ The installer builds a replacement in a staging root. It copies the repository
 to a disposable source tree excluding generated build artifacts, builds exactly
 one wheel with the managed interpreter, installs that wheel, and runs the
 managed MCP import smoke test before continuation or promotion. It promotes
-only after staging finalization, then performs canonical finalization,
-registration, and selected-harness health verification. A clean reinstall is
+after staged configuration validation, then performs launcher finalization and
+registration for every compatible detected harness; failure to complete any
+owned registration triggers recovery, and partial failure is reported as a
+warning with detected/compatible/registered persisted separately (a failed
+registration is never recorded as harness absence). A clean reinstall is
 verified. Recognized old Harpia launchers and reserved MCP references are
 migrated; unrelated or conflicting external targets are preserved and reported.
+Installer apply performs no provider onboarding, secrets access, provider
+calls, model selection/download, GPU probes, or model-preference questions —
+including through injected collaborators; fresh installs write System One
+`undecided`, and reinstall preserves a validated existing decider and model
+preferences (invalid/unsafe prior config fails without silent replacement).
+System One and model preferences are configured afterwards via
+`harpia systemone set` / `harpia models`; the models command is verified
+against valid schema-v1 configuration after the `HarnessSettings.name`
+correction.
 
 `install.onboarding` owns explicit provider selection and the provider-specific
-onboarding routines. For Ollaya, `installer.py` supplies the typed
-collaborators for prompts, gateway, installer runner, model selection, and
-readiness checks. Ollaya endpoint validation in
+onboarding routines **for the shared `harpia systemone set` flow**; the
+simplified installer no longer calls them. Retained installer-side onboarding
+collaborators, the `managed_session` module CLI, and legacy `InstallerFlow`
+remain executable outside install apply (REV2-02 /
+SEC-INSTALL-SIMPLIFIED-004-001, unresolved) — `install.flow` now documents
+itself as a legacy System One diagnostic, not an installation preview, and
+may contact its injected gateway. For Ollaya (shared/systemone context),
+`installer.py` supplies the typed collaborators for prompts, gateway,
+installer runner, model selection, and readiness checks. Ollaya endpoint validation in
 `install.contracts` accepts bare IPv4 and normalizes it to HTTP with port
 `11435` unless a port is explicit; full absolute HTTP(S) URLs retain their
 existing normalization. IPv6 is unsupported, including unbracketed IPv6 URL
@@ -1094,8 +1119,10 @@ confidence, probabilities, or answer quality; transport and malformed-response
 errors fail closed. In the real installer, a selected-model `MODEL_NOT_FOUND` is
 reported specifically as a missing selected model.
 
-For Jev, the production managed-session path prepares and validates the
-disposable runtime before starting onboarding. It executes
+For Jev, the retained managed-session path prepares and validates the
+disposable runtime before starting onboarding when invoked through its own
+entrypoint or a shared consumer; it is not started by simplified
+`Installer.install`. It executes
 `install.onboarding.enroll_jev_deferred` through the managed interpreter, using
 `SecretStore` for lookup and deferred storage at the fixed reference `jev`,
 non-echoing input for a new or explicitly replaced credential, and `JevClient`
@@ -1116,16 +1143,14 @@ the currently supported interactive scope; see `current_state.md`). An
 injected-collaborator compatibility path retains the earlier host onboarding
 order and is outside this corrective scope.
 
-The installer also supports explicit provider `none`. The approved onboarding
-choice is `Install without System One (no decider)`; this branch skips Ollaya
-detection, HTTP calls, model operations, and GPU detection used only for model
-recommendation. It carries null endpoint/model and `compute_target: unknown`
-through continuation and writes `provider: none`, while retaining installation
-staging, launchers, harness registration, artifact validation, and finalization.
-`InstallerFlow.plan()` supports Ollaya and `none` only and represents `none`
-without gateway discovery or verification. The separate shell
-`install.sh --dry-run` mentions Jev but remains network-free input validation
-and presentation, not an enrollment preview.
+The simplified installer no longer offers explicit provider choices. Its
+fresh-install continuation is always `provider: undecided`, with null
+endpoint/model and `compute_target: unknown`; it skips provider calls, model
+operations, secrets access, and GPU detection. Valid existing decider and
+model-preference values are preserved on reinstall. The retained
+`InstallerFlow.plan()` and managed-session paths support legacy/shared
+provider-specific diagnostics outside `Installer.install`; the shell
+`install.sh --dry-run` is the separate network-free simplified preview.
 
 The operator accepted three unresolved onboarding residuals on 2026-12-02:
 local availability may change after the initial probe without a recheck on a
@@ -1191,11 +1216,16 @@ runtime:
   `purelib`, and the import smoke test runs from a neutral temporary wheel
   directory rather than the checkout.
 
-After preparation succeeds, the installer starts managed-interpreter provider
-onboarding. Explicit provider selection, Ollaya discovery/liveness and model
-authorization, or Jev credential/model enrollment therefore run through the
-prepared runtime. Jev credentials remain in the managed process and deferred
-`SecretCommit`; only non-secret state is returned to the host.
+After preparation succeeds, the simplified installer does **not** start
+provider onboarding: it asks only the single explicit configuration-write
+authorization, copies any previous global config into staging (safe descriptor
+read with mode preservation; unsafe/non-regular sources fail), and stages an
+`undecided`
+continuation. (The retained `install.managed_session` machinery below still
+describes the former production path and its own module entrypoint: explicit
+provider selection, Ollaya discovery/liveness and model authorization, or Jev
+credential/model enrollment through the prepared runtime, with Jev credentials
+in the managed process and deferred `SecretCommit`.)
 `install.managed_session` owns this channel: the child inherits terminal
 stdin/stderr for prompts (no `/dev/tty` prompt access; answers read
 byte-wise from an unbuffered duplicate of stdin), stdout is a pipe carrying
@@ -1207,12 +1237,11 @@ and canonicalizes any supplied endpoint before spawning, rejects
 credential-bearing endpoints before they enter child argv, and maps fixed
 failure categories to fixed diagnostics, including `terminal`, `selection`,
 `protocol` restricted to protocol-boundary decoding, `control`, and a
-parent-surfaced `commit` diagnostic on commit failure. Provider selection
-is the child's first onboarding operation, before provider-specific imports;
-`InstallRequest.provider` defaults to `None`, so omission asks rather than
-silently selecting Ollaya. For provider
-`none`, onboarding skips provider calls and recommendation-only GPU probes, and
-continuation state uses null endpoint/model with unknown compute placement.
+parent-surfaced `commit` diagnostic on commit failure. Provider selection is
+the child's first onboarding operation for that retained managed-session path,
+before provider-specific imports. It is not part of simplified
+`Installer.install`, which stages `undecided` state with null endpoint/model
+and unknown compute placement.
 The managed host phase must not import dependency-heavy configuration modules
 merely to continue installation.
 Managed package installation also installs the declared runtime dependencies
@@ -1226,8 +1255,9 @@ modules do not depend on `install.flow`.
 
 ## Stage 2 — Managed-interpreter continuation and finalization
 
-After managed onboarding returns validated non-secret facts, the installer
-executes:
+After the simplified installer stages its typed `undecided` continuation
+state (retained managed-onboarding code returns validated non-secret facts
+when invoked via its own entrypoints), the installer executes:
 
 ```text
 <managed-root>/.venv/bin/python -m harpia.install.continuation

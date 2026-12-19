@@ -28,6 +28,43 @@
   termination behavior is a separate unresolved contract question.
   Synthetic and fake-provider experiments do not establish daily-use value
   or decision/model accuracy.
+- HARPIA-INSTALL-SIMPLIFIED-004 (operator-authorized): the installer is
+  simplified to remove System One onboarding entirely from install apply —
+  no provider/model/harness/preference questions, secrets access, provider
+  calls, model download, or GPU probes, including via injected collaborators.
+  Fresh installs write `provider: undecided` (null endpoint/model, unknown
+  compute) and are configured later via `harpia systemone set`; global model
+  preferences belong to `harpia models`, not the installer. Reinstall preserves a validated
+  existing decider (including timeouts/auth reference) and existing model
+  preferences through staging; invalid/unsafe prior config fails without
+  silent replacement. `InstallRequest.model_preferences` and the dry-run
+  `--endpoint`/`--model`/`--harness`/`--preference` options are removed.
+  Registration is attempted for every compatible detected harness (at least
+  one completed owned registration required; partial failure warns, never
+  recorded as harness absence). `reviewer` was explicitly bypassed by the
+  operator in the origin cycle; `reviewer-2` and the QA/CLI/filesystem/security
+  gates submitted the origin findings. The corrective implementation repaired
+  `harpia models` so
+  schema-v1 global show/set/clear no longer use `HarnessSettings.name`.
+  Corrective verification recorded 113 passed and 1 skipped in the focused
+  perimeter; full `uv run pytest` exited 0 with 1762 passed and 104 skipped,
+  Ruff and `git diff --check` exited 0, and mypy exited 1 with 18 downstream
+  `HarnessSettings.name` errors in six files. The mypy failure is not waived.
+  No promotion is claimed for the corrective task.
+- HARPIA-INSTALL-SIMPLIFIED-004-CORR-001 records the no-provider installer
+  flow, preservation of a copied configuration's file mode, invalid-config
+  staging/finalization evidence, secret-store preservation evidence, and
+  simplified help and FR/PT/README documentation alignment. The operator
+  accepted closed-fd stdin automation as unsupported/non-blocking, accepted
+  top-level `install.sh --help` because the wrapper is not a public standalone
+  command in this scope, and accepted the test-oracle and scope-attribution
+  observations. Retained managed onboarding remains the
+  `REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual.
+- Participant review-context loading requires a literal `## Acceptance
+  criteria` heading in task bodies (`tasks/review_sources.py`); synonyms are
+  rejected despite a valid signed header. After reviews, and at operator
+  direction, `libraries/skills/task-authoring/SKILL.md` was corrected to
+  mandate the literal heading; no suite was rerun for that governance edit.
 - Installation redesign replaces manual global harness selection with
   detection of OpenCode, Codex and Claude Code, registration of compatible
   harnesses, and separate detected, compatible and registered machine state.
@@ -393,10 +430,11 @@
   arguments, and promote the prepared staging root only after onboarding and
   finalization succeed. Preserve the existing staging cleanup, root backup,
   registration recovery, and deferred `SecretCommit` compensation semantics.
-  This is implemented for the production managed-session path. The legacy
-  injected-collaborator compatibility path retains pre-staging host onboarding
-  and remains outside this corrective scope; it is not the production
-  managed-session flow.
+  This sequencing remains implemented by the retained managed-session path
+  when invoked through its own entrypoint/shared consumers. Simplified
+  `Installer.install` does not start managed-session onboarding: it stages
+  `provider: undecided` after the single configuration-write authorization.
+  The legacy injected-collaborator path remains outside this corrective scope.
 - Keep the managed-session interaction channel on the inherited terminal:
   prompts read inherited stdin and write inherited stderr with no `/dev/tty`
   prompt access, stdout carries only protocol JSON, and commit/abort travel
@@ -1728,6 +1766,19 @@
 
 ## Open
 
+- The corrective task
+  `HARPIA-INSTALL-SIMPLIFIED-004-CORR-001` is recorded as verified but not
+  promoted here. Its `harpia models` correction removes
+  `HarnessSettings.name` usage and works against valid schema-v1 global
+  configuration. The no-provider installer flow, staging config-mode
+  preservation, invalid-config and secret-store evidence, and simplified
+  help/documentation changes are recorded in `current_state.md`.
+  The operator accepted closed-fd stdin automation as unsupported and
+  non-blocking, accepted top-level `install.sh --help` because the wrapper is
+  not a public standalone command in this scope, and accepted the test-oracle
+  and scope-attribution observations. Retained managed onboarding remains
+  `REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001`; 18 downstream mypy
+  `HarnessSettings.name` errors remain outside this correction.
 - The architectural migration sequence's durable facts live in the permanent
   context documents (the Confirmed decisions above, `current_state.md`,
   `architecture.md`, and `modules.md`); the stack/skill schema-evolution

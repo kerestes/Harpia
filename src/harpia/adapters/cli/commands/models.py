@@ -108,7 +108,14 @@ def show(
     if json_output:
         typer.echo(json.dumps(result))
         return
-    typer.echo(f"Reviewer models ({result['harness']}): {result['semantics']}")
+    harness = result["harness"]
+    harness_label = (
+        ", ".join(harness["compatible"]) if isinstance(harness, dict) else str(harness)
+    )
+    typer.echo(
+        f"Reviewer models ({harness_label or 'no compatible harness'}): "
+        f"{result['semantics']}"
+    )
     for slot in result["reviewers"]:
         typer.echo(
             f"- {slot['agent_id']}: {slot['model'] or 'none'} "

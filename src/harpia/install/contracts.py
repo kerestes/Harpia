@@ -132,7 +132,6 @@ class InstallRequest:
     endpoint_url: str | None = None
     decider_model: str | None = None
     harness: str | None = None
-    model_preferences: tuple[str, ...] | None = None
     compute_target: str | None = None
     authorize_ollaya_install: bool | None = None
     authorize_model: bool | None = None

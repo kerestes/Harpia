@@ -120,5 +120,10 @@ def finalize_local_installation(
             "model_preferences": list(state.model_preferences),
         },
     }
+    if expected is not None and state.provider == "undecided":
+        config["decider"] = existing_config.decider.model_dump(mode="json")
+        harness = config["harness"]
+        assert isinstance(harness, dict)
+        harness["model_preferences"] = existing_config.harness.model_preferences
     save_global_config(config, config_path, expected_bytes=expected)
     return command_content, mcp_content

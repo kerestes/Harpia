@@ -52,7 +52,6 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     return config, tmp_path
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     config, _ = environment
     before = config.read_bytes()
@@ -71,6 +70,11 @@ def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     show = runner.invoke(app, ["models", "show", "--json"])
     assert show.exit_code == 0, show.output
     payload = json.loads(show.stdout)
+    assert payload["harness"] == {
+        "detected": ["OpenCode"],
+        "compatible": ["OpenCode"],
+        "registered": ["OpenCode"],
+    }
     assert payload["reviewers"][0]["model"] == "new/model"
     assert payload["reviewers"][0]["materialized_status"] == "unavailable"
 
@@ -195,7 +199,6 @@ def test_show_redacts_decider_endpoint_credentials(
     assert "Unable to process model configuration." in result.output
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_show_preserves_safe_endpoint_port(environment: tuple[Path, Path]) -> None:
     config, _ = environment
     data = yaml.safe_load(config.read_text())
@@ -210,7 +213,6 @@ def test_show_preserves_safe_endpoint_port(environment: tuple[Path, Path]) -> No
     assert json.loads(result.stdout)["decider"]["endpoint"] == "http://127.0.0.1:11435"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_show_marks_real_configured_endpoint_path_as_redacted(
     environment: tuple[Path, Path],
 ) -> None:
@@ -230,7 +232,6 @@ def test_show_marks_real_configured_endpoint_path_as_redacted(
     assert "synthetic-path-secret" not in result.output
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_url_shaped_model_secrets_are_redacted_in_preview(
     environment: tuple[Path, Path],
 ) -> None:
@@ -309,7 +310,6 @@ def test_local_symlink_is_rejected(environment: tuple[Path, Path]) -> None:
         assert outside.read_bytes() == before
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_drift_and_model_absent_are_distinguished(
     environment: tuple[Path, Path],
 ) -> None:
@@ -343,7 +343,6 @@ def test_drift_and_model_absent_are_distinguished(
     assert json.loads(show.stdout)["materialized_drift"] is False
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_identical_assignments_and_global_clear(environment: tuple[Path, Path]) -> None:
     config, _ = environment
     runner = CliRunner()
@@ -360,7 +359,6 @@ def test_identical_assignments_and_global_clear(environment: tuple[Path, Path]) 
     assert json.loads(show.stdout)["semantics"] == "none"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_opaque_identifiers_in_show_and_previews(
     environment: tuple[Path, Path],
 ) -> None:
@@ -404,7 +402,6 @@ def test_opaque_identifiers_in_show_and_previews(
         "https://example.test/synthetic-path-secret",
     ],
 )
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_presenter_redacts_endpoint_parts(
     environment: tuple[Path, Path],
     monkeypatch: pytest.MonkeyPatch,
@@ -432,7 +429,6 @@ def test_presenter_redacts_endpoint_parts(
         assert secret not in result.output
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_global_config_under_symlinked_ancestor(
     environment: tuple[Path, Path],
     monkeypatch: pytest.MonkeyPatch,
@@ -516,7 +512,6 @@ def test_global_conflict_after_temporary_validation(
 
 
 @pytest.mark.parametrize("incomplete", [False, True])
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_local_write_failure_reports_only_safe_recovery_paths(
     environment: tuple[Path, Path],
     monkeypatch: pytest.MonkeyPatch,
