@@ -1085,6 +1085,31 @@ uninstall.sh or harpia uninstall
   -> explicit disposable managed-root removal
 ```
 
+The no-checkout installation path is a shell adapter around that same local
+installer:
+
+```text
+fixed-tag remote-install.sh
+  -> GitHub releases/latest metadata
+  -> stable-tag and exact-asset validation
+  -> bounded temporary download directory
+  -> SHA256SUMS verification
+  -> safe source-archive extraction
+  -> existing install.sh --apply from temporary checkout
+  -> exit-trap cleanup
+```
+
+The tag-triggered release workflow builds
+`harpia-framework-vX.Y.Z.tar.gz` from the operator-created stable tag and a
+single-entry `SHA256SUMS` manifest, after comparing the tag with the runtime
+version source. The remote bootstrap binds the artifact and checksum URLs from
+one latest-release response and does not independently authenticate the
+`curl` origin. No-terminal operation is best-effort: prompt-dependent installer
+paths remain interactive and are not represented as fully non-interactive.
+Signal traps attempt to forward signals to the active child and wait before
+exit cleanup. These corrections and the revised test oracles have not received
+post-change independent review; see current state for verification limits.
+
 The installer builds a replacement in a staging root. It copies the repository
 to a disposable source tree excluding generated build artifacts, builds exactly
 one wheel with the managed interpreter, installs that wheel, and runs the

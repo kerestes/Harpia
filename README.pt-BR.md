@@ -92,6 +92,18 @@ As instruções dos agentes e os contratos de governança descrevem o ciclo can�
 
 ### Instalar no Linux
 
+Sem um checkout, instale a versão estável mais recente com o bootstrap fixado:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+O bootstrap vincula os metadados e os dois arquivos à mesma release do GitHub,
+verifica `SHA256SUMS` e executa o instalador existente em um diretório
+temporário. Esse método depende da rede e a origem do curl não é autenticada de
+forma independente; o modo sem terminal é limitado e etapas interativas falham
+claramente.
+
 A partir de um checkout do Harpia, comece visualizando o que seria feito:
 
 ```bash

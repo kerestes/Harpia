@@ -133,6 +133,18 @@ checkpoints, by design.
 
 ### Install on Linux
 
+Without a checkout, install the latest stable release from the pinned bootstrap:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+The bootstrap binds the release metadata and both assets to one GitHub release,
+verifies `SHA256SUMS`, and invokes the existing installer in a temporary
+directory. It is network-dependent and its curl origin is not independently
+authenticated; no-terminal installation is best-effort and prompt-dependent
+operations fail clearly.
+
 From a Harpia repository checkout, preview the installation:
 
 ```bash

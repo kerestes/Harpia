@@ -554,6 +554,22 @@
   card was cancelled when the disposable lifecycle was approved. Its
   cancellation supersedes the old manifest-lifecycle description; it does not
   supersede the current Cycle 7 stale-reference and real-CLI residuals.
+- For the remote pinned installation, the operator approved stable
+  `vMAJOR.MINOR.PATCH` tags, with irregular historical tags excluded from the
+  release baseline and `v0.1.2` as the first post-redesign release. The
+  tag-triggered workflow responds to operator-created tags, validates the tag
+  against the single runtime version source, and publishes a versioned source
+  artifact plus `SHA256SUMS`. The remote bootstrap command is fixed to the
+  exact release tag rather than a mutable branch reference. Every release
+  version change must update that fixed-tag command in the maintained English,
+  French, and Portuguese README quick starts. No-terminal installation is
+  best-effort only: paths requiring no interaction may work, but prompt-
+  dependent operations must fail clearly and the project must not claim full
+  non-interactive installation support while those prompts remain.
+  The release asset names are
+  `harpia-framework-vX.Y.Z.tar.gz` and `SHA256SUMS`; the checksum manifest
+  contains the single release artifact digest, and the bootstrap binds both
+  assets to one stable `releases/latest` response.
 
 - Materialize only the mode-selected planner/adopter onboarding role,
   `project-discovery` where applicable, the context-reviewer, and the independent

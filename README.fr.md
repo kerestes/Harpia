@@ -92,6 +92,18 @@ Les instructions des agents et les contrats de gouvernance décrivent le cycle d
 
 ### Installer sous Linux
 
+Sans clone local, installez la dernière version stable avec le bootstrap fixé :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+Le bootstrap lie les métadonnées et les deux fichiers à une même release GitHub,
+vérifie `SHA256SUMS`, puis utilise l'installeur existant dans un répertoire
+temporaire. Cette méthode dépend du réseau et l'origine curl n'est pas
+authentifiée indépendamment ; le mode sans terminal reste limité et les étapes
+interactives échouent clairement.
+
 Depuis un clone du dépôt Harpia, commencez par visualiser ce qui serait fait :
 
 ```bash

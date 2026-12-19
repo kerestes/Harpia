@@ -264,7 +264,32 @@ materialization path are implemented separately from initialization.
   (findings REV2-02 / SEC-INSTALL-SIMPLIFIED-004-001, unresolved); the
   descriptions of Ollaya/Jev onboarding below describe that retained/shared
   code and the `systemone set` flow, not the simplified installer.
-  Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
+- Remote installation is implemented as a separate root `remote-install.sh`
+  bootstrap. It resolves `releases/latest`, requires one stable `vMAJOR.MINOR.PATCH`
+  release with exactly `harpia-framework-vX.Y.Z.tar.gz` and `SHA256SUMS` assets,
+  downloads both over HTTPS, verifies the single artifact digest, rejects unsafe
+  archive members and unexpected archive layout, invokes the existing
+  `install.sh --apply` from the extracted temporary checkout, and removes the
+  temporary directory through an exit trap. The release workflow
+  `.github/workflows/release.yml` is tag-triggered, checks the tag against
+  `harpia.__version__`, creates the source archive and checksum manifest, and
+  publishes a GitHub release. Distribution metadata now derives its version from
+  `src/harpia/__init__.py` (`0.1.2` in the current tree); the three maintained
+  README quick starts use the fixed `v0.1.2` bootstrap reference.
+  The bootstrap tracks active child processes for signal forwarding and waiting,
+  supplies EOF when stdin is not a terminal, and bounds metadata parser
+  diagnostics. Focused tests cover simulated downloads and installer behavior,
+  including SIGTERM during download and installer execution; they do not
+  establish signal coverage for every phase and signal, or full non-interactive
+  behavior of the real installer. The architect recorded `uv run pytest` exit 0
+  after the latest corrections: 1777 passed, 104 skipped, two warnings in
+  438.32 seconds. Skips are not passing evidence. Post-change independent
+  reviews and optional gates were bypassed by the operator, so earlier review
+  findings have not been independently re-evaluated. Prior mypy reported 18
+  downstream errors and was not rerun after these changes. No live GitHub
+  release or clean-machine test was run; the checksum does not independently
+  authenticate the download origin.
+- Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
   on port `11435` by default, and retains an explicitly supplied port. Existing
   absolute HTTP(S) URL normalization remains supported; IPv6 is unsupported.
   An explicitly entered alternate endpoint is probed as selected; if unavailable,
