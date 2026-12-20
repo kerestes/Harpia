@@ -13,6 +13,7 @@ from typing import Any
 
 from harpia.adapters.harness import RegistrationResult
 from harpia.adapters.harness.base import _safe_diagnostic
+from harpia.config.global_config import load_global_config, save_global_config
 
 from .continuation_state import ContinuationState
 from .finalization import finalize_local_installation
@@ -116,13 +117,26 @@ def finalize_installation(
     command_content, mcp_content = finalize_local_installation(state, staging=staging)
     if not register:
         return (), ()
-    return register_installation(
+    warnings, registrations = register_installation(
         state.managed_root / "bin" / "harpia-mcp",
         command_content,
         mcp_content,
         previous_root=previous_root,
-        selected_harness=state.harness,
+        harnesses=state.compatible_harnesses,
     )
+    successful = [
+        item.harness
+        for item in registrations
+        if item.status == "completed" and item.owned
+    ]
+    if not successful:
+        raise RuntimeError("No harness registration succeeded")
+    path = state.managed_root / "config.yml"
+    expected = path.read_bytes()
+    document = load_global_config(path).model_dump(mode="json")
+    document["harness"]["registered"] = successful
+    save_global_config(document, path, expected_bytes=expected)
+    return warnings, registrations
 
 
 def main(argv: list[str] | None = None) -> int:

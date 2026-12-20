@@ -212,7 +212,8 @@ def test_decide_stack_fails_with_typed_unavailable_when_provider_is_none(
             "keep_alive": None,
             "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     with pytest.raises(DecisionUnavailableError):
         decide_stack(

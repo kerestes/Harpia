@@ -152,7 +152,12 @@ def _fake_global_config(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     def load() -> object:
         calls.append(True)
         return SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=[],
+            )
         )
 
     monkeypatch.setattr(module, "load_global_config", load)
@@ -358,9 +363,7 @@ async def test_implement_stack_invalid_rendering_mode_rejected_pre_dispatch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seen: list[object] = []
-    monkeypatch.setattr(
-        dispatcher, "dispatch", lambda request: seen.append(request)
-    )
+    monkeypatch.setattr(dispatcher, "dispatch", lambda request: seen.append(request))
     async with Client(server.mcp) as client:
         with pytest.raises(Exception) as error:
             await client.call_tool(
@@ -392,14 +395,20 @@ def test_implement_stack_translator_rejects_invalid_technology_directly() -> Non
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("technology,synthetic,expected", [
-    ("spring-boot", False, ("java",)),
-    ("spring-boot", True, ("java", "example-language")),
-    ("nodejs", True, ("javascript", "example-language")),
-])
+@pytest.mark.parametrize(
+    "technology,synthetic,expected",
+    [
+        ("spring-boot", False, ("java",)),
+        ("spring-boot", True, ("java", "example-language")),
+        ("nodejs", True, ("javascript", "example-language")),
+    ],
+)
 async def test_dependency_alternatives_cross_real_mcp_without_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, technology: str,
-    synthetic: bool, expected: tuple[str, ...],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    technology: str,
+    synthetic: bool,
+    expected: tuple[str, ...],
 ) -> None:
     import shutil
 
@@ -418,10 +427,13 @@ async def test_dependency_alternatives_cross_real_mcp_without_writes(
             {"id": "example-language", "category": "language", "label": "Example"}
         )
         data["relations"].append(
-            {"type": "implemented_under", "source": technology,
-             "target": "example-language"}
-            if technology == "spring-boot" else
-            {"type": "runs_on", "source": "example-language", "target": technology}
+            {
+                "type": "implemented_under",
+                "source": technology,
+                "target": "example-language",
+            }
+            if technology == "spring-boot"
+            else {"type": "runs_on", "source": "example-language", "target": technology}
         )
         catalog.write_text(yaml.safe_dump(data, sort_keys=False))
     project = tmp_path / "project"
@@ -437,8 +449,11 @@ async def test_dependency_alternatives_cross_real_mcp_without_writes(
         with pytest.raises(Exception) as error:
             await client.call_tool(
                 "implement_stack",
-                {"directory": str(project), "technology_ids": [technology],
-                 "component_agent_ids": []},
+                {
+                    "directory": str(project),
+                    "technology_ids": [technology],
+                    "component_agent_ids": [],
+                },
             )
     message = str(error.value)
     assert technology in message
@@ -447,7 +462,8 @@ async def test_dependency_alternatives_cross_real_mcp_without_writes(
     assert marker.read_bytes() == before
     assert index.read_bytes() == b"unchanged"
     assert sorted(str(p.relative_to(project)) for p in project.rglob("*")) == [
-        ".harpia", ".harpia/project.yml"
+        ".harpia",
+        ".harpia/project.yml",
     ]
 
 
@@ -469,8 +485,11 @@ async def test_mcp_unselected_recipient_is_clear_and_write_free(
         with pytest.raises(Exception, match="react.*recipient"):
             await client.call_tool(
                 "implement_stack",
-                {"directory": str(project), "technology_ids": ["react"],
-                 "component_agent_ids": []},
+                {
+                    "directory": str(project),
+                    "technology_ids": ["react"],
+                    "component_agent_ids": [],
+                },
             )
     assert marker.read_bytes() == before
     assert index.read_bytes() == b"untouched"
@@ -491,8 +510,11 @@ async def test_mcp_does_not_expose_unsafe_dependency_ids(
         with pytest.raises(Exception) as error:
             await client.call_tool(
                 "implement_stack",
-                {"directory": "/tmp/project", "technology_ids": ["spring-boot"],
-                 "component_agent_ids": []},
+                {
+                    "directory": "/tmp/project",
+                    "technology_ids": ["spring-boot"],
+                    "component_agent_ids": [],
+                },
             )
     assert str(error.value) == "Unable to implement the supplied stack"
     assert "secret" not in str(error.value)
@@ -513,8 +535,11 @@ async def test_mcp_rejects_malformed_typed_dependency_diagnostics(
         with pytest.raises(Exception) as error:
             await client.call_tool(
                 "implement_stack",
-                {"directory": "/tmp/project", "technology_ids": ["spring-boot"],
-                 "component_agent_ids": []},
+                {
+                    "directory": "/tmp/project",
+                    "technology_ids": ["spring-boot"],
+                    "component_agent_ids": [],
+                },
             )
     assert str(error.value) == "Unable to implement the supplied stack"
 
@@ -525,8 +550,11 @@ async def test_mcp_rejects_malformed_typed_dependency_diagnostics(
     [(False, True, False), (False, False, True), (True, False, False)],
 )
 async def test_mcp_exposes_all_large_graph_alternatives_without_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, long_framework: bool,
-    many_languages: bool, long_language: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    long_framework: bool,
+    many_languages: bool,
+    long_language: bool,
 ) -> None:
     import shutil
 
@@ -570,8 +598,11 @@ async def test_mcp_exposes_all_large_graph_alternatives_without_writes(
         with pytest.raises(Exception) as error:
             await client.call_tool(
                 "implement_stack",
-                {"directory": str(project), "technology_ids": [framework],
-                 "component_agent_ids": []},
+                {
+                    "directory": str(project),
+                    "technology_ids": [framework],
+                    "component_agent_ids": [],
+                },
             )
     message = str(error.value)
     assert f"selected framework {framework} requires" in message
@@ -580,5 +611,6 @@ async def test_mcp_exposes_all_large_graph_alternatives_without_writes(
     assert marker.read_bytes() == before
     assert index.read_bytes() == b"unchanged"
     assert sorted(str(p.relative_to(project)) for p in project.rglob("*")) == [
-        ".harpia", ".harpia/project.yml"
+        ".harpia",
+        ".harpia/project.yml",
     ]

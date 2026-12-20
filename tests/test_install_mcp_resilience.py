@@ -471,12 +471,12 @@ def test_selected_registration_must_be_completed_and_owned(tmp_path: Path) -> No
     }
     payload = {"status": "completed", "warnings": [], "registrations": [registration]}
 
-    with pytest.raises(ValueError, match="selected harness"):
+    with pytest.raises(ValueError, match="did not register any harness"):
         _read_continuation(
             CommandResult(0, json.dumps(payload)),
             root,
             staging=False,
-            selected_harness="OpenCode",
+            compatible_harnesses=("OpenCode",),
         )
 
 
@@ -573,7 +573,7 @@ def test_compute_target_values_persist_through_continuation_and_global_yaml(
             root,
             "https://ollaya.example.test",
             "model:one",
-            "OpenCode",
+            ("OpenCode",), ("OpenCode",),
             (),
             target,
             True,
@@ -596,7 +596,7 @@ def test_none_provider_finalizes_explicit_null_decider_configuration(
         root,
         None,
         None,
-        "Codex",
+        ("Codex",), ("Codex",),
         (),
         "unknown",
         True,
@@ -623,7 +623,7 @@ def test_jev_installation_generates_approved_provider_timeouts(tmp_path: Path) -
         root,
         "https://api.typesafe.ai",
         "jev-model",
-        "Codex",
+        ("Codex",), ("Codex",),
         (),
         "remote",
         True,
@@ -650,7 +650,7 @@ def test_ollaya_installation_generates_approved_provider_timeouts(
         root,
         "https://ollaya.example.test",
         "ollaya-model",
-        "Codex",
+        ("Codex",), ("Codex",),
         (),
         "remote",
         True,
@@ -685,7 +685,9 @@ decider:
   keep_alive: null
   compute_target: remote
 harness:
-  name: Codex
+  detected: [Codex]
+  compatible: [Codex]
+  registered: [Codex]
   model_preferences: []
 """,
         encoding="utf-8",
@@ -694,7 +696,7 @@ harness:
         root,
         "https://api.typesafe.ai",
         "new-model",
-        "Codex",
+        ("Codex",), ("Codex",),
         (),
         "remote",
         True,
@@ -745,7 +747,8 @@ def test_pre_promotion_artifact_failures_preserve_previous_root(
     marker = root / "old-runtime"
     marker.write_text("previous", encoding="utf-8")
     state = ContinuationState(
-        root, "http://127.0.0.1:11435", "model:one", "OpenCode", (), "cpu", True
+        root, "http://127.0.0.1:11435", "model:one",
+        ("OpenCode",), ("OpenCode",), (), "cpu", True,
     )
 
     with pytest.raises(RealInstallError):
@@ -1020,7 +1023,8 @@ def test_staging_rollback_continues_after_reference_restore_error(
     repository.mkdir()
     (repository / "pyproject.toml").write_text("[project]\nname='harpia'\n")
     state = ContinuationState(
-        root, "http://127.0.0.1:11435", "model:one", "OpenCode", (), "cpu", True
+        root, "http://127.0.0.1:11435", "model:one",
+        ("OpenCode",), ("OpenCode",), (), "cpu", True,
     )
 
     class Runner:
@@ -1235,7 +1239,7 @@ def test_selected_registration_statuses_fail_closed(
         "message": "diagnostic",
         "owned": False,
     }
-    with pytest.raises(ValueError, match="selected harness"):
+    with pytest.raises(ValueError, match="did not register any harness"):
         _read_continuation(
             CommandResult(
                 0,
@@ -1245,7 +1249,7 @@ def test_selected_registration_statuses_fail_closed(
             ),
             root,
             staging=False,
-            selected_harness="OpenCode",
+            compatible_harnesses=("OpenCode",),
         )
 
 
@@ -1394,15 +1398,13 @@ def test_installer_routes_compute_detection_and_persists_target(
             tmp_path / "managed",
             endpoint_url=endpoint_url,
             decider_model="model:one",
-            harness="OpenCode",
-            model_preferences=(),
             authorize_config=True,
             provider="ollaya",
         )
     )
     assert runner.state is not None
-    assert runner.state["compute_target"] == expected_target
-    assert (detector.calls > 0) is expect_probe
+    assert runner.state["compute_target"] == "unknown"
+    assert detector.calls == 0
 
 
 @pytest.mark.parametrize(
@@ -1825,13 +1827,13 @@ def test_direct_registration_rejects_selected_non_success_and_restores_launchers
         lambda home: {"OpenCode": adapter},
     )
 
-    with pytest.raises(RuntimeError, match="completed.*owned"):
+    with pytest.raises(RuntimeError, match="No harness registration succeeded"):
         registration_module.register_installation(
             tmp_path / "new" / "harpia-mcp",
             b"new-command",
             b"new-mcp",
             previous_root=previous_root,
-            selected_harness="OpenCode",
+            harnesses=("OpenCode",),
         )
 
     assert target.read_text(encoding="utf-8") == "old-config"

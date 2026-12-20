@@ -131,8 +131,7 @@ def test_successful_plan_describes_platformdirs_managed_venv_and_direct_interpre
 
     expected_venv = global_config_path().parent / ".venv"
     assert plan.virtual_environment_path == expected_venv
-    assert any(str(expected_venv) in action for action in plan.actions)
-    assert any("invoke that interpreter directly" in action for action in plan.actions)
+    assert any("not an installation preview" in action for action in plan.actions)
     assert plan.filesystem_effects == ()
 
 

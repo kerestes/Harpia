@@ -42,6 +42,11 @@ consolidation des preuves — reste aux agents System Two.
 
 ## Comment System One tourne aujourd'hui
 
+Une installation neuve commence avec `decider.provider: undecided`. Il s'agit
+d'un état d'attente sûr : endpoint, modèle et référence d'authentification sont
+nuls, sans création de client ni lecture de credential. Configurez ensuite le
+fournisseur avec `harpia systemone set`.
+
 Trois façons de tourner, toutes explicites dans votre configuration :
 
 - **Ollaya**, le service compatible configuré (local ou distant, selon
@@ -86,3 +91,10 @@ fournisseur : la calibration observée chez Jev et chez Ollaya n'est pas suppos�
 Pour finir, la limite qui ne change jamais : System One peut recommander et
 classifier — jamais écarter des findings en silence, autoriser une
 implémentation, approuver un changement d'architecture ni promouvoir une tâche.
+
+Pendant `harpia init` ou `harpia dev setup` en mode interactif, l'état
+`undecided` demande s'il faut configurer System One. Un refus choisit
+explicitement `none` et affiche l'indication `harpia systemone set` ; il ne
+s'agit pas d'un basculement implicite. Les modèles du projet sont recueillis
+séparément ; les préférences globales ne sont que des suggestions ou un repli
+pour la matérialisation des réviseurs.

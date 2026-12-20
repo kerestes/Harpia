@@ -1,5 +1,91 @@
 # Current state
 
+The working-tree installer harness transition is integrated through the current
+initialization and developer-setup implementation. Global `HarnessSettings`
+records `detected`, `compatible`, and `registered` lists plus model
+preferences; it has no `name` field. A shared harness-selection use case lets
+`harpia init` and `harpia dev setup` select only registered harnesses, reports
+detected/compatible but unregistered harnesses as informational, and fails
+before project writes when no registered harness is available. The selected
+harness is persisted in project metadata and is used by stack implementation,
+skill binding, reviewer-model resolution, and diagnostics. Global model
+preferences remain suggestions/fallbacks; interactive initialization collects a
+project-local model snapshot, including when global preferences are empty.
+
+Initialization and developer setup share the registered-harness selection and
+deferred System One boundaries. They collect project-local models through
+bounded terminal prompts, route downstream materialization and reviewer
+resolution from the persisted project harness, and do not use the removed
+global `harness.name` field. When System One is `undecided`, the interactive
+flows ask whether to configure it; an explicit refusal selects `none` and
+shows the `harpia systemone set` hint. Project policy remains local metadata,
+while this undecided-provider choice may update the global decider state through
+the shared System One use case. Global reviewer model preferences remain
+suggestions or fallback and are not changed by init or developer setup.
+
+Known limitations include incomplete public-flow and downstream precedence
+oracles, Click/Typer cancellation wording gaps, some System One
+factory/provider diagnostic paths, missing retry behavior for one custom
+interaction harness path, and several legacy-shaped test doubles. These are
+behavior or evidence limitations, not claims that the affected paths are
+fully verified.
+
+The test suite includes formerly skipped project-harness, diagnostics, binding,
+CLI, and integration cases. Remote-install signal tests use bounded readiness
+and cooperative child cleanup, with escalation when necessary; forced
+escalation does not establish descendant reaping, and the `/proc`-based
+reaping assertions do not establish that behavior on other platforms. A
+detached descendant retaining a pipe can cause final cleanup to mask the
+original failure. The dev-setup reference-refresh test uses a projected skill
+registry; separate full-resource profile and agent-refresh tests remain. Its
+projection can fail with an opaque `KeyError` for a dangling relationship.
+The suite-wide static inventory does not provide individual evidence-based
+dispositions for all duplication and assertion-quality candidates. These
+review findings and limitations remain unresolved.
+
+**Simplified installer state:**
+`Installer.install` does not perform provider onboarding, provider/model
+questions, secrets access, provider calls, model selection/download, GPU
+probes, or harness model-preference collection, including through injected
+collaborators. It detects compatible harnesses, requires explicit
+configuration-write authorization, and stages an `undecided` continuation
+(null endpoint/model, `compute_target: unknown`). Fresh finalization writes
+that undecided decider; on reinstall, staging copies the previous global
+config with a safe descriptor read and preserves its mode, while finalization
+preserves a validated existing decider (including timeouts/auth reference) and
+existing `model_preferences`. Invalid or unsafe existing configuration is not
+silently replaced. Registration is attempted for every compatible detected
+harness after promotion, with warning/recovery behavior for partial or absent
+owned registration and separate detected/compatible/registered state.
+`InstallRequest.model_preferences` and the dry-run
+`--endpoint`/`--model`/`--harness`/`--preference` options are removed.
+Retained managed-session/onboarding code and legacy `InstallerFlow` are not
+invoked by `Installer.install`/`install.sh --apply`; `install.flow` is a
+legacy System One diagnostic, not an installation preview, and may call its
+injected gateway during planning.
+
+The models correction removes `HarnessSettings.name` use from
+`model_configuration.py`: global `harpia models show`, `set`, and `clear` work
+with schema-v1 detected/compatible/registered harness settings, preserve global
+model preferences, and retain project/local behavior. `models show` presents
+the harness lists rather than a removed single name. Corrective evidence
+includes the restored `tests/test_cli_models.py` cases, installer tests for
+provider-collaborator non-use
+(`test_install_never_invokes_provider_collaborators`), invalid-config staging
+finalization and rollback
+(`test_reinstall_invalid_config_fails_through_staging_finalization`),
+config-mode preservation (`test_reinstall_staging_copy_preserves_config_mode`),
+secret-store preservation (`test_reinstall_preserves_secret_store_without_exposure`),
+and EOF authorization behavior. The dry-run help/presentation and English,
+French, and Portuguese installation documentation and READMEs describe the
+The simplified undecided flow is described in the three installation documents
+and READMEs. The dry-run path is network-free and non-destructive, and empty
+stdin is handled as an authorization failure. The top-level `install.sh`
+wrapper is intentionally narrow; the public dry-run help describes the
+simplified preview. Retained managed onboarding remains the
+`REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual. Downstream consumers now
+use the selected project harness rather than the removed global harness name.
+
 Harpia is an initial Python framework scaffold with working
 metadata/configuration utilities, project initialization and registration,
 minimal CLI/MCP entrypoints, and a Linux installation and removal lifecycle.
@@ -17,7 +103,8 @@ MCP adapters are implemented. The `implement_stack` engine/MCP workflow
 resolves the exact local instance before planning or writes, anchors all
 writes at the resolved root, validates explicit approved stack plans, always
 includes the canonical agents and skills, and materializes them only for the
-harness named by the installation-wide global configuration; best-effort
+harness persisted by that project; global model preferences remain an
+installation-wide fallback; best-effort
 identity-only coordination is reported on its receipt and central
 registration is never required. Reviewer definitions receive the
 shared project-over-installation model assignment (project snapshot filtered
@@ -64,6 +151,19 @@ materialization path are implemented separately from initialization.
   do not establish real-model accuracy, and no daily-use benefit or model
   accuracy is established. The architect-recorded full suite for the
   corrective cycle passed (1797 passed, 2 FastMCP deprecation warnings).
+- The working tree registers CLI `systemone set` for global provider, model,
+  and Jev credential changes through a typed engine request. Provider selection
+  reuses the installer Ollaya coordinator; Jev changes use discovery and
+  liveness checks with deferred credential publication and compensation.
+  Successful changes warn that an MCP session may need restarting. An explicitly
+  requested Ollaya model is retained or the operation fails; installation and
+  download require separate consent. The engine can reuse a valid stored Jev
+  credential with explicit provider and model without an interaction object,
+  but the CLI supplies a terminal interaction and noninteractive Jev selection
+  remains unsupported. Config and credential publication are not atomic:
+  interruption during publication may leave changed config with an inaccurate
+  cancellation notice. Compensation tests retain an assertion weakness; see
+  `decisions.md` for the operator's disposition.
 - The working tree registers CLI-only `status` and `doctor` with `--directory`
   and `--json`. They aggregate installation, global configuration, local
   instance, index, and reviewer evidence; doctor also requests family-scoped
@@ -83,9 +183,13 @@ materialization path are implemented separately from initialization.
   sentence punctuation. Non-HTTP URL-shaped model identifiers can expose
   credentials in text and JSON output. These limitations and test coverage
   findings remain unresolved; operator dispositions are in `decisions.md`.
-- The working tree registers CLI `models show`, `set`, and `clear`, using
-  typed engine requests and the shared live reviewer resolver. Show offers JSON
-  and raw scopes; mutations select global or local scope and support dry-run.
+- The CLI `models show`, `set`, and `clear` commands are registered through
+  typed requests and now work against valid schema-v1 configuration without
+  referencing the removed `HarnessSettings.name`. Global output reports
+  detected, compatible, and registered harness lists; global model
+  preferences persist through set/clear, and project/local behavior is
+  retained. Show offers JSON and raw scopes; mutations select global or local
+  scope and support dry-run.
   Global changes use validated temporary-file replacement; local changes use
   the bounded project writer. Neither automatically rematerializes reviewers.
   Non-URL identifiers containing `#` or `?` are preserved in display and
@@ -120,33 +224,82 @@ materialization path are implemented separately from initialization.
   validation/writing and canonical launcher finalization; `install.registration`
   owns user-local launcher handling, supported harness MCP registration, and
   registration snapshot/restore coordination. `install.continuation` remains the
-  managed entrypoint and protocol coordinator. `install.flow` retains
-  gateway-backed discovery/readiness planning and compatibility re-exports;
-  shell `install.sh --dry-run` is a separate network-free input-validation/
-  presentation path. Config and engine source do not import `install.flow`.
-- `install.updater` owns the CLI-only `harpia update` boundary. It validates
-  canonical checkout metadata, managed-root containment/symlink boundaries, and
+  managed entrypoint and protocol coordinator. `install.flow` retains a
+  legacy gateway-backed System One diagnostic (explicitly not an installation
+  preview; planning may contact the injected gateway) and compatibility
+  re-exports; shell `install.sh --dry-run` is the separate network-free
+  simplified preview and rejects the removed provider/model/harness/preference
+  options. Config and engine source do not import `install.flow`.
+- `install.updater` owns the CLI-only `harpia update` boundary. The working tree
+  routes bare update to latest stable release acquisition and `--dev` to the
+  exact current Git root with local-instance validation. Stable source validation
+  no longer requires `.git`; a synthetic gitless archive reaches promotion at
+  the CLI boundary with a fake runner and venv builder. Release acquisition
+  validates tag-bound assets and redirects, checks the same-origin SHA256SUMS,
+  and streams within a 3,567,815-byte compressed limit. Extraction validates
+  archive members before writing and limits declared and copied regular-file
+  content to 13,546,703 bytes. Stable CLI success reports the resolved tag;
+  dev CLI success gives the manual setup hint. The shared lifecycle validates
+  canonical source metadata, managed-root containment/symlink boundaries, and
   the active interpreter before building a candidate. Candidate and final
   dependency/import checks run from a neutral directory with import-path
   overrides removed and assert installed-package provenance. Promotion retains a
   validated backup; interruption and final-check failures attempt restoration,
   and recovery output distinguishes restoration failures from cleanup warnings.
   This is bounded local Linux compensation, not a concurrency transaction.
+  Corrective architect verification recorded `uv run pytest` exit 0 (1865
+  passed, 71 skipped, two warnings); the implementer reported 101 passed and
+  one skipped in the focused perimeter, plus passing Ruff, mypy, and
+  `git diff --check`. Skips are not passes. A Python 3.11.0rc1 probe compiled
+  the production extraction function body with injected stdlib dependencies;
+  it did not import the full module or test the update lifecycle. A live Harpia
+  release, its actual asset redirects, clean-machine behavior, and a complete
+  Python version matrix remain unverified. Checksums from the release origin
+  detect inconsistency, not independent origin compromise.
+  Current accepted unresolved findings include checksum-consistent corrupt
+  archives sometimes being accepted, unbounded archive metadata/member counts,
+  missing success-cleanup/repeat and malformed-JSON regression assertions, and
+  the consumer accepting leading-zero tags rejected by the release workflow.
+  Corrupt-archive promotion and actual resource exhaustion were not established
+  end-to-end. See `decisions.md` and the corrective task for dispositions.
 - `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
   bounded launcher handling, and supported global MCP registration adapters.
-  Installation supports explicit `ollaya`, `jev`, and `none` choices;
-  `InstallRequest.provider` defaults to `None`, so omitting it asks for
-  provider selection instead of silently selecting Ollaya, and the managed
-  child runs provider selection before importing provider-specific
-  collaborators. The
-  no-decider branch skips Ollaya detection, discovery and verification, model
-  download/load, and recommendation-only GPU detection while retaining staging,
-  launcher and harness registration, continuation validation, and finalization.
-  It persists `provider: none` with null endpoint/model and
-  `compute_target: unknown`. Neither Ollaya nor `none` accesses Jev credentials.
-  Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
+  **Installer apply no longer offers `ollaya`/`jev`/`none` provider choices:**
+  `Installer.install` always stages `provider: undecided` (null endpoint/model,
+  `compute_target: unknown`) and never invokes provider onboarding, secrets
+  access, provider calls, model download, or GPU probes — including via
+  injected collaborators, which focused tests assert are inert. The provider
+  choice now belongs to `harpia systemone set`, which reuses the shared
+  `install.onboarding` coordinator. Retained code in `installer.py`
+  (`_onboard`/collaborator adapter), `managed_session.py` (including a module
+  CLI that can still enroll Jev credentials and run Ollaya onboarding), and
+  `install.flow` is not reachable from `Installer.install`/`install.sh --apply`
+  (findings REV2-02 / SEC-INSTALL-SIMPLIFIED-004-001, unresolved); the
+  descriptions of Ollaya/Jev onboarding below describe that retained/shared
+  code and the `systemone set` flow, not the simplified installer.
+- Remote installation is implemented as a separate root `remote-install.sh`
+  bootstrap. It resolves `releases/latest`, requires one stable `vMAJOR.MINOR.PATCH`
+  release with exactly `harpia-framework-vX.Y.Z.tar.gz` and `SHA256SUMS` assets,
+  downloads both over HTTPS, verifies the single artifact digest, rejects unsafe
+  archive members and unexpected archive layout, invokes the existing
+  `install.sh --apply` from the extracted temporary checkout, and removes the
+  temporary directory through an exit trap. The release workflow
+  `.github/workflows/release.yml` is tag-triggered, checks the tag against
+  `harpia.__version__`, creates the source archive and checksum manifest, and
+  publishes a GitHub release. Distribution metadata now derives its version from
+  `src/harpia/__init__.py` (`0.1.2` in the current tree); the three maintained
+  README quick starts use the fixed `v0.1.2` bootstrap reference.
+  The bootstrap tracks active child processes for signal forwarding and waiting,
+  supplies EOF when stdin is not a terminal, and bounds metadata parser
+  diagnostics. Focused tests cover simulated downloads and installer behavior,
+  including SIGTERM during download and installer execution; they do not
+  establish signal coverage for every phase and signal, or full non-interactive
+  behavior of the real installer. No live GitHub release or clean-machine test
+  has been run; the checksum does not independently authenticate the download
+  origin.
+- Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
   on port `11435` by default, and retains an explicitly supplied port. Existing
   absolute HTTP(S) URL normalization remains supported; IPv6 is unsupported.
   An explicitly entered alternate endpoint is probed as selected; if unavailable,
@@ -174,10 +327,9 @@ materialization path are implemented separately from initialization.
   authentication reference. Installer enrollment defers new or replacement
   credential publication through `SecretCommit` until the managed lifecycle
   commits, and compensates a published change if promotion or finalization
-  fails. The production managed-session path prepares and validates the
-  disposable runtime, including installed-package origin and import smoke
-  checks, before onboarding; provider onboarding then runs through that managed
-  interpreter. Managed onboarding prompts use the inherited terminal stdin
+  fails. (Retained managed-session code prepares and validates the disposable
+  runtime before onboarding when invoked directly or by tests; it is no longer
+  the production installer path.) Managed onboarding prompts use the inherited terminal stdin
   and stderr with no `/dev/tty` prompt access in `managed_session.py`; prompt
   answers are read byte-wise from an unbuffered duplicate of stdin so
   type-ahead for later parent prompts is not prefetched. Stdout is a pipe
@@ -190,10 +342,10 @@ materialization path are implemented separately from initialization.
   can enter child argv. Failures cross the protocol only as fixed
   non-secret categories and map to fixed diagnostics, including `terminal`,
   `selection`, `protocol` (protocol-boundary decoding only), `control`, and
-  a parent-surfaced `commit` diagnostic. An injected-collaborator
-  compatibility path remains available for legacy deterministic callers and
-  retains its pre-staging host onboarding; that path is outside the
-  corrective scope.
+  a parent-surfaced `commit` diagnostic. The former injected-collaborator and
+  managed-session production branches were removed from `Installer.install`;
+  the retained onboarding/managed-session machinery is reachable only via its
+  own module entrypoints/tests and shared `systemone set` consumers.
 - The host phase creates a staging virtual environment and installs the package
   from a disposable clean source copy that excludes `build/`, `dist/`,
   `*.egg-info`, and `.venv`. The managed interpreter builds exactly one wheel,
@@ -213,12 +365,23 @@ materialization path are implemented separately from initialization.
   status, and uniqueness; warning and registration messages are sanitized
   before presentation. Target paths are checked as absolute with expected
   basenames, not bound to a harness-specific config path. The staging
-  continuation has no selected-harness requirement, but post-promotion
-  continuation requires exactly one completed, owned record for the selected
-  harness; nonzero continuation/pip failures may still display bounded
+  continuation uses detected compatible harnesses rather than a selected
+  global harness; nonzero continuation/pip failures may still display bounded
   sanitized child output.
-- The installer requires OpenCode `>=2.1.0` from `opencode --version` before
-  installation when OpenCode is selected. Selected-harness health uses the
+- The installer detects available supported harnesses and excludes OpenCode
+  when its `opencode --version` is incompatible with `>=2.1.0`. Registration
+  attempts compatible harnesses and requires at least one completed owned
+  result; partial failures are reported. Pre-existing symlinked harness targets
+  and launcher paths are excluded from relevant rollback snapshots; expected
+  operational registration failures are sanitized and remaining adapters are
+  attempted after successful recovery. Unexpected exceptions remain explicit.
+  This is bounded recovery, not protection against concurrent symlink swaps or
+  uncoordinated writers. Tests for integrated preserved launcher symlinks do not
+  directly assert that the symlink entry survives rollback (accepted Low evidence
+  gap). A completed-but-not-owned warning can end in `completed` when its
+  message is empty; production reachability is unestablished (accepted
+  Informational observation).
+  Adapter-specific health verification uses the
   adapter-specific bounded command (`opencode api mcp.list` with a directory
   parameter, `codex mcp list`, or `claude mcp get harpia`) with a 30-second
   timeout. OpenCode retries the alternate `v2.mcp.list` operation only after a recognized
@@ -255,12 +418,23 @@ materialization path are implemented separately from initialization.
   values containing `,}` and `,]`. Codex and Claude Code retain file-backed
   user-scope adapters. Real CLI evidence remains limited as described below.
 - Global configuration is a strict schema-version-1 YAML document containing
-  `decider.provider` (`ollaya`, `jev`, or `none`), decider settings,
-  `decider.compute_target`, and harness name/preferences. `provider: none` loads
+  `decider.provider` (`ollaya`, `jev`, `none`, or `undecided`), decider settings,
+  `decider.compute_target`, and detected/compatible/registered harness lists
+  with model preferences. `provider: none` loads
   only when the required `endpoint_url` and `model` fields are explicitly null
   and `auth_reference` is absent or null. The factory raises
   `DecisionUnavailableError` before constructing an HTTP client, so this
   configuration makes no request.
+  `provider: undecided` likewise requires null endpoint and model, an absent
+  or null authentication reference, and `compute_target: unknown`. The factory
+  raises a distinct unavailable diagnostic before client construction or
+  secret lookup. `models show` includes the pending state and points to
+  `harpia systemone set`; `status` and
+  `doctor` also emit an informational `decider_undecided` finding. The shared
+  null-field validator still says "disabled decider" for both providers.
+  Direct undecided-specific MCP tests are absent, and the MCP unavailable
+  message is shared with explicit `none`; the models-show informational-finding
+  criterion remains ambiguous. These are unresolved promotion residuals.
   `provider: jev` requires the fixed `https://api.typesafe.ai` endpoint, a
   configured model, and a non-secret `auth_reference`. The factory resolves
   that reference only through `SecretStore`, constructs the typed Jev adapter,
@@ -458,7 +632,7 @@ materialization path are implemented separately from initialization.
   (`.harpia/project.yml` is Git-ignored and untracked here), so it becomes
   an instance only through `dev setup` (or `init`).
   It validates repository and canonical-library markers, requires the
-  configured global harness, and decides identity before any
+registered-harness selection, and decides identity before any
   project-file writes from the existing local metadata plus a coordination-index
   lookup for family `harpia`: a valid existing identity is preserved
   exactly; the first checkout (no known family, or an unavailable index
@@ -473,10 +647,12 @@ materialization path are implemented separately from initialization.
   `vibe-coder`, `feasibility-tester`, and `solution-explorer`, the approved
   implementation/reviewer roles and selected governance gates, and excluding
   `adopter`/`planner`—and its registry-backed
-  skills for the selected harness; `reviewer`/`reviewer-2` receive the shared assignment from installation
-  preferences sliced `[:2]` (one model shared when only one exists, omitted
-  when none), and no other agent receives a model. It then registers best-effort in the central
-  coordination index, reporting `coordination`/`coordination_diagnostic`; no
+  skills for the selected harness. The validated interactive path
+collects project-local model declarations, using installation preferences only
+as suggestions or fallback. `reviewer`/`reviewer-2` receive the shared
+assignment from the project snapshot (with installation preferences sliced
+`[:2]` as fallback), and no other agent receives a model. It then registers
+best-effort in the central  coordination index, reporting `coordination`/`coordination_diagnostic`; no
   registration outcome rolls back local files. Preserved-identity conflicts
   fail before writes for a family mismatch (the same `instance_id`
   indexed under a different family), a duplicate copy presenting the
@@ -516,8 +692,8 @@ materialization path are implemented separately from initialization.
   does not compare bytes of existing checkout and index files across the matrix;
   this is an evidence gap, not an observed preview write.
   Doctor reports checkout classification separately from strict project
-  loading. Successful `harpia update` prints a manual developer-setup hint;
-  it does not run setup.
+  loading. Successful `harpia update --dev` prints a manual developer-setup
+  hint; update does not run setup.
 - `src/harpia/config/instance_reconciliation.py` provides a pure, read-only,
   Git-free reconciliation report: `reconcile_instances(load_result,
   presented_locals)` compares presented locals (resolved through
@@ -731,8 +907,9 @@ materialization path are implemented separately from initialization.
   `unknown_operations` field, while effective permission resolution keeps
   omitted/unrepresented operations permissive; policy choices are stored in
   project metadata, never in global configuration, and `init` no longer writes
-  a legacy installation-local registry snapshot. The selected global harness and one or two validated
-  project-scoped agent/model declarations are copied into local metadata.
+a legacy installation-local registry snapshot. The selected project harness and
+zero to two validated project-scoped agent/model declarations are copied into
+local metadata.
 - The typed permission resolver starts each effective plan from a permissive
   capability baseline, then applies systemic denials, project policy,
   task/component/invocation scopes, and harness capability disclosures.
@@ -839,6 +1016,9 @@ materialization path are implemented separately from initialization.
   `review-contract`; `context-reviewer` binds `project-governance`,
   `context-review`, and `context-maintenance`.
   With no model sources, initialization creates no project agent declarations.
+  Interactive initialization still asks for project-local models when no global
+  model suggestions exist; non-interactive callers may supply an explicit empty
+  declaration list.
  - The working tree adds instance-bound MCP/engine `list_agents` discovery and
   additive `materialize_agent` writes. Discovery reports registry metadata and
   compares project inventory, all resolved required native skill package files,
@@ -872,8 +1052,7 @@ materialization path are implemented separately from initialization.
    because empty batches are rejected, and live concurrency, power-loss,
    TOCTOU, and harness-reload behavior were not tested. These limitations do
    not reopen the two corrected findings or establish guarantees beyond the
-   verified bounded paths.
-- The selected onboarding agent calls `context-reviewer` after a successful
+   verified bounded paths.- The selected onboarding agent calls `context-reviewer` after a successful
   future `implement_stack` operation, then requests an independent read-only
   review from the materialized `architect`. Reviewer/gate instructions require
   one complete participant batch submission through `harpia_review_findings`
@@ -1247,8 +1426,8 @@ materialization path are implemented separately from initialization.
 - MCP `resolve_reviewer_models(directory)` is an implemented read-only,
   instance-bound engine operation (`ResolveReviewerModelsRequest` →
   `resolve_reviewer_models` use case) that resolves the exact local instance,
-  filters its project model declarations by the installation-wide global
-  harness, and returns the ordered reviewer/reviewer-2 pair with per-slot
+selects the harness persisted by the exact project, and returns the ordered
+reviewer/reviewer-2 pair with per-slot
   source (`project`/`installation`/`none`), distinct/shared/none semantics,
   and per-slot materialized status (`matched`/`drifted`/`model_absent`/`absent`/
   `unparseable`; a parseable model-less native file while a live model exists
@@ -1991,5 +2170,29 @@ materialization path are implemented separately from initialization.
   operator decision while the native reader's `O_NONBLOCK` hardening
   remains. Concurrency overlap and abrupt process termination remain
   documented limitations, not guarantees.
+
+- HARPIA-INSTALL-SIMPLIFIED-004-CORR-001 review disposition: the models
+  breakage, no-provider installer flow, staging config-mode preservation,
+  invalid-config staging evidence, secret-store preservation evidence, and
+  simplified help/documentation changes are recorded above as implemented
+  outcomes. The operator accepted the closed-fd automation limitation as
+  unsupported/non-blocking, the top-level `install.sh --help` observation
+  because the wrapper is not a public standalone command in this scope, the
+  test-oracle gap, and the scope-attribution observation. Retained managed
+  onboarding (`REV2-02` and `SEC-INSTALL-SIMPLIFIED-004-001`) remains a
+  residual. At that task's recorded checkpoint, 18 downstream mypy
+  `HarnessSettings.name` errors remained; the later harness-selection
+  transition migrated those consumers, and the corrective gate above reports
+  mypy clean.
+  The advisory review result was unavailable/uncertain (`human_review_required`
+  with `finding_malformed` records) and did not change the disposition.
+- Participant-review context loading requires a literal `## Acceptance
+  criteria` heading in task bodies (`tasks/review_sources.py`
+  `_acceptance_criteria`); synonyms such as "Scope and acceptance" are rejected
+  despite a valid signed header. This was diagnosed during 004 (first
+  submissions rejected, then resubmitted after only the heading was renamed)
+  and, at operator direction after reviews, `libraries/skills/task-authoring/SKILL.md`
+  now mandates the literal heading. No suite was rerun for that
+  documentation/governance edit.
 
 This document is a factual snapshot, not a changelog.

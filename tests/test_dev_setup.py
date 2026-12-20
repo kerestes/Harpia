@@ -18,7 +18,13 @@ from harpia.config.coordination_index import (
 from harpia.config.project_config import load_project_config
 
 GLOBAL_CONFIG = SimpleNamespace(
-    harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+    decider=SimpleNamespace(provider="ollaya"),
+    harness=SimpleNamespace(
+        detected=["OpenCode"],
+        compatible=["OpenCode"],
+        registered=["OpenCode"],
+        model_preferences=["synthetic-model"],
+    ),
 )
 
 CREATED_AT = "2026-01-01T12:00:00Z"
@@ -69,7 +75,9 @@ def test_dev_setup_rejects_non_harpia_checkout_before_writes(
     )
     monkeypatch.chdir(target)
 
-    result = CliRunner().invoke(app, ["dev", "setup"], catch_exceptions=False)
+    result = CliRunner().invoke(
+        app, ["dev", "setup"], catch_exceptions=False, input="\n" * 20
+    )
 
     assert result.exit_code != 0
     assert not (target / ".harpia").exists()
@@ -117,9 +125,9 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
         "mcp-protocol-reviewer", "system-design-reviewer", "qa-regression-reviewer",
         "cli-reviewer", "filesystem-reviewer", "security-reviewer",
     ):
-        assert "mode: subagent" in (
-            target / f".opencode/agents/{gate_id}.md"
-        ).read_text()
+        assert (
+            "mode: subagent" in (target / f".opencode/agents/{gate_id}.md").read_text()
+        )
     assert not (target / ".opencode/agents/planner.md").exists()
     assert not (target / ".harpia/context/current_state.md").exists()
     assert "Registered" in result.stdout  # type: ignore[attr-defined]
@@ -222,11 +230,9 @@ def _invoke_dev_setup(
     resolved_index = index_path or _index_path_for(target)
     module = importlib.import_module("harpia.engine.use_cases.dev_setup")
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
-    monkeypatch.setattr(
-        module, "coordination_index_path", lambda: resolved_index
-    )
+    monkeypatch.setattr(module, "coordination_index_path", lambda: resolved_index)
     monkeypatch.chdir(target)
-    return CliRunner().invoke(app, ["dev", "setup"])
+    return CliRunner().invoke(app, ["dev", "setup"], input="\n" * 20)
 
 
 def _v2_document(
@@ -270,7 +276,9 @@ def test_check_previews_modes_without_writes(
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
     before = sorted(str(p.relative_to(target)) for p in target.rglob("*"))
-    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--json", *flags])
+    result = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--json", *flags], input="\n" * 20
+    )
     assert result.exit_code == 0, result.output
     report = json.loads(result.output)
     assert report["classification"] == "absent"
@@ -285,7 +293,7 @@ def test_json_without_check_is_rejected_without_writes(
 ) -> None:
     target = _checkout(tmp_path / "harpia")
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--json"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--json"], input="\n" * 20)
     assert result.exit_code == 2
     assert "requires --check" in result.output
     assert not (target / ".harpia").exists()
@@ -309,8 +317,12 @@ def test_text_and_json_check_agree_without_minting_identity(
 
     monkeypatch.setattr(module, "create_project_identity", no_mint)
     monkeypatch.chdir(target)
-    text = CliRunner().invoke(app, ["dev", "setup", "--check", "--refresh"])
-    data = CliRunner().invoke(app, ["dev", "setup", "--check", "--refresh", "--json"])
+    text = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--refresh"], input="\n" * 20
+    )
+    data = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--refresh", "--json"], input="\n" * 20
+    )
     assert text.exit_code == data.exit_code == 0
     text_fields = {
         key: json.loads(value)
@@ -338,14 +350,14 @@ def test_repair_preserves_identity_and_exact_original_backup(
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
 
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
 
     assert result.exit_code == 0, result.output
     assert (config_path.parent / "project.yml.bak").read_bytes() == original
     assert load_project_config(config_path).identity.instance_id == "inst_" + "a" * 32
     assert "retired_field" in result.output
     repaired = config_path.read_bytes()
-    retry = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    retry = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert retry.exit_code == 0, retry.output
     assert config_path.read_bytes() == repaired
     assert (config_path.parent / "project.yml.bak").read_bytes() == original
@@ -371,10 +383,12 @@ def test_repair_refuses_newer_or_unorderable_schema_without_writes(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    preview = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    preview = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--repair", "--json"], input="\n" * 20
+    )
     assert preview.exit_code == 0, preview.output
     assert json.loads(preview.output)["classification"] == "invalid"
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     assert config_path.read_bytes() == original
     assert not config_path.with_name("project.yml.bak").exists()
@@ -418,7 +432,7 @@ def test_repair_rejects_graph_cycle_before_backup(
     monkeypatch.setattr(module, "coordination_index_path", lambda: index)
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     assert config_path.read_text() == original
     assert index.read_bytes() == before_index
@@ -457,7 +471,9 @@ def test_check_reports_graph_refusal_without_writes(
     monkeypatch.setattr(module, "coordination_index_path", lambda: index)
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    result = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--repair", "--json"], input="\n" * 20
+    )
     assert result.exit_code == 0, result.output
     report = json.loads(result.output)
     assert report["classification"] == "repairable"
@@ -481,7 +497,7 @@ def test_refresh_discloses_and_replaces_only_changed_generated_targets(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    first = CliRunner().invoke(app, ["dev", "setup"])
+    first = CliRunner().invoke(app, ["dev", "setup"], input="\n" * 20)
     assert first.exit_code == 0, first.output
     agent = target / ".opencode/agents/architect.md"
     expected = agent.read_bytes()
@@ -493,7 +509,7 @@ def test_refresh_discloses_and_replaces_only_changed_generated_targets(
     )
     assert preview.exit_code == 0, preview.output
     assert str(agent) in json.loads(preview.output)["changed_targets"]
-    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"], input="\n" * 20)
     assert result.exit_code == 0, result.output
     assert f"Refreshing generated target: {agent}" in result.output
     assert agent.read_bytes() == expected
@@ -513,7 +529,9 @@ def test_doctor_reports_checkout_repairability_without_relaxing_project_loading(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    result = CliRunner().invoke(app, ["doctor", "--directory", str(target), "--json"])
+    result = CliRunner().invoke(
+        app, ["doctor", "--directory", str(target), "--json"], input="\n" * 20
+    )
     report = json.loads(result.output)
     assert report["project"]["state"] == "invalid"
     assert report["developer_setup"]["classification"] == "repairable"
@@ -549,7 +567,7 @@ def test_repair_keeps_backup_if_metadata_rollback_fails(
     monkeypatch.setattr(writer, "_write_file", fail_native)
     monkeypatch.setattr(writer, "_restore_file", fail_restore)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     backup = config_path.with_name("project.yml.bak")
     assert backup.read_bytes() == original
@@ -573,7 +591,7 @@ def test_repair_does_not_overwrite_existing_backup(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     assert config_path.read_text() == original
     assert backup.read_bytes() == b"earlier backup"
@@ -601,7 +619,7 @@ def test_repair_rejects_changed_metadata_snapshot_and_rolls_back_backup(
 
     monkeypatch.setattr(module, "write_project_files", change_then_write)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     assert config_path.read_bytes() == newer
     assert not config_path.with_name("project.yml.bak").exists()
@@ -631,7 +649,7 @@ def test_preview_rejects_nonregular_native_target_without_blocking_read(
 
     monkeypatch.setattr(Path, "read_bytes", reject_fifo_read)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--check"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--check"], input="\n" * 20)
     assert result.exit_code == 1, result.exception
     assert "Developer setup failed" in result.output
     assert not (tmp_path / "index.yml").exists()
@@ -671,7 +689,7 @@ def test_repair_rejects_duplicate_with_invalid_metadata_at_indexed_checkout(
     monkeypatch.setattr(module, "coordination_index_path", lambda: index)
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(copy)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     assert "duplicate" in result.output.lower()
     assert (copy / ".harpia/project.yml").read_bytes() == raw
@@ -714,7 +732,7 @@ def test_repair_refuses_unverifiable_indexed_copy(
     monkeypatch.setattr(module, "coordination_index_path", lambda: index)
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(copy)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 1
     assert not (copy / ".harpia/project.yml.bak").exists()
 
@@ -743,7 +761,9 @@ def test_preview_reports_retired_inventory_and_preserves_orphan_file(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    result = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--repair", "--json"], input="\n" * 20
+    )
     assert result.exit_code == 0, result.output
     report = json.loads(result.output)
     assert "retired-agent" in report["retired_inventory"]
@@ -775,7 +795,9 @@ def test_preview_reports_retired_skill_inventory_and_preserves_orphan(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--repair", "--json"])
+    result = CliRunner().invoke(
+        app, ["dev", "setup", "--check", "--repair", "--json"], input="\n" * 20
+    )
     assert result.exit_code == 0, result.output
     report = json.loads(result.output)
     assert "retired-skill" in report["retired_skills"]
@@ -797,7 +819,7 @@ def test_setup_preserves_accepted_identity_fields_without_normalizing(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup", "--repair"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--repair"], input="\n" * 20)
     assert result.exit_code == 0, result.output
     before = yaml.safe_load(original)["identity"]
     after = yaml.safe_load(config_path.read_bytes())["identity"]
@@ -831,6 +853,32 @@ def test_refresh_updates_native_skill_package_reference(
     source = resource_root()
     resources = tmp_path / "resources"
     shutil.copytree(source / "libraries", resources / "libraries")
+    # This scenario exercises reference refresh, not discovery of unrelated
+    # skills. Keep every agent binding and its registry relationship closure;
+    # the complete-resource profile and refresh paths are covered separately.
+    agents = yaml.safe_load(
+        (resources / "libraries/agents/registry.yml").read_text()
+    )["agents"]
+    registry_path = resources / "libraries/skills/registry.yml"
+    registry = yaml.safe_load(registry_path.read_text())
+    entries = {entry["id"]: entry for entry in registry["skills"]}
+    selected = {skill for agent in agents for skill in agent["skills"]}
+    pending = list(selected)
+    while pending:
+        entry = entries[pending.pop()]
+        related_skills = (
+            *entry.get("references", ()),
+            *entry.get("dependencies", ()),
+            *entry.get("conflicts", ()),
+        )
+        for related in related_skills:
+            if related not in selected:
+                selected.add(related)
+                pending.append(related)
+    registry["skills"] = [
+        entry for entry in registry["skills"] if entry["id"] in selected
+    ]
+    registry_path.write_text(yaml.safe_dump(registry, sort_keys=False))
     reference = resources / "libraries/skills/backend-development/references/example.md"
     reference.parent.mkdir(parents=True)
     reference.write_text("version one")
@@ -842,7 +890,7 @@ def test_refresh_updates_native_skill_package_reference(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    first = CliRunner().invoke(app, ["dev", "setup"])
+    first = CliRunner().invoke(app, ["dev", "setup"], input="\n" * 20)
     assert first.exit_code == 0, first.output
     native = target / ".opencode/skills/backend-development/references/example.md"
     assert native.read_text() == "version one"
@@ -852,7 +900,7 @@ def test_refresh_updates_native_skill_package_reference(
     )
     assert preview.exit_code == 0, preview.output
     assert str(native) in json.loads(preview.output)["changed_targets"]
-    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"], input="\n" * 20)
     assert result.exit_code == 0, result.output
     assert native.read_text() == "version two"
 
@@ -869,7 +917,7 @@ def test_refresh_refuses_new_target_not_disclosed_by_plan(
     )
     monkeypatch.setattr(module, "load_global_config", lambda *_: GLOBAL_CONFIG)
     monkeypatch.chdir(target)
-    first = CliRunner().invoke(app, ["dev", "setup"])
+    first = CliRunner().invoke(app, ["dev", "setup"], input="\n" * 20)
     assert first.exit_code == 0, first.output
     target_file = target / ".opencode/agents/architect.md"
     inspect_targets = module._changed_targets
@@ -880,7 +928,7 @@ def test_refresh_refuses_new_target_not_disclosed_by_plan(
         return result
 
     monkeypatch.setattr(module, "_changed_targets", remove_after_preview)
-    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"])
+    result = CliRunner().invoke(app, ["dev", "setup", "--refresh"], input="\n" * 20)
     assert result.exit_code == 1
     assert "plan changed" in result.output.lower()
     assert not target_file.exists()
@@ -1110,10 +1158,7 @@ def test_dev_setup_second_checkout_registers_derived_instance(
         for entry in family.instances
         if entry.instance_id == second_config.identity.instance_id
     )
-    assert (
-        second_entry.derived_from_instance_id
-        == first_config.identity.instance_id
-    )
+    assert second_entry.derived_from_instance_id == first_config.identity.instance_id
     assert not (managed / "runtime/projects.yml").exists()
 
 
@@ -1630,6 +1675,8 @@ def test_dev_setup_unsupported_schema_reports_unavailable_and_preserves_file(
     config = load_project_config(target / ".harpia/project.yml")
     assert config.identity.derived_from_instance_id is None
     assert not hasattr(config.identity, "instance_role")
+
+
 def _frontmatter(content: str) -> dict:
     import yaml
 
@@ -1638,7 +1685,13 @@ def _frontmatter(content: str) -> dict:
 
 def _global_config(preferences):  # type: ignore[no-untyped-def]
     return SimpleNamespace(
-        harness=SimpleNamespace(name="OpenCode", model_preferences=list(preferences))
+        decider=SimpleNamespace(provider="ollaya"),
+        harness=SimpleNamespace(
+            detected=["OpenCode"],
+            compatible=["OpenCode"],
+            registered=["OpenCode"],
+            model_preferences=list(preferences),
+        ),
     )
 
 
@@ -1648,7 +1701,7 @@ def _global_config(preferences):  # type: ignore[no-untyped-def]
         (("synthetic-a", "synthetic-b"), ("synthetic-a", "synthetic-b")),
         (("synthetic-a", "synthetic-b", "synthetic-c"), ("synthetic-a", "synthetic-b")),
         (("synthetic-a",), ("synthetic-a", "synthetic-a")),
-        ((), (None, None)),
+        ((), ("project-local", "project-local")),
     ],
 )
 def test_dev_setup_emits_reviewer_models_from_global_preferences(
@@ -1673,7 +1726,8 @@ def test_dev_setup_emits_reviewer_models_from_global_preferences(
         lambda: tmp_path / "coordination-index.yml",
     )
 
-    result = CliRunner().invoke(app, ["dev", "setup"])
+    input_data = "project-local\n" if not preferences else "\n" * 20
+    result = CliRunner().invoke(app, ["dev", "setup"], input=input_data)
 
     assert result.exit_code == 0, result.stdout
     agents = target / ".opencode/agents"
@@ -1688,6 +1742,21 @@ class _DevSetupInteraction:
     def __init__(self, confirm: bool) -> None:
         self.confirm = confirm
         self.calls: list[tuple[str, tuple[Path, ...]]] = []
+
+    def choose_harness(self, harnesses: tuple[str, ...]) -> str:
+        return harnesses[0]
+
+    def confirm_system_one(self, message: str) -> bool:
+        del message
+        return False
+
+    def choose_agents(self, harness: str, configured_models: list[str]):
+        from harpia.config.project_config import AgentModelDeclaration
+
+        return [
+            AgentModelDeclaration(agent=harness, model=model)
+            for model in configured_models[:2]
+        ]
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
         self.calls.append((kind, paths))
@@ -1757,3 +1826,74 @@ def test_dev_setup_preserves_model_less_reviewers_until_confirmation(
     assert repeat.calls == []
     assert reviewer_path.read_bytes() == confirmed_bytes
     assert reviewer_2_path.read_bytes() == confirmed_bytes_2
+
+
+def test_dev_setup_undecided_without_interaction_fails_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from harpia.engine.requests import DevSetupRequest
+    from harpia.engine.use_cases.dev_setup import DeveloperSetupError, dev_setup
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.setattr(module, "load_global_config", lambda *_: _global_config(()))
+    config = _global_config(())
+    config.decider.provider = "undecided"
+    monkeypatch.setattr(module, "load_global_config", lambda *_: config)
+
+    with pytest.raises(
+        DeveloperSetupError, match="Interactive System One configuration"
+    ):
+        dev_setup(DevSetupRequest(target, interaction=None))
+    assert not (target / ".harpia").exists()
+
+
+def test_dev_setup_check_json_multiple_harnesses_is_non_interactive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    config = _global_config(())
+    config.harness.detected = ["OpenCode", "Codex"]
+    config.harness.compatible = ["OpenCode", "Codex"]
+    config.harness.registered = ["OpenCode", "Codex"]
+    monkeypatch.setattr(module, "load_global_config", lambda *_: config)
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    monkeypatch.chdir(target)
+
+    result = CliRunner().invoke(app, ["dev", "setup", "--check", "--json"])
+
+    assert result.exit_code == 1
+    assert "interactive harness selection" in result.output
+    assert "Select the registered project harness" not in result.output
+    assert not (target / ".harpia").exists()
+
+
+def test_dev_setup_with_no_registered_harness_fails_before_project_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from harpia.engine.requests import DevSetupRequest
+    from harpia.engine.use_cases.dev_setup import DeveloperSetupError, dev_setup
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    config = _global_config(())
+    config.harness.registered = []
+    monkeypatch.setattr(module, "load_global_config", lambda *_: config)
+    monkeypatch.setattr(
+        module, "coordination_index_path", lambda: tmp_path / "index.yml"
+    )
+    with pytest.raises(DeveloperSetupError, match="No registered harness"):
+        dev_setup(DevSetupRequest(target, interaction=None))
+    assert not (target / ".harpia").exists()

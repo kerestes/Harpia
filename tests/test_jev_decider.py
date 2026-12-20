@@ -320,7 +320,8 @@ def test_factory_looks_up_only_configured_jev_reference() -> None:
             "keep_alive": None,
             "compute_target": "remote",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     store = Store("synthetic-secret")
     response_transport = Transport(
@@ -563,7 +564,8 @@ def test_ollaya_and_none_factory_paths_do_not_access_jev_secrets(
             "keep_alive": None,
             "compute_target": "remote",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     none = GlobalConfig(
         schema_version=1,
@@ -576,7 +578,8 @@ def test_ollaya_and_none_factory_paths_do_not_access_jev_secrets(
             "keep_alive": None,
             "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     store = SecretStoreSpy()
     assert factory.create_decision_service(ollaya, secret_store=store) is not None
@@ -848,7 +851,8 @@ def test_secret_store_lookup_exception_is_sanitized() -> None:
             "keep_alive": None,
             "compute_target": "remote",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={"detected": ["OpenCode"], "compatible": ["OpenCode"],
+                 "registered": ["OpenCode"], "model_preferences": []},
     )
     with pytest.raises(DecisionUnavailableError) as caught:
         create_decision_service(config, secret_store=BrokenStore())

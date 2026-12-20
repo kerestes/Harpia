@@ -62,7 +62,7 @@ def test_dry_run_describes_jev_without_enrollment(capsys, monkeypatch, tmp_path)
     monkeypatch.setattr(secret_store, "create_secret_store", lambda: pytest.fail())
     assert main(["--dry-run"]) == 0
     output = capsys.readouterr().out
-    assert "Jev" in output and "Ollaya only" not in output
+    assert "undecided" in output
 
 
 class StreamingRunner(Runner):

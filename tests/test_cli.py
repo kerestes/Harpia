@@ -318,7 +318,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences:
     - agent:model
 """
@@ -520,6 +522,22 @@ def test_update_command_is_registered(
     help_result = CliRunner().invoke(app, ["--help"])
     assert help_result.exit_code == 0
     assert "update" in help_result.stdout
+    assert "--dev" in CliRunner().invoke(app, ["update", "--help"]).stdout
+
+
+def test_update_modes_forward_explicit_dev_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[bool] = []
+
+    def update_main(*, dev: bool = False) -> int:
+        calls.append(dev)
+        return 0
+
+    monkeypatch.setattr("harpia.install.updater.main", update_main)
+    assert CliRunner().invoke(app, ["update"]).exit_code == 0
+    assert CliRunner().invoke(app, ["update", "--dev"]).exit_code == 0
+    assert calls == [False, True]
 
 
 
@@ -529,7 +547,7 @@ def test_update_failure_is_presented_on_stderr(
     from harpia.install.updater import UpdateError
 
     class FailingUpdater:
-        def update(self, **kwargs: object) -> object:
+        def update_stable(self, **kwargs: object) -> object:
             raise UpdateError("synthetic update failure")
 
     monkeypatch.setattr(

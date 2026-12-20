@@ -15,6 +15,7 @@ from harpia.config.project_config import AgentSkillBinding, AgentSkillInventory
 from harpia.config.project_origin import resolve_local_instance
 from harpia.config.resources import resource_root
 from harpia.engine.requests import BindSkillsRequest
+from harpia.engine.use_cases.harness_selection import selected_project_harness
 from harpia.scaffolding.writer import (
     ProjectFile,
     ProjectWriteError,
@@ -103,8 +104,7 @@ def _canonical_ids(skill_ids: tuple[str, ...]) -> tuple[str, ...]:
     if not skill_ids:
         raise ValueError("At least one skill must be selected")
     if any(
-        not isinstance(skill_id, str) or not skill_id.strip()
-        for skill_id in skill_ids
+        not isinstance(skill_id, str) or not skill_id.strip() for skill_id in skill_ids
     ):
         raise ValueError("skill IDs must be non-blank strings")
     normalized = tuple(skill_id.strip() for skill_id in skill_ids)
@@ -120,9 +120,7 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
     project config and all registry validation therefore belong to that exact
     root, and no sibling instance can supply state for the write.
     """
-    instance = resolve_local_instance(
-        request.directory, no_follow_metadata=True
-    )
+    instance = resolve_local_instance(request.directory, no_follow_metadata=True)
     root = instance.directory
     config = instance.metadata
     config_path = root / ".harpia" / "project.yml"
@@ -176,11 +174,7 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         )
 
     existing_inventory = next(
-        (
-            item
-            for item in config.agent_inventory
-            if item.agent_id == agent.metadata.id
-        ),
+        (item for item in config.agent_inventory if item.agent_id == agent.metadata.id),
         None,
     )
     role_ids = set(agent.metadata.skills)
@@ -199,7 +193,7 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         skill_ids=list(selected_ids),
     )
     global_config = load_global_config()
-    harness = global_config.harness.name
+    harness = selected_project_harness(config.harnesses)
     project_models = tuple(
         declaration.model
         for declaration in config.agents
@@ -236,9 +230,7 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
     ]
     if existing is None:
         bindings.append(
-            AgentSkillBinding(
-                agent_id=agent.metadata.id, skill_ids=list(selected_ids)
-            )
+            AgentSkillBinding(agent_id=agent.metadata.id, skill_ids=list(selected_ids))
         )
     bindings.sort(key=lambda binding: binding.agent_id)
     inventory = list(config.agent_inventory)

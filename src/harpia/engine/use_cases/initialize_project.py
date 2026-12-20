@@ -49,7 +49,16 @@ from harpia.config.project_config import (
 )
 from harpia.config.project_origin import LocalInstance
 from harpia.config.resources import resource_root
-from harpia.engine.requests import InitializeProjectRequest, InitInteraction
+from harpia.engine.requests import (
+    InitializeProjectRequest,
+    InitInteraction,
+    SystemOneInteraction,
+)
+from harpia.engine.use_cases.harness_selection import (
+    HarnessSelectionError,
+    configure_undecided_system_one,
+    select_registered_harness,
+)
 from harpia.scaffolding.writer import (
     ProjectFile,
     ProjectWriteError,
@@ -145,6 +154,18 @@ class _MissingInteraction:
         self._fail()
         return False
 
+    def choose_harness(self, harnesses: tuple[HarnessName, ...]) -> HarnessName:
+        self._fail()
+        return harnesses[0]
+
+    def confirm_system_one(self, message: str) -> bool:
+        del message
+        self._fail()
+        return False
+
+    def system_one_interaction(self) -> SystemOneInteraction:
+        self._fail()
+
     def choose_agents(
         self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
@@ -230,27 +251,37 @@ def _task_sources() -> tuple[tuple[Path, str], ...]:
 
 
 def _agents(
+    harness: HarnessName,
     global_config: GlobalConfig,
     request: InitializeProjectRequest,
     interaction: InitInteraction,
 ) -> list[AgentModelDeclaration]:
     configured = list(global_config.harness.model_preferences[:2])
     interaction.inform(
-        "Two configured agents can improve project performance; "
-        "project choices are a local snapshot."
+        "Choose project-local models; global model preferences are suggestions only."
     )
     if request.agents is not None:
         selected = request.agents
-    elif configured:
-        selected = interaction.choose_agents(global_config.harness.name, configured)
     else:
-        selected = []
+        # Interactive init always collects a local snapshot, including when the
+        # installation has no global model preferences.
+        try:
+            selected = interaction.choose_agents(harness, configured)
+        except (EOFError, StopIteration) as exc:
+            raise InitializationError(
+                "Project-local model selection was cancelled."
+            ) from exc
+        except ValueError as exc:
+            raise InitializationError(
+                "Invalid project-local model; enter a non-empty identifier "
+                "without whitespace."
+            ) from exc
     if not 0 <= len(selected) <= 2:
         raise InitializationError(
             "Initialization allows zero, one, or two project agents."
         )
     for declaration in selected:
-        if declaration.agent != global_config.harness.name:
+        if declaration.agent != harness:
             raise InitializationError(
                 "Project agent names must exactly match the selected harness."
             )
@@ -289,9 +320,9 @@ def _write_new_project_files(
         onboarding_plan: PlannerMaterialization | ReviewerMaterialization = (
             plan_adopter_materialization(
                 root,
-            harness,
-            replace_targets=replacement_targets,
-            primary=True,
+                harness,
+                replace_targets=replacement_targets,
+                primary=True,
                 project_policy=config.policy,
             )
         )
@@ -438,6 +469,14 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         global_config = load_global_config(request.global_config_path)
     except GlobalConfigError as exc:
         raise InitializationError(str(exc)) from exc
+    try:
+        selection = select_registered_harness(global_config, interaction)
+        configure_undecided_system_one(
+            global_config, request.global_config_path, interaction
+        )
+    except HarnessSelectionError as exc:
+        raise InitializationError(str(exc)) from exc
+    harness = selection.harness
     preset = request.policy
     if preset is None:
         preset = _interaction_policy(interaction)
@@ -446,7 +485,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     if not interaction.confirm_policy(preset):
         raise InitializationError("Project policy was not explicitly confirmed.")
 
-    selected_agents = _agents(global_config, request, interaction)
+    selected_agents = _agents(harness, global_config, request, interaction)
     address = str(root)
     initial_agent_ids = [
         "adopter" if adoption_mode else "planner",
@@ -480,7 +519,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         identity=identity,
         project=ProjectInfo(name=name),
         stack=StackSelection(id=None, catalog_version=None),
-        harnesses=[global_config.harness.name],
+        harnesses=[harness],
         libraries=LibraryVersions(agents_version=None, skills_version=None),
         policy=preset,
         agents=selected_agents,
@@ -489,14 +528,12 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     try:
         if adoption_mode:
             onboarding_plan: PlannerMaterialization | ReviewerMaterialization = (
-                plan_adopter_materialization(
-                    root, global_config.harness.name, primary=True
-                )
+                plan_adopter_materialization(root, harness, primary=True)
             )
         else:
             onboarding_plan = plan_planner_materialization(
                 root,
-                global_config.harness.name,
+                harness,
                 preset,
                 primary=True,
                 include_discovery_skill=True,
@@ -520,14 +557,12 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         collisions_list.extend(
             plan_reviewer_materialization(
                 root,
-                global_config.harness.name,
+                harness,
                 tuple(declaration.model for declaration in selected_agents),
                 tuple(global_config.harness.model_preferences),
             ).preserved
         )
-        context_reviewer_plan = plan_context_reviewer_materialization(
-            root, global_config.harness.name
-        )
+        context_reviewer_plan = plan_context_reviewer_materialization(root, harness)
         agent_permission_degradations = tuple(
             dict.fromkeys(
                 (
@@ -558,7 +593,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
             root,
             config,
             _context_sources(),
-            global_config.harness.name,
+            harness,
             tuple(declaration.model for declaration in selected_agents),
             tuple(global_config.harness.model_preferences),
             adoption_mode,

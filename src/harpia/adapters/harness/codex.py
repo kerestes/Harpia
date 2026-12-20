@@ -20,6 +20,10 @@ from .registration import McpServerDefinition, RegistrationOwnership, Registrati
 _TABLE = re.compile(r"^\s*(\[\[.*\]\]|\[.*\])\s*(?:#.*)?\s*$")
 
 
+class CodexTableLocationError(ValueError):
+    """The reserved Codex table cannot be safely located for editing."""
+
+
 class CodexAdapter(FileHarnessAdapter):
     harness = "Codex"
     executable = "codex"
@@ -324,7 +328,9 @@ def _remove_table(text: str, table: str) -> str:
         if header is not None and not header[1] and header[0] == table:
             starts.append(index)
     if len(starts) != 1:
-        raise ValueError("Codex ownership table could not be located uniquely")
+        raise CodexTableLocationError(
+            "Codex ownership table could not be located uniquely"
+        )
     start = starts[0]
     end = len(lines)
     for index in range(start + 1, len(lines)):

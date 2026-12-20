@@ -219,7 +219,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip(),
         encoding="utf-8",
@@ -247,7 +249,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip(),
         encoding="utf-8",
@@ -259,6 +263,64 @@ harness:
     assert config.decider.provider == "none"
     assert config.decider.endpoint_url is None
     assert config.decider.model is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_url", "https://example.test"),
+        ("model", "model"),
+        ("auth_reference", "secret"),
+        ("compute_target", "cpu"),
+    ],
+)
+def test_undecided_rejects_configured_values(field: str, value: str) -> None:
+    settings = {
+        "provider": "undecided",
+        "endpoint_url": None,
+        "model": None,
+        "auth_reference": None,
+        "compute_target": "unknown",
+        "connect_timeout_seconds": 5,
+        "request_timeout_seconds": 30,
+    }
+    settings[field] = value
+    with pytest.raises(ValueError):
+        global_config.DeciderSettings.model_validate(settings)
+
+
+def test_undecided_factory_fails_before_client_or_secret_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import harpia.decider.factory as factory
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("provider or secret accessed")
+
+    monkeypatch.setattr(factory, "OllayaClient", forbidden)
+    monkeypatch.setattr(factory, "JevClient", forbidden)
+    monkeypatch.setattr(factory, "create_secret_store", forbidden)
+    config = global_config.GlobalConfig.model_validate(
+        {
+            "schema_version": 1,
+            "decider": {
+                "provider": "undecided",
+                "endpoint_url": None,
+                "model": None,
+                "compute_target": "unknown",
+                "connect_timeout_seconds": 5,
+                "request_timeout_seconds": 30,
+            },
+            "harness": {
+                "detected": ["OpenCode"],
+                "compatible": ["OpenCode"],
+                "registered": ["OpenCode"],
+                "model_preferences": [],
+            },
+        }
+    )
+    with pytest.raises(factory.DecisionUnavailableError, match="undecided"):
+        factory.create_decision_service(config)
 
 
 @pytest.mark.parametrize(
@@ -287,7 +349,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip(),
         encoding="utf-8",
@@ -323,7 +387,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip(),
         encoding="utf-8",
@@ -350,7 +416,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip(),
         encoding="utf-8",
@@ -380,7 +448,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip().replace(field_lines[missing_field], "")
     path.write_text(config, encoding="utf-8")
@@ -405,7 +475,9 @@ decider:
   keep_alive: null
   compute_target: gpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences:
     - primary:model
 """.strip(),
@@ -415,7 +487,8 @@ harness:
     config = load_global_config(path)
 
     assert config.decider.compute_target == "gpu"
-    assert config.harness.name == "OpenCode"
+    assert config.harness.detected == ["OpenCode"]
+    assert config.harness.registered == ["OpenCode"]
     assert config.harness.model_preferences == ["primary:model"]
 
 
@@ -433,7 +506,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
   unexpected: true
 """.strip(),
@@ -459,7 +534,9 @@ decider:
   compute_target: cpu
   unexpected: true
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 """.strip(),
         encoding="utf-8",
@@ -482,7 +559,9 @@ decider:
   request_timeout_seconds: 120
   keep_alive: null
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: ["model with spaces"]
 """.strip(),
         encoding="utf-8",
@@ -514,7 +593,9 @@ decider:
   keep_alive: null
   compute_target: unknown
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences: []
 jev_api: synthetic-secret-value
 """.strip(),

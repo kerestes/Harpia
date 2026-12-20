@@ -22,13 +22,17 @@ from pydantic import (
 
 from harpia.install.contracts import OllayaEndpoint, validate_model_identifier
 
+UNDECIDED_HINT = (
+    "System One selection is pending; run harpia systemone set to configure it."
+)
+
 
 class DeciderSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     endpoint_url: str | None
     model: str | None
-    provider: Literal["ollaya", "jev", "none"]
+    provider: Literal["ollaya", "jev", "none", "undecided"]
     auth_reference: str | None = None
     connect_timeout_seconds: float = Field(gt=0)
     request_timeout_seconds: float = Field(gt=0)
@@ -37,7 +41,7 @@ class DeciderSettings(BaseModel):
 
     @model_validator(mode="after")
     def validate_provider_settings(self) -> DeciderSettings:
-        if self.provider == "none":
+        if self.provider in {"none", "undecided"}:
             if (
                 self.endpoint_url is not None
                 or self.model is not None
@@ -47,6 +51,8 @@ class DeciderSettings(BaseModel):
                     "disabled decider requires null endpoint_url, model, "
                     "and auth_reference"
                 )
+            if self.provider == "undecided" and self.compute_target != "unknown":
+                raise ValueError("undecided decider requires unknown compute_target")
             return self
 
         if self.provider == "jev":
@@ -60,8 +66,7 @@ class DeciderSettings(BaseModel):
                 or not self.auth_reference
                 or self.auth_reference != self.auth_reference.strip()
                 or any(
-                    ord(char) < 32 or ord(char) == 127
-                    for char in self.auth_reference
+                    ord(char) < 32 or ord(char) == 127 for char in self.auth_reference
                 )
             ):
                 raise ValueError("Jev requires a non-empty auth_reference")
@@ -86,8 +91,23 @@ HarnessName = Literal["OpenCode", "Claude Code", "Codex"]
 class HarnessSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: HarnessName
+    detected: list[HarnessName]
+    compatible: list[HarnessName]
+    registered: list[HarnessName]
     model_preferences: list[str] = Field(max_length=3)
+
+    @model_validator(mode="after")
+    def validate_harness_outcomes(self) -> HarnessSettings:
+        if any(
+            len(set(items)) != len(items)
+            for items in (self.detected, self.compatible, self.registered)
+        ):
+            raise ValueError("duplicate harnesses")
+        if not set(self.compatible).issubset(self.detected):
+            raise ValueError("compatible harnesses must be detected")
+        if not set(self.registered).issubset(self.compatible):
+            raise ValueError("registered harnesses must be compatible")
+        return self
 
     @field_validator("model_preferences")
     @classmethod
@@ -159,8 +179,17 @@ def save_global_config(
     path: Path | None = None,
     *,
     expected_bytes: bytes | None = None,
+    restore_bytes: bytes | None = None,
 ) -> None:
     """Validate a temporary replacement before atomically replacing a regular file."""
+    if restore_bytes is not None:
+        try:
+            if yaml.safe_load(restore_bytes) != document:
+                raise GlobalConfigError(
+                    "Restored configuration does not match document"
+                )
+        except yaml.YAMLError:
+            raise GlobalConfigError("Invalid restored configuration") from None
     target = (path or global_config_path()).absolute()
     parent = target.parent
     for component in (parent, *parent.parents):
@@ -180,7 +209,11 @@ def save_global_config(
     temporary = Path(temporary_name)
     try:
         with os.fdopen(fd, "wb") as stream:
-            stream.write(yaml.safe_dump(document, sort_keys=False).encode("utf-8"))
+            stream.write(
+                restore_bytes
+                if restore_bytes is not None
+                else yaml.safe_dump(document, sort_keys=False).encode("utf-8")
+            )
         load_global_config(temporary)
         if mode is not None:
             os.chmod(temporary, stat.S_IMODE(mode))

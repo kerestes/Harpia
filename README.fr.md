@@ -92,6 +92,18 @@ Les instructions des agents et les contrats de gouvernance décrivent le cycle d
 
 ### Installer sous Linux
 
+Sans clone local, installez la dernière version stable avec le bootstrap fixé :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+Le bootstrap lie les métadonnées et les deux fichiers à une même release GitHub,
+vérifie `SHA256SUMS`, puis utilise l'installeur existant dans un répertoire
+temporaire. Cette méthode dépend du réseau et l'origine curl n'est pas
+authentifiée indépendamment ; le mode sans terminal reste limité et les étapes
+interactives échouent clairement.
+
 Depuis un clone du dépôt Harpia, commencez par visualiser ce qui serait fait :
 
 ```bash
@@ -104,7 +116,7 @@ Puis appliquez réellement l'installation :
 ./install.sh --apply
 ```
 
-L'installeur prend en charge Python 3.11–3.15 et lance l'onboarding du fournisseur que vous autorisez (Ollaya, Jev, ou aucun décodeur). Il ne touche pas à vos fichiers de démarrage du shell, n'installe pas de pilotes GPU et ne supprime ni Ollaya, ni ses modèles, ni vos fichiers de projet. Le cycle complet est décrit dans [Installation, mise à jour et suppression](docs/installation.fr.md).
+L'installeur prend en charge Python 3.11–3.15. Une installation neuve laisse System One indécis (« undecided ») ; configurez-le plus tard avec `harpia systemone set`. Les réglages System One et les préférences de modèles valides existants sont préservés lors d'une réinstallation. Il ne touche pas à vos fichiers de démarrage du shell, n'installe pas de pilotes GPU et ne supprime ni Ollaya, ni ses modèles, ni vos fichiers de projet. Le cycle complet est décrit dans [Installation, mise à jour et suppression](docs/installation.fr.md).
 
 ### Mettre à jour depuis un clone Harpia
 
@@ -128,7 +140,12 @@ cd /path/to/your/project
 harpia init
 ```
 
-L'initialisation recueille les informations du projet, les déclarations de modèles et vos préférences de politique du dépôt. Les données de projet et de coordination ne sont pas écrites sans confirmation de la politique ; le démarrage de la CLI peut écrire un journal géré. Voir [Configuration de projet](docs/project-setup.fr.md).
+L'initialisation sélectionne un harness enregistré et recueille les informations
+du projet, les modèles locaux et vos préférences de politique du dépôt. Si
+System One est `undecided`, elle propose de le configurer ou de choisir
+explicitement `none`, avec l'indication `harpia systemone set` pour plus tard.
+Rien n'est écrit sans votre confirmation de la politique. Voir
+[Configuration de projet](docs/project-setup.fr.md).
 
 ### Préparer votre copie pour contribuer à Harpia
 
@@ -148,6 +165,9 @@ l'installation et du projet avec `harpia status`, et leur santé avec
 distinct.
 
 Ne confondez pas avec `harpia init` : cette commande prépare le clone Harpia comme projet de contributeur et y installe le profil d'agents curaté pour le harness que vous avez configuré. Détails dans [Configuration de projet](docs/project-setup.fr.md) et dans le [guide de contribution](CONTRIBUTING.fr.md).
+Ne confondez pas avec `harpia init` : cette commande prépare le clone Harpia
+comme projet de contributeur et y installe le profil d'agents curaté pour un
+harness enregistré et sélectionné. Détails dans [Configuration de projet](docs/project-setup.fr.md) et dans le [guide de contribution](CONTRIBUTING.fr.md).
 
 ## Structure du dépôt
 

@@ -19,6 +19,12 @@ from harpia.config.project_config import (
     Permission,
     load_project_config,
 )
+from harpia.engine.use_cases.harness_selection import (
+    HarnessSelectionError,
+    configure_undecided_system_one,
+    select_registered_harness,
+    selected_project_harness,
+)
 from harpia.engine.use_cases.initialize_project import (
     InitializationConflict,
     InitializationError,
@@ -38,7 +44,9 @@ decider:
   keep_alive: null
   compute_target: cpu
 harness:
-  name: OpenCode
+  detected: [OpenCode]
+  compatible: [OpenCode]
+  registered: [OpenCode]
   model_preferences:
     - agent:model
 """
@@ -119,6 +127,8 @@ class Interaction(InitInteraction):
         self, harness: str, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
         self.events.append("agents")
+        if not configured_models:
+            return []
         return [AgentModelDeclaration(agent=harness, model=configured_models[0])]
 
 
@@ -366,7 +376,7 @@ def test_adoption_init_respects_planner_degradation_confirmation(
     (target / "main.py").write_text("print('existing')\n", encoding="utf-8")
     global_path = tmp_path / "global.yml"
     global_path.write_text(
-        GLOBAL.replace("name: OpenCode", "name: Claude Code"),
+        GLOBAL.replace("[OpenCode]", "[Claude Code]"),
         encoding="utf-8",
     )
     interaction = Interaction(confirm_degradations=confirm_degradations)
@@ -400,7 +410,7 @@ def test_init_reports_best_effort_agent_path_scopes(
     (target / "main.py").write_text("print('existing')\n", encoding="utf-8")
     global_path = tmp_path / "global.yml"
     global_path.write_text(
-        GLOBAL.replace("name: OpenCode", f"name: {harness}"),
+        GLOBAL.replace("[OpenCode]", f"[{harness}]"),
         encoding="utf-8",
     )
     interaction = Interaction()
@@ -558,7 +568,7 @@ def test_init_accepts_claude_code_declaration(
     (target / ".gitignore").write_text("", encoding="utf-8")
     global_path = tmp_path / "global.yml"
     global_path.write_text(
-        GLOBAL.replace("name: OpenCode", "name: Claude Code"), encoding="utf-8"
+        GLOBAL.replace("[OpenCode]", "[Claude Code]"), encoding="utf-8"
     )
     agents = (
         [AgentModelDeclaration(agent="Claude Code", model="sonnet")]
@@ -983,7 +993,12 @@ def test_init_inventory_survives_later_stack_implementation(
         module,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=[],
+            )
         ),
     )
     monkeypatch.setattr(
@@ -1339,3 +1354,167 @@ def test_init_leaves_pre_seeded_legacy_registry_byte_untouched(
 
     assert result.coordination == "registered"
     assert legacy.read_bytes() == seeded
+
+
+class _SystemOneBoundaryInteraction:
+    def __init__(self, configure: bool) -> None:
+        self.configure = configure
+        self.informed: list[str] = []
+
+    def confirm_system_one(self, message: str) -> bool:
+        del message
+        return self.configure
+
+    def choose(self, message: str, options: tuple[str, ...]) -> str:
+        del message
+        return options[0]
+
+    def confirm(self, message: str) -> bool:
+        del message
+        return False
+
+    def text(self, message: str, default: str | None = None) -> str:
+        del message, default
+        return "model"
+
+    def inform(self, message: str) -> None:
+        self.informed.append(message)
+
+    def read_secret(self, prompt: str) -> str:
+        del prompt
+        return "credential"
+
+
+def _selection_config(registered: list[str], provider: str = "ollaya") -> object:
+    return type(
+        "Config",
+        (),
+        {
+            "harness": type(
+                "Harness",
+                (),
+                {
+                    "detected": ["OpenCode", "Codex"],
+                    "compatible": ["OpenCode", "Codex"],
+                    "registered": registered,
+                    "model_preferences": [],
+                },
+            )(),
+            "decider": type("Decider", (), {"provider": provider})(),
+        },
+    )()
+
+
+def test_registered_harness_selection_reports_non_operational_state() -> None:
+    class SelectionInteraction:
+        def __init__(self) -> None:
+            self.messages: list[str] = []
+
+        def inform(self, message: str) -> None:
+            self.messages.append(message)
+
+        def choose_harness(self, harnesses: tuple[str, ...]) -> str:
+            assert harnesses == ("OpenCode", "Codex")
+            return "Codex"
+
+    interaction = SelectionInteraction()
+    selected = select_registered_harness(
+        _selection_config(["OpenCode", "Codex"]), interaction
+    )
+    assert selected.harness == "Codex"
+    assert selected.registered == ("OpenCode", "Codex")
+
+    informational = SelectionInteraction()
+    select_registered_harness(_selection_config(["Codex"]), informational)
+    assert "informational only" in informational.messages[0]
+    assert selected_project_harness(["OpenCode"]) == "OpenCode"
+
+    with pytest.raises(HarnessSelectionError, match="Detected: OpenCode, Codex"):
+        select_registered_harness(_selection_config([]), interaction)
+
+
+def test_system_one_factoryless_interaction_and_no_branch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import harpia.engine.use_cases.harness_selection as module
+
+    calls = []
+    monkeypatch.setattr(module, "set_system_one", lambda request: calls.append(request))
+
+    yes = _SystemOneBoundaryInteraction(True)
+    config = _selection_config(["OpenCode"], provider="undecided")
+    configure_undecided_system_one(config, None, yes)
+    assert calls[-1].provider is None
+    assert calls[-1].interaction is yes
+
+    no = _SystemOneBoundaryInteraction(False)
+    configure_undecided_system_one(config, None, no)
+    assert calls[-1].provider == "none"
+    assert any("systemone set" in message for message in no.informed)
+
+    decided = _selection_config(["OpenCode"], provider="none")
+    before = len(calls)
+    configure_undecided_system_one(decided, None, no)
+    assert len(calls) == before
+
+
+def test_system_one_unexpected_failure_is_sanitized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import harpia.engine.use_cases.harness_selection as module
+
+    monkeypatch.setattr(
+        module,
+        "set_system_one",
+        lambda request: (_ for _ in ()).throw(OSError("/secret/path")),
+    )
+    with pytest.raises(
+        HarnessSelectionError, match="System One setup failed"
+    ) as exc_info:
+        configure_undecided_system_one(
+            _selection_config(["OpenCode"], provider="undecided"),
+            None,
+            _SystemOneBoundaryInteraction(True),
+        )
+    assert "/secret/path" not in str(exc_info.value)
+
+
+def test_terminal_interactions_retry_invalid_harness_and_model(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from harpia.adapters.cli.commands.project_lifecycle.interactions import (
+        TerminalInitInteraction,
+    )
+
+    answers = iter(["bad", "9", "2", "bad model", "valid-model"])
+    monkeypatch.setattr(
+        "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
+        lambda *args, **kwargs: next(answers),
+    )
+    interaction = TerminalInitInteraction()
+    assert interaction.choose_harness(("OpenCode", "Codex")) == "Codex"
+    selected = interaction.choose_agents("Codex", [])
+    assert [item.model for item in selected] == ["valid-model"]
+    output = capsys.readouterr().out
+    assert "Invalid harness selection" in output
+    assert "Invalid project-local model" in output
+
+
+def test_init_with_no_registered_harness_fails_before_project_writes(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    global_path = tmp_path / "global.yml"
+    global_path.write_text(
+        GLOBAL.replace("registered: [OpenCode]", "registered: []"),
+        encoding="utf-8",
+    )
+    interaction = Interaction()
+    with pytest.raises(InitializationError, match="No registered harness"):
+        initialize_project(
+            InitializeProjectRequest(
+                target, global_config_path=global_path, interaction=interaction
+            )
+        )
+    assert not (target / ".harpia").exists()

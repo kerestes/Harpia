@@ -13,7 +13,7 @@ from harpia.config.project_config import (
     Permission,
     ProjectPolicy,
 )
-from harpia.engine.requests import InitInteraction
+from harpia.engine.requests import InitInteraction, SystemOneInteraction
 
 
 def _confirm_replacement(kind: str, paths: tuple[Path, ...]) -> bool:
@@ -23,8 +23,70 @@ def _confirm_replacement(kind: str, paths: tuple[Path, ...]) -> bool:
     return typer.confirm(f"Replace these exact {kind} targets?", default=False)
 
 
+def _choose_harness(harnesses: tuple[HarnessName, ...]) -> HarnessName:
+    typer.echo("Select the registered project harness:")
+    for index, harness in enumerate(harnesses, start=1):
+        typer.echo(f"  {index}. {harness}")
+    while True:
+        answer = str(typer.prompt("Harness", default="1")).strip()
+        try:
+            index = int(answer)
+        except ValueError:
+            typer.echo(
+                f"Invalid harness selection. Enter a number from 1 to {len(harnesses)}."
+            )
+            continue
+        if not 1 <= index <= len(harnesses):
+            typer.echo(
+                f"Invalid harness selection. Enter a number from 1 to {len(harnesses)}."
+            )
+            continue
+        return harnesses[index - 1]
+
+
+def _choose_project_model(prompt: str, harness: HarnessName) -> AgentModelDeclaration:
+    while True:
+        value = str(typer.prompt(prompt)).strip()
+        try:
+            return AgentModelDeclaration(agent=harness, model=value)
+        except ValueError:
+            typer.echo(
+                "Invalid project-local model. Enter a non-empty identifier "
+                "without whitespace."
+            )
+
+
 class TerminalDevSetupInteraction:
     """Typer presenter and input boundary for developer setup."""
+
+    def choose_harness(self, harnesses: tuple[HarnessName, ...]) -> HarnessName:
+        return _choose_harness(harnesses)
+
+    def confirm_system_one(self, message: str) -> bool:
+        return typer.confirm(message, default=False)
+
+    def system_one_interaction(self) -> SystemOneInteraction:
+        from harpia.adapters.cli.commands.system_one import TerminalSystemOneInteraction
+
+        return TerminalSystemOneInteraction()
+
+    def choose_agents(
+        self, harness: HarnessName, configured_models: list[str]
+    ) -> list[AgentModelDeclaration]:
+        if len(configured_models) == 1:
+            selected = [
+                AgentModelDeclaration(agent=harness, model=configured_models[0])
+            ]
+            if typer.confirm("Use a second project-local model?", default=False):
+                selected.append(_choose_project_model("Second project model", harness))
+            return selected
+        if len(configured_models) >= 2:
+            if typer.confirm("Use the suggested project-local models?", default=True):
+                return [
+                    AgentModelDeclaration(agent=harness, model=model)
+                    for model in configured_models[:2]
+                ]
+        return [_choose_project_model("Project-local model", harness)]
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
         return _confirm_replacement(kind, paths)
@@ -149,9 +211,7 @@ class TerminalInitInteraction(InitInteraction):
                 f"({known_instances} known instance(s); newest instance "
                 "location is not known)."
             )
-        typer.echo(
-            "Yes creates this folder as a derived instance of that family."
-        )
+        typer.echo("Yes creates this folder as a derived instance of that family.")
         typer.echo("No cancels initialization and writes nothing.")
         return typer.confirm(
             "Is this folder a derived instance of that family?",
@@ -244,6 +304,17 @@ class TerminalInitInteraction(InitInteraction):
             "Continue with these explicit degradations?", default=False
         )
 
+    def choose_harness(self, harnesses: tuple[HarnessName, ...]) -> HarnessName:
+        return _choose_harness(harnesses)
+
+    def confirm_system_one(self, message: str) -> bool:
+        return typer.confirm(message, default=False)
+
+    def system_one_interaction(self) -> SystemOneInteraction:
+        from harpia.adapters.cli.commands.system_one import TerminalSystemOneInteraction
+
+        return TerminalSystemOneInteraction()
+
     def choose_agents(
         self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
@@ -252,8 +323,7 @@ class TerminalInitInteraction(InitInteraction):
                 AgentModelDeclaration(agent=harness, model=configured_models[0])
             ]
             if typer.confirm("Add a second project agent/model?", default=False):
-                model = typer.prompt("Second agent model")
-                selected.append(AgentModelDeclaration(agent=harness, model=model))
+                selected.append(_choose_project_model("Second agent model", harness))
             return selected
         if len(configured_models) == 2:
             if typer.confirm("Keep the two configured project agents?", default=True):
@@ -262,12 +332,7 @@ class TerminalInitInteraction(InitInteraction):
                     for model in configured_models
                 ]
             return [
-                AgentModelDeclaration(
-                    agent=harness, model=typer.prompt("First agent model")
-                ),
-                AgentModelDeclaration(
-                    agent=harness, model=typer.prompt("Second agent model")
-                ),
+                _choose_project_model("First agent model", harness),
+                _choose_project_model("Second agent model", harness),
             ]
-        model = typer.prompt("Project agent model")
-        return [AgentModelDeclaration(agent=harness, model=model)]
+        return [_choose_project_model("Project agent model", harness)]

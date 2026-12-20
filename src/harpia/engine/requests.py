@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -58,6 +59,12 @@ class InitInteraction(Protocol):
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool: ...
 
+    def choose_harness(self, harnesses: tuple[HarnessName, ...]) -> HarnessName: ...
+
+    def confirm_system_one(self, message: str) -> bool: ...
+
+    def system_one_interaction(self) -> SystemOneInteraction: ...
+
     def choose_agents(
         self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]: ...
@@ -78,7 +85,17 @@ InitRequest = InitializeProjectRequest
 
 
 class DevSetupInteraction(Protocol):
-    """Interaction boundary for explicit replacement confirmation."""
+    """Interaction boundary for developer setup prompts and replacement confirmation."""
+
+    def choose_harness(self, harnesses: tuple[HarnessName, ...]) -> HarnessName: ...
+
+    def confirm_system_one(self, message: str) -> bool: ...
+
+    def system_one_interaction(self) -> SystemOneInteraction: ...
+
+    def choose_agents(
+        self, harness: HarnessName, configured_models: list[str]
+    ) -> list[AgentModelDeclaration]: ...
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool: ...
 
@@ -350,6 +367,50 @@ class CreateWorktreeRequest:
     target_path: Path | None = None
     interaction: WorktreeInteraction | None = None
     preparation: Literal["none", "recreate", "copy"] = "none"
+
+
+class SystemOneInteraction(Protocol):
+    """Interaction boundary for System One onboarding.
+
+    ``read_secret`` must use protected, non-echoing input; secrets never
+    travel through argv, configuration, output, or logs.
+    """
+
+    def choose(self, message: str, options: Sequence[str]) -> str: ...
+
+    def confirm(self, message: str) -> bool: ...
+
+    def text(self, message: str, default: str | None = None) -> str: ...
+
+    def inform(self, message: str) -> None: ...
+
+    def read_secret(self, prompt: str) -> str: ...
+
+
+@dataclass(frozen=True)
+class SetSystemOneRequest:
+    """Change the single global System One provider/model/credential.
+
+    Exactly one global System One exists: ``provider`` selects it,
+    ``model`` updates only the model for the current provider when given
+    alone, and ``credential`` (a boolean flag, never a secret value)
+    requests protected Jev credential entry. ``interaction=None`` is
+    valid only when the requested mode needs no prompts.
+    """
+
+    provider: Literal["ollaya", "jev", "none"] | None = None
+    model: str | None = None
+    credential: bool = False
+    interaction: SystemOneInteraction | None = None
+    global_config_path: Path | None = None
+    # Injectable provider/storage boundaries (production defaults are built
+    # lazily by the use case); adapters normally leave these unset.
+    ollaya_gateway: object | None = None
+    ollaya_detector: object | None = None
+    runner: object | None = None
+    gpu_detector: object | None = None
+    secret_store: object | None = None
+    jev_client_factory: object | None = None
 
 
 @dataclass(frozen=True)

@@ -17,7 +17,7 @@ from harpia.agents.reviewer_models import (
     resolve_reviewer_model_assignment,
 )
 from harpia.config.coordination_index import load_coordination_index
-from harpia.config.global_config import GlobalConfig, global_config_path
+from harpia.config.global_config import UNDECIDED_HINT, GlobalConfig, global_config_path
 from harpia.config.paths import (
     coordination_index_path,
     managed_installation_path,
@@ -178,7 +178,9 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
             {
                 "state": "valid",
                 "harness": {
-                    "name": config.harness.name,
+                    "detected": list(config.harness.detected),
+                    "compatible": list(config.harness.compatible),
+                    "registered": list(config.harness.registered),
                     "model_preferences": [
                         _identifier(v) for v in config.harness.model_preferences
                     ],
@@ -191,6 +193,9 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
                 },
             }
         )
+        if config.decider.provider == "undecided":
+            result["global_config"]["decider"]["hint"] = UNDECIDED_HINT
+            _finding(result, "decider_undecided", "info", UNDECIDED_HINT)
 
     try:
         local = resolve_local_instance(directory)
@@ -219,6 +224,7 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
             "family_id": local.family_id,
             "instance_id": local.instance_id,
             "derived_from_instance_id": local.derived_from_instance_id,
+            "harnesses": list(local.metadata.harnesses),
         }
 
     index = load_coordination_index(index_path)

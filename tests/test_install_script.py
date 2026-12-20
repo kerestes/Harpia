@@ -38,9 +38,8 @@ def test_dry_run_is_explicit_and_non_destructive(tmp_path: Path) -> None:
     after = sorted(path.relative_to(tmp_path) for path in tmp_path.rglob("*"))
     assert result.returncode == 0
     assert "Linux" in result.stdout
-    assert "Ollaya" in result.stdout
-    assert "/api/tags" in result.stdout
-    assert "/api/decide" in result.stdout
+    assert "undecided" in result.stdout
+    assert "registers compatible" in result.stdout
     assert "No files" in result.stdout
     assert before == after
 

@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import stat
 import tempfile
 import uuid
 from collections.abc import Callable
@@ -42,7 +43,7 @@ def _read_continuation(
     root: Path,
     *,
     staging: bool,
-    selected_harness: str | None = None,
+    compatible_harnesses: tuple[str, ...] | None = None,
 ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
@@ -125,7 +126,6 @@ def _read_continuation(
             or item["scope"] != "user"
             or item["name"] != "harpia"
             or harness in seen_harnesses
-            or item["status"] == "failed"
             or (item["status"] == "completed" and not item["owned"])
             or not isinstance(target_text, str)
             or not Path(target_text).is_absolute()
@@ -147,7 +147,10 @@ def _read_continuation(
                 and definition.get("type") == "local"
                 and definition.get("command") == [expected_command]
                 and set(definition).issubset({"type", "command", "protocol"})
-                and definition.get("protocol") == "2026-07-28"
+                and (
+                    item["status"] != "completed"
+                    or definition.get("protocol") == "2026-07-28"
+                )
             )
             if not valid_opencode:
                 raise RealInstallError(
@@ -171,21 +174,13 @@ def _read_continuation(
                 owned=item["owned"],
             )
         )
-    if not staging and selected_harness is not None:
-        selected = [
-            item
-            for item in registrations
-            if item.harness == selected_harness and item.name == "harpia"
-        ]
-        if (
-            len(selected) != 1
-            or selected[0].status != "completed"
-            or not selected[0].owned
-        ):
+    if not staging:
+        if compatible_harnesses is None or seen_harnesses != set(compatible_harnesses):
             raise RealInstallError(
-                "Managed installation continuation did not provide a completed, "
-                "owned registration for the selected harness"
+                "Managed continuation returned incomplete harness outcomes"
             )
+        if not any(item.status == "completed" and item.owned for item in registrations):
+            raise RealInstallError("Managed continuation did not register any harness")
     missing = tuple(
         str(path)
         for path in _continuation_artifacts(root, staging=staging)
@@ -311,9 +306,8 @@ def _check_managed_package_origin(
         raw_origin = payload["origin"]
         raw_purelib = payload["purelib"]
         if (
-            (raw_origin is not None and not isinstance(raw_origin, str))
-            or not isinstance(raw_purelib, str)
-        ):
+            raw_origin is not None and not isinstance(raw_origin, str)
+        ) or not isinstance(raw_purelib, str):
             return PackageOriginCheck(None, None)
         origin = Path(raw_origin).resolve() if raw_origin else None
         purelib = Path(raw_purelib).resolve()
@@ -335,9 +329,7 @@ def _require_managed_package_origin(
 ) -> None:
     check = _check_managed_package_origin(runner, interpreter, cwd=cwd)
     if not check.verified:
-        raise RealInstallError(
-            "Managed Harpia package origin could not be verified"
-        )
+        raise RealInstallError("Managed Harpia package origin could not be verified")
     print(f"Harpia: package check {checkpoint}: installed package origin verified")
 
 
@@ -349,7 +341,6 @@ def _managed_environment() -> dict[str, str]:
     environment.pop("PYTHONHOME", None)
     environment["PYTHONNOUSERSITE"] = "1"
     return environment
-
 
 
 def _verify_selected_harness(harness: str) -> None:
@@ -530,12 +521,44 @@ class StagingLifecycle:
                 result,
                 continuation_root,
                 staging=staging,
-                selected_harness=None if staging else continuation.harness,
+                compatible_harnesses=None
+                if staging
+                else continuation.compatible_harnesses,
             )
             warnings.extend(continuation_warnings)
             registrations.extend(continuation_registrations)
 
         try:
+            previous_config = root / CONFIG_FILENAME
+            try:
+                descriptor = os.open(
+                    previous_config, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                )
+            except FileNotFoundError:
+                descriptor = None
+            except OSError as exc:
+                raise RealInstallError("Unsafe existing global configuration") from exc
+            if descriptor is not None:
+                with os.fdopen(descriptor, "rb") as source:
+                    source_stat = os.fstat(source.fileno())
+                    if not stat.S_ISREG(source_stat.st_mode):
+                        raise RealInstallError("Unsafe existing global configuration")
+                    source_mode = stat.S_IMODE(source_stat.st_mode)
+                    data = source.read()
+                staged_path = stage / CONFIG_FILENAME
+                staged_fd = os.open(
+                    staged_path,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    source_mode,
+                )
+                try:
+                    os.fchmod(staged_fd, source_mode)
+                    with os.fdopen(staged_fd, "wb") as staged:
+                        staged_fd = -1
+                        staged.write(data)
+                finally:
+                    if staged_fd != -1:
+                        os.close(staged_fd)
             self._progress("Preparing under the managed interpreter")
             run_continuation(stage, staging=True)
             _require_managed_package_origin(

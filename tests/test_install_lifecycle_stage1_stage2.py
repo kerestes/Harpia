@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import harpia
 from harpia.adapters.harness import ClaudeCodeAdapter
 from harpia.install.continuation import finalize_installation
 from harpia.install.continuation_state import ContinuationState
@@ -71,65 +72,65 @@ class Runner:
             (root / "config.yml").write_text("managed: true\n", encoding="utf-8")
             registrations = []
             if "--staging" not in args:
-                harness = state["harness"]
-                target_name = {
-                    "OpenCode": "opencode.json",
-                    "Codex": "config.toml",
-                    "Claude Code": ".claude.json",
-                }[harness]
-                definition = (
-                    {
-                        "type": "local",
-                        "command": [str(root / "bin/harpia-mcp")],
-                        "protocol": "2026-07-28",
-                    }
-                    if harness == "OpenCode"
-                    else {
-                        "type": "stdio",
-                        "command": str(root / "bin/harpia-mcp"),
-                        "args": [],
-                    }
-                    if harness == "Claude Code"
-                    else {"command": str(root / "bin/harpia-mcp"), "args": []}
-                )
-                config_home = Path.home()
-                if harness == "OpenCode":
-                    target = config_home / ".config" / "opencode" / "opencode.json"
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(
-                        json.dumps({"mcp": {"servers": {"harpia": definition}}}),
-                        encoding="utf-8",
+                for harness in state["compatible_harnesses"]:
+                    target_name = {
+                        "OpenCode": "opencode.json",
+                        "Codex": "config.toml",
+                        "Claude Code": ".claude.json",
+                    }[harness]
+                    definition = (
+                        {
+                            "type": "local",
+                            "command": [str(root / "bin/harpia-mcp")],
+                            "protocol": "2026-07-28",
+                        }
+                        if harness == "OpenCode"
+                        else {
+                            "type": "stdio",
+                            "command": str(root / "bin/harpia-mcp"),
+                            "args": [],
+                        }
+                        if harness == "Claude Code"
+                        else {"command": str(root / "bin/harpia-mcp"), "args": []}
                     )
-                elif harness == "Codex":
-                    target = config_home / ".codex" / "config.toml"
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(
-                        (
-                            "[mcp_servers.harpia]\n"
-                            f"command = {json.dumps(definition['command'])}\n"
-                            "args = []\n"
-                        ),
-                        encoding="utf-8",
+                    config_home = Path.home()
+                    if harness == "OpenCode":
+                        target = config_home / ".config" / "opencode" / "opencode.json"
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(
+                            json.dumps({"mcp": {"servers": {"harpia": definition}}}),
+                            encoding="utf-8",
+                        )
+                    elif harness == "Codex":
+                        target = config_home / ".codex" / "config.toml"
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(
+                            (
+                                "[mcp_servers.harpia]\n"
+                                f"command = {json.dumps(definition['command'])}\n"
+                                "args = []\n"
+                            ),
+                            encoding="utf-8",
+                        )
+                    else:
+                        target = config_home / ".claude.json"
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(
+                            json.dumps({"mcpServers": {"harpia": definition}}),
+                            encoding="utf-8",
+                        )
+                    registrations.append(
+                        {
+                            "harness": harness,
+                            "scope": "user",
+                            "name": "harpia",
+                            "status": "completed",
+                            "definition": definition,
+                            "target": str(root / target_name),
+                            "message": "",
+                            "owned": True,
+                        }
                     )
-                else:
-                    target = config_home / ".claude.json"
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(
-                        json.dumps({"mcpServers": {"harpia": definition}}),
-                        encoding="utf-8",
-                    )
-                registrations.append(
-                    {
-                        "harness": harness,
-                        "scope": "user",
-                        "name": "harpia",
-                        "status": "completed",
-                        "definition": definition,
-                        "target": str(root / target_name),
-                        "message": "",
-                        "owned": True,
-                    }
-                )
             return SimpleNamespace(
                 returncode=0,
                 stdout=(
@@ -228,7 +229,7 @@ def test_continuation_state_is_typed_and_contains_no_secret_fields() -> None:
         Path("/tmp/harpia"),
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("OpenCode",), ("OpenCode",),
         (),
         "cpu",
         True,
@@ -238,7 +239,8 @@ def test_continuation_state_is_typed_and_contains_no_secret_fields() -> None:
         "managed_root",
         "endpoint_url",
         "model",
-        "harness",
+        "detected_harnesses",
+        "compatible_harnesses",
         "model_preferences",
         "compute_target",
         "authorize_config",
@@ -253,7 +255,7 @@ def test_none_provider_continuation_is_closed_and_requires_unknown_compute(
         managed_root=Path("/tmp/harpia-none"),
         endpoint_url=None,
         model=None,
-        harness="Codex",
+        detected_harnesses=("Codex",), compatible_harnesses=("Codex",),
         model_preferences=(),
         compute_target="unknown",
         authorize_config=True,
@@ -269,7 +271,7 @@ def test_none_provider_continuation_is_closed_and_requires_unknown_compute(
             managed_root=Path("/tmp/harpia-none"),
             endpoint_url=None,
             model=None,
-            harness="Codex",
+            detected_harnesses=("Codex",), compatible_harnesses=("Codex",),
             model_preferences=(),
             compute_target="cpu",
             authorize_config=True,
@@ -305,8 +307,6 @@ def test_install_invokes_real_managed_interpreter_continuation(
             managed_root=managed,
             endpoint_url="http://127.0.0.1:11435",
             decider_model="model:one",
-            harness="OpenCode",
-            model_preferences=(),
             compute_target="cpu",
             authorize_config=True,
             provider="ollaya",
@@ -353,7 +353,7 @@ def test_production_continuation_finalizes_launchers_at_canonical_root(
         staging,
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("OpenCode",), ("OpenCode",),
         (),
         "cpu",
         True,
@@ -370,7 +370,7 @@ def test_production_continuation_finalizes_launchers_at_canonical_root(
         canonical,
         state.endpoint_url,
         state.model,
-        state.harness,
+        state.detected_harnesses, state.compatible_harnesses,
         state.model_preferences,
         state.compute_target,
         state.authorize_config,
@@ -404,7 +404,7 @@ def test_installed_launcher_is_found_through_path_and_forwards_arguments(
         root,
         "http://127.0.0.1:11435",
         "model:one",
-        "OpenCode",
+        ("OpenCode",), ("OpenCode",),
         (),
         "cpu",
         True,
@@ -433,7 +433,7 @@ def test_installed_launcher_is_found_through_path_and_forwards_arguments(
         text=True,
     )
     assert completed.returncode == 0, completed.stderr
-    assert completed.stdout.strip() == "0.1.1"
+    assert completed.stdout.strip() == harpia.__version__
 
 
 def test_disposable_uninstall_removes_root_and_reserved_entry_only(
@@ -468,7 +468,7 @@ def test_disposable_uninstall_removes_root_and_reserved_entry_only(
     assert remaining["mcpServers"] == {"other": {"command": "other"}}
 
 
-def test_optional_preference_prompt_wording_and_blank_termination(
+def test_install_does_not_prompt_for_preferences(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = tmp_path / "home"
@@ -505,17 +505,13 @@ def test_optional_preference_prompt_wording_and_blank_termination(
             managed_root=tmp_path / "managed",
             endpoint_url="http://127.0.0.1:11435",
             decider_model="model:one",
-            harness="OpenCode",
-            model_preferences=None,
             compute_target="cpu",
             authorize_config=True,
             provider="ollaya",
         )
     )
 
-    assert prompt.text_messages == [
-        "Preferred harness model 1 (optional; press Enter to continue):"
-    ]
+    assert prompt.text_messages == []
 
 
 def test_installer_and_staging_share_contract_definitions() -> None:
@@ -546,7 +542,7 @@ def test_staging_continuation_preserves_all_state_fields(tmp_path: Path) -> None
         root,
         "https://example.test/ollaya",
         "model:custom",
-        "Codex",
+        ("Codex",), ("Codex",),
         ("model:one", "model:two"),
         "gpu",
         False,
@@ -662,7 +658,8 @@ def test_staging_commits_deferred_secret_after_final_continuation(
         runner=Runner(), venv_builder=Venv(), progress=lambda _: None
     )
     state = ContinuationState(
-        root, "https://example.test", "model:one", "Codex", (), "remote", True
+        root, "https://example.test", "model:one",
+        ("Codex",), ("Codex",), (), "remote", True,
     )
 
     lifecycle.install(
@@ -691,7 +688,8 @@ def test_secret_commit_failure_restores_references_and_previous_root(
         runner=Runner(), venv_builder=Venv(), progress=lambda _: None
     )
     state = ContinuationState(
-        root, "https://example.test", "model:one", "Codex", (), "remote", True
+        root, "https://example.test", "model:one",
+        ("Codex",), ("Codex",), (), "remote", True,
     )
 
     def fail_commit() -> None:
@@ -738,7 +736,8 @@ def test_secret_commit_compensation_removes_new_secret_after_partial_failure(
         runner=Runner(), venv_builder=Venv(), progress=lambda _: None
     )
     state = ContinuationState(
-        root, "https://example.test", "model:one", "Codex", (), "remote", True
+        root, "https://example.test", "model:one",
+        ("Codex",), ("Codex",), (), "remote", True,
     )
 
     def publish_then_fail() -> None:
@@ -771,7 +770,8 @@ def test_promoted_install_logging_uses_canonical_root(tmp_path: Path) -> None:
         runner=Runner(), venv_builder=Venv(), progress=lambda _: None
     )
     state = ContinuationState(
-        root, "http://127.0.0.1:11435", "model:one", "OpenCode", (), "cpu", True
+        root, "http://127.0.0.1:11435", "model:one",
+        ("OpenCode",), ("OpenCode",), (), "cpu", True,
     )
     lifecycle.install(
         root=root,
@@ -797,7 +797,8 @@ def test_continuation_failure_logs_sanitized_exception_category(
     marker = "PRIVATE_CONTINUATION_DETAIL"
     root = tmp_path / "managed"
     state = ContinuationState(
-        root, "http://127.0.0.1:11435", "model:one", "OpenCode", (), "cpu", True
+        root, "http://127.0.0.1:11435", "model:one",
+        ("OpenCode",), ("OpenCode",), (), "cpu", True,
     )
     configure_logging(managed_root=root)
     monkeypatch.setattr(
@@ -853,6 +854,7 @@ def test_continuation_protocol_validates_and_propagates_registration_outcomes(
         ),
         root,
         staging=False,
+        compatible_harnesses=("OpenCode",),
     )
     assert parsed[0] == ()
     assert parsed[1] == (
@@ -883,6 +885,7 @@ def test_continuation_protocol_validates_and_propagates_registration_outcomes(
             ),
             root,
             staging=False,
+        compatible_harnesses=("OpenCode",),
         )
 
 
@@ -930,7 +933,10 @@ def test_continuation_protocol_rejects_incoherent_registration_records(
     payload = {"status": "completed", "warnings": [], "registrations": [registration]}
 
     with pytest.raises(ValueError):
-        _read_continuation(CommandResult(0, json.dumps(payload)), root, staging=False)
+        _read_continuation(
+            CommandResult(0, json.dumps(payload)), root,
+            staging=False, compatible_harnesses=("OpenCode",),
+        )
 
 
 def test_continuation_protocol_rejects_duplicate_registration_records(
@@ -968,7 +974,10 @@ def test_continuation_protocol_rejects_duplicate_registration_records(
         "registrations": [registration, registration],
     }
     with pytest.raises(ValueError):
-        _read_continuation(CommandResult(0, json.dumps(payload)), root, staging=False)
+        _read_continuation(
+            CommandResult(0, json.dumps(payload)), root,
+            staging=False, compatible_harnesses=("OpenCode",),
+        )
 
 
 def test_continuation_protocol_sanitizes_terminal_control_characters(
@@ -1006,7 +1015,8 @@ def test_continuation_protocol_sanitizes_terminal_control_characters(
         "registrations": [registration],
     }
     warnings, results = _read_continuation(
-        CommandResult(0, json.dumps(payload)), root, staging=False
+        CommandResult(0, json.dumps(payload)), root,
+        staging=False, compatible_harnesses=("OpenCode",),
     )
 
     assert warnings == ("warning  text",)

@@ -326,7 +326,12 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
         module,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name=harness, model_preferences=[])
+            harness=SimpleNamespace(
+                detected=[harness],
+                compatible=[harness],
+                registered=[harness],
+                model_preferences=[],
+            )
         ),
     )
     project = tmp_path / "project"
@@ -340,7 +345,7 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
         '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
-        "stack:\n  id: null\n  catalog_version: null\nharnesses: [OpenCode]\n"
+        f"stack:\n  id: null\n  catalog_version: null\nharnesses: [{harness}]\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
     )
@@ -494,7 +499,12 @@ def test_implement_stack_is_idempotent_and_rejects_modified_agent_file(
         module,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=[],
+            )
         ),
     )
     project = tmp_path / "project"
@@ -508,7 +518,7 @@ def test_implement_stack_is_idempotent_and_rejects_modified_agent_file(
         '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
-        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: [OpenCode]\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
     )
@@ -549,7 +559,12 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
         module,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=[],
+            )
         ),
     )
     project = tmp_path / "project"
@@ -564,7 +579,7 @@ def test_implement_stack_writer_failure_rolls_back_and_rejects_symlink_escape(
         '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project:\n  name: Example\n  description: ''\n"
-        "stack:\n  id: null\n  catalog_version: null\nharnesses: []\n"
+        "stack:\n  id: null\n  catalog_version: null\nharnesses: [OpenCode]\n"
         "libraries:\n  agents_version: null\n  skills_version: null\n",
         encoding="utf-8",
     )
@@ -1298,7 +1313,7 @@ def test_implement_stack_project_snapshot_models_take_precedence(
         ((), (None, None)),
     ],
 )
-def test_implement_stack_ignores_project_snapshot_models_from_other_harness(
+def test_implement_stack_uses_persisted_project_harness_over_global_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     installation_preferences: tuple[str, ...],
@@ -1348,16 +1363,12 @@ def test_implement_stack_ignores_project_snapshot_models_from_other_harness(
         )
     )
 
-    agents_dir = project / ".opencode" / "agents"
-    reviewer = agents_dir / "reviewer.md"
-    reviewer_2 = agents_dir / "reviewer-2.md"
-    assert _native_file_model(reviewer, "OpenCode") == expected[0]
-    assert _native_file_model(reviewer_2, "OpenCode") == expected[1]
-    for path in (reviewer, reviewer_2):
-        content = path.read_text(encoding="utf-8")
-        assert "codex-project-a" not in content
-        assert "codex-project-b" not in content
-    assert not (project / ".codex").exists()
+    agents_dir = project / ".codex" / "agents"
+    reviewer = agents_dir / "reviewer.toml"
+    reviewer_2 = agents_dir / "reviewer-2.toml"
+    assert _native_file_model(reviewer, "Codex") == "codex-project-a"
+    assert _native_file_model(reviewer_2, "Codex") == "codex-project-b"
+    assert not (project / ".opencode").exists()
 
 
 @pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
@@ -1455,7 +1466,7 @@ def test_implement_stack_project_snapshot_models_take_precedence_for_each_harnes
         ),
     ],
 )
-def test_implement_stack_ignores_snapshot_models_from_other_harness_including_claude(
+def test_implement_stack_uses_project_harness_for_snapshot_models_including_claude(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     snapshot_harness: str,
@@ -1511,15 +1522,12 @@ def test_implement_stack_ignores_snapshot_models_from_other_harness_including_cl
     )
 
     folders = {"OpenCode": ".opencode", "Codex": ".codex", "Claude Code": ".claude"}
-    folder = folders[global_harness]
-    suffix = ".toml" if global_harness == "Codex" else ".md"
+    folder = folders[snapshot_harness]
+    suffix = ".toml" if snapshot_harness == "Codex" else ".md"
     agents_dir = project / folder / "agents"
     reviewer = agents_dir / f"reviewer{suffix}"
     reviewer_2 = agents_dir / f"reviewer-2{suffix}"
-    assert _native_file_model(reviewer, global_harness) == expected[0]
-    assert _native_file_model(reviewer_2, global_harness) == expected[1]
-    for path in (reviewer, reviewer_2):
-        content = path.read_text(encoding="utf-8")
-        assert snapshot_models[0] not in content
-        assert snapshot_models[1] not in content
-    assert not (project / folders[snapshot_harness]).exists()
+    assert _native_file_model(reviewer, snapshot_harness) == snapshot_models[0]
+    assert _native_file_model(reviewer_2, snapshot_harness) == snapshot_models[1]
+    for other in set(folders) - {snapshot_harness}:
+        assert not (project / folders[other]).exists()

@@ -10,31 +10,47 @@ Para os comandos rápidos, volte ao [README](../README.pt-BR.md).
 ```text
 install.sh
   -> validação de pré-requisitos
+  -> detecção de harnesses e autorização de escrita da configuração
   -> ambiente virtual de staging
   -> cópia limpa dos fontes
   -> build e instalação da wheel
   -> teste rápido de importação no runtime gerenciado
   -> onboarding do provedor (Ollaya, Jev ou nenhum decider)
   -> continuação gerenciada
-  -> finalização de configuração e launchers
-  -> registro do MCP no harness
-  -> verificação de saúde do harness escolhido
-  -> promoção ou recuperação
+  -> validação da configuração em staging
+  -> promoção
+  -> finalização dos launchers e registro MCP de cada harness compatível
+  -> recuperação em caso de falha
 ```
 
 Pense em duas fases. A primeira, leve, roda no seu Python e só valida o
 ambiente enquanto prepara um root de staging descartável. A segunda roda com o
-interpretador gerenciado e faz o trabalho que depende das dependências. Nada vira
-"a instalação oficial" até wheel, instalação, importação, configuração e
-registro passarem em todas as verificações.
+interpretador gerenciado e faz o trabalho que depende das dependências. O
+runtime só é promovido depois que wheel, instalação, importação e as
+verificações de configuração em staging passarem. O registro acontece depois
+da promoção; a falha em concluir qualquer registro próprio aciona a
+recuperação.
 
 O `./install.sh --dry-run` apenas valida e mostra o plano — sem rede e sem
-mexer em nada. O `--apply` instala de verdade, e só com a sua autorização.
+mexer em nada. O `--apply` instala de verdade, e só com a sua autorização. O
+fluxo local do `install.sh` é somente para Linux e começa em um checkout do
+Harpia. Sem um checkout, use o bootstrap remoto fixado:
 
-O onboarding do provedor é sempre uma escolha explícita sua: Ollaya, Jev ou
-nenhum decider, cada um com autorização própria. Credenciais ficam somente no
-secret store local protegido do Harpia — nada de variável de ambiente nem
-keyring como atalho.
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+O bootstrap remoto vincula os metadados e os dois arquivos à mesma release
+estável, verifica `SHA256SUMS`, extrai uma árvore temporária segura e delega ao
+instalador existente. A origem de rede não é autenticada de forma independente
+e etapas que exigem respostas não são totalmente não interativas.
+
+Uma instalação local ou remota deixa o System One indeciso ("undecided");
+configure-o depois com `harpia systemone set` e gerencie as preferências de
+modelo com `harpia models`. A reinstalação preserva as configurações válidas
+existentes do decider e as preferências de modelo; configuração inválida ou
+insegura não é substituída. O instalador não acessa credenciais. Ele tenta
+registrar em cada harness compatível detectado e relata falhas parciais.
 
 ## Atualizando a partir do repositório
 

@@ -39,6 +39,11 @@ and the consolidation of engineering evidence.
 
 ## Current execution model
 
+Fresh installation starts with `decider.provider: undecided`. This is a safe
+pending state: endpoint, model, and authentication reference are null and no
+provider client or credential lookup is performed. Configure the provider later
+with `harpia systemone set`.
+
 System One can use the configured Ollaya-compatible service or the
 authenticated Jev/TypeSafe service. It can also be explicitly disabled with
 `decider.provider: none`; disabled mode does not construct an HTTP client
@@ -72,3 +77,10 @@ is not assumed to be equivalent.
 System One may recommend or classify. It must not silently dismiss
 findings, authorize implementation, approve architectural changes, or
 promote tasks.
+
+During interactive `harpia init` or `harpia dev setup`, an undecided state asks
+whether to configure System One. A refusal explicitly selects `none` and
+displays the `harpia systemone set` hint; it is not an implicit provider
+fallback. Project-local model declarations are collected separately, while
+global model preferences remain suggestions or fallback for reviewer
+materialization.

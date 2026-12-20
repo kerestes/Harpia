@@ -13,7 +13,7 @@ Sous le capot, c'est un flux typé de la CLI vers l'engine :
 ```text
 harpia init
   -> valide le répertoire courant et cherche les conflits
-  -> vous demande le nom du dépôt et les modèles
+  -> sélectionne un harness enregistré et traite System One et les modèles locaux
   -> vous choisissez la politique du dépôt
   -> confirmation explicite
   -> requête typée vers l'engine
@@ -28,9 +28,18 @@ Concrètement :
 - tout se passe dans le répertoire où vous vous trouvez ;
 - en présence d'un conflit dur (par exemple un `.harpia` déjà existant), il
   s'arrête **avant** toute interaction ou écriture ;
+- il ne sélectionne que les harness enregistrés ; les harness détectés ou
+  compatibles mais non enregistrés restent informatifs, et l'absence de harness
+  enregistré arrête le flux avant toute écriture ;
+- si System One est `undecided`, il demande s'il faut le configurer maintenant ;
+  un refus applique explicitement l'état `none` et affiche l'indication
+  `harpia systemone set` ;
+- le flux interactif recueille toujours les modèles locaux du projet ; les
+  préférences globales ne servent que de suggestions ou de repli ;
 - crée `.harpia/project.yml` et le squelette de contexte/tâches ;
 - matérialise planner ou adopter selon le mode, context-reviewer et la paire de
-  réviseurs dans le harness configuré, pas le profil canonique complet ;
+  réviseurs dans le harness configuré, pas le profil canonique complet, et
+  persiste le harness sélectionné dans le projet ;
 - préserve les fichiers natifs sans rapport qui étaient déjà là ;
 - demande confirmation avant de remplacer une cible exacte de Harpia ;
 - n'écrit que via le writer borné, avec validation de chemins et rollback ;
@@ -45,7 +54,8 @@ C'est la commande de celles et ceux qui vont toucher à Harpia lui-même :
 ```text
 harpia dev setup
   -> valide le checkout et le cœur installé
-  -> charge le harness global configuré
+  -> sélectionne un harness enregistré
+  -> traite System One en attente et les modèles locaux du projet
   -> normalise les métadonnées locales
   -> planifie le profil de contributeur curaté
   -> matérialise agents et skills enregistrés

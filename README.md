@@ -133,6 +133,18 @@ checkpoints, by design.
 
 ### Install on Linux
 
+Without a checkout, install the latest stable release from the pinned bootstrap:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+The bootstrap binds the release metadata and both assets to one GitHub release,
+verifies `SHA256SUMS`, and invokes the existing installer in a temporary
+directory. It is network-dependent and its curl origin is not independently
+authenticated; no-terminal installation is best-effort and prompt-dependent
+operations fail clearly.
+
 From a Harpia repository checkout, preview the installation:
 
 ```bash
@@ -145,8 +157,9 @@ Apply the installation explicitly:
 ./install.sh --apply
 ```
 
-The installer supports Python 3.11–3.15 and performs the provider onboarding
-(Ollaya, Jev, or no decider) that you authorize. It does not modify shell
+The installer supports Python 3.11–3.15. A fresh installation leaves System One
+undecided; configure it later with `harpia systemone set`. Valid existing
+System One and model preferences are preserved on reinstall. It does not modify shell
 startup files, install GPU drivers, or remove Ollaya, models, or project
 files. The full lifecycle is documented in
 [Installation, update, and removal](docs/installation.md).
@@ -175,9 +188,12 @@ cd /path/to/your/project
 harpia init
 ```
 
-Initialization collects project information, model declarations, and
-repository-policy preferences. The operator confirms the policy before Harpia
-writes project or coordination data. See [Project setup](docs/project-setup.md).
+Initialization selects a registered harness, collects project information,
+project-local model declarations, and repository-policy preferences. If System
+One is undecided, the flow offers immediate configuration or an explicit
+`none` state with a later `harpia systemone set` hint. The operator confirms
+the policy before Harpia writes project or coordination data. See
+[Project setup](docs/project-setup.md).
 
 ### Prepare a Harpia contributor checkout
 
@@ -195,8 +211,8 @@ project state with `harpia status`, and health with `harpia doctor`. These are
 CLI commands; `harpia_status` is a separate MCP tool.
 
 This is different from `harpia init`: it prepares the Harpia checkout as a
-contributor project and installs the curated contributor profile for the
-configured harness. See [Project setup](docs/project-setup.md) and
+contributor project and installs the curated contributor profile for a
+registered, selected harness. See [Project setup](docs/project-setup.md) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Repository structure

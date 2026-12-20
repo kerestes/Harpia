@@ -92,6 +92,18 @@ As instruções dos agentes e os contratos de governança descrevem o ciclo can�
 
 ### Instalar no Linux
 
+Sem um checkout, instale a versão estável mais recente com o bootstrap fixado:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kerestes/Harpia/v0.1.2/remote-install.sh | bash
+```
+
+O bootstrap vincula os metadados e os dois arquivos à mesma release do GitHub,
+verifica `SHA256SUMS` e executa o instalador existente em um diretório
+temporário. Esse método depende da rede e a origem do curl não é autenticada de
+forma independente; o modo sem terminal é limitado e etapas interativas falham
+claramente.
+
 A partir de um checkout do Harpia, comece visualizando o que seria feito:
 
 ```bash
@@ -104,7 +116,7 @@ Depois, aplique a instalação de verdade:
 ./install.sh --apply
 ```
 
-O instalador suporta Python 3.11–3.15 e executa o onboarding do provedor que você autorizar (Ollaya, Jev ou nenhum decider). Ele não mexe nos arquivos de inicialização do seu shell, não instala drivers de GPU e não remove o Ollaya, seus modelos ou arquivos de projeto. O ciclo completo está em [Instalação, atualização e remoção](docs/installation.pt-BR.md).
+O instalador suporta Python 3.11–3.15. Uma instalação nova deixa o System One indeciso ("undecided"); configure-o depois com `harpia systemone set`. As configurações válidas existentes do System One e as preferências de modelo são preservadas na reinstalação. Ele não mexe nos arquivos de inicialização do seu shell, não instala drivers de GPU e não remove o Ollaya, seus modelos ou arquivos de projeto. O ciclo completo está em [Instalação, atualização e remoção](docs/installation.pt-BR.md).
 
 ### Atualizar a partir de um checkout do Harpia
 
@@ -128,7 +140,11 @@ cd /path/to/your/project
 harpia init
 ```
 
-A inicialização coleta as informações do projeto, as declarações de modelo e as preferências de política do repositório. Os dados de projeto e coordenação não são gravados sem a confirmação da política; a inicialização da CLI pode gravar um log gerenciado. Veja [Preparação de projetos](docs/project-setup.pt-BR.md).
+A inicialização seleciona um harness registrado e coleta as informações do
+projeto, os modelos locais e as preferências de política do repositório. Se o
+System One estiver `undecided`, ela oferece configuração imediata ou o estado
+explícito `none`, com a orientação `harpia systemone set` para depois. Nada é
+escrito sem a sua confirmação da política. Veja [Preparação de projetos](docs/project-setup.pt-BR.md).
 
 ### Preparar sua cópia para contribuir com o Harpia
 
@@ -147,6 +163,9 @@ instalação e do projeto com `harpia status` e a saúde com `harpia doctor`.
 São comandos da CLI; `harpia_status` é uma ferramenta MCP distinta.
 
 Não confunda com o `harpia init`: este comando prepara o checkout do Harpia como projeto de contribuidor e instala o perfil curado de agentes para o harness que você configurou. Detalhes em [Preparação de projetos](docs/project-setup.pt-BR.md) e no [guia de contribuição](CONTRIBUTING.pt-BR.md).
+Não confunda com o `harpia init`: este comando prepara o checkout do Harpia
+como projeto de contribuidor e instala o perfil curado de agentes para um
+harness registrado e selecionado. Detalhes em [Preparação de projetos](docs/project-setup.pt-BR.md) e no [guia de contribuição](CONTRIBUTING.pt-BR.md).
 
 ## Estrutura do repositório
 

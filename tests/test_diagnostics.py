@@ -31,7 +31,8 @@ def _config(root: Path, model: str = "provider/model#opaque") -> None:
         "decider:\n  provider: none\n  endpoint_url: null\n  model: null\n"
         "  connect_timeout_seconds: 5\n  request_timeout_seconds: 30\n"
         "  compute_target: unknown\n"
-        f"harness:\n  name: Codex\n  model_preferences: ['{model}']\n"
+        "harness:\n  detected: [Codex]\n  compatible: [Codex]\n"
+        f"  registered: [Codex]\n  model_preferences: ['{model}']\n"
     )
 
 

@@ -1,5 +1,6 @@
 import importlib
 import json
+import socket
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,12 @@ def environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
                     "keep_alive": None,
                     "compute_target": "unknown",
                 },
-                "harness": {"name": "OpenCode", "model_preferences": ["old/model"]},
+                "harness": {
+                    "detected": ["OpenCode"],
+                    "compatible": ["OpenCode"],
+                    "registered": ["OpenCode"],
+                    "model_preferences": ["old/model"],
+                },
             }
         ),
         encoding="utf-8",
@@ -65,8 +71,43 @@ def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     show = runner.invoke(app, ["models", "show", "--json"])
     assert show.exit_code == 0, show.output
     payload = json.loads(show.stdout)
+    assert payload["harness"] == {
+        "detected": ["OpenCode"],
+        "compatible": ["OpenCode"],
+        "registered": ["OpenCode"],
+    }
     assert payload["reviewers"][0]["model"] == "new/model"
     assert payload["reviewers"][0]["materialized_status"] == "unavailable"
+
+
+def test_undecided_provider_is_reported_without_changes(
+    environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, _ = environment
+    data = yaml.safe_load(config.read_text())
+    data["decider"]["provider"] = "undecided"
+    config.write_text(yaml.safe_dump(data))
+    before = config.read_bytes()
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("network is forbidden")
+
+    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    runner = CliRunner()
+    for args in (["models", "show"], ["status"], ["doctor"]):
+        for suffix in ([], ["--json"]):
+            result = runner.invoke(app, [*args, *suffix])
+            assert result.exit_code == 0, result.output
+            assert "undecided" in result.output
+            assert "run harpia systemone set" in result.output
+            assert "not yet available" not in result.output.lower()
+            if suffix and args[0] != "models":
+                finding = next(
+                    item for item in json.loads(result.stdout)["findings"]
+                    if item["code"] == "decider_undecided"
+                )
+                assert finding["severity"] == "info"
+    assert config.read_bytes() == before
 
 
 def test_local_snapshot_precedence_and_clear(environment: tuple[Path, Path]) -> None:
@@ -176,7 +217,8 @@ def test_show_marks_real_configured_endpoint_path_as_redacted(
     config, _ = environment
     data = yaml.safe_load(config.read_text())
     data["decider"].update(
-        provider="ollaya", endpoint_url="http://example.test/synthetic-path-secret",
+        provider="ollaya",
+        endpoint_url="http://example.test/synthetic-path-secret",
         model="system/model",
     )
     config.write_text(yaml.safe_dump(data))
@@ -191,10 +233,16 @@ def test_show_marks_real_configured_endpoint_path_as_redacted(
 def test_url_shaped_model_secrets_are_redacted_in_preview(
     environment: tuple[Path, Path],
 ) -> None:
-    result = CliRunner().invoke(app, [
-        "models", "set", "--global", "--dry-run",
-        "https://user:synthetic-secret@example.test/path?token=synthetic-token",
-    ])
+    result = CliRunner().invoke(
+        app,
+        [
+            "models",
+            "set",
+            "--global",
+            "--dry-run",
+            "https://user:synthetic-secret@example.test/path?token=synthetic-token",
+        ],
+    )
     assert result.exit_code == 0, result.output
     assert "[redacted]" in result.output
     assert "synthetic-secret" not in result.output
@@ -316,9 +364,12 @@ def test_opaque_identifiers_in_show_and_previews(
     metadata = root / ".harpia" / "project.yml"
     metadata.parent.mkdir()
     project = ProjectConfig(
-        schema_version=2, identity=create_project_identity("demo"),
-        project=ProjectInfo(name="demo"), stack=StackSelection(),
-        harnesses=["OpenCode"], libraries=LibraryVersions(),
+        schema_version=2,
+        identity=create_project_identity("demo"),
+        project=ProjectInfo(name="demo"),
+        stack=StackSelection(),
+        harnesses=["OpenCode"],
+        libraries=LibraryVersions(),
     )
     metadata.write_text(yaml.safe_dump(project.model_dump(mode="json")))
     runner = CliRunner()
@@ -341,13 +392,18 @@ def test_opaque_identifiers_in_show_and_previews(
     assert yaml.safe_load(config.read_text())["harness"]["model_preferences"] == [old]
 
 
-@pytest.mark.parametrize("endpoint", [
-    "https://user:synthetic-user-secret@example.test:1234/synthetic-path-secret"
-    "?token=synthetic-query-secret#synthetic-fragment-secret",
-    "https://example.test/synthetic-path-secret",
-])
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://user:synthetic-user-secret@example.test:1234/synthetic-path-secret"
+        "?token=synthetic-query-secret#synthetic-fragment-secret",
+        "https://example.test/synthetic-path-secret",
+    ],
+)
 def test_presenter_redacts_endpoint_parts(
-    environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, endpoint: str,
+    environment: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    endpoint: str,
 ) -> None:
     module = importlib.import_module("harpia.adapters.cli.commands.models")
     original = module.dispatch
@@ -362,13 +418,18 @@ def test_presenter_redacts_endpoint_parts(
     assert result.exit_code == 0, result.output
     shown = json.loads(result.stdout)["decider"]["endpoint"]
     assert "example.test" in shown and "[redacted]" in shown
-    for secret in ("synthetic-user-secret", "synthetic-path-secret",
-                   "synthetic-query-secret", "synthetic-fragment-secret"):
+    for secret in (
+        "synthetic-user-secret",
+        "synthetic-path-secret",
+        "synthetic-query-secret",
+        "synthetic-fragment-secret",
+    ):
         assert secret not in result.output
 
 
 def test_global_config_under_symlinked_ancestor(
-    environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch,
+    environment: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config, root = environment
     link = root / "linked-config"
@@ -393,9 +454,15 @@ def test_finalization_under_symlinked_ancestor_preserves_timeouts(
     link = root / "linked-config"
     link.symlink_to(config.parent.parent, target_is_directory=True)
     state = ContinuationState(
-        managed_root=link / "harpia", endpoint_url=None, model=None,
-        harness="OpenCode", model_preferences=("new/model",),
-        compute_target="unknown", authorize_config=False, provider="none",
+        managed_root=link / "harpia",
+        endpoint_url=None,
+        model=None,
+        detected_harnesses=("OpenCode",),
+        compatible_harnesses=("OpenCode",),
+        model_preferences=("new/model",),
+        compute_target="unknown",
+        authorize_config=False,
+        provider="none",
     )
     finalize_local_installation(state, staging=True)
     saved = yaml.safe_load(config.read_text())
@@ -420,7 +487,8 @@ def test_stale_global_expected_bytes_preserves_competing_write(
 
 
 def test_global_conflict_after_temporary_validation(
-    environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch,
+    environment: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config, _ = environment
     original = config.read_bytes()
@@ -443,15 +511,20 @@ def test_global_conflict_after_temporary_validation(
 
 @pytest.mark.parametrize("incomplete", [False, True])
 def test_local_write_failure_reports_only_safe_recovery_paths(
-    environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, incomplete: bool,
+    environment: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    incomplete: bool,
 ) -> None:
     _, root = environment
     metadata = root / ".harpia" / "project.yml"
     metadata.parent.mkdir()
     project = ProjectConfig(
-        schema_version=2, identity=create_project_identity("demo"),
-        project=ProjectInfo(name="demo"), stack=StackSelection(),
-        harnesses=["OpenCode"], libraries=LibraryVersions(),
+        schema_version=2,
+        identity=create_project_identity("demo"),
+        project=ProjectInfo(name="demo"),
+        stack=StackSelection(),
+        harnesses=["OpenCode"],
+        libraries=LibraryVersions(),
     )
     metadata.write_text(yaml.safe_dump(project.model_dump(mode="json")))
     before = metadata.read_bytes()

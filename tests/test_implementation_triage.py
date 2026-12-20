@@ -233,7 +233,12 @@ def test_no_provider_returns_unknown_without_a_success_claim(project, monkeypatc
             "connect_timeout_seconds": 5, "request_timeout_seconds": 120,
             "keep_alive": None, "compute_target": "unknown",
         },
-        harness={"name": "OpenCode", "model_preferences": []},
+        harness={
+            "detected": ["OpenCode"],
+            "compatible": ["OpenCode"],
+            "registered": ["OpenCode"],
+            "model_preferences": [],
+        },
     )
     monkeypatch.setattr(triage, "load_global_config", lambda: config)
     result = implementation_triage(ImplementationTriageRequest(root, "Added a handler."))

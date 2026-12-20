@@ -49,7 +49,10 @@ def _global_config() -> GlobalConfig:
             request_timeout_seconds=1,
             compute_target="unknown",
         ),
-        harness=HarnessSettings(name="OpenCode", model_preferences=[]),
+        harness=HarnessSettings(
+            detected=["OpenCode"], compatible=["OpenCode"],
+            registered=["OpenCode"], model_preferences=[],
+        ),
     )
 
 

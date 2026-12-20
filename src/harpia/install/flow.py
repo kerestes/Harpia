@@ -1,8 +1,7 @@
-"""Gateway-backed planning for the Linux installer prototype.
+"""Legacy gateway-backed System One diagnostics, not an installation preview.
 
-The flow performs Ollaya discovery and typed readiness through an injected
-gateway, but does not apply filesystem changes. The shell ``--dry-run`` CLI is
-a separate network-free input-validation and presentation path.
+The exported compatibility API can contact its injected gateway. The shell
+``--dry-run`` CLI is a separate network-free installation preview.
 """
 
 from __future__ import annotations
@@ -89,7 +88,7 @@ class InstallCancelledError(InstallError):
 
 @dataclass(frozen=True)
 class DryRunRequest:
-    """Inputs collected by an installer adapter before planning."""
+    """Compatibility inputs for the legacy System One diagnostic."""
 
     endpoint_url: str | None
     model: str | None
@@ -101,7 +100,7 @@ class DryRunRequest:
 
 @dataclass(frozen=True)
 class DryRunPlan:
-    """A complete, side-effect-free description of the onboarding plan."""
+    """Legacy diagnostic results; gateway calls may occur during planning."""
 
     endpoint: OllayaEndpoint | None
     models: tuple[str, ...]
@@ -116,7 +115,7 @@ class DryRunPlan:
 
 
 class InstallerFlow:
-    """Validate onboarding facts through the gateway without applying changes."""
+    """Validate legacy System One facts without applying filesystem changes."""
 
     def __init__(self, system_name: str | None = None) -> None:
         self._system_name = system_name or platform.system()
@@ -137,7 +136,6 @@ class InstallerFlow:
         model_preferences = validate_model_preferences(request.model_preferences)
 
         environment_path = virtual_environment_path()
-        interpreter_path = environment_path / "bin" / "python"
         if request.provider == "none":
             if request.endpoint_url is not None or request.model is not None:
                 raise InstallError(
@@ -148,7 +146,7 @@ class InstallerFlow:
             models: tuple[str, ...] = ()
             verification = None
             onboarding_actions: tuple[str, ...] = (
-                "Install without System One (no decider)",
+                "Check configuration without System One (no decider)",
                 "Do not discover or verify Ollaya models",
             )
         else:
@@ -166,26 +164,15 @@ class InstallerFlow:
             verification = _verify_model(gateway, endpoint, model)
             models = tags.models
             onboarding_actions = (
-                "Configure the Ollaya endpoint for this preview",
+                "Check the supplied Ollaya endpoint",
                 "Discover Ollaya models through /api/tags",
-                f"Select the Ollaya decider model: {model}",
+                f"Check the supplied Ollaya decider model: {model}",
                 "Verify the selected model through typed Ollaya /api/decide data",
             )
         actions = (
-            "Validate Linux-only dry-run execution",
+            "Legacy System One diagnostic; not an installation preview",
             *onboarding_actions,
-            f"Record the selected harness: {harness}",
-            "Prepare up to three harness model preference identifiers",
-            (
-                "Plan an isolated Python virtual environment named .venv at "
-                f"{environment_path} under the platformdirs-managed Harpia "
-                "installation path"
-            ),
-            (
-                "The future Harpia command will invoke that interpreter "
-                f"directly: {interpreter_path}"
-            ),
-            "Do not create the .venv or install packages during this dry-run",
+            "No filesystem changes are applied",
         )
         return DryRunPlan(
             endpoint=endpoint,

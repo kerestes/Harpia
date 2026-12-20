@@ -13,7 +13,7 @@ Por baixo dos panos, é um fluxo tipado da CLI para a engine:
 ```text
 harpia init
   -> valida o diretório atual e procura conflitos
-  -> pergunta nome do repositório e modelos
+  -> seleciona um harness registrado e trata System One e modelos locais
   -> você escolhe a política do repositório
   -> confirmação explícita
   -> requisição tipada para a engine
@@ -28,9 +28,18 @@ Na prática:
 - tudo acontece no diretório onde você está;
 - se houver conflito duro (por exemplo, um `.harpia` já existente), ele para
   **antes** de interagir ou escrever qualquer coisa;
+- seleciona apenas um harness registrado; harnesses detectados ou compatíveis
+  mas não registrados são apenas informativos, e a ausência de harness
+  registrado interrompe o fluxo antes de qualquer gravação;
+- se o System One estiver `undecided`, pergunta se ele deve ser configurado
+  agora; recusar aplica explicitamente o estado `none` e mostra a orientação
+  `harpia systemone set`;
+- o fluxo interativo sempre coleta modelos locais do projeto; as preferências
+  globais servem apenas como sugestão ou fallback;
 - cria `.harpia/project.yml` e o esqueleto de contexto/tarefas;
 - materializa planner ou adopter conforme o modo, context-reviewer e o par de
-  revisores no harness configurado, não o perfil canônico completo;
+  revisores no harness configurado, não o perfil canônico completo, e
+  persiste o harness selecionado no projeto;
 - preserva arquivos nativos alheios que já estavam lá;
 - pede confirmação antes de substituir qualquer alvo exato do Harpia;
 - grava só pelo writer limitado, com validação de caminho e rollback;
@@ -45,7 +54,8 @@ Este é o comando de quem vai mexer no próprio Harpia:
 ```text
 harpia dev setup
   -> valida o checkout e o núcleo instalado
-  -> carrega o harness global configurado
+  -> seleciona um harness registrado
+  -> trata System One adiado e modelos locais do projeto
   -> normaliza os metadados locais
   -> planeja o perfil curado de contribuidor
   -> materializa agentes e skills registrados

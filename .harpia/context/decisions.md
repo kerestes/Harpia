@@ -28,6 +28,127 @@
   termination behavior is a separate unresolved contract question.
   Synthetic and fake-provider experiments do not establish daily-use value
   or decision/model accuracy.
+- For `HARPIA-INSTALL-STABLE-UPDATE-006B`, the operator requested a corrective
+  cycle for all seven consolidated findings, with replacement task
+  `HARPIA-INSTALL-STABLE-UPDATE-006B-CORR-001`; the original was archived
+  deprecated. The operator approved limits of 3,567,815 bytes compressed and
+  13,546,703 bytes total extracted regular-file content, now implemented.
+  On 2026-12-20 the operator approved promotion with all current corrective
+  findings accepted as unresolved residuals, not corrections; no further
+  corrective cycle was requested. The prior gitless-source defect has been
+  addressed in the working tree, distinct from these new residuals.
+  `R2C-001` reports acceptance of some checksum-consistent corrupt archives;
+  `SEC-006B-CORR-001` and duplicate `R2C-002` describe unbounded archive
+  metadata/member resources (new numerical limits require approval).
+  `QA-006B-CORR-001` and overlapping `R2C-003` record success-cleanup,
+  repeat-update and malformed-JSON test gaps, not observed failures;
+  `R2C-004` records a leading-zero tag grammar mismatch. Independent
+  `reviewer` and `cli-reviewer` returned no-findings assessments but have no
+  MCP participant receipts; three other participants persisted reports.
+  Requested reviewer model identities were not attested; no model-family
+  diversity is claimed. Advisory analysis returned `review_context_unavailable`
+  and cannot establish correction. No promotion or promotion receipt is
+  claimed here.
+- `HARPIA-INSTALL-INIT-DEFERRED-005` established the registered-harness,
+  deferred-System-One, project-local-model, and persisted-project-harness
+  contracts for init and developer setup. Its corrective task
+  `HARPIA-INSTALL-INIT-DEFERRED-005-CORR-001` implements the shared selection
+  boundary, pre-write undecided-System-One safety, factory-less delegation,
+  terminal prompt retries, removal of production `harness.name` fallbacks, and
+  downstream project-harness routing. Global model preferences remain
+  suggestions/fallbacks and are not mutated by either flow.
+- The corrective task's final architect gate recorded `uv run pytest` with
+  1803 passed, 71 skipped, and two existing FastMCP deprecation warnings;
+  Ruff, mypy, and `git diff --check` also passed. The corrective review retained
+  accepted residuals: `QA-REG-CORR-001` /
+  `REVIEWER-CORR-005-001` (missing public-flow and downstream precedence
+  evidence), `CLI-CORR-001-SYSTEMONE-CANCEL` /
+  `REVIEWER2-CORR001-001` (Click/Typer cancellation classification),
+  `CLI-CORR-002-SYSTEMONE-FACTORY` /
+  `QA-REG-CORR-002` /
+  `REVIEWER2-CORR001-005` /
+  `SEC-CORR-INIT-005-001` (factory/provider diagnostic sanitization),
+  `REVIEWER2-CORR001-002` and `REVIEWER2-CORR001-003` (missing cancellation
+  and model-input/preference oracles), `QA-REG-CORR-003` (shared custom
+  harness-answer retry), `REVIEWER2-CORR001-004` (legacy-shaped test
+  doubles), and `REVIEWER2-CORR001-006` (bind-skills/reviewer-resolution
+  precedence evidence). Informational residuals
+  `REVIEWER2-CORR001-007` and `REVIEWER2-CORR001-008` concern the no-op init
+  interaction double and a remaining card-005 skip marker.
+- On 2026-12-19 the operator accepted all current corrective findings as
+  non-blocking residuals and approved promotion. No finding is claimed
+  corrected by that disposition, and no promotion operation has been performed
+  in this handoff.
+
+- HARPIA-INSTALL-SIMPLIFIED-004 (operator-authorized): the installer is
+  simplified to remove System One onboarding entirely from install apply —
+  no provider/model/harness/preference questions, secrets access, provider
+  calls, model download, or GPU probes, including via injected collaborators.
+  Fresh installs write `provider: undecided` (null endpoint/model, unknown
+  compute) and are configured later via `harpia systemone set`; global model
+  preferences belong to `harpia models`, not the installer. Reinstall preserves a validated
+  existing decider (including timeouts/auth reference) and existing model
+  preferences through staging; invalid/unsafe prior config fails without
+  silent replacement. `InstallRequest.model_preferences` and the dry-run
+  `--endpoint`/`--model`/`--harness`/`--preference` options are removed.
+  Registration is attempted for every compatible detected harness (at least
+  one completed owned registration required; partial failure warns, never
+  recorded as harness absence). `reviewer` was explicitly bypassed by the
+  operator in the origin cycle; `reviewer-2` and the QA/CLI/filesystem/security
+  gates submitted the origin findings. The corrective implementation repaired
+  `harpia models` so
+  schema-v1 global show/set/clear no longer use `HarnessSettings.name`.
+  Corrective verification recorded 113 passed and 1 skipped in the focused
+  perimeter; full `uv run pytest` exited 0 with 1762 passed and 104 skipped,
+  Ruff and `git diff --check` exited 0, and mypy exited 1 with 18 downstream
+  `HarnessSettings.name` errors in six files. The mypy failure is not waived.
+  No promotion is claimed for the corrective task.
+- HARPIA-INSTALL-SIMPLIFIED-004-CORR-001 records the no-provider installer
+  flow, preservation of a copied configuration's file mode, invalid-config
+  staging/finalization evidence, secret-store preservation evidence, and
+  simplified help and FR/PT/README documentation alignment. The operator
+  accepted closed-fd stdin automation as unsupported/non-blocking, accepted
+  top-level `install.sh --help` because the wrapper is not a public standalone
+  command in this scope, and accepted the test-oracle and scope-attribution
+  observations. Retained managed onboarding remains the
+  `REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001` residual.
+- Participant review-context loading requires a literal `## Acceptance
+  criteria` heading in task bodies (`tasks/review_sources.py`); synonyms are
+  rejected despite a valid signed header. After reviews, and at operator
+  direction, `libraries/skills/task-authoring/SKILL.md` was corrected to
+  mandate the literal heading; no suite was rerun for that governance edit.
+- Installation redesign replaces manual global harness selection with
+  detection of OpenCode, Codex and Claude Code, registration of compatible
+  harnesses, and separate detected, compatible and registered machine state.
+  No temporary global selection or backwards compatibility is required.
+  Intermediate breakage, including downstream workflows, and affected test
+  skips are authorized only on the redesign trail; functionality and skipped
+  coverage must be restored before merge to main. Card 005 owns init
+  restoration, and a reconciliation card is required after corrective changes.
+  Earlier selected-global-harness decisions below describe the prior contract
+  where they conflict with this transition, not a working interim integration.
+- The operator requested promotion of corrective task
+  `HARPIA-INSTALL-HARNESS-003-CORR-001` with the Low launcher-symlink
+  assertion gap and Informational completed-but-not-owned warning observation
+  unresolved. Concurrent updates and concurrent symlink substitution remain
+  accepted risks, not fixes. The operator bypassed specialized gate reruns and
+  fresh persisted MCP reviewer batches for the same-task continuation; fresh
+  reviewer assessments were returned in conversation, with model identities
+  unattested and no family-diversity claim. The MCP returned a `created`
+  receipt with status `promoted`. Dry-run alignment belongs to card 004. Card 005 and the future
+  trail reconciliation plan must restore downstream functionality and
+  verification before merge to main; the card 005 artifact in the original
+  worktree remains inaccessible for update.
+- For the System One set correction, the operator approved promotion as-is
+  after final context handoff; the promotion receipt was pending at that
+  decision. The operator rejected the finding requesting extra authorization:
+  explicit `--model <id>` expresses model selection. Ollaya installation and
+  download still require separate consent. The operator
+  accepted unresolved `QA-CORR-001`: interruption during credential
+  publication can leave changed config with an inaccurate cancellation notice.
+  The duplicate `CLI-CORR-001` / `AUTH-CORR-001` noninteractive CLI Jev
+  limitation and the Low compensation-test assertion weakness also remain
+  unresolved. No additional corrective cycle was authorized.
 - For developer-setup resilience the operator authorized promotion, rejected
   `REV-001` as disproportionate local concurrency protection (the
   changed-snapshot backup-loss risk remains), treated `QA-009-001` as
@@ -76,15 +197,24 @@
   unknown fields. Global settings use a platform-specific `platformdirs` path;
   config loading must not create the file.
 - Keep global configuration schema version 1, with `decider.compute_target`
-  and validated `harness.name`/`harness.model_preferences` in the same
-  document. `decider.provider` accepts `ollaya`, `jev`, or explicit `none`;
-  the last requires endpoint and model fields to be present and null and
+  and validated harness availability and `harness.model_preferences` in the same
+  document. `decider.provider` accepts `ollaya`, `jev`, explicit `none`, or
+  `undecided`; undecided requires null endpoint and model, an absent or null
+  authentication reference, and `compute_target: unknown`.
+  `none` requires endpoint and model fields to be present and null and
   permits an omitted or null authentication reference. The central factory
   raises a typed unavailable condition before creating an HTTP client.
   Use cases map that state to explicit unavailable, pending, or human-review
   results, and MCP exposes only the approved sanitized message where an
   unavailable exception reaches the adapter. Do not add migration logic for this
   pre-release configuration.
+- The operator approved promotion of the undecided-provider task as-is, with
+  no finding corrected and the test issue non-blocking. Direct undecided MCP
+  coverage is absent; the MCP unavailable message is shared, the models-show
+  informational-finding criterion is ambiguous, and null-field validator
+  wording is shared. Advisory analysis returned `finding_malformed` and remains
+  unresolved. Optional specialized gates were bypassed, and requested reviewer
+  models were not attested.
 - Package distributable libraries, catalog markers, and templates as
   `share/harpia` data-files; allow `HARPIA_DATA_DIR` to select a non-standard
   resource location.
@@ -229,9 +359,8 @@
   native files are preserved. Agent permissions remain semantic; native
   harness enforcement is not guaranteed. Expose `implement_stack` as a typed engine use case and thin MCP adapter for
   explicit approved stack plans. It selects and materializes registered agents
-  and required skills only for the harness named in Harpia's installation-wide
-  global configuration; project-local harness metadata and caller-supplied
-  overrides do not select the target. It merges project inventory through the
+  and required skills only for the harness persisted by the exact project;
+  caller-supplied overrides do not select the target. It merges project inventory through the
   bounded writer and does not approve complete stack compatibility or generate
   application source/scaffolds.
   Card 005 supersedes card 003's rendering-mode plan field and presence
@@ -301,8 +430,11 @@
   and the selected model must return a typed response regardless of its `choice`
   value. Transport and malformed responses fail closed; answer quality is not
   evaluated.
-- Keep `harpia update` CLI-only and limited to the managed `.venv`. Require
-  deterministic canonical checkout metadata and repository markers, reject source
+- Keep `harpia update` CLI-only and limited to the managed `.venv`. The approved
+  stable-default mode uses a tag-bound release; explicit `--dev` uses the exact
+  current Git root and local project-base validation. Stable artifacts do not
+  require `.git`. See `current_state.md` for the working-tree implementation
+  and unresolved limits. Require canonical source metadata and markers, reject source
   and managed-root equality/containment plus symlinked managed path components,
   and preflight the executable active interpreter before candidate creation. Run
   candidate/final checks from a neutral directory with import-path overrides
@@ -352,10 +484,11 @@
   arguments, and promote the prepared staging root only after onboarding and
   finalization succeed. Preserve the existing staging cleanup, root backup,
   registration recovery, and deferred `SecretCommit` compensation semantics.
-  This is implemented for the production managed-session path. The legacy
-  injected-collaborator compatibility path retains pre-staging host onboarding
-  and remains outside this corrective scope; it is not the production
-  managed-session flow.
+  This sequencing remains implemented by the retained managed-session path
+  when invoked through its own entrypoint/shared consumers. Simplified
+  `Installer.install` does not start managed-session onboarding: it stages
+  `provider: undecided` after the single configuration-write authorization.
+  The legacy injected-collaborator path remains outside this corrective scope.
 - Keep the managed-session interaction channel on the inherited terminal:
   prompts read inherited stdin and write inherited stderr with no `/dev/tty`
   prompt access, stdout carries only protocol JSON, and commit/abort travel
@@ -445,6 +578,22 @@
   card was cancelled when the disposable lifecycle was approved. Its
   cancellation supersedes the old manifest-lifecycle description; it does not
   supersede the current Cycle 7 stale-reference and real-CLI residuals.
+- For the remote pinned installation, the operator approved stable
+  `vMAJOR.MINOR.PATCH` tags, with irregular historical tags excluded from the
+  release baseline and `v0.1.2` as the first post-redesign release. The
+  tag-triggered workflow responds to operator-created tags, validates the tag
+  against the single runtime version source, and publishes a versioned source
+  artifact plus `SHA256SUMS`. The remote bootstrap command is fixed to the
+  exact release tag rather than a mutable branch reference. Every release
+  version change must update that fixed-tag command in the maintained English,
+  French, and Portuguese README quick starts. No-terminal installation is
+  best-effort only: paths requiring no interaction may work, but prompt-
+  dependent operations must fail clearly and the project must not claim full
+  non-interactive installation support while those prompts remain.
+  The release asset names are
+  `harpia-framework-vX.Y.Z.tar.gz` and `SHA256SUMS`; the checksum manifest
+  contains the single release artifact digest, and the bootstrap binds both
+  assets to one stable `releases/latest` response.
 
 - Materialize only the mode-selected planner/adopter onboarding role,
   `project-discovery` where applicable, the context-reviewer, and the independent
@@ -753,19 +902,18 @@
   rejected; neither missing submission is a passed gate. Advisory analysis
   required human review. Requested independent-reviewer models were not
   attested by harness metadata.
-- In `implement_stack`, bind project snapshot models to the materialization
-  harness: filter declarations by `declaration.agent == harness` (the
-  installation-wide global harness) before precedence resolution. A snapshot
-  declared for another harness falls back to installation preferences sliced
-  `[:2]`, or omits `model` when no source exists, so a model ID captured
-  under one harness is never emitted into another harness's reviewer
-  definitions. Model IDs remain opaque; no per-harness format/catalog
-  validation or namespace translation is added.
+- In `implement_stack`, bind project snapshot models to the selected project
+  harness: filter declarations by `declaration.agent == harness` before
+  precedence resolution. A snapshot declared for another harness falls back to
+  installation preferences sliced `[:2]`, or omits `model` when no source
+  exists, so a model ID captured under one harness is never emitted into
+  another harness's reviewer definitions. Model IDs remain opaque; no
+  per-harness format/catalog validation or namespace translation is added.
 - Make the live MCP `resolve_reviewer_models(directory)` operation the single
   launch-time source of truth for the reviewer pair's models (operator
   decisions for task `HARPIA-REVIEWER-MODELS-GATE-TAXONOMY-012`, 2026-12-11):
-  resolve the exact local instance, filter project declarations by the
-  installation-wide global harness, and apply positional single-source
+  resolve the exact local instance, select its persisted project harness, and
+  apply positional single-source
   precedence — 1st model → `reviewer`, 2nd → `reviewer-2`; project
   declarations for that harness win outright with no per-slot mixing,
   installation `harness.model_preferences` sliced to at most two apply only
@@ -1687,6 +1835,21 @@
 
 ## Open
 
+- The corrective task
+  `HARPIA-INSTALL-SIMPLIFIED-004-CORR-001` is recorded as verified but not
+  promoted here. Its `harpia models` correction removes
+  `HarnessSettings.name` usage and works against valid schema-v1 global
+  configuration. The no-provider installer flow, staging config-mode
+  preservation, invalid-config and secret-store evidence, and simplified
+  help/documentation changes are recorded in `current_state.md`.
+  The operator accepted closed-fd stdin automation as unsupported and
+  non-blocking, accepted top-level `install.sh --help` because the wrapper is
+  not a public standalone command in this scope, and accepted the test-oracle
+  and scope-attribution observations. Retained managed onboarding remains
+  `REV2-02`/`SEC-INSTALL-SIMPLIFIED-004-001`; the 18 downstream mypy
+  `HarnessSettings.name` errors reported at that checkpoint were later
+  migrated by the harness-selection transition and are not current typing
+  failures.
 - The architectural migration sequence's durable facts live in the permanent
   context documents (the Confirmed decisions above, `current_state.md`,
   `architecture.md`, and `modules.md`); the stack/skill schema-evolution

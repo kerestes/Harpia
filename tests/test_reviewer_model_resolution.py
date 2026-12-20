@@ -29,7 +29,12 @@ def _global_config(name: str = "OpenCode", preferences: tuple[str, ...] = ()):
                 "keep_alive": None,
                 "compute_target": "unknown",
             },
-            "harness": {"name": name, "model_preferences": list(preferences)},
+            "harness": {
+                "detected": [name],
+                "compatible": [name],
+                "registered": [name],
+                "model_preferences": list(preferences),
+            },
         }
     )
 
@@ -49,8 +54,7 @@ def _write_project(
         "project:\n  name: Example\n  description: ''\n"
         "stack:\n  id: null\n  catalog_version: null\n"
         f"harnesses: [{harness}]\n"
-        "libraries:\n  agents_version: null\n  skills_version: null\n"
-        + agents_yaml,
+        "libraries:\n  agents_version: null\n  skills_version: null\n" + agents_yaml,
         encoding="utf-8",
     )
     return root
@@ -235,7 +239,7 @@ def test_live_resolver_global_fallback_slices_to_two_from_subdirectory(
     assert result.resolved_root == tmp_path.resolve()
 
 
-def test_live_resolver_filters_project_declarations_by_global_harness(
+def test_live_resolver_prefers_persisted_project_harness(
     tmp_path: Path,
 ) -> None:
     from harpia.engine.requests import ResolveReviewerModelsRequest
@@ -243,8 +247,8 @@ def test_live_resolver_filters_project_declarations_by_global_harness(
         resolve_reviewer_models,
     )
 
-    # Project declarations exist only for Codex; the global harness is OpenCode,
-    # so the filtered project source is empty and installation applies.
+    # The persisted project harness selects its declarations even when the
+    # installation advertises a different harness and fallback models.
     _write_project(
         tmp_path,
         harness="Codex",
@@ -257,10 +261,10 @@ def test_live_resolver_filters_project_declarations_by_global_harness(
         ),
     )
 
-    assert result.harness == "OpenCode"
+    assert result.harness == "Codex"
     assert [(s.model, s.source) for s in result.slots] == [
-        ("install-a", "installation"),
-        ("install-b", "installation"),
+        ("codex-only", "project"),
+        ("codex-only", "project"),
     ]
 
 
@@ -294,7 +298,12 @@ def test_live_resolver_rejects_whitespace_model_from_injected_config(
         module,
         "load_global_config",
         lambda *_a, **_k: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=["bad model"])
+            harness=SimpleNamespace(
+                detected=["OpenCode"],
+                compatible=["OpenCode"],
+                registered=["OpenCode"],
+                model_preferences=["bad model"],
+            )
         ),
     )
     with pytest.raises(ValueError, match="model"):
@@ -447,9 +456,7 @@ def test_absent_model_field_with_live_model_is_model_absent_not_drifted(
 
     result = resolve_reviewer_models(
         ResolveReviewerModelsRequest(tmp_path),
-        global_config=_global_config(
-            name=harness, preferences=("live-a", "live-b")
-        ),
+        global_config=_global_config(name=harness, preferences=("live-a", "live-b")),
     )
 
     assert [(s.materialized_model, s.materialized_status) for s in result.slots] == [
@@ -640,9 +647,7 @@ async def test_mcp_resolve_reviewer_models_full_closure_live(
     import harpia.adapters.mcp.server as server
     import harpia.engine.use_cases.resolve_reviewer_models as module
 
-    _write_project(
-        tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b"))
-    )
+    _write_project(tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b")))
     _write_native(tmp_path, "OpenCode", "live-a", "stale-b")
     monkeypatch.setattr(
         module,
@@ -690,9 +695,7 @@ async def test_mcp_resolve_reviewer_models_model_absent_through_boundary(
     import harpia.adapters.mcp.server as server
     import harpia.engine.use_cases.resolve_reviewer_models as module
 
-    _write_project(
-        tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b"))
-    )
+    _write_project(tmp_path, agents_yaml=_agents_yaml("OpenCode", ("live-a", "live-b")))
     _write_native(tmp_path, "OpenCode", None, "live-b")
     monkeypatch.setattr(
         module,

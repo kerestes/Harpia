@@ -27,6 +27,11 @@ objective, using stable unique IDs such as `- OBJ-001: Short outcome.` and
 `- OBJ-002: Another outcome.` Keep the normal objective, scope, and detailed
 acceptance criteria. IDs are association hints, not evidence or a requirement
 for an implementer to declare each objective complete.
+The task body **must** contain a literal `## Acceptance criteria` heading with
+at least one observable criterion. This exact heading is required by the
+participant review-context loader; synonyms such as “Scope and acceptance” are
+not accepted, and participant submission may otherwise fail despite a valid
+signed header.
 
 ## Verification ownership
 
