@@ -15,12 +15,14 @@ from .requests import (
     DevSetupRequest,
     DiagnosticsRequest,
     FinalizeTaskRequest,
-    ImplementStackRequest,
     ImplementationTriageRequest,
+    ImplementStackRequest,
     InitializeProjectRequest,
+    ListAgentsRequest,
     ListSkillsRequest,
     ListStackCatalogRequest,
     LoadSkillRequest,
+    MaterializeAgentRequest,
     PromoteTaskRequest,
     ReconcileInstancesRequest,
     ResolveReviewerModelsRequest,
@@ -42,8 +44,10 @@ from .use_cases.diagnostics import diagnostics
 from .use_cases.implement_stack import implement_stack
 from .use_cases.implementation_triage import implementation_triage
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
+from .use_cases.list_agents import list_agents
 from .use_cases.list_skills import list_skills
 from .use_cases.list_stack_catalog import list_stack_catalog
+from .use_cases.materialize_agent import materialize_agent
 from .use_cases.model_configuration import change_models, show_models
 from .use_cases.promote_task import promote_task
 from .use_cases.reconcile_instances import reconcile_instances
@@ -78,6 +82,10 @@ def dispatch(request: object, *, service: DecisionService | None = None) -> Any:
         return load_skill(request)
     if isinstance(request, DevSetupRequest):
         return dev_setup(request)
+    if isinstance(request, ListAgentsRequest):
+        return list_agents(request)
+    if isinstance(request, MaterializeAgentRequest):
+        return materialize_agent(request)
     if isinstance(request, ReconcileInstancesRequest):
         return reconcile_instances(request)
     if isinstance(request, ImplementStackRequest):

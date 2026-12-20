@@ -7,9 +7,9 @@ Mode-selected planner/adopter onboarding, discovery-skill, reviewer/reviewer-2,
 and context-reviewer materialization during `harpia init` is implemented for
 OpenCode, Codex, and Claude Code. Normal initialization does not materialize
 the canonical user-facing `architect`/`feasibility-tester`/
-`solution-explorer`/`screen-explorer` agents or the 13 optional governance
-gates. That canonical project set remains used by approved stack
-materialization and Harpia developer setup. OpenCode renders primary/subagent
+`solution-explorer`/`screen-explorer`/`vibe-coder` agents or the 13 optional governance
+gates. The canonical stack set is used by approved stack materialization; Harpia
+developer setup uses its separate approved pack. OpenCode renders primary/subagent
 modes from registry exposure, while Codex and Claude Code retain the role
 contract without unsupported native mode fields. Typed catalog-backed decision discovery,
 read-only `decide_stack` and `check_stack_compatibility` use cases, and their
@@ -437,9 +437,10 @@ materialization path are implemented separately from initialization.
   context-reviewer and independent reviewer pair. Starter-only projects
   materialize planner as the primary onboarding agent; projects with existing
   code materialize adopter as primary. `harpia init` does not materialize
-  `architect`, `feasibility-tester`, `solution-explorer`, `screen-explorer`, or
-  the 13 registered optional gates;
-  `implement_stack` and `harpia dev setup` retain that canonical materialization.
+  `architect`, `feasibility-tester`, `solution-explorer`, `screen-explorer`,
+  `vibe-coder`, or the 13 registered optional gates;
+  `implement_stack` retains that canonical materialization; `harpia dev setup`
+  uses its separate approved pack.
   OpenCode emits the corresponding native primary/subagent modes; Codex and
   Claude Code omit unsupported mode fields. The selected onboarding agent uses
   `project-discovery` and inventories repository evidence. The context-reviewer is materialized
@@ -468,10 +469,10 @@ materialization path are implemented separately from initialization.
   identity, and multiple same-name families or a known empty family fail
   before writes. It writes normalized schema-version-2 local
   `.harpia/project.yml` and materializes the
-  curated 21-agent contributor profile—including user-facing `architect`,
-  `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
-  implementation/reviewer roles, all 13
-  optional gates, and excluding `adopter`/`planner`—and its registry-backed
+  curated 14-agent contributor profile—including user-facing `architect`,
+  `vibe-coder`, `feasibility-tester`, and `solution-explorer`, the approved
+  implementation/reviewer roles and selected governance gates, and excluding
+  `adopter`/`planner`—and its registry-backed
   skills for the selected harness; `reviewer`/`reviewer-2` receive the shared assignment from installation
   preferences sliced `[:2]` (one model shared when only one exists, omitted
   when none), and no other agent receives a model. It then registers best-effort in the central
@@ -796,7 +797,9 @@ materialization path are implemented separately from initialization.
   only, never production implementation), `solution-explorer` (solution
   alternatives A/B/C under criteria fixed before testing, equal inputs/budget),
   and `screen-explorer` (rendered screen alternatives A/B on identical
-  content/viewports, recommendation labeled exploratory), delegated
+  content/viewports, recommendation labeled exploratory), user-facing
+  `vibe-coder` (small bounded express implementation with the
+  `express_implementation` permission profile), and delegated
   implementation roles including `database-specialist` and the production-only
   `design-specialist` (tokens, assets, and annotated specs/states for
   `frontend-developer`; visual exploration lives with `screen-explorer` /
@@ -809,8 +812,20 @@ materialization path are implemented separately from initialization.
   context-writing `context-reviewer`.
   `catalog-curator` is removed; no data or Big Data reviewer is registered.
   The canonical materializer derives native exposure from the registry:
-  `architect`, `feasibility-tester`, `solution-explorer`, and `screen-explorer`
-  are user-facing primaries, while all 13 governance gates are subagents.
+  `architect`, `feasibility-tester`, `solution-explorer`, `screen-explorer`, and
+  `vibe-coder` are user-facing primaries, while delegated and governance roles
+  remain subagents. `implement_stack` has an explicit common base of
+  `architect`, `vibe-coder`, `reviewer`, `reviewer-2`, `context-reviewer`,
+  `feasibility-tester`, `solution-explorer`, `system-design-reviewer`, and
+  `security-reviewer`; explicit component agents are appended without
+  language-based inference. A selected `storage` category adds
+  `dba-reviewer`; a selected `frontend_technology` category adds
+  `screen-explorer` and `screen-design-reviewer`. `harpia dev setup` uses its
+  approved 14-agent pack rather than the full optional-gate palette:
+  `architect`, `vibe-coder`, `backend-developer`, `reviewer`, `reviewer-2`,
+  `context-reviewer`, `feasibility-tester`, `solution-explorer`,
+  `system-design-reviewer`, `security-reviewer`, `mcp-protocol-reviewer`,
+  `cli-reviewer`, `filesystem-reviewer`, and `qa-regression-reviewer`.
   Agent instructions remain harness-neutral;
   typed permission plans are the authority, while native
   harness enforcement and the broader agent workflow remain incomplete.
@@ -824,6 +839,40 @@ materialization path are implemented separately from initialization.
   `review-contract`; `context-reviewer` binds `project-governance`,
   `context-review`, and `context-maintenance`.
   With no model sources, initialization creates no project agent declarations.
+ - The working tree adds instance-bound MCP/engine `list_agents` discovery and
+  additive `materialize_agent` writes. Discovery reports registry metadata and
+  compares project inventory, all resolved required native skill package files,
+  and renderer-owned native agent bytes for the selected installation harness;
+  planner/adopter definitions use their dedicated primary renderers.
+  `materialize_agent` preserves existing agent and skill targets, verifies
+  existing skill artifacts before and after its bounded write, writes only
+  missing registered artifacts and inventory, and returns a
+  harness-restart/`architect` handoff. Planner, adopter, and
+  `project-discovery` guidance performs discovery after stack materialization,
+  proposes optional additions, and requires fresh explicit operator
+  confirmation immediately before each optional write. The operation does not
+  imply harness reload or launchability.
+ - The corrective materialization state is complete for the two accepted
+   findings `SYS-CORR-SELECTIVE-001` and `REV2-CORR-STACK-SKILL-001` from the
+   preceding cycle. The shared
+   `bounded_materialization_scopes` projection gives `vibe-coder` bounded task
+   and component write paths in additive `materialize_agent`, developer-pack,
+   and `implement_stack` materialization, and in directory-bound discovery;
+   systemic denies remain effective. `implement_stack` verifies every existing
+   required skill package artifact against canonical package bytes before its
+   bounded transaction commits `agent_inventory`. Existing targets must be
+   regular no-follow files with exact bytes; drifted, incomplete, missing-when-
+   required, symlinked, special, or otherwise unsafe targets fail closed, while
+   missing planned targets may be created. Existing operator-owned conflicting
+   files remain preserved, and repeatable canonical materialization remains
+   idempotent. The focused corrective command completed with 196 passed tests;
+   the architect-owned complete suite completed with 1814 passed tests and two
+   FastMCP deprecation warnings. Review evidence remains limited: the resolved
+   `reviewer` model was unavailable, clean participants persisted no reports
+   because empty batches are rejected, and live concurrency, power-loss,
+   TOCTOU, and harness-reload behavior were not tested. These limitations do
+   not reopen the two corrected findings or establish guarantees beyond the
+   verified bounded paths.
 - The selected onboarding agent calls `context-reviewer` after a successful
   future `implement_stack` operation, then requests an independent read-only
   review from the materialized `architect`. Reviewer/gate instructions require

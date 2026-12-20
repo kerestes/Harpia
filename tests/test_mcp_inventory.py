@@ -14,6 +14,7 @@ from types import ModuleType
 import pytest
 from fastmcp import Client
 
+import harpia.adapters.mcp.agents as agents
 import harpia.adapters.mcp.findings_schemas as findings_schemas
 import harpia.adapters.mcp.implementation_triage as implementation_triage
 import harpia.adapters.mcp.server as server
@@ -29,6 +30,8 @@ EXPECTED_TOOL_NAMES: tuple[str, ...] = (
     "decide_stack",
     "list_stack_catalog",
     "check_stack_compatibility",
+    "list_agents",
+    "materialize_agent",
     "implement_stack",
     "create_worktree",
     "sign_task",
@@ -46,6 +49,8 @@ EXPECTED_TOOL_NAMES: tuple[str, ...] = (
 )
 
 EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
+    "list_agents": (agents, "_LIST_AGENTS_OUTPUT_SCHEMA"),
+    "materialize_agent": (agents, "_MATERIALIZE_AGENT_OUTPUT_SCHEMA"),
     "decide_stack": (stack_schemas, "_STACK_DECISION_OUTPUT_SCHEMA"),
     "implement_stack": (stack_schemas, "_STACK_IMPLEMENT_OUTPUT_SCHEMA"),
     "list_stack_catalog": (status_catalog, "_LIST_STACK_CATALOG_OUTPUT_SCHEMA"),
@@ -72,7 +77,10 @@ EXPLICIT_SCHEMA_TOOLS: dict[str, tuple[ModuleType, str]] = {
     "load_skill": (skills, "_LOAD_SKILL_OUTPUT_SCHEMA"),
     "list_skills": (skill_binding, "_LIST_SKILLS_OUTPUT_SCHEMA"),
     "bind_skills": (skill_binding, "_BIND_SKILLS_OUTPUT_SCHEMA"),
-    "implementation_triage": (implementation_triage, "_IMPLEMENTATION_TRIAGE_OUTPUT_SCHEMA"),
+    "implementation_triage": (
+        implementation_triage,
+        "_IMPLEMENTATION_TRIAGE_OUTPUT_SCHEMA",
+    ),
 }
 
 

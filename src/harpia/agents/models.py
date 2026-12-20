@@ -17,17 +17,19 @@ PermissionProfileName = Literal[
     "read_only_review",
     "context_review",
     "adopter",
+    "express_implementation",
 ]
 
 # User-facing primary agents. The feasibility profile is shared by the
-# single-hypothesis tester and the two bounded explorers: all three write
-# only to caller-approved temporary/artifact paths, never production files.
+# single-hypothesis tester and the two bounded explorers; vibe-coder has its
+# separate express implementation profile.
 USER_FACING_AGENT_IDS = frozenset(
     {
         "architect",
         "feasibility-tester",
         "solution-explorer",
         "screen-explorer",
+        "vibe-coder",
     }
 )
 
@@ -121,7 +123,7 @@ class AgentEntry(BaseModel):
         if self.exposure == "user-facing" and self.id not in USER_FACING_AGENT_IDS:
             raise ValueError(
                 "only architect, feasibility-tester, solution-explorer, "
-                "and screen-explorer are user-facing"
+                "screen-explorer, and vibe-coder are user-facing"
             )
         if self.id in USER_FACING_AGENT_IDS and self.exposure != "user-facing":
             raise ValueError(f"{self.id} must be user-facing")

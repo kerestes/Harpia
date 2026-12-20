@@ -52,7 +52,10 @@ def test_stack_agents_are_explicit_and_keep_canonical_base() -> None:
     assert "database-specialist" in selected
     assert "frontend-developer" not in selected
     assert "architect" in selected
-    assert "dba-reviewer" in selected
+    assert "dba-reviewer" not in selected
+    assert "dba-reviewer" in select_stack_agents(
+        ("backend-developer", "database-specialist"), ("storage",)
+    )
 
 
 @pytest.mark.parametrize("agent", ["unknown-agent", "planner", "reviewer"])

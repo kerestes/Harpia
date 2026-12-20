@@ -23,6 +23,7 @@ def test_registry_loads_all_general_agents_and_metadata() -> None:
         "feasibility-tester",
         "solution-explorer",
         "screen-explorer",
+        "vibe-coder",
         "backend-developer",
         "frontend-developer",
         "database-specialist",
@@ -48,6 +49,7 @@ def test_registry_loads_all_general_agents_and_metadata() -> None:
     assert registry.by_id("feasibility-tester").exposure == "user-facing"
     assert registry.by_id("solution-explorer").exposure == "user-facing"
     assert registry.by_id("screen-explorer").exposure == "user-facing"
+    assert registry.by_id("vibe-coder").exposure == "user-facing"
     assert registry.by_id("planner").exposure == "delegated"
     assert registry.by_id("planner").permission_profile == "architect"
     assert registry.by_id("reviewer").permission_profile == "read_only_review"

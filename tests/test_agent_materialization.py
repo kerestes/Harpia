@@ -170,7 +170,7 @@ def test_adopter_can_be_primary_for_adoption_initialization(tmp_path: Path) -> N
     assert _frontmatter(agent.content)["mode"] == "primary"
 
 
-def test_canonical_user_agents_are_primary_and_all_gates_are_subagents(
+def test_common_stack_agents_are_materialized_with_user_facing_modes(
     tmp_path: Path,
 ) -> None:
     plans = plan_canonical_agent_materialization(tmp_path, "OpenCode")
@@ -182,11 +182,12 @@ def test_canonical_user_agents_are_primary_and_all_gates_are_subagents(
         if "/agents/" in item.path.as_posix()
     }
     assert _frontmatter(by_id["architect"].content)["mode"] == "primary"
+    assert _frontmatter(by_id["vibe-coder"].content)["mode"] == "primary"
     assert _frontmatter(by_id["feasibility-tester"].content)["mode"] == "primary"
     assert _frontmatter(by_id["solution-explorer"].content)["mode"] == "primary"
-    assert _frontmatter(by_id["screen-explorer"].content)["mode"] == "primary"
-    for gate_id in OPTIONAL_GATE_AGENT_IDS:
-        assert _frontmatter(by_id[gate_id].content)["mode"] == "subagent"
+    assert _frontmatter(by_id["system-design-reviewer"].content)["mode"] == "subagent"
+    assert _frontmatter(by_id["security-reviewer"].content)["mode"] == "subagent"
+    assert "dba-reviewer" not in by_id
 
 
 def test_context_reviewer_materializes_all_role_skills(tmp_path: Path) -> None:
@@ -352,11 +353,15 @@ def test_implement_stack_materializes_only_centrally_selected_harness(
     assert "backend-developer" not in result.agent_ids
     assert {
         "architect",
+        "vibe-coder",
         "feasibility-tester",
-        "qa-regression-reviewer",
         "security-reviewer",
-        "mcp-protocol-reviewer",
-        "dba-reviewer",
+        "reviewer",
+        "reviewer-2",
+        "context-reviewer",
+        "solution-explorer",
+        "system-design-reviewer",
+        "screen-explorer",
         "screen-design-reviewer",
     } <= set(result.agent_ids)
     selected_folder = {
@@ -595,24 +600,13 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
 
     base = {
         "architect",
+        "vibe-coder",
         "feasibility-tester",
         "solution-explorer",
-        "screen-explorer",
         "reviewer",
         "reviewer-2",
         "context-reviewer",
-        "http-api-reviewer",
-        "mcp-protocol-reviewer",
-        "dba-reviewer",
-        "screen-design-reviewer",
         "system-design-reviewer",
-        "qa-regression-reviewer",
-        "auth-and-secrets-reviewer",
-        "cli-reviewer",
-        "performance-reviewer",
-        "concurrency-reviewer",
-        "observability-reviewer",
-        "filesystem-reviewer",
         "security-reviewer",
     }
     backend = set(select_stack_agents(("backend-developer",)))
@@ -626,7 +620,8 @@ def test_component_agent_selection_is_deterministic_and_domain_scoped() -> None:
     assert "backend-developer" not in frontend
     combined = set(
         select_stack_agents(
-            ("backend-developer", "frontend-developer", "database-specialist")
+            ("backend-developer", "frontend-developer", "database-specialist"),
+            ("storage", "frontend_technology"),
         )
     )
     assert {

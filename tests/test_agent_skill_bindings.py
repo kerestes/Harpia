@@ -28,6 +28,7 @@ EXPECTED_ROLE_SKILLS = {
     "feasibility-tester": ["project-governance", "concept-testing"],
     "solution-explorer": ["project-governance", "solution-exploration"],
     "screen-explorer": ["project-governance", "visual-exploration"],
+    "vibe-coder": ["project-governance", "testing-strategy"],
     "backend-developer": [
         "project-governance",
         "test-driven-development",

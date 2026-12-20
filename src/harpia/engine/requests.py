@@ -135,6 +135,21 @@ class ListSkillsRequest:
 
 
 @dataclass(frozen=True)
+class ListAgentsRequest:
+    """Discover registered agents and optionally their local materialization."""
+
+    directory: Path | None = None
+
+
+@dataclass(frozen=True)
+class MaterializeAgentRequest:
+    """Add one registered agent to an exact local project instance."""
+
+    directory: Path
+    agent_id: str
+
+
+@dataclass(frozen=True)
 class BindSkillsRequest:
     """Bind confirmed non-identity skills to one exact local agent."""
 

@@ -33,7 +33,11 @@ from harpia.skills.materialization import (
 )
 
 from .loader import AgentLoader
-from .planning import ResolvedAgentPlan, resolve_agent_plan
+from .planning import (
+    ResolvedAgentPlan,
+    bounded_materialization_scopes,
+    resolve_agent_plan,
+)
 from .reviewer_models import REVIEWER_AGENT_IDS, resolve_reviewer_model_assignment
 
 
@@ -59,9 +63,20 @@ class DeveloperProfileMaterialization:
 # only define deterministic workflow ordering.
 CANONICAL_PRIMARY_AGENT_IDS = (
     "architect",
+    "vibe-coder",
     "feasibility-tester",
     "solution-explorer",
-    "screen-explorer",
+)
+STACK_BASE_AGENT_IDS = (
+    "architect",
+    "vibe-coder",
+    "reviewer",
+    "reviewer-2",
+    "context-reviewer",
+    "feasibility-tester",
+    "solution-explorer",
+    "system-design-reviewer",
+    "security-reviewer",
 )
 OPTIONAL_GATE_AGENT_IDS = (
     "http-api-reviewer",
@@ -78,10 +93,7 @@ OPTIONAL_GATE_AGENT_IDS = (
     "filesystem-reviewer",
     "security-reviewer",
 )
-CANONICAL_PROJECT_AGENT_IDS = (
-    *CANONICAL_PRIMARY_AGENT_IDS,
-    *OPTIONAL_GATE_AGENT_IDS,
-)
+CANONICAL_PROJECT_AGENT_IDS = STACK_BASE_AGENT_IDS
 
 
 def _native_mode(agent: object, requested_primary: bool) -> str:
@@ -533,7 +545,7 @@ def plan_canonical_agent_materialization(
     project_policy: object | None = None,
     installed_harpia_root: Path | None = None,
 ) -> tuple[ReviewerMaterialization, ...]:
-    """Plan the canonical user-facing agents and all registered gate agents."""
+    """Plan the common stack-materialization base without optional gates."""
     return tuple(
         _plan_support_agent_materialization(
             root,
@@ -623,6 +635,57 @@ def _stack_agent_file(
     else:
         raise ValueError(f"Unsupported selected harness: {harness}")
     return ProjectFile(path, content)
+
+
+def _owned_agent_file(
+    root: Path,
+    harness: str,
+    agent_id: str,
+    *,
+    project_policy: object | None,
+    primary: bool,
+) -> ProjectFile:
+    """Render an agent with the native renderer that owns its lifecycle."""
+    target = root / _native_agent_relative_path(harness, agent_id)
+    if agent_id == "planner":
+        planned = plan_planner_materialization(
+            root,
+            harness,
+            project_policy
+            if isinstance(project_policy, ProjectPolicy)
+            else ProjectPolicy.free_with_git_restrictions(),
+            replace_targets=(target,),
+            primary=primary,
+            include_discovery_skill=True,
+        )
+        return next(item for item in planned.files if item.path == target)
+    if agent_id == "adopter":
+        planned = plan_adopter_materialization(
+            root,
+            harness,
+            replace_targets=(target,),
+            primary=primary,
+            project_policy=project_policy,
+        )
+        return next(item for item in planned.files if item.path == target)
+    resolved = resolve_agent_plan(
+        agent_id,
+        resource_root=resource_root(),
+        project_policy=project_policy,
+        project_root=root,
+        harness=harness,
+    )
+    return _stack_agent_file(resolved, harness, primary=primary)
+
+
+def _native_agent_relative_path(harness: str, agent_id: str) -> Path:
+    suffix = ".toml" if harness == "Codex" else ".md"
+    directory = {
+        "OpenCode": ".opencode",
+        "Codex": ".codex",
+        "Claude Code": ".claude",
+    }[harness]
+    return Path(directory) / "agents" / f"{agent_id}{suffix}"
 
 
 def _read_native_regular_bytes(root: Path, path: Path) -> bytes:
@@ -737,12 +800,20 @@ def _binding_baseline_file(
 
 
 DEVELOPER_PROFILE_AGENTS = (
-    *CANONICAL_PRIMARY_AGENT_IDS,
+    "architect",
+    "vibe-coder",
     "backend-developer",
     "reviewer",
     "reviewer-2",
     "context-reviewer",
-    *OPTIONAL_GATE_AGENT_IDS,
+    "feasibility-tester",
+    "solution-explorer",
+    "system-design-reviewer",
+    "security-reviewer",
+    "mcp-protocol-reviewer",
+    "cli-reviewer",
+    "filesystem-reviewer",
+    "qa-regression-reviewer",
 )
 
 
@@ -862,18 +933,16 @@ def plan_developer_profile_materialization(
             resource_root=resource,
             project_policy=project_policy,
             task_scope=(
-                PermissionBoundary(
-                    write_paths=(".",), name="developer_setup_task"
-                )
+                PermissionBoundary(write_paths=(".",), name="developer_setup_task")
                 if agent_id == "backend-developer"
-                else None
+                else bounded_materialization_scopes(agent_id)[0]
             ),
             component_scope=(
                 PermissionBoundary(
                     write_paths=(".",), name="developer_setup_component"
                 )
                 if agent_id == "backend-developer"
-                else None
+                else bounded_materialization_scopes(agent_id)[1]
             ),
             harness=harness,
             project_root=root,
@@ -1111,6 +1180,7 @@ def materialize_agent_skills(
 
 __all__ = [
     "DEVELOPER_PROFILE_AGENTS",
+    "STACK_BASE_AGENT_IDS",
     "CANONICAL_PRIMARY_AGENT_IDS",
     "CANONICAL_PROJECT_AGENT_IDS",
     "OPTIONAL_GATE_AGENT_IDS",
@@ -1419,6 +1489,7 @@ def materialize_planner(
 
 __all__ = [
     "DEVELOPER_PROFILE_AGENTS",
+    "STACK_BASE_AGENT_IDS",
     "CANONICAL_PRIMARY_AGENT_IDS",
     "CANONICAL_PROJECT_AGENT_IDS",
     "OPTIONAL_GATE_AGENT_IDS",

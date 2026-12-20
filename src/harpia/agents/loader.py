@@ -61,6 +61,18 @@ class Agent:
     skills: tuple[Skill, ...] = ()
 
 
+@dataclass(frozen=True)
+class AgentSummary:
+    """Body-free registered-agent metadata for discovery."""
+
+    id: str
+    description: str
+    exposure: str
+    role: str
+    permission_profile: str
+    skills: tuple[str, ...]
+
+
 def _agents_root(root: Path | None) -> Path:
     base = (root or resource_root()).expanduser().resolve()
     # Accept either a Harpia resource root or the agent library itself for tests
@@ -175,6 +187,20 @@ class AgentLoader:
             raise AgentResourceError("Agent selection contains duplicate IDs")
         return tuple(self.load(agent_id) for agent_id in agent_ids)
 
+    def list_all_metadata(self) -> tuple[AgentSummary, ...]:
+        """Return deterministic metadata without exposing instruction bodies."""
+        return tuple(
+            AgentSummary(
+                id=agent.metadata.id,
+                description=agent.metadata.description,
+                exposure=agent.metadata.exposure,
+                role=agent.metadata.role,
+                permission_profile=agent.metadata.permission_profile,
+                skills=tuple(agent.metadata.skills),
+            )
+            for agent in (self.load(entry.id) for entry in self.registry.agents)
+        )
+
 
 def load_agent(agent_id: str, root: Path | None = None) -> Agent:
     return AgentLoader(root).load(agent_id)
@@ -189,6 +215,7 @@ def load_agents(
 __all__ = [
     "REGISTRY_FILENAME",
     "Agent",
+    "AgentSummary",
     "AgentEntry",
     "AgentLoader",
     "AgentRegistry",

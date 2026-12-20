@@ -13,9 +13,9 @@ def test_canonical_cycle_exposes_primary_agents_and_all_optional_gates(
 ) -> None:
     assert CANONICAL_PRIMARY_AGENT_IDS == (
         "architect",
+        "vibe-coder",
         "feasibility-tester",
         "solution-explorer",
-        "screen-explorer",
     )
     assert set(OPTIONAL_GATE_AGENT_IDS) == {
         "http-api-reviewer",
@@ -41,7 +41,8 @@ def test_canonical_cycle_exposes_primary_agents_and_all_optional_gates(
         for item in plan.files
         if "/agents/" in item.path.as_posix()
     }
-    assert set(CANONICAL_PRIMARY_AGENT_IDS) | set(OPTIONAL_GATE_AGENT_IDS) <= agent_ids
+    assert set(CANONICAL_PRIMARY_AGENT_IDS) <= agent_ids
+    assert "screen-explorer" not in agent_ids
 
 
 def test_architect_task_creation_contract_never_writes_current_md() -> None:

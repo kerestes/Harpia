@@ -35,6 +35,8 @@ class _ValidationErrorBoundary(Middleware):
         name = getattr(getattr(context, "message", None), "name", "")
         if name not in {
             "harpia_status",
+            "list_agents",
+            "materialize_agent",
             "create_worktree",
             "decide_stack",
             "implement_stack",

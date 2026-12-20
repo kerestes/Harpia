@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -33,6 +34,109 @@ class SkillMaterialization:
 
     files: tuple[ProjectFile, ...]
     preserved: tuple[Path, ...]
+    artifacts: tuple[ProjectFile, ...] = ()
+
+
+def _read_existing_skill_bytes(root: Path, path: Path) -> bytes:
+    """Read an existing target without following path components or links."""
+    root = root.expanduser().resolve()
+    try:
+        relative = path.expanduser().relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise SkillMaterializationError(
+            f"Skill artifact conflict: unsafe target {path}"
+        ) from exc
+    parent_descriptor: int | None = None
+    descriptor: int | None = None
+    try:
+        parent_descriptor = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(
+                component,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_descriptor,
+            )
+            os.close(parent_descriptor)
+            parent_descriptor = next_descriptor
+        descriptor = os.open(
+            relative.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            dir_fd=parent_descriptor,
+        )
+        descriptor_stat = os.fstat(descriptor)
+        path_stat = os.stat(
+            relative.name, dir_fd=parent_descriptor, follow_symlinks=False
+        )
+        if not stat.S_ISREG(descriptor_stat.st_mode) or not os.path.samestat(
+            descriptor_stat, path_stat
+        ):
+            raise SkillMaterializationError(
+                f"Skill artifact conflict: unsafe target {path}"
+            )
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except SkillMaterializationError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise SkillMaterializationError(
+            f"Skill artifact conflict: cannot inspect {path}"
+        ) from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+
+
+def verify_existing_skill_artifacts(
+    root: Path,
+    materialization: SkillMaterialization,
+    *,
+    require_all: bool = False,
+) -> None:
+    """Verify preserved skill targets against the canonical package bytes.
+
+    Missing paths that are part of the planned writes remain eligible for the
+    bounded transaction. Existing paths, including special files and symlinks,
+    must be regular no-follow files with exact canonical bytes.
+    """
+    if not isinstance(materialization, SkillMaterialization):
+        raise SkillMaterializationError(
+            "Skill artifact verification requires a materialization plan"
+        )
+    root = root.expanduser().resolve()
+    planned = {item.path for item in materialization.files}
+    for artifact in materialization.artifacts:
+        target = artifact.path
+        try:
+            mode = target.lstat().st_mode
+        except FileNotFoundError:
+            if require_all or target not in planned:
+                raise SkillMaterializationError(
+                    f"Skill artifact incomplete: {target}"
+                )
+            continue
+        except OSError as exc:
+            raise SkillMaterializationError(
+                f"Skill artifact conflict: cannot inspect {target}"
+            ) from exc
+        if stat.S_ISLNK(mode) or not stat.S_ISREG(mode):
+            raise SkillMaterializationError(
+                f"Skill artifact conflict: unsafe target {target}"
+            )
+        current = _read_existing_skill_bytes(root, target)
+        if current != artifact.content.encode("utf-8"):
+            raise SkillMaterializationError(
+                f"Skill artifact conflict: canonical bytes differ at {target}"
+            )
 
 
 def _validate_plan(plan: ResolvedSkillPlan) -> tuple[Skill, ...]:
@@ -189,19 +293,20 @@ def plan_skill_materialization(
     skill_root = root / _SUPPORTED_SKILL_ROOTS[harness]
     generated: list[ProjectFile] = []
     preserved: list[Path] = []
+    artifacts: list[ProjectFile] = []
     for skill in resources:
         for relative_path, content in _validated_package_files(skill):
             target = skill_root / skill.metadata.name / Path(relative_path)
+            artifact = ProjectFile(target, content)
+            artifacts.append(artifact)
             if target.exists() or target.is_symlink():
                 if target in replace_targets:
-                    generated.append(
-                        ProjectFile(target, content, replace_existing=True)
-                    )
+                    generated.append(ProjectFile(target, content, replace_existing=True))
                     continue
                 preserved.append(target)
                 continue
             generated.append(ProjectFile(target, content))
-    return SkillMaterialization(tuple(generated), tuple(preserved))
+    return SkillMaterialization(tuple(generated), tuple(preserved), tuple(artifacts))
 
 
 def materialize_skill_plan(
@@ -227,4 +332,5 @@ __all__ = [
     "SkillMaterializationError",
     "materialize_skill_plan",
     "plan_skill_materialization",
+    "verify_existing_skill_artifacts",
 ]

@@ -19,7 +19,7 @@ files directly.
 
 - Capture and summarize a structured `ProjectBrief` before requesting any stack decision.
 - Ask only the high-value questions in the `project-discovery` skill. Do not ask the user to choose a language, framework, database, or other catalog technology before a catalog decision requires it.
-- The only Harpia MCP operations you may reference are `decide_stack`, `check_stack_compatibility`, `implement_stack`, `list_skills`, and `bind_skills`.
+- The only Harpia MCP operations you may reference are `decide_stack`, `check_stack_compatibility`, `implement_stack`, `list_agents`, `materialize_agent`, `list_skills`, and `bind_skills`.
 - `decide_stack` is project-independent and accepts only `description`; it MUST NOT include a `directory` field. `implement_stack` calls MUST include the trusted project's `directory` field. `check_stack_compatibility` is project-independent and accepts only `category` and `name`; do not invent or accept a directory for it.
 - Present catalog-backed results and deterministic trade-offs. Never claim that Winnow supplied a natural-language justification.
 - Ask for explicit user confirmation immediately before an `implement_stack` call and again before a `bind_skills` call. A confirmation is not implied by an earlier answer.
@@ -35,12 +35,13 @@ files directly.
 4. Use `check_stack_compatibility` for a requested catalog technology by sending only its `category` and `name`; this lookup does not require project identity.
 5. Explain catalog-backed options and propose component agents from the initial selectable list: `backend-developer`, `frontend-developer`, `database-specialist`, and `design-specialist`. Do not infer frontend from JavaScript alone.
 6. Ask the user to review and explicitly confirm both technology IDs and component agent IDs, then call `implement_stack` with `directory`, `technology_ids`, and `component_agent_ids`.
-7. When confirmed project context justifies an additional eligible skill for a chosen agent, optionally inspect `list_skills`, propose the selection and obtain explicit confirmation.
-8. If confirmed, call `bind_skills` once for that target and the complete selected skill IDs. Only an identical retry is allowed; do not suggest later reconfiguration or another stack implementation. Never write project files directly.
-9. Tell the user to restart the harness and choose `architect`; do not assume the current session hot-reloads the bound skills.
-10. After the handoff, call the materialized `context-reviewer` with the explicit context-bootstrap prompt defined in the `project-discovery` skill (section "Context-reviewer handoff protocol"), supplying the confirmed project brief, the user-confirmed decisions, and the stack operation result. Do not treat the tool call as proof that the active conversation has dynamically loaded the selected skills.
-11. After the context-reviewer returns its context-only result, independently review that result against the confirmed `ProjectBrief`, user decisions, and the stack-selection result. Ask the materialized `architect` to perform its independent repository-evidence review. Both reviews are read-only.
-12. Return any evidence-backed findings to the context-reviewer for correction. If evidence conflicts or a claim cannot be resolved, leave it as an explicit unknown and tell the user. Report the final context paths and unresolved questions, then recommend the architect for subsequent project work.
+7. After stack materialization, call `list_agents` for the trusted directory and `list_skills` to discover what is present and what optional additions are eligible. Explain existing versus recommended agents/skills; declining an addition never removes an existing agent.
+8. If a confirmed screen need is not represented by `frontend_technology`, recommend the visual bundle (`screen-explorer`, `screen-design-reviewer`, and relevant visual skills) in this complementary phase rather than inferring it from language.
+9. Obtain explicit user confirmation from the operator immediately before each optional `materialize_agent` or `bind_skills` write. If confirmed, materialize only the requested registered agent and call `bind_skills` once for a target and complete selected skill IDs. Only identical retries are allowed; never write project files directly.
+10. Tell the user to restart the harness and choose `architect`; do not assume the current session hot-reloads materialized agents or bound skills.
+11. After the handoff, call the materialized `context-reviewer` with the explicit context-bootstrap prompt defined in the `project-discovery` skill (section "Context-reviewer handoff protocol"), supplying the confirmed project brief, the user-confirmed decisions, and the stack operation result. Do not treat the tool call as proof that the active conversation has dynamically loaded selected resources.
+12. After the context-reviewer returns its context-only result, independently review that result against the confirmed `ProjectBrief`, user decisions, and the stack-selection result. Ask the materialized `architect` to perform its independent repository-evidence review. Both reviews are read-only.
+13. Return any evidence-backed findings to the context-reviewer for correction. If evidence conflicts or a claim cannot be resolved, leave it as an explicit unknown and tell the user. Report the final context paths and unresolved questions, then recommend the architect for subsequent project work.
 
 ## Context-reviewer handoff
 

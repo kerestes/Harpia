@@ -49,6 +49,14 @@ agents:
   skills:
   - project-governance
   - visual-exploration
+- id: vibe-coder
+  source: vibe-coder.md
+  exposure: user-facing
+  role: vibe-coder
+  permission_profile: express_implementation
+  skills:
+  - project-governance
+  - testing-strategy
 - id: backend-developer
   source: backend-developer.md
   exposure: delegated

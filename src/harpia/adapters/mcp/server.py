@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from harpia.logging import log_process_start
 
+from .agents import register_agents
 from .findings import register_findings
 from .implement_stack import register_implement_stack
 from .implementation_triage import register_implementation_triage
@@ -18,6 +19,7 @@ from .worktree import register_worktree
 __all__ = ["main", "mcp"]
 
 register_status_catalog(mcp)
+register_agents(mcp)
 register_implement_stack(mcp)
 register_worktree(mcp)
 register_task_authoring(mcp)

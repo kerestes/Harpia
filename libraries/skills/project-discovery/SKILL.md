@@ -53,6 +53,18 @@ repository-derived technology inventory and compatibility lookup results):
 > `.harpia/context/**`. Return changed paths, evidence sources, conflicts,
 > and unresolved questions.
 
+After stack materialization, the initiating agent discovers registered agents
+and skills for the trusted directory. It reports which agents are materialized
+according to project inventory plus native-file evidence and which remain only
+registered. It may recommend additive optional agents or skills, but must
+explain that declining an addition does not remove existing materialization.
+For a confirmed screen need not represented by `frontend_technology`, it
+recommends the visual bundle as a complementary phase rather than inferring it
+from a programming language. Each optional materialization or skill-binding
+write requires a fresh, explicit operator confirmation immediately before the
+operation. The harness must be restarted before treating a new materialization
+or binding as available; no hot reload or launchability is implied.
+
 If the index is absent or still carries the initial bootstrap marker, this
 is a bootstrap, not a normal context refresh. The initiating agent reviews
 the returned result independently (read-only) against the confirmed brief,

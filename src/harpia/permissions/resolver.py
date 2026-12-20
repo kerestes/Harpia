@@ -436,6 +436,31 @@ def _profile(name: str) -> PermissionProfile:
             write_paths=(".",),
             required_scopes=frozenset({"task", "component"}),
         )
+    if name == "express_implementation":
+        return PermissionProfile(
+            name=name,
+            capabilities=frozenset(
+                {
+                    "filesystem.read",
+                    "filesystem.write",
+                    "shell",
+                    "git",
+                    "mcp",
+                    "coordinate",
+                }
+            ),
+            read_paths=common_read,
+            write_paths=(".",),
+            required_scopes=frozenset({"task", "component"}),
+            denied_operations=frozenset(
+                {
+                    "network",
+                    "git.remote_writes",
+                    "git.destructive",
+                    "git.worktree",
+                }
+            ),
+        )
     if name == "design":
         return PermissionProfile(
             name=name,
@@ -518,6 +543,16 @@ _MINIMUM_OPERATIONS: dict[str, frozenset[str]] = {
     ),
     "implementation": frozenset(
         {"filesystem.read", "filesystem.write", "shell", "git.inspection"}
+    ),
+    "express_implementation": frozenset(
+        {
+            "filesystem.read",
+            "filesystem.write",
+            "shell",
+            "git.inspection",
+            "mcp",
+            "coordinate",
+        }
     ),
     "context_review": frozenset(
         {"filesystem.read", "filesystem.write", "git.inspection"}
@@ -709,7 +744,7 @@ def _operation_permissions(
 
     result: dict[str, OperationPermission] = {}
     for operation, capability in _OPERATION_CAPABILITIES.items():
-        if operation in _SYSTEMICALLY_DENIED_OPERATIONS:
+        if operation in denied_operations:
             result[operation] = "deny"
         elif capability not in capabilities:
             result[operation] = "deny"
@@ -749,6 +784,12 @@ def build_effective_permission_plan(
 
     role = _profile(profile)
     protected_operations = _MINIMUM_OPERATIONS.get(profile, frozenset())
+    role_denied_operations = frozenset(
+        {
+            *_SYSTEMICALLY_DENIED_OPERATIONS,
+            *(role.denied_operations if profile == "express_implementation" else ()),
+        }
+    )
     protected_capabilities = _minimum_capabilities(profile)
     protected_write_paths = _minimum_write_paths(profile)
     systemic_capabilities = frozenset(
@@ -889,10 +930,10 @@ def build_effective_permission_plan(
         permissions=_operation_permissions(
             project_policy,
             capabilities,
-            _SYSTEMICALLY_DENIED_OPERATIONS,
+            role_denied_operations,
             protected_operations,
         ),
-        denied_operations=_SYSTEMICALLY_DENIED_OPERATIONS,
+        denied_operations=role_denied_operations,
         minimum_conflicts=minimum_conflicts,
         outside_read_permission=(
             _operation_permission(

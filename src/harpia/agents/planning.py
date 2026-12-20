@@ -39,6 +39,23 @@ class ResolvedAgentPlan:
         return self.skill_plan.skills
 
 
+def bounded_materialization_scopes(
+    agent_id: str,
+) -> tuple[PermissionBoundary | None, PermissionBoundary | None]:
+    """Project the approved bounded implementation scope for materialization.
+
+    Additive, developer-pack, and stack materializers use this same
+    projection for the user-facing implementation agent. Systemic guards
+    remain owned by ``build_effective_permission_plan``.
+    """
+    if agent_id != "vibe-coder":
+        return None, None
+    return (
+        PermissionBoundary(write_paths=(".",), name="vibe_coder_task"),
+        PermissionBoundary(write_paths=(".",), name="vibe_coder_component"),
+    )
+
+
 def resolve_agent_plan(
     agent_id: str,
     *,
@@ -86,4 +103,8 @@ def resolve_agent_plan(
     )
 
 
-__all__ = ["ResolvedAgentPlan", "resolve_agent_plan"]
+__all__ = [
+    "ResolvedAgentPlan",
+    "bounded_materialization_scopes",
+    "resolve_agent_plan",
+]

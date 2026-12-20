@@ -9,11 +9,14 @@ import yaml
 
 from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
-    CANONICAL_PRIMARY_AGENT_IDS,
-    OPTIONAL_GATE_AGENT_IDS,
+    STACK_BASE_AGENT_IDS,
     plan_stack_agent_materialization,
 )
-from harpia.agents.planning import resolve_agent_plan
+from harpia.agents.planning import (
+    bounded_materialization_scopes,
+    resolve_agent_plan,
+)
+from harpia.catalog.loader import load_catalog
 from harpia.config.coordination_index import (
     CoordinationState,
     RegistrationDiagnostic,
@@ -37,14 +40,9 @@ from harpia.skills import (
     resolve_approved_stack_plan,
 )
 from harpia.skills.loader import SkillLoader
+from harpia.skills.materialization import verify_existing_skill_artifacts
 
-ALWAYS_SELECTED_AGENTS = (
-    *CANONICAL_PRIMARY_AGENT_IDS,
-    "reviewer",
-    "reviewer-2",
-    *OPTIONAL_GATE_AGENT_IDS,
-    "context-reviewer",
-)
+ALWAYS_SELECTED_AGENTS = STACK_BASE_AGENT_IDS
 COMPONENT_AGENT_IDS = frozenset(
     {
         "backend-developer",
@@ -77,14 +75,24 @@ class ImplementStackResult:
     coordination_diagnostic: RegistrationDiagnostic | None = None
 
 
-def select_stack_agents(component_agent_ids: tuple[str, ...]) -> tuple[str, ...]:
-    """Keep the canonical base and append explicitly selected component agents."""
+def select_stack_agents(
+    component_agent_ids: tuple[str, ...],
+    technology_categories: tuple[str, ...] = (),
+) -> tuple[str, ...]:
+    """Keep the approved base and append explicit and stack-derived agents."""
     if not isinstance(component_agent_ids, tuple) or any(
         not isinstance(item, str) or item not in COMPONENT_AGENT_IDS
         for item in component_agent_ids
     ):
         raise ValueError("Invalid component agent selection")
-    return tuple(dict.fromkeys((*ALWAYS_SELECTED_AGENTS, *component_agent_ids)))
+    derived: list[str] = []
+    if "storage" in technology_categories:
+        derived.append("dba-reviewer")
+    if "frontend_technology" in technology_categories:
+        derived.extend(("screen-explorer", "screen-design-reviewer"))
+    return tuple(
+        dict.fromkeys((*ALWAYS_SELECTED_AGENTS, *component_agent_ids, *derived))
+    )
 
 
 def implement_stack(
@@ -110,7 +118,13 @@ def implement_stack(
     harness = global_config.harness.name
     resource = resource_root()
     resolved_stack = resolve_approved_stack_plan(request.plan, resource_root=resource)
-    selected_ids = select_stack_agents(request.component_agent_ids)
+    catalog = load_catalog(resource)
+    selected_categories = tuple(
+        entity.category
+        for entity in catalog.technologies.entities
+        if entity.id in request.plan.technology_ids
+    )
+    selected_ids = select_stack_agents(request.component_agent_ids, selected_categories)
     loader = AgentLoader(resource)
     registry_ids = {entry.id for entry in loader.registry.agents}
     if not set(selected_ids) <= registry_ids:
@@ -130,6 +144,8 @@ def implement_stack(
             project_policy=config.policy,
             project_root=root,
             harness=harness,
+            task_scope=bounded_materialization_scopes(agent_id)[0],
+            component_scope=bounded_materialization_scopes(agent_id)[1],
             approved_stack_skill_ids=tuple(
                 skill.entry.id
                 for skill in resolved_stack.skills
@@ -184,6 +200,7 @@ def implement_stack(
             item for item in materialized.files if item.path not in existing_targets
         )
         preserved.update(materialized.preserved)
+        verify_existing_skill_artifacts(root, materialized)
     inventory = [
         AgentSkillInventory(
             agent_id=plan.agent.metadata.id,

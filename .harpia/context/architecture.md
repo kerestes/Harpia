@@ -77,6 +77,47 @@ transaction commits it attempts best-effort identity-only coordination
 registration and reports `coordination`/`coordination_diagnostic` (failure
 never rolls back local work and central registration is never required).
 Replaced project-config paths are not currently included.
+
+## Implemented selective agent discovery and materialization flow
+
+```text
+MCP list_agents(directory?) / materialize_agent(directory, agent_id)
+  -> typed ListAgentsRequest / MaterializeAgentRequest
+  -> engine dispatcher
+  -> exact local-instance resolution for directory-bound calls
+  -> registry discovery or resolved-agent/skill planning
+  -> bounded native agent, skill, and inventory writes for materialization
+  -> structured discovery/materialization result
+```
+
+`list_agents` is project-independent when no directory is supplied and reports
+registered metadata only. With a directory it resolves the exact local instance,
+uses the installation-wide harness, and marks an agent materialized only when
+the inventory, all resolved required skill package files, and renderer-owned
+native agent definition match. Planner/adopter definitions use their dedicated
+primary renderer for this comparison. `materialize_agent` adds one registered
+agent and its resolved role/approved/bound skills without replacing existing
+targets, verifies existing skill artifacts before and after the bounded write,
+updates inventory through the bounded writer, and requires a harness restart
+followed by selection of `architect`. Planner/adopter onboarding discovers
+agents and skills after `implement_stack`, recommends optional additions without
+implying removal on decline, and requires explicit operator confirmation
+immediately before each optional write. No operation claims hot reload or
+launchability from a file or inventory entry alone.
+
+The additive `materialize_agent`, developer-pack materialization, stack
+materialization, and directory-bound discovery paths use the shared
+`bounded_materialization_scopes` projection. They therefore resolve `vibe-coder`
+with bounded task and component write scopes while retaining systemic denies.
+`implement_stack` also verifies every
+existing required skill package artifact from `plan_skill_materialization`
+against canonical package bytes before its bounded transaction commits
+inventory. Existing targets must be regular, no-follow files with exact bytes;
+unsafe, drifted, incomplete, symlinked, or special targets fail closed, while
+missing planned targets remain eligible for the bounded write. These checks do
+not claim concurrent linearizability, durable power-loss recovery, or live
+harness reload.
+
 The follow-up context-review step remains agent-contract behavior, not an
 automatically orchestrated MCP step. Participant submission,
 `resume_findings`, `promote_task`, and `search_past_tasks` are implemented
@@ -722,9 +763,9 @@ context-reviewer and reviewer-pair artifacts, and only the mode-selected
 onboarding agent for the selected harness. Starter-only projects materialize
 planner as the primary onboarding agent; adoption-mode projects materialize
 adopter as primary. `harpia init` does not materialize `architect`,
-`feasibility-tester`, `solution-explorer`, `screen-explorer`, or the 13
-registered optional gates. Those canonical agents
-remain materialized by `implement_stack` and `harpia dev setup`. OpenCode emits
+`feasibility-tester`, `solution-explorer`, `screen-explorer`, `vibe-coder`, or the 13
+registered optional gates. Those canonical agents remain materialized by
+`implement_stack`; `harpia dev setup` uses its separate approved pack. OpenCode emits
 primary/subagent modes from registry exposure; Codex and Claude Code do not
 receive unsupported native mode fields. The selected
 onboarding agent uses the `project-discovery` role skill; the context-reviewer receives its registered
@@ -835,10 +876,10 @@ schema version, backing up the original bytes before replacement; unsafe,
 newer or unorderable metadata and identity/graph conflicts fail closed.
 See `current_state.md` for preview, recovery and accepted limitations. `dev setup` is
 checkout-only and never a generic healing trigger. It materializes the
-21-agent contributor profile—including user-facing `architect`,
-`feasibility-tester`, `solution-explorer`, and `screen-explorer`, all 13
-optional gates, and
-excluding `adopter` and `planner`—and its registered skills for the configured
+14-agent contributor profile—including user-facing `architect`, `vibe-coder`,
+`feasibility-tester`, and `solution-explorer`, the approved implementation/
+reviewer roles and selected governance gates, and excluding `adopter` and
+`planner`—and its registered skills for the configured
 OpenCode, Codex, or Claude Code harness. Only `reviewer`/`reviewer-2` receive a model, from installation preferences sliced `[:2]` through the shared assignment (one shared when only one exists, omitted when none). It then registers best-effort in the
 central coordination index. The profile uses one explicit fixed Harpia
 development `ProjectPolicy`, including `git.worktree: approve`, through the

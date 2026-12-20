@@ -253,6 +253,88 @@ def test_implement_stack_coordination_failure_never_rolls_back(
     assert index.read_bytes() == b"\xff\xfe corrupt"
 
 
+def test_implement_stack_rejects_drifted_preserved_skill_before_inventory_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    _fake_global_config(monkeypatch)
+    root = tmp_path / "project"
+    _write_instance(root)
+    request = ImplementStackRequest(
+        root, ApprovedStackPlan(technology_ids=("python",)), ("backend-developer",)
+    )
+    implement_stack(request, index_path=tmp_path / "index.yml")
+    marker = root / ".harpia/project.yml"
+    before = marker.read_bytes()
+    skill = root / ".opencode/skills/project-governance/SKILL.md"
+    skill.write_text("operator-owned drift", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Skill artifact"):
+        implement_stack(request, index_path=tmp_path / "second-index.yml")
+
+    assert marker.read_bytes() == before
+    assert skill.read_text(encoding="utf-8") == "operator-owned drift"
+
+
+def test_implement_stack_rejects_symlinked_preserved_skill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    _fake_global_config(monkeypatch)
+    root = tmp_path / "project"
+    _write_instance(root)
+    request = ImplementStackRequest(
+        root, ApprovedStackPlan(technology_ids=("python",)), ("backend-developer",)
+    )
+    implement_stack(request, index_path=tmp_path / "index.yml")
+    marker = root / ".harpia/project.yml"
+    before = marker.read_bytes()
+    skill = root / ".opencode/skills/project-governance/SKILL.md"
+    outside = tmp_path / "operator-owned-skill.md"
+    outside.write_text("operator-owned", encoding="utf-8")
+    skill.unlink()
+    skill.symlink_to(outside)
+
+    with pytest.raises(ValueError, match="Skill artifact"):
+        implement_stack(request, index_path=tmp_path / "second-index.yml")
+
+    assert marker.read_bytes() == before
+    assert skill.is_symlink()
+    assert outside.read_text(encoding="utf-8") == "operator-owned"
+
+
+def test_implement_stack_materializes_missing_skill_as_new_bounded_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.engine.requests import ImplementStackRequest
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
+
+    _fake_global_config(monkeypatch)
+    root = tmp_path / "project"
+    _write_instance(root)
+    request = ImplementStackRequest(
+        root, ApprovedStackPlan(technology_ids=("python",)), ("backend-developer",)
+    )
+    implement_stack(request, index_path=tmp_path / "index.yml")
+    skill = root / ".opencode/skills/project-governance/SKILL.md"
+    expected = skill.read_bytes()
+    skill.unlink()
+
+    second = implement_stack(request, index_path=tmp_path / "second-index.yml")
+
+    assert skill.is_file()
+    assert skill.read_bytes() == expected
+    assert second.created_files
+    assert (root / ".harpia/project.yml").is_file()
+
+
 @pytest.mark.asyncio
 async def test_implement_stack_schema_has_no_primary_database_model() -> None:
     tool = await server.mcp.get_tool("implement_stack")

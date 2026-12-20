@@ -97,10 +97,12 @@
   adopter as the onboarding primary. Both modes also materialize the
   context-reviewer and independent reviewer pair, with the selected onboarding
   agent's role skills. `harpia init` does not materialize the canonical
-  user-facing `architect`/`feasibility-tester`/`solution-explorer`/`screen-explorer`
+  user-facing `architect`/`feasibility-tester`/`solution-explorer`/
+  `screen-explorer`/`vibe-coder`
   agents or the 13 optional gates;
-  `implement_stack` and `harpia dev setup` retain that canonical project-agent
-  set and merge its resolved skills and inventory entries.
+  `implement_stack` retains that canonical project-agent set; `harpia dev setup`
+  uses its separate approved pack and merges its resolved skills and inventory
+  entries.
   The selected onboarding agent reads repository evidence through the permissive
   semantic baseline with generic Harpia MCP access; the context-reviewer can write under
   the same baseline. Project policy and hard invocation scopes narrow these
@@ -138,10 +140,10 @@
   (preserving valid identity exactly; explicit checkout-only repair may
   regenerate otherwise invalid metadata when identity validates and its exact
   integer version is older than or equal to the current schema), materialize the curated
-  21-agent contributor profile (including user-facing `architect`,
-  `feasibility-tester`, `solution-explorer`, and `screen-explorer`, delegated
-  roles, reviewers, context handoff, and all 13
-  optional gates) and registry-backed skills for the configured harness, and
+  14-agent contributor profile (including user-facing `architect`, `vibe-coder`,
+  `feasibility-tester`, and `solution-explorer`, the approved implementation/
+  reviewer roles and selected governance gates) and registry-backed skills for
+  the configured harness, and
   register best-effort in the central coordination index. Use bounded writes,
   preserve unrelated native files, require explicit replacement confirmation
   unless `--refresh` preauthorizes disclosed changed generated targets;
@@ -450,8 +452,9 @@
   Code harness. The portable skill source uses required `name` and `description`
   metadata and is copied without dynamic frontmatter rewriting. The canonical
   `architect`, `feasibility-tester`, `solution-explorer`, `screen-explorer`,
-  and the 13 optional gates remain materialized by
-  `implement_stack` and `harpia dev setup`; Codex and Claude Code omit
+  `vibe-coder`,
+  and the 13 optional gates remain available to `implement_stack`; `harpia dev
+  setup` uses its separate approved pack. Codex and Claude Code omit
   unsupported native mode fields.
 - Historical card-003 decisions in this and the following card-004A bullet
   are superseded where they conflict with the card-005 foundation below.
@@ -1209,6 +1212,33 @@
   records the disposition. Confirmed decisions change only via explicit
   maintainer-recorded decisions; a contributor declares any proposed change
   in the pull request and never changes a confirmed decision silently.
+- For `HARPIA-AGENT-SELECTIVE-MATERIALIZATION-001`, the operator confirmed the
+  selective stack-routing design: `vibe-coder` is registered as a user-facing
+  `express_implementation` agent; `implement_stack` retains explicit component
+  agent IDs, uses the nine-agent common base, adds `dba-reviewer` only for
+  selected storage and `screen-explorer`/`screen-design-reviewer` only for
+  selected frontend technology, and preserves unrelated inventory; `dev setup`
+  uses the exact 14-agent Harpia development pack. Agent discovery and additive
+  materialization are typed, instance-bound operations, and planner/adopter
+  onboarding must obtain fresh explicit operator confirmation before each
+  optional write and disclose restart/no-hot-reload limits.
+- The initial review evidence for that task recorded `SYS-SELECTIVE-001`
+  (High), `QA-LIST-PRIMARY-001` (Medium), and `REV2-AGENT-MAT-001` (Medium,
+  corroborated by `SYS-SELECTIVE-002`). Those findings were corrected across
+  the preceding and current corrective cycles. The current correction
+  resolved `SYS-CORR-SELECTIVE-001` and
+  `REV2-CORR-STACK-SKILL-001` by centralizing `vibe-coder` task/component
+  scope projection across additive, developer-pack, stack, and discovery paths,
+  and making `implement_stack`
+  verify existing required skill artifacts against canonical bytes before
+  committing inventory. The operator approved promotion of
+  `HARPIA-AGENT-SELECTIVE-MATERIALIZATION-001-CORR-002` with the recorded
+  limitations: the resolved `reviewer` model was unavailable; clean
+  participants produced no persisted reports because empty batches are
+  rejected; and live concurrency, power-loss, TOCTOU, and harness-reload
+  behavior were not tested. These limitations are evidence boundaries, not
+  claims that the corrected paths provide those guarantees.
+
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low
   risks: `REV-007-01` (some malformed discovery identifiers surface as a model

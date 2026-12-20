@@ -31,6 +31,21 @@ class ImplementStackInput:
 
 
 @dataclass(frozen=True)
+class ListAgentsInput:
+    """Optional exact project directory for materialization evidence."""
+
+    directory: str | None = None
+
+
+@dataclass(frozen=True)
+class MaterializeAgentInput:
+    """One registered agent and the exact project instance to update."""
+
+    directory: str
+    agent_id: str
+
+
+@dataclass(frozen=True)
 class SignTaskInput:
     """Validated arguments supplied by the MCP task-signing client."""
 

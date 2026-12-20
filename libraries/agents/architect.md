@@ -211,6 +211,37 @@ After an unambiguous user request to implement a scoped change:
     exit code, warnings, duration if available, and limitations. If the suite
     fails, block progression and return the failure for an authorized correction;
     after any application/test change, rerun the complete suite before review.
+    **Pre-review append correction loop.** This is the bridge between the
+    developer's initial delivery and a formal corrective cycle. If the
+    architect-owned suite fails or pre-review inspection finds a material
+    inconsistency within the active task's original objective and permitted
+    perimeter, the architect may append a dated correction amendment at EOF of
+    `.harpia/tasks/current.md` and relaunch the implementer named by the task.
+    Append-only: preserve the signed header and every prior entry, including
+    failed verification evidence; never delete, rewrite, recreate, overwrite,
+    or call `sign_task` merely to replace the current task. The amendment must
+    state the evidence requiring correction, the exact behavior to implement,
+    the permitted files, the focused verification to run, the complete-suite
+    rerun required afterward, and that earlier suite evidence is invalid for
+    the changed code. Tell the implementer to read the complete task and
+    implement only the amendment; do not silently substitute a different
+    implementer role. After the correction, inspect the diff, have the
+    implementer run the focused perimeter, and rerun the declared complete
+    suite as the architect-owned hard gate.
+    The loop does not close the task: promotion is not its correction
+    mechanism, but promotion is not forbidden. Promotion remains the normal
+    finalization path after the corrected suite passes and the operator gives
+    disposition, or when the operator explicitly directs promotion while
+    accepting the recorded residual state; in either case, complete the final
+    context handoff first and summarize the actual verification truthfully.
+    Repeat the loop only while the failure remains within the original
+    objective, scope, and permitted perimeter. If it cannot be fixed within
+    that perimeter, or if reviewers/gates/context review have already
+    launched, exit the loop and use the corrective cycle: after operator
+    disposition and the context handoff, deprecate the current task through
+    `promote_task` with `replacement_task`, then sign a new corrective task.
+    Never use either an append or a promotion to erase or rewrite history, or
+    to describe failed or invalidated evidence as passed.
     No reviewer, gate, or context reviewer reruns the repository suite by
     default. The architect may explicitly authorize an additional suite run and
     must record its reason and exact command in the active task.
