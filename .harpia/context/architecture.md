@@ -1045,8 +1045,9 @@ is not isolated by the focused regression tests.
 ## CLI update flow
 
 ```text
-harpia update
-  -> canonical current-checkout and managed-path validation
+harpia update -> latest stable metadata, tag-bound assets, checksum, restricted extraction
+harpia update --dev -> exact current Git root and local-instance validation
+  -> mode-specific source and shared managed-path validation
   -> active interpreter preflight
   -> candidate venv, clean-copy wheel build, and package installation
   -> neutral-directory dependency/import verification
@@ -1055,15 +1056,18 @@ harpia update
 
 `install.updater` is a CLI-only operation over injected command and
 virtual-environment collaborators. It does not add an MCP update tool or alter
-normal install/uninstall behavior. Source identity uses deterministic project
-metadata and repository markers; source/managed overlap and symlinked managed
+normal install/uninstall behavior. Stable sources need no Git metadata; dev
+sources require it. Both use project metadata and package/resource markers;
+source/managed overlap and symlinked managed
 path components are rejected before writes. Candidate and final checks remove
 Python import-path overrides, use isolated interpreter flags, and assert that
 imports resolve beneath the intended interpreter and canonical distribution.
 Recovery validates the backup before moving a promoted environment aside and
 reports restoration failure separately from cleanup warnings. Concurrent update or
 launcher activity, power-loss atomicity, and descriptor-relative transactions
-remain outside the local Linux MVP guarantee.
+remain outside the local Linux MVP guarantee. The release extractor's accepted
+corruption and metadata-resource residuals and verification limits are recorded
+in `current_state.md`.
 
 ## Current installation lifecycle
 

@@ -28,6 +28,27 @@
   termination behavior is a separate unresolved contract question.
   Synthetic and fake-provider experiments do not establish daily-use value
   or decision/model accuracy.
+- For `HARPIA-INSTALL-STABLE-UPDATE-006B`, the operator requested a corrective
+  cycle for all seven consolidated findings, with replacement task
+  `HARPIA-INSTALL-STABLE-UPDATE-006B-CORR-001`; the original was archived
+  deprecated. The operator approved limits of 3,567,815 bytes compressed and
+  13,546,703 bytes total extracted regular-file content, now implemented.
+  On 2026-12-20 the operator approved promotion with all current corrective
+  findings accepted as unresolved residuals, not corrections; no further
+  corrective cycle was requested. The prior gitless-source defect has been
+  addressed in the working tree, distinct from these new residuals.
+  `R2C-001` reports acceptance of some checksum-consistent corrupt archives;
+  `SEC-006B-CORR-001` and duplicate `R2C-002` describe unbounded archive
+  metadata/member resources (new numerical limits require approval).
+  `QA-006B-CORR-001` and overlapping `R2C-003` record success-cleanup,
+  repeat-update and malformed-JSON test gaps, not observed failures;
+  `R2C-004` records a leading-zero tag grammar mismatch. Independent
+  `reviewer` and `cli-reviewer` returned no-findings assessments but have no
+  MCP participant receipts; three other participants persisted reports.
+  Requested reviewer model identities were not attested; no model-family
+  diversity is claimed. Advisory analysis returned `review_context_unavailable`
+  and cannot establish correction. No promotion or promotion receipt is
+  claimed here.
 - `HARPIA-INSTALL-INIT-DEFERRED-005` established the registered-harness,
   deferred-System-One, project-local-model, and persisted-project-harness
   contracts for init and developer setup. Its corrective task
@@ -409,8 +430,11 @@
   and the selected model must return a typed response regardless of its `choice`
   value. Transport and malformed responses fail closed; answer quality is not
   evaluated.
-- Keep `harpia update` CLI-only and limited to the managed `.venv`. Require
-  deterministic canonical checkout metadata and repository markers, reject source
+- Keep `harpia update` CLI-only and limited to the managed `.venv`. The approved
+  stable-default mode uses a tag-bound release; explicit `--dev` uses the exact
+  current Git root and local project-base validation. Stable artifacts do not
+  require `.git`. See `current_state.md` for the working-tree implementation
+  and unresolved limits. Require canonical source metadata and markers, reject source
   and managed-root equality/containment plus symlinked managed path components,
   and preflight the executable active interpreter before candidate creation. Run
   candidate/final checks from a neutral directory with import-path overrides

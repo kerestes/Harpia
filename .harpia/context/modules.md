@@ -105,13 +105,20 @@ The working-tree CLI `systemone set` is registered by
   coordinator and secret-store publication boundary. Accepted unresolved
   limitations are summarized in `current_state.md` and `decisions.md`.
 
+The CLI update adapter delegates stable-default and `--dev` selection to
+`install/updater.py` (`Updater.update_stable`, `Updater.update`, and `main`).
+The shared source lifecycle distinguishes gitless stable artifacts from dev
+checkouts; outstanding findings and verification limits are summarized in
+`current_state.md`.
+
 CLI `dev setup` translates `--check`, `--repair`, and `--refresh` into
 `DevSetupRequest`; `engine/use_cases/dev_setup.py` owns registered-harness
 selection, deferred System One handling, project-local model collection,
 checkout classification, planning, repair and post-commit coordination.
 `scaffolding/writer.py` owns
 bounded binary backup writes and recovery reporting. Doctor consumes the
-checkout classifier, and `install/updater.py` prints the manual setup hint.
+checkout classifier, and `install/updater.py` prints the manual setup hint for
+dev CLI updates.
 See `current_state.md` for the behavior and unresolved limitations.
 
 CLI `status` and `doctor` are registered by `commands/diagnostics.py`;

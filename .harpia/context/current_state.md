@@ -230,14 +230,38 @@ materialization path are implemented separately from initialization.
   re-exports; shell `install.sh --dry-run` is the separate network-free
   simplified preview and rejects the removed provider/model/harness/preference
   options. Config and engine source do not import `install.flow`.
-- `install.updater` owns the CLI-only `harpia update` boundary. It validates
-  canonical checkout metadata, managed-root containment/symlink boundaries, and
+- `install.updater` owns the CLI-only `harpia update` boundary. The working tree
+  routes bare update to latest stable release acquisition and `--dev` to the
+  exact current Git root with local-instance validation. Stable source validation
+  no longer requires `.git`; a synthetic gitless archive reaches promotion at
+  the CLI boundary with a fake runner and venv builder. Release acquisition
+  validates tag-bound assets and redirects, checks the same-origin SHA256SUMS,
+  and streams within a 3,567,815-byte compressed limit. Extraction validates
+  archive members before writing and limits declared and copied regular-file
+  content to 13,546,703 bytes. Stable CLI success reports the resolved tag;
+  dev CLI success gives the manual setup hint. The shared lifecycle validates
+  canonical source metadata, managed-root containment/symlink boundaries, and
   the active interpreter before building a candidate. Candidate and final
   dependency/import checks run from a neutral directory with import-path
   overrides removed and assert installed-package provenance. Promotion retains a
   validated backup; interruption and final-check failures attempt restoration,
   and recovery output distinguishes restoration failures from cleanup warnings.
   This is bounded local Linux compensation, not a concurrency transaction.
+  Corrective architect verification recorded `uv run pytest` exit 0 (1865
+  passed, 71 skipped, two warnings); the implementer reported 101 passed and
+  one skipped in the focused perimeter, plus passing Ruff, mypy, and
+  `git diff --check`. Skips are not passes. A Python 3.11.0rc1 probe compiled
+  the production extraction function body with injected stdlib dependencies;
+  it did not import the full module or test the update lifecycle. A live Harpia
+  release, its actual asset redirects, clean-machine behavior, and a complete
+  Python version matrix remain unverified. Checksums from the release origin
+  detect inconsistency, not independent origin compromise.
+  Current accepted unresolved findings include checksum-consistent corrupt
+  archives sometimes being accepted, unbounded archive metadata/member counts,
+  missing success-cleanup/repeat and malformed-JSON regression assertions, and
+  the consumer accepting leading-zero tags rejected by the release workflow.
+  Corrupt-archive promotion and actual resource exhaustion were not established
+  end-to-end. See `decisions.md` and the corrective task for dispositions.
 - `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,
@@ -668,8 +692,8 @@ best-effort in the central  coordination index, reporting `coordination`/`coordi
   does not compare bytes of existing checkout and index files across the matrix;
   this is an evidence gap, not an observed preview write.
   Doctor reports checkout classification separately from strict project
-  loading. Successful `harpia update` prints a manual developer-setup hint;
-  it does not run setup.
+  loading. Successful `harpia update --dev` prints a manual developer-setup
+  hint; update does not run setup.
 - `src/harpia/config/instance_reconciliation.py` provides a pure, read-only,
   Git-free reconciliation report: `reconcile_instances(load_result,
   presented_locals)` compares presented locals (resolved through
