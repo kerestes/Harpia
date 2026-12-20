@@ -9,14 +9,127 @@ import signal
 import subprocess
 import tarfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 import yaml
 
 import harpia
 
 ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "remote-install.sh"
+
+
+@contextmanager
+def owned_process(
+    env: dict[str, str], command: list[str] | None = None
+) -> Iterator[subprocess.Popen[bytes]]:
+    process = subprocess.Popen(
+        command or ["bash", str(SCRIPT)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        yield process
+    finally:
+        # Give the child its opportunity to forward termination and reap its
+        # descendants. An unreaped leader pins its process-group ID.
+        if process.returncode is None:
+            try:
+                os.kill(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.communicate(timeout=2)
+            except subprocess.TimeoutExpired:
+                if process.returncode is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                process.communicate(timeout=5)
+
+
+def wait_for_marker(marker: Path, process: subprocess.Popen[bytes]) -> None:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if marker.exists():
+            return
+        assert os.waitid(
+            os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT
+        ) is None, "bootstrap exited before child readiness"
+        time.sleep(0.01)
+    raise AssertionError(f"child did not become ready: {marker}")
+
+
+@pytest.mark.parametrize("failure", ["startup", "timeout"])
+def test_owned_process_bounds_cleanup_on_failure(
+    tmp_path: Path, failure: str
+) -> None:
+    marker = tmp_path / "ready"
+    env = os.environ.copy()
+    env["READY"] = str(marker)
+    command = [
+        "bash",
+        "-c",
+        'sleep 30 & child=$!; '
+        "trap 'kill \"$child\" 2>/dev/null; wait \"$child\" 2>/dev/null; "
+        "exit 143' TERM; "
+        'echo "$child" > "$READY.tmp"; mv "$READY.tmp" "$READY"; wait "$child"',
+    ]
+    expected = AssertionError if failure == "startup" else subprocess.TimeoutExpired
+    with pytest.raises(expected):
+        with owned_process(env, command) as process:
+            wait_for_marker(marker, process)
+            if failure == "startup":
+                raise AssertionError("simulated startup assertion failure")
+            process.communicate(timeout=0.05)
+
+    assert process.returncode == 143
+    child_status = Path("/proc") / marker.read_text().strip() / "stat"
+    assert not child_status.exists(), "descendant was not reaped by its parent"
+
+
+def test_owned_process_does_not_signal_reaped_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def forbidden(*args: object) -> None:
+        raise AssertionError("reaped process group must not be signalled")
+
+    monkeypatch.setattr(os, "killpg", forbidden)
+    with owned_process(os.environ.copy(), ["bash", "-c", "exit 0"]) as process:
+        process.communicate(timeout=5)
+        assert process.returncode == 0
+
+
+def test_owned_process_reaps_child_when_readiness_fails(tmp_path: Path) -> None:
+    with pytest.raises(AssertionError, match="before child readiness"):
+        with owned_process(os.environ.copy(), ["bash", "-c", "exit 7"]) as process:
+            wait_for_marker(tmp_path / "never-ready", process)
+    assert process.returncode == 7
+
+
+def test_owned_process_escalates_when_child_ignores_term(tmp_path: Path) -> None:
+    marker = tmp_path / "ready"
+    env = os.environ.copy()
+    env["READY"] = str(marker)
+    command = [
+        "bash",
+        "-c",
+        'trap "" TERM; echo ready > "$READY.tmp"; mv "$READY.tmp" "$READY"; '
+        "exec sleep 30",
+    ]
+    with pytest.raises(AssertionError, match="trigger cleanup"):
+        with owned_process(env, command) as process:
+            wait_for_marker(marker, process)
+            raise AssertionError("trigger cleanup")
+    assert process.returncode == -signal.SIGKILL
+    assert not (Path("/proc") / str(process.pid)).exists()
 
 
 def make_artifact(
@@ -405,17 +518,17 @@ def test_remote_install_signal_before_installer_aborts_without_invocation(
         "sleep 10 & child=$!\n"
             "trap 'kill \"$child\" 2>/dev/null; wait \"$child\" 2>/dev/null; "
             "exit 143' TERM INT\n"
+        "printf ready > \"$HARPIA_READY\"\n"
         "wait \"$child\"\n",
         encoding="utf-8",
     )
     fake_curl.chmod(0o755)
     env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
-    process = subprocess.Popen(
-        ["bash", str(SCRIPT)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env
-    )
-    time.sleep(0.1)
-    process.send_signal(signal.SIGTERM)
-    _stdout, stderr = process.communicate(timeout=5)
+    env["HARPIA_READY"] = str(tmp_path / "ready")
+    with owned_process(env) as process:
+        wait_for_marker(tmp_path / "ready", process)
+        process.send_signal(signal.SIGTERM)
+        _stdout, stderr = process.communicate(timeout=5)
     assert process.returncode != 0
     assert not (tmp_path / "marker").exists()
     assert "no terminal" not in stderr.decode().lower()
@@ -427,11 +540,12 @@ def test_remote_install_forwards_termination_and_cleans_up(tmp_path: Path) -> No
         tmp_path,
         install_body=(
             "#!/bin/sh\n"
-            "printf started > \"$HARPIA_TEST_MARKER\"\n"
             "sleep 30 & child=$!\n"
             "trap 'printf terminated > \"$HARPIA_TEST_TERMINATED\"; "
             "kill \"$child\" 2>/dev/null; wait \"$child\" 2>/dev/null; "
             "exit 143' TERM\n"
+            "printf started > \"$HARPIA_TEST_MARKER.tmp\"\n"
+            "mv \"$HARPIA_TEST_MARKER.tmp\" \"$HARPIA_TEST_MARKER\"\n"
             "wait \"$child\"\n"
         ),
     )
@@ -471,25 +585,15 @@ def test_remote_install_forwards_termination_and_cleans_up(tmp_path: Path) -> No
     )
     fake_curl.chmod(0o755)
     env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
-    process = subprocess.Popen(
-        ["bash", str(SCRIPT)],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        stdin=subprocess.DEVNULL,
-        env=env,
-    )
-    marker = tmp_path / "marker"
-    for _ in range(50):
-        if marker.exists():
-            break
-        time.sleep(0.02)
-    assert marker.read_text() == "started"
-    process.send_signal(signal.SIGTERM)
-    _stdout, stderr = process.communicate(timeout=5)
+    with owned_process(env) as process:
+        marker = tmp_path / "marker"
+        wait_for_marker(marker, process)
+        assert marker.read_text() == "started"
+        process.send_signal(signal.SIGTERM)
+        _stdout, stderr = process.communicate(timeout=5)
     assert process.returncode != 0
     assert (tmp_path / "terminated").read_text() == "terminated"
-    assert "no terminal" in stderr.lower()
+    assert "no terminal" in stderr.decode().lower()
     assert not list(temp_root.iterdir())
 
 

@@ -79,9 +79,6 @@ def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     assert payload["reviewers"][0]["materialized_status"] == "unavailable"
 
 
-@pytest.mark.skip(
-    reason="No global harness; reconciliation restores undecided CLI diagnostics"
-)
 def test_undecided_provider_is_reported_without_changes(
     environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

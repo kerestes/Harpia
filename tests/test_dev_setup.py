@@ -853,6 +853,32 @@ def test_refresh_updates_native_skill_package_reference(
     source = resource_root()
     resources = tmp_path / "resources"
     shutil.copytree(source / "libraries", resources / "libraries")
+    # This scenario exercises reference refresh, not discovery of unrelated
+    # skills. Keep every agent binding and its registry relationship closure;
+    # the complete-resource profile and refresh paths are covered separately.
+    agents = yaml.safe_load(
+        (resources / "libraries/agents/registry.yml").read_text()
+    )["agents"]
+    registry_path = resources / "libraries/skills/registry.yml"
+    registry = yaml.safe_load(registry_path.read_text())
+    entries = {entry["id"]: entry for entry in registry["skills"]}
+    selected = {skill for agent in agents for skill in agent["skills"]}
+    pending = list(selected)
+    while pending:
+        entry = entries[pending.pop()]
+        related_skills = (
+            *entry.get("references", ()),
+            *entry.get("dependencies", ()),
+            *entry.get("conflicts", ()),
+        )
+        for related in related_skills:
+            if related not in selected:
+                selected.add(related)
+                pending.append(related)
+    registry["skills"] = [
+        entry for entry in registry["skills"] if entry["id"] in selected
+    ]
+    registry_path.write_text(yaml.safe_dump(registry, sort_keys=False))
     reference = resources / "libraries/skills/backend-development/references/example.md"
     reference.parent.mkdir(parents=True)
     reference.write_text("version one")

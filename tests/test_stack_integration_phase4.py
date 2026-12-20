@@ -175,7 +175,6 @@ def test_selectable_component_agents_are_registered_and_documented() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 async def test_mcp_real_init_stack_bind_lifecycle(
     tmp_path, monkeypatch, harness
 ) -> None:

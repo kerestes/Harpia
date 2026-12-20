@@ -51,7 +51,6 @@ def _project(root: Path) -> Path:
     return path
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_project_drift_and_read_only_reconciliation(roots: Path) -> None:
     _config(roots)
     project = roots / "project"
@@ -81,7 +80,6 @@ def test_project_drift_and_read_only_reconciliation(roots: Path) -> None:
     assert {p: p.read_bytes() for p in before} == before
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_invalid_nearest_marker_does_not_fall_back(roots: Path) -> None:
     _config(roots)
     _project(roots)
@@ -103,7 +101,6 @@ def test_invalid_nearest_marker_does_not_fall_back(roots: Path) -> None:
         (["one", "two"], ["one", "two"], "installation", "distinct"),
     ],
 )
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_installation_reviewer_assignment_without_valid_project(
     roots: Path,
     local_state: str,
@@ -146,7 +143,6 @@ def test_installation_reviewer_assignment_without_valid_project(
 
 
 @pytest.mark.parametrize("command", ["status", "doctor"])
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_installation_assignment_is_presented_in_text_and_json(
     roots: Path, command: str
 ) -> None:
@@ -179,7 +175,6 @@ def test_no_assignment_without_valid_global_config(
     assert result["reviewers"] == {"state": "not_checked"}
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_valid_project_reviewer_precedence_and_drift_remain_effective(
     roots: Path,
 ) -> None:
@@ -208,7 +203,6 @@ def test_special_global_file_does_not_block(roots: Path) -> None:
     assert result["global_config"]["state"] == "invalid"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_global_config_final_symlink_is_valid_and_used(roots: Path) -> None:
     _config(roots)
     config = roots / "config/harpia/config.yml"
@@ -243,7 +237,6 @@ def test_global_config_symlink_to_unusable_target_is_invalid(
     assert result["global_config"]["state"] == "invalid"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_special_project_marker_is_invalid_and_not_followed(roots: Path) -> None:
     _config(roots)
     project = roots / "project"
@@ -255,7 +248,6 @@ def test_special_project_marker_is_invalid_and_not_followed(roots: Path) -> None
     assert result["reconciliation"]["state"] == "not_checked"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_url_identifiers_redact_credentials(roots: Path) -> None:
     _config(roots, "https://user:secret@example.com/model?token=secret")
     result = diagnostics(DiagnosticsRequest(roots))
@@ -265,7 +257,6 @@ def test_url_identifiers_redact_credentials(roots: Path) -> None:
     assert "secret" not in repr(result)
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_unavailable_index_is_distinct_from_missing(roots: Path) -> None:
     _config(roots)
     index = roots / "data/harpia/coordination-index.yml"
@@ -279,7 +270,6 @@ def test_unavailable_index_is_distinct_from_missing(roots: Path) -> None:
     )
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_reconciliation_explicitly_requests_read_only(
     roots: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -300,7 +290,6 @@ def test_reconciliation_explicitly_requests_read_only(
     assert result["reconciliation"]["entries"][0]["category"] == "pending"
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_reconciliation_does_not_expose_url_credentials_in_family_names(
     roots: Path,
 ) -> None:
@@ -316,7 +305,6 @@ def test_reconciliation_does_not_expose_url_credentials_in_family_names(
     assert "secret" not in repr(result)
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_excessively_nested_project_yaml_remains_partial_invalid_result(
     roots: Path,
 ) -> None:
@@ -330,7 +318,6 @@ def test_excessively_nested_project_yaml_remains_partial_invalid_result(
 
 
 @pytest.mark.parametrize("scenario", ["moved", "stale", "duplicate", "family", "edge"])
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_family_reconciliation_reports_warnings_without_writes(
     roots: Path, scenario: str
 ) -> None:
@@ -389,7 +376,6 @@ def test_family_reconciliation_reports_warnings_without_writes(
     assert index.read_bytes() == before
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_absent_and_unparseable_reviewer_files_are_not_drift(roots: Path) -> None:
     _config(roots)
     project = roots / "project"
@@ -405,7 +391,6 @@ def test_absent_and_unparseable_reviewer_files_are_not_drift(roots: Path) -> Non
     assert result["reviewers"]["materialized_drift"] is False
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_doctor_warning_does_not_inherit_reconcile_exit_policy(roots: Path) -> None:
     _config(roots)
     project = roots / "project"
@@ -415,7 +400,6 @@ def test_doctor_warning_does_not_inherit_reconcile_exit_policy(roots: Path) -> N
     assert "instance_pending" in result.stdout
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_invalid_indexed_marker_does_not_discard_other_diagnostics(roots: Path) -> None:
     _config(roots)
     project = roots / "project"

@@ -30,6 +30,19 @@ interaction harness path, and several legacy-shaped test doubles. These are
 behavior or evidence limitations, not claims that the affected paths are
 fully verified.
 
+The test suite includes formerly skipped project-harness, diagnostics, binding,
+CLI, and integration cases. Remote-install signal tests use bounded readiness
+and cooperative child cleanup, with escalation when necessary; forced
+escalation does not establish descendant reaping, and the `/proc`-based
+reaping assertions do not establish that behavior on other platforms. A
+detached descendant retaining a pipe can cause final cleanup to mask the
+original failure. The dev-setup reference-refresh test uses a projected skill
+registry; separate full-resource profile and agent-refresh tests remain. Its
+projection can fail with an opaque `KeyError` for a dangling relationship.
+The suite-wide static inventory does not provide individual evidence-based
+dispositions for all duplication and assertion-quality candidates. These
+review findings and limitations remain unresolved.
+
 **Simplified installer state:**
 `Installer.install` does not perform provider onboarding, provider/model
 questions, secrets access, provider calls, model selection/download, GPU

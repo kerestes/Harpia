@@ -599,7 +599,6 @@ def test_terminal_confirm_derived_instance_defaults_to_no_and_names_context(
     assert "None" not in rendered
 
 
-@pytest.mark.skip(reason="No global harness; card 005 restores safety checks")
 def test_init_cli_success_output_reflects_unavailable_coordination(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

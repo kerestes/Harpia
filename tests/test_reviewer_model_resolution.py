@@ -190,7 +190,6 @@ def test_materialization_agrees_with_shared_resolver(
 # --- Live engine use case ---------------------------------------------------
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_live_resolver_project_single_source_no_mixing(tmp_path: Path) -> None:
     from harpia.engine.requests import ResolveReviewerModelsRequest
     from harpia.engine.use_cases.resolve_reviewer_models import (
@@ -216,7 +215,6 @@ def test_live_resolver_project_single_source_no_mixing(tmp_path: Path) -> None:
     assert result.resolved_root == tmp_path.resolve()
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_live_resolver_global_fallback_slices_to_two_from_subdirectory(
     tmp_path: Path,
 ) -> None:
@@ -241,8 +239,7 @@ def test_live_resolver_global_fallback_slices_to_two_from_subdirectory(
     assert result.resolved_root == tmp_path.resolve()
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
-def test_live_resolver_filters_project_declarations_by_global_harness(
+def test_live_resolver_prefers_persisted_project_harness(
     tmp_path: Path,
 ) -> None:
     from harpia.engine.requests import ResolveReviewerModelsRequest
@@ -250,8 +247,8 @@ def test_live_resolver_filters_project_declarations_by_global_harness(
         resolve_reviewer_models,
     )
 
-    # Project declarations exist only for Codex; the global harness is OpenCode,
-    # so the filtered project source is empty and installation applies.
+    # The persisted project harness selects its declarations even when the
+    # installation advertises a different harness and fallback models.
     _write_project(
         tmp_path,
         harness="Codex",
@@ -264,14 +261,13 @@ def test_live_resolver_filters_project_declarations_by_global_harness(
         ),
     )
 
-    assert result.harness == "OpenCode"
+    assert result.harness == "Codex"
     assert [(s.model, s.source) for s in result.slots] == [
-        ("install-a", "installation"),
-        ("install-b", "installation"),
+        ("codex-only", "project"),
+        ("codex-only", "project"),
     ]
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_live_resolver_none_semantics(tmp_path: Path) -> None:
     from harpia.engine.requests import ResolveReviewerModelsRequest
     from harpia.engine.use_cases.resolve_reviewer_models import (
@@ -314,7 +310,6 @@ def test_live_resolver_rejects_whitespace_model_from_injected_config(
         module.resolve_reviewer_models(ResolveReviewerModelsRequest(tmp_path))
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_dispatcher_routes_resolver_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -338,7 +333,6 @@ def test_dispatcher_routes_resolver_request(
 
 
 @pytest.mark.parametrize("harness", ["OpenCode", "Claude Code", "Codex"])
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_drift_matched_when_materialized_models_equal_live(
     tmp_path: Path, harness: str
 ) -> None:
@@ -359,7 +353,6 @@ def test_drift_matched_when_materialized_models_equal_live(
     assert result.materialized_drift is False
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_drift_reported_when_materialized_model_differs(tmp_path: Path) -> None:
     _write_project(tmp_path)
     _write_native(tmp_path, "OpenCode", "live-a", "stale-b")
@@ -379,7 +372,6 @@ def test_drift_reported_when_materialized_model_differs(tmp_path: Path) -> None:
     assert result.materialized_drift is True
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_drift_codex_toml_model_differs(tmp_path: Path) -> None:
     _write_project(tmp_path, harness="Codex")
     _write_native(tmp_path, "Codex", "stale-a", "live-b")
@@ -400,7 +392,6 @@ def test_drift_codex_toml_model_differs(tmp_path: Path) -> None:
     assert result.materialized_drift is True
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_unparseable_materialization_reported_not_assumed(tmp_path: Path) -> None:
     _write_project(tmp_path)
     agents = tmp_path / ".opencode" / "agents"
@@ -426,7 +417,6 @@ def test_unparseable_materialization_reported_not_assumed(tmp_path: Path) -> Non
     assert result.materialized_drift is False
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_symlinked_materialization_reported_unparseable(tmp_path: Path) -> None:
     _write_project(tmp_path)
     outside = tmp_path / "outside.md"
@@ -454,7 +444,6 @@ def test_symlinked_materialization_reported_unparseable(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("harness", ["OpenCode", "Codex"])
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_absent_model_field_with_live_model_is_model_absent_not_drifted(
     tmp_path: Path, harness: str
 ) -> None:
@@ -477,7 +466,6 @@ def test_absent_model_field_with_live_model_is_model_absent_not_drifted(
     assert result.materialized_drift is False
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_symlink_parent_materialization_reported_unparseable(
     tmp_path: Path,
 ) -> None:
@@ -510,7 +498,6 @@ def test_symlink_parent_materialization_reported_unparseable(
     assert result.materialized_drift is False
 
 
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_directory_as_materialized_file_reported_unparseable(
     tmp_path: Path,
 ) -> None:
@@ -544,7 +531,6 @@ def test_directory_as_materialized_file_reported_unparseable(
         'name = "reviewer"\nmodel = 123\n',  # non-string model
     ],
 )
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 def test_malformed_or_nonstring_codex_model_reported_unparseable(
     tmp_path: Path, reviewer_toml: str
 ) -> None:
@@ -653,7 +639,6 @@ async def test_mcp_resolve_reviewer_models_translates_and_closes_payload(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 async def test_mcp_resolve_reviewer_models_full_closure_live(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -698,7 +683,6 @@ async def test_mcp_resolve_reviewer_models_full_closure_live(
 
 
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="No global harness; reconciliation restores safety checks")
 async def test_mcp_resolve_reviewer_models_model_absent_through_boundary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
