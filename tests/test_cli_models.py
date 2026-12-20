@@ -1,5 +1,6 @@
 import importlib
 import json
+import socket
 from pathlib import Path
 
 import pytest

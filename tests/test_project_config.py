@@ -311,7 +311,12 @@ def test_undecided_factory_fails_before_client_or_secret_access(
                 "connect_timeout_seconds": 5,
                 "request_timeout_seconds": 30,
             },
-            "harness": {"name": "OpenCode", "model_preferences": []},
+            "harness": {
+                "detected": ["OpenCode"],
+                "compatible": ["OpenCode"],
+                "registered": ["OpenCode"],
+                "model_preferences": [],
+            },
         }
     )
     with pytest.raises(factory.DecisionUnavailableError, match="undecided"):

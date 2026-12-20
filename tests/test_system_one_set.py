@@ -69,7 +69,12 @@ def write_config(path: Path, provider: str = "ollaya") -> Path:
             {
                 "schema_version": 1,
                 "decider": decider,
-                "harness": {"name": "OpenCode", "model_preferences": ["preferred"]},
+                "harness": {
+                    "detected": ["OpenCode"],
+                    "compatible": ["OpenCode"],
+                    "registered": ["OpenCode"],
+                    "model_preferences": ["preferred"],
+                },
             }
         ),
         encoding="utf-8",
@@ -349,7 +354,12 @@ def test_none_writes_explicit_none_without_interaction(tmp_path: Path) -> None:
     assert doc["decider"].get("auth_reference") is None
     assert doc["decider"]["compute_target"] == "unknown"
     assert doc["schema_version"] == 1
-    assert doc["harness"] == {"name": "OpenCode", "model_preferences": ["preferred"]}
+    assert doc["harness"] == {
+        "detected": ["OpenCode"],
+        "compatible": ["OpenCode"],
+        "registered": ["OpenCode"],
+        "model_preferences": ["preferred"],
+    }
     assert store.lookups == 0
 
 

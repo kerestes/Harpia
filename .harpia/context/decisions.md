@@ -134,8 +134,8 @@
   accepted risks, not fixes. The operator bypassed specialized gate reruns and
   fresh persisted MCP reviewer batches for the same-task continuation; fresh
   reviewer assessments were returned in conversation, with model identities
-  unattested and no family-diversity claim. Promotion is not established until
-  its receipt. Dry-run alignment belongs to card 004. Card 005 and the future
+  unattested and no family-diversity claim. The MCP returned a `created`
+  receipt with status `promoted`. Dry-run alignment belongs to card 004. Card 005 and the future
   trail reconciliation plan must restore downstream functionality and
   verification before merge to main; the card 005 artifact in the original
   worktree remains inaccessible for update.
@@ -197,11 +197,11 @@
   unknown fields. Global settings use a platform-specific `platformdirs` path;
   config loading must not create the file.
 - Keep global configuration schema version 1, with `decider.compute_target`
-  and validated harness availability and `harness.name`/`harness.model_preferences`
-  in the same document. `decider.provider` accepts `ollaya`, `jev`, explicit
-  `none`, or `undecided`; undecided requires null endpoint and model, an absent
-  or null authentication reference, and `compute_target: unknown`. `none`
-  requires endpoint and model fields to be present and null and
+  and validated harness availability and `harness.model_preferences` in the same
+  document. `decider.provider` accepts `ollaya`, `jev`, explicit `none`, or
+  `undecided`; undecided requires null endpoint and model, an absent or null
+  authentication reference, and `compute_target: unknown`.
+  `none` requires endpoint and model fields to be present and null and
   permits an omitted or null authentication reference. The central factory
   raises a typed unavailable condition before creating an HTTP client.
   Use cases map that state to explicit unavailable, pending, or human-review
