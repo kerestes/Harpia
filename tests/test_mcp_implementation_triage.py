@@ -8,11 +8,15 @@ import harpia.adapters.mcp.implementation_triage as adapter
 import harpia.adapters.mcp.runtime as runtime
 from harpia.adapters.mcp.server import mcp
 from harpia.decider.contracts import (
-    ChoiceDecision, DecisionFailure, DecisionFailureCategory, MultiChoiceDecision,
+    ChoiceDecision,
+    DecisionFailure,
+    DecisionFailureCategory,
+    MultiChoiceDecision,
 )
 from harpia.decider.service import DecisionService
 from harpia.engine.use_cases.implementation_triage import (
-    ImplementationTriageResult, ObjectiveAssessment,
+    ImplementationTriageResult,
+    ObjectiveAssessment,
 )
 
 
@@ -101,7 +105,11 @@ source_path: null
 @pytest.mark.parametrize("scenario", ["success", "incomplete", "malformed"])
 async def test_mcp_through_engine_with_fake_provider(monkeypatch, instance, scenario):
     root, task, nested = instance
-    before = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    before = {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file()
+    }
     calls = []
 
     class Fake:
@@ -109,7 +117,8 @@ async def test_mcp_through_engine_with_fake_provider(monkeypatch, instance, scen
             calls.append((questions, options, state))
             if scenario == "malformed":
                 raise DecisionFailure(
-                    DecisionFailureCategory.MALFORMED_RESPONSE, "private provider detail"
+                    DecisionFailureCategory.MALFORMED_RESPONSE,
+                    "private provider detail",
                 )
             answers = {
                 key: ChoiceDecision("fake-model", {}, choice=choice)
@@ -160,9 +169,18 @@ async def test_mcp_through_engine_with_fake_provider(monkeypatch, instance, scen
         ]
     if scenario != "malformed":
         assert payload["model"] == "fake-model"
-        assert (payload["prompt_tokens"], payload["output_tokens"], payload["client_latency_ms"]) == (17, 4, 5.0)
+        assert (
+            payload["prompt_tokens"],
+            payload["output_tokens"],
+            payload["client_latency_ms"],
+        ) == (17, 4, 5.0)
     assert "unverified report" in payload["limitation"]
-    assert {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    after = {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file()
+    }
+    assert after == before
 
 
 @pytest.mark.asyncio
@@ -185,9 +203,12 @@ async def test_mcp_unresolved_instance_is_sanitized(tmp_path):
     async with Client(mcp) as client:
         with pytest.raises(ToolError) as error:
             await client.call_tool(
-                "implementation_triage", {"directory": str(tmp_path), "report": "PRIVATE_REPORT"}
+                "implementation_triage",
+                {"directory": str(tmp_path), "report": "PRIVATE_REPORT"},
             )
-    assert str(error.value) == "Unable to assess implementation report for the supplied directory"
+    assert str(error.value) == (
+        "Unable to assess implementation report for the supplied directory"
+    )
     assert str(tmp_path) not in str(error.value)
     assert "PRIVATE_REPORT" not in str(error.value)
 
@@ -208,18 +229,29 @@ async def test_mcp_invalid_task_is_sanitized(instance, monkeypatch, condition):
     async with Client(mcp) as client:
         with pytest.raises(ToolError) as error:
             await client.call_tool(
-                "implementation_triage", {"directory": str(root), "report": "PRIVATE_REPORT"}
+                "implementation_triage",
+                {"directory": str(root), "report": "PRIVATE_REPORT"},
             )
-    assert str(error.value) == "Unable to assess implementation report for the supplied directory"
+    assert str(error.value) == (
+        "Unable to assess implementation report for the supplied directory"
+    )
     assert "PRIVATE_" not in str(error.value)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("failure", "message"), [
-    (ValueError("private task detail"), "Unable to assess implementation report for the supplied directory"),
-    (RuntimeError("private exception detail"), "Implementation report triage is temporarily unavailable"),
+    (
+        ValueError("private task detail"),
+        "Unable to assess implementation report for the supplied directory",
+    ),
+    (
+        RuntimeError("private exception detail"),
+        "Implementation report triage is temporarily unavailable",
+    ),
 ])
-async def test_mcp_task_and_unexpected_failures_are_distinct(monkeypatch, tmp_path, failure, message):
+async def test_mcp_task_and_unexpected_failures_are_distinct(
+    monkeypatch, tmp_path, failure, message
+):
     def fail(request):
         raise failure
 
@@ -227,15 +259,19 @@ async def test_mcp_task_and_unexpected_failures_are_distinct(monkeypatch, tmp_pa
     async with Client(mcp) as client:
         with pytest.raises(ToolError) as error:
             await client.call_tool(
-                "implementation_triage", {"directory": str(tmp_path), "report": "PRIVATE_REPORT"}
+                "implementation_triage",
+                {"directory": str(tmp_path), "report": "PRIVATE_REPORT"},
             )
     assert str(error.value) == message
     assert "private" not in str(error.value).lower()
 
 
 @pytest.mark.asyncio
-async def test_mcp_tool_lifecycle_and_schema_validation_are_attributed(monkeypatch, tmp_path):
+async def test_mcp_tool_lifecycle_and_schema_validation_are_attributed(
+    monkeypatch, tmp_path
+):
     import logging
+
     from harpia.logging import configure_logging
 
     configure_logging(managed_root=tmp_path)
@@ -248,11 +284,13 @@ async def test_mcp_tool_lifecycle_and_schema_validation_are_attributed(monkeypat
     )
     async with Client(mcp) as client:
         result = await client.call_tool(
-            "implementation_triage", {"directory": str(tmp_path), "report": "PRIVATE_REPORT"}
+            "implementation_triage",
+            {"directory": str(tmp_path), "report": "PRIVATE_REPORT"},
         )
         with pytest.raises(ToolError) as error:
             await client.call_tool(
-                "implementation_triage", {"directory": str(tmp_path), "report": ["PRIVATE_REPORT"]}
+                "implementation_triage",
+                {"directory": str(tmp_path), "report": ["PRIVATE_REPORT"]},
             )
         with pytest.raises(ToolError) as input_error:
             await client.call_tool(

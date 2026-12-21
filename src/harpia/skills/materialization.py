@@ -122,7 +122,7 @@ def verify_existing_skill_artifacts(
             if require_all or target not in planned:
                 raise SkillMaterializationError(
                     f"Skill artifact incomplete: {target}"
-                )
+                ) from None
             continue
         except OSError as exc:
             raise SkillMaterializationError(
@@ -301,7 +301,9 @@ def plan_skill_materialization(
             artifacts.append(artifact)
             if target.exists() or target.is_symlink():
                 if target in replace_targets:
-                    generated.append(ProjectFile(target, content, replace_existing=True))
+                    generated.append(
+                        ProjectFile(target, content, replace_existing=True)
+                    )
                     continue
                 preserved.append(target)
                 continue

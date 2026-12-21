@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from harpia.logging import configure_logging
+from harpia.logging import configure_logging, log_process_start
 
 
 def test_logging_configures_stderr_and_debug_rotating_file(
@@ -39,6 +39,32 @@ def test_logging_configures_stderr_and_debug_rotating_file(
         logger.debug("rotation record %s %s", index, "x" * 80)
     file_handler.flush()
     assert (tmp_path / "runtime" / "logs" / "harpia.log.1").exists()
+
+
+def test_process_start_is_quiet_on_stderr_at_default_level(
+    tmp_path: Path, monkeypatch, capsys
+):
+    monkeypatch.delenv("HARPIA_LOG_LEVEL", raising=False)
+    logger = configure_logging(managed_root=tmp_path)
+
+    log_process_start(logger, "CLI", command="version")
+
+    stderr = capsys.readouterr().err
+    assert "Starting Harpia CLI" not in stderr
+    assert "Starting Harpia CLI" in (
+        tmp_path / "runtime" / "logs" / "harpia.log"
+    ).read_text()
+
+
+def test_process_start_is_visible_on_stderr_at_debug_level(
+    tmp_path: Path, monkeypatch, capsys
+):
+    monkeypatch.setenv("HARPIA_LOG_LEVEL", "DEBUG")
+    logger = configure_logging(managed_root=tmp_path)
+
+    log_process_start(logger, "MCP server")
+
+    assert "Starting Harpia MCP server" in capsys.readouterr().err
 
 
 def test_logging_setup_is_idempotent_and_import_has_no_side_effects(tmp_path: Path):

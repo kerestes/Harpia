@@ -657,6 +657,7 @@ def _owned_agent_file(
 ) -> ProjectFile:
     """Render an agent with the native renderer that owns its lifecycle."""
     target = root / _native_agent_relative_path(harness, agent_id)
+    planned: PlannerMaterialization | ReviewerMaterialization
     if agent_id == "planner":
         planned = plan_planner_materialization(
             root,
