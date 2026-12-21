@@ -8,7 +8,8 @@ preferences; it has no `name` field. A shared harness-selection use case lets
 detected/compatible but unregistered harnesses as informational, and fails
 before project writes when no registered harness is available. The selected
 harness is persisted in project metadata and is used by stack implementation,
-skill binding, reviewer-model resolution, and diagnostics. Global model
+skill binding, reviewer-model resolution, agent discovery (`list_agents`),
+additive agent materialization (`materialize_agent`), and diagnostics. Global model
 preferences remain suggestions/fallbacks; interactive initialization collects a
 project-local model snapshot, including when global preferences are empty.
 
@@ -183,6 +184,22 @@ materialization path are implemented separately from initialization.
   sentence punctuation. Non-HTTP URL-shaped model identifiers can expose
   credentials in text and JSON output. These limitations and test coverage
   findings remain unresolved; operator dispositions are in `decisions.md`.
+- The working tree adds `rich==15.0.0` as a direct pinned dependency and the
+  shared CLI presentation foundation `src/harpia/adapters/cli/shared/presentation.py`:
+  console factory (`build_console` and lazy `get_console`), the approved state
+  palette, section/finding/reviewer-slot renderers, and the `emit_json` helper
+  keeping the `--json` path byte-identical. No command module imports the
+  presenter yet, so no existing command output changes; card 002 will wire
+  `status`/`doctor` to it. Terminal styling clamps to the real stream TTY
+  status when `force_terminal` is omitted: non-TTY streams never receive
+  styling independently of `FORCE_COLOR`; explicit `force_terminal` remains
+  the test/developer hatch and `NO_COLOR` is honored natively (pinned
+  2026-12-21; see `design.md` and `decisions.md`). Focused coverage is
+  `tests/test_cli_presentation.py` (23 tests) plus the CLI layout budget.
+  After the final FORCE_COLOR clamp correction only those focused tests and
+  file-level static checks were run (explicit operator scope), so the
+  pre-correction full-suite result (2040 passed) is invalid for the final
+  code and no passing full suite is claimed for it.
 - The CLI `models show`, `set`, and `clear` commands are registered through
   typed requests and now work against valid schema-v1 configuration without
   referencing the removed `HarnessSettings.name`. Global output reports
@@ -1022,8 +1039,13 @@ local metadata.
  - The working tree adds instance-bound MCP/engine `list_agents` discovery and
   additive `materialize_agent` writes. Discovery reports registry metadata and
   compares project inventory, all resolved required native skill package files,
-  and renderer-owned native agent bytes for the selected installation harness;
-  planner/adopter definitions use their dedicated primary renderers.
+  and renderer-owned native agent bytes for the project-selected harness. Both
+  operations resolve that harness from project metadata through the shared
+  `selected_project_harness` contract, which raises `ValueError` when the
+  project does not select exactly one harness (`materialize_agent` fails
+  before any write); global configuration remains the source only for
+  `harness.model_preferences`. planner/adopter definitions use their dedicated
+  primary renderers.
   `materialize_agent` preserves existing agent and skill targets, verifies
   existing skill artifacts before and after its bounded write, writes only
   missing registered artifacts and inventory, and returns a

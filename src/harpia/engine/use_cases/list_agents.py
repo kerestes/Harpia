@@ -17,10 +17,12 @@ from harpia.agents.planning import (
     resolve_agent_plan,
 )
 from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
-from harpia.config.resources import resource_root
 from harpia.config.global_config import load_global_config
+from harpia.config.project_config import ProjectConfig
 from harpia.config.project_origin import resolve_local_instance
+from harpia.config.resources import resource_root
 from harpia.engine.requests import ListAgentsRequest
+from harpia.engine.use_cases.harness_selection import selected_project_harness
 from harpia.skills.contextual import BoundSkillSelection
 from harpia.skills.materialization import verify_existing_skill_artifacts
 
@@ -60,7 +62,7 @@ def _item(
     harness: str | None,
     inventory_ids: frozenset[str],
     loader: AgentLoader,
-    project_config: object | None,
+    project_config: ProjectConfig | None,
     installation_models: tuple[str, ...],
     resources: Path,
 ) -> AgentListItem:
@@ -96,7 +98,7 @@ def _matches_materialized_definition(
     target: Path,
     *,
     loader: AgentLoader,
-    project_config: object | None,
+    project_config: ProjectConfig | None,
     installation_models: tuple[str, ...],
     resources: Path,
 ) -> bool:
@@ -190,14 +192,14 @@ def list_agents(
     instance_id: str | None = None
     harness: str | None = None
     inventory_ids: frozenset[str] = frozenset()
-    project_config: object | None = None
+    project_config: ProjectConfig | None = None
     installation_models: tuple[str, ...] = ()
     if request.directory is not None:
         instance = resolve_local_instance(request.directory, no_follow_metadata=True)
         resolved_root = instance.directory
         instance_id = instance.instance_id
         global_config = load_global_config()
-        harness = global_config.harness.name
+        harness = selected_project_harness(instance.metadata.harnesses)
         installation_models = tuple(global_config.harness.model_preferences)
         project_config = instance.metadata
         inventory_ids = frozenset(

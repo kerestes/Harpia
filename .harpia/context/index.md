@@ -55,7 +55,7 @@ out of optional context files.
 | `observability.md` | Logging behavior, diagnostic boundaries, and verified limitations (owner: application maintainers) | When logging and diagnostics have a stable cross-module contract | Created |
 | `cli_mcp_adapter_evolution.md` | Temporary design record for the CLI/MCP adapter evolution trail: target layout, module size budget and verified exceptions, preservation inventories (owner: operator/architect) | While the `cli-mcp-adapter-evolution` trail is active on its branch; deleted at trail closure (card 010) | Created (temporary) |
 | `testing.md` | Test strategy, test boundaries, and verified coverage | When testing facts exceed concise current state | Not created |
-| `design.md` | Product or interaction design principles and decisions | When design guidance is substantial and maintained | Not created |
+| `design.md` | Product or interaction design principles and decisions; current content is the CLI presentation standard (owner: CLI adapter maintainers) | When design guidance is substantial and maintained | Created |
 | `configuration.md` | Configuration sources, defaults, and ownership | When configuration behavior needs focused documentation | Not created |
 | `workflows.md` | Repeated contributor, release, or operational workflows | When workflows are stable and cross-cutting | Not created |
 | `performance.md` | Performance characteristics, budgets, and measurement evidence | When performance requirements or evidence are substantial | Not created |
@@ -71,7 +71,8 @@ Task records describe work; future and backlog records do not authorize
 implementation and are not substitutes for current state.
 
 Read `observability.md` for the shared logging contract, setup boundaries, and
-accepted logging-specific limitations.
+accepted logging-specific limitations. Read `design.md` for the CLI
+presentation standard and the pinned FORCE_COLOR clamp contract.
 
 ## Source precedence and ownership
 

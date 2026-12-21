@@ -44,8 +44,18 @@ def read_current_objectives(root: Path) -> tuple[str, tuple[tuple[str, str], ...
         metadata = yaml.safe_load("".join(lines[1:closing]))
         TaskHeader.model_validate(metadata)
         validate_task_header_metadata(metadata, header)
-        return metadata["task_id"], extract_plan_objectives("".join(lines[closing + 1:]))
-    except (OSError, UnicodeError, yaml.YAMLError, ValueError, StopIteration, TypeError):
+        return (
+            metadata["task_id"],
+            extract_plan_objectives("".join(lines[closing + 1:])),
+        )
+    except (
+        OSError,
+        UnicodeError,
+        yaml.YAMLError,
+        ValueError,
+        StopIteration,
+        TypeError,
+    ):
         raise ValueError("invalid current task") from None
     finally:
         for descriptor in reversed(descriptors):

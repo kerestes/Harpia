@@ -132,7 +132,7 @@ def test_vibe_coder_receives_task_component_scope_in_stack_materialization(
         module,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(model_preferences=[])
         ),
     )
     project = tmp_path / "project"
@@ -175,9 +175,7 @@ def test_primary_onboarding_artifacts_are_discoverable(
 
     _project(tmp_path)
     planned = (
-        plan_adopter_materialization(
-            tmp_path, "OpenCode", primary=True
-        )
+        plan_adopter_materialization(tmp_path, "OpenCode", primary=True)
         if agent_id == "adopter"
         else None
     )
@@ -185,7 +183,10 @@ def test_primary_onboarding_artifacts_are_discoverable(
         from harpia.agents.materialization import plan_planner_materialization
 
         planned = plan_planner_materialization(
-            tmp_path, "OpenCode", ProjectPolicy.free_with_git_restrictions(), primary=True
+            tmp_path,
+            "OpenCode",
+            ProjectPolicy.free_with_git_restrictions(),
+            primary=True,
         )
     for item in planned.files:
         item.path.parent.mkdir(parents=True, exist_ok=True)
@@ -200,7 +201,7 @@ def test_primary_onboarding_artifacts_are_discoverable(
         listing,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(model_preferences=[])
         ),
     )
 
@@ -224,7 +225,7 @@ def test_skill_drift_blocks_additive_materialization_and_discovery(
 
     _project(tmp_path)
     config = SimpleNamespace(
-        harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+        harness=SimpleNamespace(model_preferences=[])
     )
     monkeypatch.setattr(materializer, "load_global_config", lambda: config)
     monkeypatch.setattr(listing, "load_global_config", lambda: config)
@@ -255,7 +256,7 @@ def test_additive_vibe_coder_uses_bounded_task_component_scope(
         materializer,
         "load_global_config",
         lambda: SimpleNamespace(
-            harness=SimpleNamespace(name="OpenCode", model_preferences=[])
+            harness=SimpleNamespace(model_preferences=[])
         ),
     )
     captured: list[object] = []
@@ -278,7 +279,7 @@ def test_additive_vibe_coder_uses_bounded_task_component_scope(
     assert plan.permissions.permission_for("network") == "deny"
 
 
-def _project(root: Path) -> None:
+def _project(root: Path, harness: str = "OpenCode") -> None:
     marker = root / ".harpia" / "project.yml"
     marker.parent.mkdir()
     marker.write_text(
@@ -289,7 +290,7 @@ def _project(root: Path) -> None:
         '  created_at: "2026-01-01T12:00:00Z"\n'
         "  derived_from_instance_id: null\n"
         "project: {name: Example}\nstack: {id: null, catalog_version: null}\n"
-        "harnesses: [OpenCode]\n"
+        f"harnesses: [{harness}]\n"
         "libraries: {agents_version: null, skills_version: null}\n",
         encoding="utf-8",
     )
@@ -307,9 +308,9 @@ def test_additive_materialization_is_repeatable_and_discoverable(
     from harpia.engine.use_cases.list_agents import list_agents
     from harpia.engine.use_cases.materialize_agent import materialize_agent
 
-    _project(tmp_path)
+    _project(tmp_path, harness)
     config = SimpleNamespace(
-        harness=SimpleNamespace(name=harness, model_preferences=[])
+        harness=SimpleNamespace(model_preferences=[])
     )
     monkeypatch.setattr(materializer, "load_global_config", lambda: config)
     monkeypatch.setattr(listing, "load_global_config", lambda: config)

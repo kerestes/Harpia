@@ -1386,6 +1386,25 @@
   rejected; and live concurrency, power-loss, TOCTOU, and harness-reload
   behavior were not tested. These limitations are evidence boundaries, not
   claims that the corrected paths provide those guarantees.
+- For `HARPIA-CLI-EXPERIENCE-001-PRESENTATION-FOUNDATION`
+  (cli-experience-evolution trail, 2026-12-21), the operator approved the
+  CLI presentation standard (basic rich style names only: green ok/success,
+  blue info/informational, yellow warning, red error; bold section titles;
+  dim labels; diagnostics-key section naming; reviewer table columns
+  Agent | Model | Source | Materialized status; `--json` byte-identity
+  invariant) and pinned the FORCE_COLOR clamp as the contract for card 002:
+  the console factory derives terminal capability from the real stream TTY
+  status when `force_terminal` is omitted, so non-TTY streams never receive
+  styling independently of `FORCE_COLOR`; explicit `force_terminal` remains
+  the test/developer hatch; `NO_COLOR` is honored natively. The standard is
+  documented in `design.md`. The operator accepted Theme B (`emit_json`
+  self-referential test-evidence chain) and Theme C (legacy `name`-bearing
+  harness doubles remaining in `tests/test_agent_materialization.py` and
+  `tests/test_flexible_stack_phase2.py`) as recorded residual findings, not
+  corrections. Per the explicit operator scope, only focused tests and
+  file-level static checks were run after the Theme A clamp correction; the
+  complete suite was not rerun, and the pre-correction full-suite result
+  (2040 passed) is not claimed for the final code.
 
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low

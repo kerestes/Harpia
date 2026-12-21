@@ -24,6 +24,7 @@ from harpia.config.project_config import AgentSkillInventory
 from harpia.config.project_origin import resolve_local_instance
 from harpia.config.resources import resource_root
 from harpia.engine.requests import MaterializeAgentRequest
+from harpia.engine.use_cases.harness_selection import selected_project_harness
 from harpia.scaffolding.writer import (
     ProjectFile,
     ProjectWritePlan,
@@ -69,7 +70,7 @@ def materialize_agent(request: MaterializeAgentRequest) -> MaterializeAgentResul
     loader = AgentLoader(resource)
     agent = loader.load(request.agent_id)
     global_config = load_global_config()
-    harness = global_config.harness.name
+    harness = selected_project_harness(config.harnesses)
     existing_inventory = next(
         (item for item in config.agent_inventory if item.agent_id == agent.metadata.id),
         None,
