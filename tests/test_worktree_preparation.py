@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -205,6 +206,281 @@ def test_none_default_on_plain_repo_writes_no_identity(
     assert result.skipped_files == ()
     assert not (target / ".harpia" / "project.yml").exists()
     assert (target / "README.md").is_file()
+
+
+def test_default_worktree_inherits_parent_harness_and_derives_identity(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(tmp_path)
+    native = source / ".opencode" / "agents" / "custom.md"
+    native.parent.mkdir(parents=True)
+    native.write_text("custom parent harness\n", encoding="utf-8")
+    context = source / ".harpia" / "context" / "do-not-copy.md"
+    context.parent.mkdir(parents=True)
+    context.write_text("not native harness state\n", encoding="utf-8")
+    target = tmp_path / "automatic"
+
+    result = dispatch(_request(source, target))
+
+    assert result.preparation == "copy"
+    assert result.family_id == FAMILY_ID
+    assert result.instance_id not in {None, SOURCE_INSTANCE_ID}
+    assert result.derived_from_instance_id == SOURCE_INSTANCE_ID
+    assert result.harness == "OpenCode"
+    assert result.coordination == "registered"
+    assert (target / ".opencode" / "agents" / "custom.md").read_bytes() == (
+        b"custom parent harness\n"
+    )
+    assert not (target / ".harpia" / "context" / "do-not-copy.md").exists()
+    assert (target / ".harpia" / "project.yml").is_file()
+
+
+def test_default_worktree_keeps_git_materialized_harness_without_inspecting_parent(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(
+        tmp_path,
+        tracked_native={".opencode/agents/custom.md": "tracked parent\n"},
+    )
+    (source / ".opencode" / "agents" / "custom.md").write_text(
+        "working tree customization\n", encoding="utf-8"
+    )
+    target = tmp_path / "already-materialized"
+
+    result = dispatch(_request(source, target))
+
+    assert result.preparation == "copy"
+    assert (target / ".opencode" / "agents" / "custom.md").read_bytes() == (
+        b"tracked parent\n"
+    )
+    assert result.coordination == "registered"
+
+
+@pytest.mark.parametrize(
+    ("harness", "roots"),
+    [
+        ("OpenCode", (".opencode",)),
+        ("Codex", (".codex", ".agents")),
+        ("Claude Code", (".claude",)),
+    ],
+)
+def test_default_worktree_inherits_each_supported_harness(
+    tmp_path: Path,
+    coordination_index: Path,
+    harness: str,
+    roots: tuple[str, ...],
+) -> None:
+    source = _source_repository(tmp_path, harnesses=[harness])
+    expected: dict[str, bytes] = {}
+    for index, root in enumerate(roots):
+        relative = f"{root}/custom-{index}.txt"
+        path = source / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        content = f"{harness}-{index}-custom\n".encode()
+        path.write_bytes(content)
+        expected[relative] = content
+    target = tmp_path / harness.replace(" ", "-").lower()
+
+    result = dispatch(_request(source, target))
+
+    assert result.harness == harness
+    for relative, content in expected.items():
+        assert (target / relative).read_bytes() == content
+        assert target / relative in result.created_files
+
+
+def test_default_worktree_copies_absent_codex_root_and_preserves_present_root(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(
+        tmp_path,
+        harnesses=["Codex"],
+        tracked_native={".agents/shared.md": "tracked destination root\n"},
+    )
+    codex_file = source / ".codex" / "agents" / "codex-only.md"
+    codex_file.parent.mkdir(parents=True)
+    codex_file.write_text("untracked codex root\n", encoding="utf-8")
+    (source / ".agents" / "working-custom.md").write_text(
+        "must not be inspected or copied\n", encoding="utf-8"
+    )
+    target = tmp_path / "codex-partial"
+
+    result = dispatch(_request(source, target))
+
+    assert (target / ".codex/agents/codex-only.md").read_text(
+        encoding="utf-8"
+    ) == "untracked codex root\n"
+    assert (target / ".agents/shared.md").read_text(
+        encoding="utf-8"
+    ) == "tracked destination root\n"
+    assert not (target / ".agents/working-custom.md").exists()
+    assert target / ".agents" in result.preserved_files
+    assert target / ".codex" not in result.preserved_files
+    assert all(path.exists() for path in result.preserved_files)
+
+
+def test_default_worktree_does_not_inherit_ancestor_project_for_nested_git_source(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    outer = _plain_repository(tmp_path / "outer")
+    _write_instance(outer)
+    native = outer / ".opencode" / "agents" / "outer.md"
+    native.parent.mkdir(parents=True)
+    native.write_text("outer harness\n", encoding="utf-8")
+    nested = _plain_repository(outer / "nested")
+    target = tmp_path / "nested-target"
+
+    result = dispatch(_request(nested, target))
+
+    assert result.preparation == "none"
+    assert result.family_id is None
+    assert result.harness is None
+    assert result.coordination is None
+    assert not (target / ".harpia").exists()
+    assert not (target / ".opencode").exists()
+
+
+def test_non_harpia_source_with_native_looking_directories_stays_generic(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _plain_repository(tmp_path / "native-looking")
+    for relative in (
+        ".opencode/agents/fake.md",
+        ".codex/agents/fake.toml",
+        ".agents/skills/fake/SKILL.md",
+        ".claude/agents/fake.md",
+    ):
+        path = source / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("native-looking but not Harpia\n", encoding="utf-8")
+    target = tmp_path / "generic-native-looking-target"
+
+    result = dispatch(_request(source, target))
+
+    assert result.preparation == "none"
+    assert result.family_id is None
+    assert result.harness is None
+    assert result.coordination is None
+    assert not (target / ".harpia").exists()
+    assert not (target / ".opencode").exists()
+    assert not (target / ".codex").exists()
+    assert not (target / ".agents").exists()
+    assert not (target / ".claude").exists()
+
+
+@pytest.mark.parametrize(
+    ("harnesses", "expected"),
+    [
+        ([], "exactly one harness"),
+        (["OpenCode", "Codex"], "exactly one harness"),
+        (["Unsupported"], "unsupported"),
+    ],
+)
+def test_default_worktree_rejects_ambiguous_or_unsupported_harnesses_before_git(
+    tmp_path: Path,
+    coordination_index: Path,
+    harnesses: list[str],
+    expected: str,
+) -> None:
+    source = _source_repository(tmp_path, harnesses=harnesses)
+    if not harnesses:
+        config_path = source / ".harpia" / "project.yml"
+        document = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        document["policy"] = None
+        config_path.write_text(
+            yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
+        )
+    target = tmp_path / "invalid-harness"
+
+    with pytest.raises(WorktreeError, match=expected):
+        dispatch(_request(source, target))
+
+    assert not target.exists()
+    assert _git(source, "branch", "--list", "feature/prepared") == ""
+
+
+def test_default_worktree_rejects_destination_project_marker_symlink_before_read(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(tmp_path, tracked_project_yml=True)
+    marker = source / ".harpia" / "project.yml"
+    external = tmp_path / "external-project.yml"
+    external.write_bytes(marker.read_bytes())
+    marker.unlink()
+    marker.symlink_to(external)
+    _git(source, "add", "-A")
+    _git(source, "commit", "-qm", "track marker symlink")
+    marker.unlink()
+    marker.write_bytes(external.read_bytes())
+    target = tmp_path / "unsafe-marker"
+
+    with pytest.raises(WorktreeError, match="destination project metadata"):
+        dispatch(_request(source, target))
+
+    assert target.is_dir()
+    assert (target / ".harpia" / "project.yml").is_symlink()
+
+
+def test_default_worktree_rejects_destination_project_marker_fifo_without_blocking(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(tmp_path, tracked_project_yml=True)
+    marker = source / ".harpia" / "project.yml"
+    fifo = tmp_path / "project-marker.fifo"
+    os.mkfifo(fifo)
+    marker.unlink()
+    marker.symlink_to(fifo)
+    _git(source, "add", "-A")
+    _git(source, "commit", "-qm", "track marker fifo link")
+    marker.unlink()
+    marker.write_bytes(
+        yaml.safe_dump(_source_document(), sort_keys=False).encode("utf-8")
+    )
+    target = tmp_path / "unsafe-fifo-marker"
+
+    with pytest.raises(WorktreeError, match="destination project metadata"):
+        dispatch(_request(source, target))
+
+    assert target.is_dir()
+
+
+def test_default_worktree_rejects_symlinked_destination_harpia_parent(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(tmp_path, tracked_project_yml=True)
+    marker = source / ".harpia" / "project.yml"
+    external_directory = tmp_path / "external-harpia"
+    external_directory.mkdir()
+    (external_directory / "project.yml").write_bytes(marker.read_bytes())
+    marker.unlink()
+    (source / ".harpia").rmdir()
+    (source / ".harpia").symlink_to(external_directory, target_is_directory=True)
+    _git(source, "add", "-A")
+    _git(source, "commit", "-qm", "track harpia parent symlink")
+    (source / ".harpia").unlink()
+    (source / ".harpia").mkdir()
+    (source / ".harpia" / "project.yml").write_bytes(
+        (external_directory / "project.yml").read_bytes()
+    )
+    target = tmp_path / "unsafe-harpia-parent"
+
+    with pytest.raises(WorktreeError, match="destination project metadata"):
+        dispatch(_request(source, target))
+
+    assert target.is_dir()
+def test_default_worktree_replaces_git_materialized_project_identity(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(tmp_path, tracked_project_yml=True)
+    target = tmp_path / "tracked-identity"
+
+    result = dispatch(_request(source, target))
+
+    destination = load_project_config(target / ".harpia" / "project.yml")
+    assert result.instance_id == destination.identity.instance_id
+    assert result.instance_id != SOURCE_INSTANCE_ID
+    assert destination.identity.derived_from_instance_id == SOURCE_INSTANCE_ID
+    assert destination.identity.family_id == FAMILY_ID
 
 
 def test_recreate_happy_derives_identity_and_renders_native_files(

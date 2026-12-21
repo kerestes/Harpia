@@ -41,9 +41,11 @@ from harpia.config.project_origin import (
 )
 from harpia.git_worktree import GitWorktreeCommandError, git_output, run_git
 from harpia.scaffolding.writer import (
+    ProjectBinaryFile,
     ProjectFile,
     ProjectWriteError,
     ProjectWritePlan,
+    read_regular_file_bytes,
     write_project_files,
 )
 from harpia.skills.materialization import plan_skill_materialization
@@ -54,6 +56,11 @@ PreparationMode = Literal["none", "recreate", "copy"]
 _PREPARATION_MODES: tuple[str, ...] = ("none", "recreate", "copy")
 _SUPPORTED_HARNESSES = frozenset({"OpenCode", "Codex", "Claude Code"})
 _REVIEWER_AGENT_IDS = frozenset({"reviewer", "reviewer-2"})
+_NATIVE_HARNESS_ROOTS: dict[str, tuple[Path, ...]] = {
+    "OpenCode": (Path(".opencode"),),
+    "Codex": (Path(".codex"), Path(".agents")),
+    "Claude Code": (Path(".claude"),),
+}
 
 
 class WorktreeError(ValueError):
@@ -439,12 +446,59 @@ def _copy_plan(
     return tuple(copied), tuple(preserved_files), tuple(skipped_files)
 
 
+def _copy_native_harness(
+    source: Path, target: Path, harness: str
+) -> tuple[tuple[ProjectBinaryFile, ...], tuple[Path, ...]]:
+    """Copy absent parent native roots through the bounded writer."""
+    copied: list[ProjectBinaryFile] = []
+    preserved: list[Path] = []
+    for relative_root in _NATIVE_HARNESS_ROOTS[harness]:
+        destination_root = target / relative_root
+        if _existing_path(destination_root):
+            preserved.append(destination_root)
+            continue
+        source_root = source / relative_root
+        if not _existing_path(source_root):
+            continue
+        if source_root.is_symlink() or not source_root.is_dir():
+            raise WorktreeError(
+                "Harpia preparation failed for the surviving worktree at "
+                f"{target}: native harness root is not a directory: {source_root}. "
+                "The Git worktree and branch survive."
+            )
+        for path in sorted(source_root.rglob("*")):
+            relative = path.relative_to(source)
+            if path.is_symlink():
+                raise WorktreeError(
+                    "Harpia preparation failed for the surviving worktree at "
+                    f"{target}: native harness content is a symlink: {path}. "
+                    "The Git worktree and branch survive."
+                )
+            if path.is_dir():
+                continue
+            try:
+                if not stat.S_ISREG(path.lstat().st_mode):
+                    raise OSError("native harness content is not a regular file")
+                content = path.read_bytes()
+            except (OSError, UnicodeDecodeError) as exc:
+                raise WorktreeError(
+                    "Harpia preparation failed for the surviving worktree at "
+                    f"{target}: native harness content is unavailable: {path}. "
+                    "The Git worktree and branch survive."
+                ) from exc
+            copied.append(
+                ProjectBinaryFile(_absolute_under(target, relative), content)
+            )
+    return tuple(copied), tuple(preserved)
+
+
 def _prepare_destination(
     *,
     preparation: PreparationMode,
     source_instance: LocalInstance,
     harness: str,
     target: Path,
+    automatic_inheritance: bool = False,
 ) -> tuple[ProjectConfig, tuple[Path, ...], tuple[Path, ...], tuple[Path, ...]]:
     """Write the derived identity plus mode files in one bounded transaction.
 
@@ -454,7 +508,7 @@ def _prepare_destination(
     """
 
     conflicting = target / ".harpia" / "project.yml"
-    if _existing_path(conflicting):
+    if _existing_path(conflicting) and not automatic_inheritance:
         raise WorktreeError(
             "Harpia preparation failed for the surviving worktree at "
             f"{target}: destination already contains {conflicting}. "
@@ -464,12 +518,23 @@ def _prepare_destination(
         )
 
     source_config = source_instance.metadata
+    mode_files: tuple[ProjectFile | ProjectBinaryFile, ...]
+    preserved_files: tuple[Path, ...]
+    skipped_files: tuple[Path, ...]
     try:
-        if preparation == "recreate":
+        if automatic_inheritance:
+            mode_files, preserved_files = _copy_native_harness(
+                source_instance.directory, target, harness
+            )
+            skipped_files = ()
+            destination_inventory = [
+                entry.model_copy(deep=True) for entry in source_config.agent_inventory
+            ]
+        elif preparation == "recreate":
             planned = _plan_for_root(target, source_config, harness)
             mode_files = planned.files
             preserved_files = planned.preserved
-            skipped_files: tuple[Path, ...] = ()
+            skipped_files = ()
             destination_inventory = [
                 entry.model_copy(deep=True) for entry in planned.rendered_inventory
             ]
@@ -504,8 +569,25 @@ def _prepare_destination(
     config_content = yaml.safe_dump(
         destination_config.model_dump(mode="json"), sort_keys=False
     )
+    config_replace = _existing_path(conflicting)
+    expected_config: bytes | None = None
+    if config_replace:
+        try:
+            expected_config = read_regular_file_bytes(conflicting, root=target)
+            expected_config.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise WorktreeError(
+                "Harpia preparation failed for the surviving worktree at "
+                f"{target}: destination project metadata is unavailable. "
+                "The Git worktree and branch survive."
+            ) from exc
     files = (
-        ProjectFile(conflicting, config_content, replace_existing=False),
+        ProjectFile(
+            conflicting,
+            config_content,
+            replace_existing=config_replace,
+            expected_bytes=expected_config,
+        ),
         *mode_files,
     )
     try:
@@ -538,6 +620,7 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
 
     source_instance: LocalInstance | None = None
     harness: str | None = None
+    automatic_inheritance = False
     if preparation != "none":
         try:
             resolved_source = resolve_local_instance(source_root)
@@ -559,6 +642,28 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
             )
         source_instance = resolved_source
         harness = source_harnesses[0]
+    else:
+        # A generic Git source remains generic.  Only a valid local Harpia
+        # marker with one supported persisted harness opts into inheritance.
+        try:
+            resolved_source = resolve_local_instance(source_root)
+        except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+            resolved_source = None
+        if resolved_source is not None and resolved_source.directory == source_root:
+            source_harnesses = resolved_source.metadata.harnesses
+            if len(source_harnesses) != 1:
+                raise WorktreeError(
+                    "Source Harpia instance must declare exactly one harness "
+                    "for automatic worktree inheritance"
+                )
+            if source_harnesses[0] not in _SUPPORTED_HARNESSES:
+                raise WorktreeError(
+                    "Source Harpia instance harness is unsupported for "
+                    f"automatic worktree inheritance: {source_harnesses[0]}"
+                )
+            source_instance = resolved_source
+            harness = source_harnesses[0]
+            automatic_inheritance = True
 
     target = _target_path(request, source_root)
     try:
@@ -606,15 +711,19 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
             "inspect it with `git worktree list` and recover it manually."
         ) from None
 
-    if preparation == "none" or source_instance is None or harness is None:
+    if source_instance is None or harness is None:
         return WorktreeResult(source_root, target, request.branch_name)
 
+    effective_preparation: PreparationMode = (
+        "copy" if automatic_inheritance else preparation
+    )
     destination_config, created_files, preserved_files, skipped_files = (
         _prepare_destination(
-            preparation=preparation,
+            preparation=effective_preparation,
             source_instance=source_instance,
             harness=harness,
             target=target,
+            automatic_inheritance=automatic_inheritance,
         )
     )
 
@@ -636,7 +745,7 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
         source_root,
         target,
         request.branch_name,
-        preparation=preparation,
+        preparation=effective_preparation,
         family_id=identity.family_id,
         instance_id=identity.instance_id,
         derived_from_instance_id=identity.derived_from_instance_id,

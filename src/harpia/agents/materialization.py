@@ -418,11 +418,21 @@ def _opencode_permission_rules(
     shell_effect = _opencode_permission_effect(plan.permission_for("shell"))
     if shell_effect != "allow":
         rules.append({"action": "shell", "resource": "*", "effect": shell_effect})
-    outside_effect = (
-        "deny"
-        if not plan.outside_write_capability
-        else _opencode_permission_effect(plan.outside_write_permission)
-    )
+    # The architect's semantic contract exposes an external-directory
+    # confirmation floor even though its bounded write paths do not grant
+    # arbitrary outside writes.  Systemic/project denials remain denials.
+    outside_permission = plan.outside_write_permission
+    if (
+        plan.profile == "architect"
+        and outside_permission == "requires_confirmation"
+    ):
+        outside_effect = "ask"
+    else:
+        outside_effect = (
+            "deny"
+            if not plan.outside_write_capability
+            else _opencode_permission_effect(outside_permission)
+        )
     if outside_effect != "allow":
         rules.append(
             {"action": "external_directory", "resource": "*", "effect": outside_effect}
@@ -832,6 +842,13 @@ def _permission_instructions(plan: ResolvedAgentPlan | PermissionPlan) -> str:
         f"- `{operation}`: {state}"
         for operation, state in sorted(permissions.operation_permissions.items())
     )
+    if permissions.profile == "architect":
+        external_directory = {
+            "allow": "allow",
+            "requires_confirmation": "ask",
+            "deny": "deny",
+        }[permissions.outside_write_permission]
+        lines.append(f"- `external_directory`: {external_directory}")
     return "\n".join(lines) + "\n"
 
 

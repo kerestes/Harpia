@@ -282,6 +282,59 @@ def _ensure_parent(transaction: ProjectWriteTransaction, parent: Path) -> None:
         transaction._record_directory(directory)
 
 
+def read_regular_file_bytes(path: Path, *, root: Path) -> bytes:
+    """Read one root-contained regular file through a no-follow boundary."""
+    root = root.expanduser()
+    candidate = path if path.is_absolute() else root / path
+    try:
+        relative = candidate.relative_to(root)
+    except ValueError as exc:
+        raise OSError(f"Path escapes the read root: {path}") from exc
+    if not relative.parts:
+        raise OSError(f"Read target is the root directory: {root}")
+
+    parent_descriptor: int | None = None
+    descriptor: int | None = None
+    try:
+        parent_descriptor = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(
+                component,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_descriptor,
+            )
+            os.close(parent_descriptor)
+            parent_descriptor = next_descriptor
+        descriptor = os.open(
+            relative.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            dir_fd=parent_descriptor,
+        )
+        descriptor_stat = os.fstat(descriptor)
+        path_stat = os.stat(
+            relative.name, dir_fd=parent_descriptor, follow_symlinks=False
+        )
+        if not stat.S_ISREG(descriptor_stat.st_mode) or not os.path.samestat(
+            descriptor_stat, path_stat
+        ):
+            raise OSError(f"Read target is not a stable regular file: {path}")
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+
+
 def _write_file(
     transaction: ProjectWriteTransaction,
     target: Path,
@@ -390,5 +443,6 @@ __all__ = [
     "ProjectWriteError",
     "ProjectWritePlan",
     "ProjectWriteTransaction",
+    "read_regular_file_bytes",
     "write_project_files",
 ]

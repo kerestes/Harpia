@@ -920,13 +920,16 @@ local metadata.
   writes. `harness_mcp_startup` and `direct_agent_installation_access` remain
   systemic denials. Init's outside filesystem read/write choices are consumed
   by this same effective plan for absolute external paths; repository-relative
-   access remains fixed allow. Native materialization uses positive-default
-   semantics: redundant allow rules are omitted, while approve/deny restrictions
-   are emitted where the harness can represent them. Read protections are
-   systemic secret/credential path guards
-  matched after symlink resolution; installed Harpia and configured/default
-  system resources remain denied, while ordinary project and external reads
-  remain permissive. External writes require confirmation. This is a semantic
+  access remains fixed allow. Native materialization uses positive-default
+  semantics: redundant allow rules are omitted, while approve/deny restrictions
+  are emitted where the harness can represent them. Read protections are
+  systemic secret/credential path guards matched after symlink resolution;
+  installed Harpia and configured/default system resources remain denied, while
+  ordinary project and external reads remain permissive. External writes
+  normally require confirmation. The architect profile clamps every project
+  outside-write value, including `allow` and `deny`, to the semantic
+  `requires_confirmation` floor and discloses `external_directory: ask` for
+  supported harnesses, without weakening systemic guards. This is a semantic
   plan boundary, not complete native permission enforcement in every harness.
   OpenCode materializations render typed operation states, systemic absolute
   path denials where supported, secret/path denials, and restrictive effective
@@ -1492,8 +1495,48 @@ reviewer/reviewer-2 pair with per-slot
   dev-setup/stack reviewer-model matrices, and the Git-free
   `test_instance_reconciliation.py` / `test_cli_reconcile.py` matrices.
 
-- Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Optional Harpia preparation (`none` by default, `recreate`, or `copy`; CLI `--prepare`, MCP one optional `preparation` parameter with compact receipt) resolves the source instance server-side from the Git source root before Git side effects and requires exactly one source harness (`harnesses[0]`); callers supply no identity, harness, inventory, or index parameters. `none` needs no Harpia metadata. Preparation mints derived identity via `create_project_identity` (same `family_id`, new `instance_id` and `created_at`, `derived_from_instance_id` set to the source instance; graph model, no role field) and copies the other source `ProjectConfig` fields. `recreate` renders fresh native artifacts from canonical sources for the source `agent_inventory` (dedicated planners for planner/adopter/context-reviewer/reviewers, adopter as primary; `resolve_agent_plan` plus stack/skill planning for other agents, using source policy, harness, and reviewer models from copied source declarations); `copy` copies only planner-recognized native artifacts, never the source `.harpia/project.yml`, skipping and reporting missing recognized paths and failing before writes on unsafe (symlink, non-regular, non-UTF-8) recognized source entries. A tracked destination `.harpia/project.yml` fails preparation before any preparation write and is preserved. Failures after Git creation roll back only preparation artifacts and report the surviving worktree and branch. Coordination registration is best-effort after the local preparation commit (`registered|pending|unavailable` plus diagnostic) and never rolls back local artifacts. Git subprocesses use argv with an explicit repository directory, remove a named set of repository/discovery environment variables, disable hooks for the operation, and use `DEVNULL` stdin. Git inspection and path-resolution errors are normalized to the CLI worktree error presentation. The sanitizer does not remove `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, or indexed Git config variables; inherited Git config injection is a documented residual, and the destination path check/create race is not atomic.
-- The 2026-12-08 corrective worktree verification recorded 36 focused tests and 703 full-suite tests passing, plus Ruff, mypy (28 source files), and `git diff --check`. The operator accepted the unverified breadth of inherited Git config environment coverage as Low residual; isolated probes did not reproduce a redirect using `GIT_CONFIG_COUNT` with `core.worktree`. The destination parent/symlink race remains an accepted Informational residual.
+- Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Explicit Harpia preparation (`recreate` or `copy`; CLI `--prepare`, MCP one optional `preparation` parameter with compact receipt) resolves the source instance server-side from the Git source root before Git side effects and requires exactly one source harness (`harnesses[0]`); callers supply no identity, harness, inventory, or index parameters. Preparation mints derived identity via `create_project_identity` (same `family_id`, new `instance_id` and `created_at`, `derived_from_instance_id` set to the source instance; graph model, no role field) and copies the other source `ProjectConfig` fields. `recreate` renders fresh native artifacts from canonical sources for the source `agent_inventory`; `copy` copies only planner-recognized native artifacts, never the source `.harpia/project.yml`, skipping and reporting missing recognized paths and failing before writes on unsafe recognized source entries. A tracked destination marker still fails explicit preparation before any preparation write.
+
+  The default preparation mode remains generic for plain Git sources but
+  automatically opts into derived identity and native-harness inheritance when
+  local-instance resolution finds a valid Harpia project with exactly one
+  supported persisted harness. The automatic path replaces a Git-materialized
+  destination `.harpia/project.yml` with a newly derived identity; each
+  configured native root is handled independently, present roots are preserved
+  without inspection, and absent parent roots are copied through the bounded
+  writer. Existing destination metadata is snapshotted through a no-follow,
+  nonblocking regular-file reader before replacement. Nested Git sources do not
+  inherit an ancestor project in the automatic path because the resolved
+  instance directory must equal the Git source root. Valid multiple or
+  unsupported source harness declarations fail before Git side effects.
+  Remaining limitations are that symlinked source metadata can still redirect
+  automatic inheritance to an external identity/harness, an invalid
+  zero-harness marker combined with a project policy can fall back to generic
+  creation, and `preparation: copy` can remain in the receipt when no harness
+  bytes were copied. The shared reader accepts `..` components, but its current
+  caller supplies a fixed marker path. The operator rejected the source-marker
+  and `..` observations as excessive defensive development for currently
+  reachable flows; they remain disclosed residual observations, not fixes.
+  Failures after Git creation roll back only preparation artifacts and report
+  the surviving worktree and branch. Coordination registration is best-effort
+  after the local preparation commit (`registered|pending|unavailable` plus
+  diagnostic) and never rolls back local artifacts. Git subprocesses use argv
+  with an explicit repository directory, remove a named set of
+  repository/discovery environment variables, disable hooks for the operation,
+  and use `DEVNULL` stdin. Git configuration injection variables remain a
+  documented Low residual, and destination path check/create is not atomic.
+- The lifecycle-prerequisite corrective implementation added the architect
+  permission floor, root-granular supported-harness inheritance, destination
+  metadata snapshot boundary, and cross-harness regression coverage. Its final
+  evidence is 172 focused tests passed, focused Ruff passed, `git diff --check`
+  passed, and the architect-owned complete suite recorded `2041 passed` with
+  two existing FastMCP deprecation warnings. Implementation triage was
+  unavailable and was not treated as evidence. The operator rejected the
+  source-marker symlink and reader-`..` observations as excessive defensive
+  development for currently reachable flows, while the invalid-harness
+  fallback, comment wording, and preparation disclosure observations remain
+  disclosed residuals. Promotion was approved with these residuals; no
+  promotion operation is claimed here.
 - Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
   presentation and pre-write rejection, MCP status and `decide_stack`, project
   policy, project registry and reusable writer rollback, configuration and resource
@@ -1687,7 +1730,7 @@ reviewer/reviewer-2 pair with per-slot
   local identity when it writes for another healable divergence, but
   reconcile alone does not surface or trigger on snapshot-only divergence.
   Accepted scope limitation.
-- Worktree-preparation accepted limitations (not corrected): planner and
+- Existing explicit worktree-preparation limitations (not corrected): planner and
   other-agent policy degradations computed by canonical planners have no
   confirmation or surfacing channel in this use case, so a recreated
   destination can render weaker than its copied policy claims for some

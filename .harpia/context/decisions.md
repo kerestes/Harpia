@@ -1713,7 +1713,8 @@
   a registry entry carrying one blocks registration until hand-fixed;
   machine-generated values are unaffected (always canonical).
 
-- Worktree preparation was approved for promotion with accepted residuals,
+- The original explicit worktree preparation was approved for promotion with
+  accepted residuals,
   none described as corrected: `F-002` — planner/policy degradations have
   no confirmation channel in this use case, and the operator deferred
   designing a future mechanism to remove planner/adopter after a
@@ -1723,7 +1724,10 @@
   and exotic post-Git error-wording observations remain accepted as
   recorded in `current_state.md`. `F-001` (adopter rendered as primary in
   `recreate`) was corrected before promotion. No live MCP-client or
-  native-harness interoperability run was performed for prepared creation.
+  native-harness interoperability run was performed for prepared creation. The
+  later default automatic-inheritance behavior is governed by active task
+  `HARPIA-PRE-012-LIFECYCLE-PREREQUISITES-001` and its corrective disposition
+  below.
 - Card 006 plus corrective `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` were
   promoted with accepted residuals, none described as corrected:
   `006-LOW-002` (unbounded predecessor read before classification, local
@@ -1832,6 +1836,29 @@
   limitations in the card-010 decision above (200-candidate reachability,
   ASCII-only presence phase, stateless re-evaluation) are disclosed scope
   limits, not corrected findings.
+
+- For corrective task
+  `HARPIA-PRE-012-LIFECYCLE-PREREQUISITES-001-CORR-001`, the operator approved
+  promotion after the final review. The implemented scope establishes the
+  architect semantic `external_directory: ask` floor even when project policy
+  says deny, root-granular inheritance for OpenCode/Codex/Claude Code, an
+  automatic source-instance directory gate at the Git root, no-follow nonblocking
+  destination-marker snapshots, explicit rejection of valid multiple or
+  unsupported source harnesses, and focused cross-harness regression coverage.
+  Final evidence is 172 focused tests passed, focused Ruff passed,
+  `git diff --check` passed, and the architect-owned complete suite recorded
+  `2041 passed` with two existing FastMCP deprecation warnings. Implementation
+  triage was unavailable and is not evidence of successful triage. The
+  operator rejected `SOURCE-MARKER-SYMLINK-002` and
+  `READER-DOTDOT-ESCAPE-002` as excessive defensive development for currently
+  reachable flows; their underlying observations remain residuals, not fixes.
+  Remaining Low/Informational observations include the invalid zero-harness
+  plus policy generic fallback, the architect permission comment wording, and
+  `preparation: copy` disclosure when no harness bytes were copied. The source
+  harness check-then-use race remains outside scope. Persisted review reports
+  came from `reviewer`, `reviewer-2`, `security-reviewer`, and
+  `filesystem-reviewer`; `qa-regression-reviewer` was cancelled and submitted
+  no report. No promotion operation is claimed in this context handoff.
 
 ## Open
 
