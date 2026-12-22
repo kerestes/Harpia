@@ -2,6 +2,16 @@
 
 ## Confirmed
 
+- For `HARPIA-INIT-OPTIONAL-REVIEWER-MODELS`, the approved init flow asks
+  for both optional reviewer values even with no global suggestions; empty
+  answers do not implicitly select suggestions. A local list takes precedence
+  over global preferences, one value is shared, two are ordered, and absence
+  of both sources leaves the harness default. `models set` retains positional
+  syntax and adds repeated `--model`, rejecting mixed forms. The operator
+  authorized promotion with reported findings left unresolved as residuals;
+  that authorization does not establish correction or a promotion receipt.
+  The selected CLI gate has no persisted participant batch, and reviewer
+  launch model identities are unattested.
 - For `HARPIA-HARNESS-RECONCILE-002`, the operator directed a corrective
   cycle for `CLI-RECONCILE-001` (output streams),
   `QA-HARNESS-RECONCILE-001` (rollback classification), and `REV-001`

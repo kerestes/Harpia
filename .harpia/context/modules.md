@@ -110,6 +110,10 @@ detected/compatible/registered harness fields and preserve model preferences,
 while local project behavior remains available. The corrective task's
 verification and accepted residuals are described in `current_state.md` and
 `decisions.md`; no promotion is claimed here.
+Init's `TerminalInitInteraction` collects optional reviewer overrides and
+uses the shared reviewer resolver for its effective-choice summary. It imports
+the private `commands/models.py` `_safe` helper for displayed model redaction,
+creating a cross-command internal coupling.
 
 The working-tree CLI `systemone set` is registered by
 `commands/system_one.py`; `SetSystemOneRequest` dispatches to

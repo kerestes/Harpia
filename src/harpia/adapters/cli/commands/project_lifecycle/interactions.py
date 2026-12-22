@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Literal
 
 import typer
 
+from harpia.adapters.cli.commands.models import _safe
+from harpia.adapters.cli.shared.presentation import build_console, render_section
+from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
 from harpia.config.global_config import HarnessName
 from harpia.config.project_config import (
     AgentModelDeclaration,
@@ -219,7 +223,8 @@ class TerminalInitInteraction(InitInteraction):
         )
 
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
-        typer.echo("\nSelected repository policy:")
+        typer.echo()
+        render_section(build_console(), "Project", [("Selected repository policy", "")])
 
         def present(field: str, value: object, description: str) -> None:
             typer.echo(f"- {field}: {value} — {description}")
@@ -318,21 +323,46 @@ class TerminalInitInteraction(InitInteraction):
     def choose_agents(
         self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
-        if len(configured_models) == 1:
-            selected = [
-                AgentModelDeclaration(agent=harness, model=configured_models[0])
-            ]
-            if typer.confirm("Add a second project agent/model?", default=False):
-                selected.append(_choose_project_model("Second agent model", harness))
-            return selected
-        if len(configured_models) == 2:
-            if typer.confirm("Keep the two configured project agents?", default=True):
-                return [
-                    AgentModelDeclaration(agent=harness, model=model)
-                    for model in configured_models
-                ]
-            return [
-                _choose_project_model("First agent model", harness),
-                _choose_project_model("Second agent model", harness),
-            ]
-        return [_choose_project_model("Project agent model", harness)]
+        render_section(build_console(), "Reviewers", [])
+        typer.echo(
+            "Optional reviewer launch overrides only; developer and architect models "
+            "are unchanged. Leave both empty to use global preferences, or the "
+            "harness default if none exist. One model is shared by both reviewers; "
+            "two are assigned in order."
+        )
+        typer.echo(
+            "Global suggestions (informational only): "
+            + json.dumps(_safe(configured_models))
+        )
+        selected = []
+        for label in ("First reviewer model", "Second reviewer model"):
+            while True:
+                value = str(typer.prompt(label, default="", show_default=False)).strip()
+                if not value:
+                    break
+                try:
+                    selected.append(AgentModelDeclaration(agent=harness, model=value))
+                    break
+                except ValueError:
+                    typer.echo(
+                        "Invalid project-local model. Enter an identifier without whitespace."
+                    )
+        models = tuple(item.model for item in selected)
+        resolved = resolve_reviewer_model_assignment(models, tuple(configured_models))
+        typer.echo("Local reviewer choice: " + json.dumps(_safe(list(models))))
+        if resolved.source == "none":
+            typer.echo("Effective fallback: harness default; no model is passed.")
+        else:
+            source = (
+                "local choice" if resolved.source == "project" else "global preferences"
+            )
+            behavior = (
+                "shared by both reviewers"
+                if resolved.semantics == "shared"
+                else "assigned in order"
+            )
+            typer.echo(
+                f"Effective reviewer models from {source}: "
+                f"{json.dumps(_safe(list(resolved.models)))} ({behavior})."
+            )
+        return selected

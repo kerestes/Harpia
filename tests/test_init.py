@@ -1486,7 +1486,7 @@ def test_terminal_interactions_retry_invalid_harness_and_model(
         TerminalInitInteraction,
     )
 
-    answers = iter(["bad", "9", "2", "bad model", "valid-model"])
+    answers = iter(["bad", "9", "2", "bad model", "valid-model", ""])
     monkeypatch.setattr(
         "harpia.adapters.cli.commands.project_lifecycle.interactions.typer.prompt",
         lambda *args, **kwargs: next(answers),

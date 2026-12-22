@@ -649,7 +649,10 @@ def test_init_cli_success_output_reflects_unavailable_coordination(
     result = CliRunner().invoke(
         app,
         ["init"],
-        input="demo\napprove\napprove\napprove\ndeny\napprove\nallow\napprove\ny\nn\n",
+        input=(
+            "demo\napprove\napprove\napprove\ndeny\napprove\nallow\napprove\ny\n"
+            "agent:model\n\n"
+        ),
     )
 
     assert result.exit_code == 0, result.stdout
@@ -660,6 +663,10 @@ def test_init_cli_success_output_reflects_unavailable_coordination(
     assert "Next step" in result.stdout
     assert "Registered project" not in result.stdout
     assert (target / ".harpia/project.yml").is_file()
+    from harpia.config.project_config import load_project_config
+
+    project = load_project_config(target / ".harpia/project.yml")
+    assert [agent.model for agent in project.agents] == ["agent:model"]
     assert index_path.read_bytes() == corrupt
 
 

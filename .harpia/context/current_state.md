@@ -11,7 +11,8 @@ harness is persisted in project metadata and is used by stack implementation,
 skill binding, reviewer-model resolution, agent discovery (`list_agents`),
 additive agent materialization (`materialize_agent`), and diagnostics. Global model
 preferences remain suggestions/fallbacks; interactive initialization collects a
-project-local model snapshot, including when global preferences are empty.
+project-local model snapshot, which may be empty even when global preferences
+exist.
 
 Initialization and developer setup share the registered-harness selection and
 deferred System One boundaries. They collect project-local models through
@@ -231,7 +232,8 @@ materialization path are implemented separately from initialization.
   detected, compatible, and registered harness lists; global model
   preferences persist through set/clear, and project/local behavior is
   retained. Show offers JSON and raw scopes; mutations select global or local
-  scope and support dry-run.
+  scope and support dry-run. `models set` accepts one or two ordered positional
+  identifiers or repeated `--model` options, but not both forms.
   Global changes use validated temporary-file replacement; local changes use
   the bounded project writer. Neither automatically rematerializes reviewers.
   Non-URL identifiers containing `#` or `?` are preserved in display and
@@ -248,6 +250,25 @@ materialization path are implemented separately from initialization.
   replacement, not a serialized compare-and-swap; path-based operations also
   remain vulnerable to a concurrent parent-directory swap. These limitations
   are accepted residuals, not corrected findings; see `decisions.md`.
+- Interactive `harpia init` asks for two optional reviewer models, displays
+  global preferences as informational suggestions, and summarizes the local
+  choice and effective assignment. Empty inputs declare no local models;
+  either single input is shared between reviewers, while two are assigned in
+  order. The shared resolver uses the local list in preference to global
+  preferences and omits the model when both are empty. These overrides concern
+  reviewers, not developer or architect models. Init uses shared section
+  rendering for headings, but policy detail lines still use `typer.echo` and
+  the policy heading includes an empty-value row. Real-TTY styling remains
+  unverified.
+  The new public init matrix does not assert populated native reviewer fields;
+  repeatable-option tests do not distinguish exact ordered preview values or
+  verify a two-model local write, and do not pin all rejection exit codes or
+  `models show` help. Two broad summary assertions also match pre-prompt text,
+  although separate summary tests scope checks to post-prompt output. These
+  are unresolved evidence limitations, not observed model failures.
+  The architect recorded a full-suite rerun with 2134 passed and two FastMCP
+  deprecation warnings; the selected CLI gate has no persisted submission and
+  is not claimed passed. Requested reviewer model identities were not attested.
 - Python package metadata, pinned runtime/development dependencies, and
   `harpia`/`harpia-mcp` entrypoints.
 - The working tree registers `harpia version` alongside `harpia --version`;

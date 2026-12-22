@@ -90,6 +90,9 @@ def show(
 
     Example: harpia models show --json
 
+    Use models set with one or two positional identifiers or repeat --model;
+    one is shared, while two are assigned to reviewers in order.
+
     Reads configuration; CLI startup may write a managed log.
     Exit 0 on success, 1 on failure, 2 for invalid usage.
     """
@@ -150,23 +153,30 @@ def _change(
 
 
 def set_models(
-    models: Annotated[list[str], typer.Argument()],
+    models: Annotated[list[str] | None, typer.Argument()] = None,
+    model: Annotated[list[str] | None, typer.Option("--model")] = None,
     global_scope: Annotated[bool, typer.Option("--global")] = False,
     local_scope: Annotated[bool, typer.Option("--local")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
 ) -> None:
     """Set one or two reviewer models.
 
-    Example: harpia models set --global --dry-run provider/model
+    Example: harpia models set --global --model provider/first --model provider/second
+
+    Supply one or two ordered identifiers as positional arguments or repeated
+    --model options, not both. One model is shared by both reviewers.
 
     Writes the selected scope unless --dry-run; does not rematerialize agents.
     CLI startup may write a managed log. Exit 0 on success, 1 on failure,
     2 for invalid usage.
     """
     scope = _scope(global_scope, local_scope)
-    if not 1 <= len(models) <= 2:
+    if models and model:
+        raise typer.BadParameter("Do not mix positional models and --model.")
+    values = models or model or []
+    if not 1 <= len(values) <= 2:
         raise typer.BadParameter("Set requires one or two model identifiers.")
-    _change(scope, tuple(models), dry_run)
+    _change(scope, tuple(values), dry_run)
 
 
 def clear(
