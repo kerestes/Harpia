@@ -615,6 +615,29 @@ def test_operational_failure_with_incomplete_recovery_stops(tmp_path, monkeypatc
     assert Adapter.target.read_text() == "partial"
 
 
+def test_installer_reports_surviving_nonregular_registration(tmp_path):
+    import subprocess
+
+    import pytest
+
+    from harpia.adapters.harness.registration import McpServerDefinition
+    from harpia.install.registration import register_harnesses
+
+    class Adapter:
+        target = tmp_path / "config"
+
+        def register(self, server, *, previously_owned):
+            self.target.mkdir()
+            (self.target / "partial").write_text("keep")
+            raise subprocess.SubprocessError("failed")
+
+    with pytest.raises(OSError, match="rollback verification failed"):
+        register_harnesses(
+            {"Codex": Adapter()}, McpServerDefinition("harpia", ("command",))
+        )
+    assert (Adapter.target / "partial").read_text() == "keep"
+
+
 def test_registration_warnings_distinguish_outcomes(tmp_path, monkeypatch):
     from harpia.adapters.harness.registration import RegistrationResult
     from harpia.install import registration

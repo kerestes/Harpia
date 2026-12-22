@@ -31,6 +31,16 @@ setup, and catalog-backed decision discovery, MCP `decide_stack`, project-indepe
 flow are implemented. Complete compatibility approval, complete stack
 combinations, and application source generation are not.
 
+## Harness registration reconciliation
+
+CLI `harness reconcile` translates terminal interaction into a typed
+`HarnessReconcileRequest`; the engine detects compatible harnesses, observes
+adapter configuration before consent and registration, and attempts one final
+global-config save. External registration and global persistence are separate
+effects with bounded compensation, not an atomic transaction. It does not add
+an MCP operation or establish live harness health. Current limitations and
+operator dispositions are in `current_state.md` and `decisions.md`.
+
 ## Implemented stack implementation flow
 
 ```text

@@ -13,9 +13,8 @@ Operator-approved 2026-12-21 for the `cli-experience-evolution` trail
 (task `HARPIA-CLI-EXPERIENCE-001-PRESENTATION-FOUNDATION`, card 001).
 The shared implementation is
 `src/harpia/adapters/cli/shared/presentation.py`, with `rich==15.0.0`
-as a direct pinned dependency. The foundation is not yet wired to any
-command: no command module imports the presenter and no existing command
-output changes; card 002 wires `status`/`doctor` to it.
+as a direct pinned dependency. The `harness reconcile` command imports the
+shared presenter; card 002 wires `status`/`doctor` to it.
 
 ### Palette
 

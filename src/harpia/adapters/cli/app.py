@@ -9,6 +9,7 @@ from __future__ import annotations
 import typer
 
 from harpia.adapters.cli.commands.diagnostics import register_diagnostics
+from harpia.adapters.cli.commands.harness import register_harness
 from harpia.adapters.cli.commands.install_lifecycle import (
     register_install_lifecycle,
 )
@@ -54,6 +55,7 @@ register_reconcile(app)
 register_models(app)
 register_systemone(app)
 register_diagnostics(app)
+register_harness(app)
 app.command("version")(version)
 
 

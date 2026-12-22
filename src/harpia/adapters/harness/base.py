@@ -78,6 +78,16 @@ class FileHarnessAdapter:
     def observe(self, ownership: RegistrationOwnership) -> AdapterObservation:
         raise NotImplementedError
 
+    def observe_for_reconcile(self, server: McpServerDefinition) -> AdapterObservation:
+        """Observe the exact managed definition without changing configuration."""
+        ownership = RegistrationOwnership.from_definition(
+            harness=self.harness,
+            scope=self.scope,
+            name=server.name,
+            definition=self.definition(server),
+        )
+        return self.observe(ownership)
+
     def remove(self, ownership: RegistrationOwnership) -> RegistrationResult:
         raise NotImplementedError
 
@@ -408,6 +418,15 @@ def _contains_json_comments(text: str) -> bool:
     return False
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    document: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in document:
+            raise ValueError("Duplicate JSON object key")
+        document[key] = value
+    return document
+
+
 def json_file_data(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     """Read a JSON config, rejecting JSONC rather than risking a rewrite."""
 
@@ -430,7 +449,7 @@ def json_file_data(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     if _contains_json_comments(text):
         return None, "JSONC comments are not safely writable by this adapter"
     try:
-        document = json.loads(text)
+        document = json.loads(text, object_pairs_hook=_unique_json_object)
     except (TypeError, ValueError) as exc:
         return None, f"Configuration is not valid JSON: {exc}"
     if not isinstance(document, dict):

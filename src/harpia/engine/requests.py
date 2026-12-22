@@ -24,6 +24,17 @@ from harpia.config.project_config import (
 from harpia.skills.models import ApprovedStackPlan
 
 
+class HarnessReconcileInteraction(Protocol):
+    def status(self, name: str, state: str) -> None: ...
+
+    def confirm(self, name: str) -> bool: ...
+
+
+@dataclass(frozen=True)
+class HarnessReconcileRequest:
+    interaction: HarnessReconcileInteraction
+
+
 @dataclass(frozen=True)
 class ImplementationTriageRequest:
     directory: Path

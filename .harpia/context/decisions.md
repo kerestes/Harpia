@@ -2,6 +2,21 @@
 
 ## Confirmed
 
+- For `HARPIA-HARNESS-RECONCILE-002`, the operator directed a corrective
+  cycle for `CLI-RECONCILE-001` (output streams),
+  `QA-HARNESS-RECONCILE-001` (rollback classification), and `REV-001`
+  (color test evidence); the corrective behavior and tests are implemented,
+  subject to the distinct residuals in `current_state.md`. The operator
+  rejected `R2-HARNESS-001` blanket symlink blocking as disproportionate for a
+  user-controlled local installation; the interpreter-symlink limitation is
+  not fixed. `REV-002` is informational, with no refactor requested.
+  The operator directed promotion of the corrective task as-is, leaving
+  `REV-CORR-001` (Medium, synthetic installer false rollback failure for a
+  pre-existing non-regular target) and `R2-CORR-001` (Low, command-level TTY
+  color evidence gap) unresolved, not corrected. Promotion is not claimed
+  without a receipt. The corrective CLI and QA gates reported no findings and
+  submitted no receipts; requested reviewer models were unattested, so no
+  reviewer-family diversity is claimed.
 - For implementation-report triage, the operator requested correction of
   `QA-TRIAGE-001`, `REV-001`, and `REV-002` in
   `HARPIA-IMPLEMENTATION-REPORT-TRIAGE-001-CORR-001`; the three corrections

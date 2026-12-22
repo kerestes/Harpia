@@ -119,6 +119,31 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers CLI-only `harpia harness reconcile` to detect
+  OpenCode, Codex, and Claude Code, observe their user-scope registrations,
+  request individual default-no consent for missing entries, and attempt one
+  final save of detected, compatible, and confirmed registered lists.
+  Exact entries are reported unchanged; conflicts and unverifiable entries are
+  preserved. Incomplete observation retains the previous global snapshot and
+  reports it unverified. Catchable interruption attempts to save completed
+  progress; global and external writes are not a cross-file transaction.
+  Confirmation is configuration observation, not live health verification.
+  Consent prompts, retries, and operational failures use stderr; ordinary
+  results use stdout. Rollback verification reports failure when an originally
+  absent target remains occupied by a non-regular entry, which is preserved.
+  A shared installer residual remains: its snapshot records an already existing
+  directory or FIFO as absent, so a failed installation can falsely report
+  rollback failure for that untouched entry, obscuring the original error in
+  the exception cause chain. This was reproduced with synthetic adapters, not
+  a real host. Terminal palette and NO_COLOR tests exercise the interaction
+  directly; the command-level test is non-TTY and cannot prove styled terminal
+  output or command-level NO_COLOR behavior.
+  The launcher check follows the managed interpreter symlink; the operator
+  rejected blanket symlink blocking as disproportionate for this local
+  installation, not as a fix. See `decisions.md` for dispositions.
+  The architect recorded the corrective `uv run pytest -q` exit 0 under a
+  45-minute timeout: 2118 passed and two FastMCP deprecation warnings.
+  Live harness interoperability and concurrency guarantees are not established.
 - The working tree registers the read-only, instance-bound MCP
   `implementation_triage` operation. It reads the signed current task's
   explicit `## Plan objectives` and compares them with the caller's factual
@@ -188,8 +213,8 @@ materialization path are implemented separately from initialization.
   shared CLI presentation foundation `src/harpia/adapters/cli/shared/presentation.py`:
   console factory (`build_console` and lazy `get_console`), the approved state
   palette, section/finding/reviewer-slot renderers, and the `emit_json` helper
-  keeping the `--json` path byte-identical. No command module imports the
-  presenter yet, so no existing command output changes; card 002 will wire
+  keeping the `--json` path byte-identical. The harness reconciliation command
+  imports this presenter; card 002 will wire
   `status`/`doctor` to it. Terminal styling clamps to the real stream TTY
   status when `force_terminal` is omitted: non-TTY streams never receive
   styling independently of `FORCE_COLOR`; explicit `force_terminal` remains
@@ -197,9 +222,9 @@ materialization path are implemented separately from initialization.
   2026-12-21; see `design.md` and `decisions.md`). Focused coverage is
   `tests/test_cli_presentation.py` (23 tests) plus the CLI layout budget.
   After the final FORCE_COLOR clamp correction only those focused tests and
-  file-level static checks were run (explicit operator scope), so the
-  pre-correction full-suite result (2040 passed) is invalid for the final
-  code and no passing full suite is claimed for it.
+  file-level static checks were initially run (explicit operator scope), so the
+  pre-correction full-suite result (2040 passed) was invalid for that code.
+  The later harness corrective suite result is recorded above.
 - The CLI `models show`, `set`, and `clear` commands are registered through
   typed requests and now work against valid schema-v1 configuration without
   referencing the removed `HarnessSettings.name`. Global output reports
