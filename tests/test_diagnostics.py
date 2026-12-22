@@ -152,15 +152,13 @@ def test_installation_assignment_is_presented_in_text_and_json(
     machine = runner.invoke(app, [*args, "--json"])
     text = runner.invoke(app, args)
     parsed = json.loads(machine.stdout)
-    text_rows = {
-        key: json.loads(value)
-        for key, value in (line.split(": ", 1) for line in text.stdout.splitlines())
-    }
-    assert text_rows == parsed
     assert parsed["reviewers"]["state"] == "installation_only"
     assert parsed["reviewers"]["slots"][0]["model"] == "https://example.com/[redacted]"
     assert "secret" not in machine.stdout
     assert "secret" not in text.stdout
+    # The human path renders the redacted identifier and the reviewer state.
+    assert "https://example.com/[redacted]" in text.stdout
+    assert "State: installation_only" in text.stdout
 
 
 @pytest.mark.parametrize("global_state", ["missing", "invalid"])

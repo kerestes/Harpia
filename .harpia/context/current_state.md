@@ -177,6 +177,24 @@ materialization path are implemented separately from initialization.
   not checked. Status exits 0 for reported findings, while doctor exits 1 for
   error-severity findings; command failures exit 1. CLI startup retains
   managed-root logging.
+  The human output renders through the card-001 shared presenter in the
+  approved section order and titles (Version, Installation, Global
+  configuration, Project, Coordination index, Reviewers, Reconciliation,
+  Findings), with human labels and a local diagnostic-state palette mapping
+  in `diagnostics.py` (valid/checked/ok green; installation_only/
+  not_checked/absent blue; repairable/missing/unavailable yellow;
+  invalid/unsafe red; unknown states plain). The Reconciliation summary
+  renders state, per-category entry counts, anomaly count, and diagnostic;
+  the Reviewers section renders semantics and materialized-drift label rows
+  and the four-column slot table only when slots exist; empty lists render
+  as `none`, booleans as `present`/`missing`, and empty Findings as a
+  `None` row. Doctor-only: a dim debug-logging hint ("Debug logging: set
+  HARPIA_LOG_LEVEL=DEBUG to include debug records on stderr.") after
+  Findings, and a Developer setup section when the payload includes it.
+  The `--json` output stays byte-identical through `presentation.emit_json`
+  and the exit codes are unchanged. The reviewer slot table renders cells
+  as plain strings that rich parses as markup; see the accepted residual
+  `R2-002-01` below.
   Diagnostic global-config reading follows final symlinks to regular files,
   checks the opened descriptor's type, and uses nonblocking open; it does not
   bound regular-file size or provide atomic path resolution. The reconciliation
@@ -188,18 +206,21 @@ materialization path are implemented separately from initialization.
   shared CLI presentation foundation `src/harpia/adapters/cli/shared/presentation.py`:
   console factory (`build_console` and lazy `get_console`), the approved state
   palette, section/finding/reviewer-slot renderers, and the `emit_json` helper
-  keeping the `--json` path byte-identical. No command module imports the
-  presenter yet, so no existing command output changes; card 002 will wire
-  `status`/`doctor` to it. Terminal styling clamps to the real stream TTY
-  status when `force_terminal` is omitted: non-TTY streams never receive
-  styling independently of `FORCE_COLOR`; explicit `force_terminal` remains
-  the test/developer hatch and `NO_COLOR` is honored natively (pinned
-  2026-12-21; see `design.md` and `decisions.md`). Focused coverage is
+  keeping the `--json` path byte-identical. The `status`/`doctor` commands
+  are its first command consumers (card 002): their human path renders
+  through the presenter and their `--json` path goes through `emit_json`;
+  no other command module imports the presenter. Terminal styling clamps to
+  the real stream TTY status when `force_terminal` is omitted: non-TTY
+  streams never receive styling independently of `FORCE_COLOR`; explicit
+  `force_terminal` remains the test/developer hatch and `NO_COLOR` is
+  honored natively (pinned 2026-12-21; see `design.md` and
+  `decisions.md`). Focused coverage is
   `tests/test_cli_presentation.py` (23 tests) plus the CLI layout budget.
-  After the final FORCE_COLOR clamp correction only those focused tests and
-  file-level static checks were run (explicit operator scope), so the
-  pre-correction full-suite result (2040 passed) is invalid for the final
-  code and no passing full suite is claimed for it.
+  The card-001 clamp correction itself was verified only by focused tests
+  and file-level static checks (explicit operator scope); the current
+  working tree carries the architect-recorded card-002 complete-suite
+  result (2062 passed, 2 pre-existing FastMCP deprecation warnings) plus
+  passing ruff and mypy, recorded in `.harpia/tasks/current.md`.
 - The CLI `models show`, `set`, and `clear` commands are registered through
   typed requests and now work against valid schema-v1 configuration without
   referencing the removed `HarnessSettings.name`. Global output reports
@@ -2216,5 +2237,27 @@ reviewer/reviewer-2 pair with per-slot
   and, at operator direction after reviews, `libraries/skills/task-authoring/SKILL.md`
   now mandates the literal heading. No suite was rerun for that
   documentation/governance edit.
+- Card 002 (`HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`) retains
+  the operator-accepted latent residual `R2-002-01-reviewer-table-markup-sink`
+  (High, reviewer-2), not corrected: `presentation.render_reviewer_slots`
+  adds table cells as plain `str`, which rich parses as console markup.
+  Model identifiers are opaque unvalidated strings and the engine's own
+  `[redacted]` marker contains brackets, so schema-accepted bracketed model
+  values can silently lose information (balanced markup consumed; the
+  `[redacted]` marker dropped from the Model column) or crash with an
+  uncaught `MarkupError` (e.g. `evil[/]model`). `--json`, exit codes, and
+  secrets are unaffected. The defect is latent in practice: the operator's
+  current configuration carries no bracketed model values, and installed
+  0.1.2 lacks the reviewer table. Operator guidance recorded: avoid square
+  brackets in values rendered to the terminal/CLI tables, because they can
+  cause information loss or a crash. A `Text`-literal cell fix would touch
+  `presentation.py` and needs review agreement. The batch's other findings
+  were not selected for correction and are delivered as-is:
+  `QA-002-DISPATCH-STDERR-001` (dispatch-failure stderr routing untested),
+  `R2-002-02` (redaction assertions not discriminating for table cells),
+  `rev-hint-placement-style-untested`, `cli-002-undecided-hint-width-coupling`
+  (safe at the default 80-column width), and the duplicate Reconciliation
+  `Diagnostic`-row observations (findings 3/7), which the approval ratifies
+  as delivered. See `decisions.md`.
 
 This document is a factual snapshot, not a changelog.

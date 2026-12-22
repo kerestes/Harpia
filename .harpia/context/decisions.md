@@ -1405,6 +1405,32 @@
   file-level static checks were run after the Theme A clamp correction; the
   complete suite was not rerun, and the pre-correction full-suite result
   (2040 passed) is not claimed for the final code.
+- For `HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`
+  (cli-experience-evolution trail, operator-approved 2026-12-21/22), the
+  operator approved the status/doctor human rendering through the card-001
+  shared presenter with: a local diagnostic-state palette mapping in
+  `diagnostics.py` (Q1); reconciliation summary rows of state plus
+  per-category entry counts plus anomaly count (Q2); the doctor-only
+  Developer setup section when present (Q3); the doctor-only dim
+  debug-logging hint after Findings (Q4); the minimal
+  `tests/test_diagnostics.py` presentation-assertion update preserving the
+  JSON and redaction assertions (Q5); reviewer semantics and
+  materialized-drift label rows above the slot table when present (Q6); and
+  the approved micro-details (empty lists `none`; booleans as
+  `present`/`missing`; full IDs with console-width wrapping; empty Findings
+  `None` row). The operator disposition is APPROVE with accepted residual
+  findings: findings 2-7 were not selected for correction and are delivered
+  as-is; findings 3/7 (the Reconciliation `Diagnostic` row beyond the
+  enumerated Q2 set) are ratified as delivered. The High finding
+  `R2-002-01` (reviewer slot table markup sink) is accepted as a latent
+  residual and remains uncorrected, and the operator directed recording it
+  in project context as guidance: avoid square brackets in values rendered
+  to the terminal/CLI tables, because they can cause information loss or a
+  crash. A `Text`-literal cell fix would touch `presentation.py` and needs
+  review agreement. Architect-recorded verification: baseline complete suite
+  2043 passed at pristine HEAD; focused perimeter 81 passed; complete suite
+  2062 passed (2 pre-existing FastMCP deprecation warnings); ruff and mypy
+  exit 0. This record is not a promotion.
 
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low
@@ -1851,6 +1877,31 @@
   limitations in the card-010 decision above (200-candidate reachability,
   ASCII-only presence phase, stateless re-evaluation) are disclosed scope
   limits, not corrected findings.
+- `R2-002-01-reviewer-table-markup-sink` (High, reviewer-2, task
+  `HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`) is an
+  operator-accepted latent residual, not fixed:
+  `presentation.render_reviewer_slots` adds table cells as plain `str`,
+  which rich parses as console markup; model identifiers are opaque
+  unvalidated strings and the engine's own `[redacted]` marker contains
+  brackets, so schema-accepted bracketed model values can silently lose
+  information (balanced markup consumed; the `[redacted]` marker dropped
+  from the Model column) or crash with an uncaught `MarkupError` (e.g.
+  `evil[/]model`). `--json`, exit codes, and secrets are unaffected. The
+  defect is latent in the operator's environment: the current configuration
+  carries no bracketed model values and installed 0.1.2 lacks the reviewer
+  table. Operator guidance recorded: avoid square brackets in values
+  rendered to the terminal/CLI tables, because they can cause information
+  loss or a crash. A clean fix (Text-literal cells in
+  `render_reviewer_slots`) would touch `presentation.py` and needs review
+  agreement if pursued. The same batch's findings 2-7 were not selected for
+  correction and are delivered as-is: `QA-002-DISPATCH-STDERR-001`
+  (dispatch-failure stderr routing untested), `R2-002-02` (redaction
+  assertions not discriminating for table cells),
+  `rev-hint-placement-style-untested` (debug-hint placement/dim style and
+  the reviewers no-table rule untested),
+  `cli-002-undecided-hint-width-coupling` (safe at the default 80-column
+  width), and the duplicate Reconciliation `Diagnostic`-row observations
+  (findings 3/7), which the approval ratifies as delivered.
 
 ## Open
 

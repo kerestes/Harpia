@@ -13,9 +13,12 @@ Operator-approved 2026-12-21 for the `cli-experience-evolution` trail
 (task `HARPIA-CLI-EXPERIENCE-001-PRESENTATION-FOUNDATION`, card 001).
 The shared implementation is
 `src/harpia/adapters/cli/shared/presentation.py`, with `rich==15.0.0`
-as a direct pinned dependency. The foundation is not yet wired to any
-command: no command module imports the presenter and no existing command
-output changes; card 002 wires `status`/`doctor` to it.
+as a direct pinned dependency. Card 002
+(task `HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`,
+operator-approved) wired the foundation: `status`/`doctor` are its first
+command consumers, rendering their human output through the presenter
+(`render_diagnostics`) and their `--json` output through `emit_json`. No
+other command module imports the presenter.
 
 ### Palette
 
@@ -49,6 +52,16 @@ and remedy.
 
 The reviewer slot table has exactly the columns Agent, Model, Source,
 Materialized status. A `None` model renders as an empty string.
+
+Table cells are added as plain `str`, which rich parses as console
+markup (accepted latent residual `R2-002-01`, not corrected): model
+identifiers are opaque unvalidated strings and the engine's `[redacted]`
+marker contains brackets, so schema-accepted bracketed model values can
+silently lose information or raise an uncaught `MarkupError`. Guidance:
+avoid square brackets in values rendered to the terminal/CLI tables,
+because they can cause information loss or a crash. A `Text`-literal cell
+fix would touch `presentation.py` and needs review agreement; see
+`decisions.md`.
 
 ### JSON invariant
 
