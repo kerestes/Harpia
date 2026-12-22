@@ -882,6 +882,23 @@
   init, `dev setup`, and `implement_stack` select the first two installation
   preferences, so valid three-preference installations remain usable. Only
   `reviewer`/`reviewer-2` receive a model; no other agent does.
+- For `HARPIA-CLI-EXPERIENCE-004-DEV-SETUP-REVIEWER-MODEL-SELECTION`, the
+  operator authorized option C: developer setup explicitly presents the
+  reviewer-pair choice, reports the shared resolver's ordered assignment and
+  semantics after setup, and emits informational `reviewers_shared` findings
+  for shared semantics in both `installation_only` and `checked` diagnostics
+  states. The architect-recorded hard gate was `uv run pytest -q` exit 0 with
+  2076 passed and two pre-existing FastMCP deprecation warnings; Ruff and mypy
+  also exited 0. Advisory `harpia_review_findings` returned
+  `human_review_required`/`finding_malformed` for all seven positions and is
+  not review evidence. After the deviation report, the operator authorized
+  promotion with participant findings accepted as unresolved residuals, not
+  corrections: raw model identifiers can be echoed by the setup summary and
+  one-configured-model decline warning, fresh setup and the existing
+  two-preference declined-suggestion fallback lack the decision-point decline
+  warning, and Typer `Abort` bypasses the engine's cited EOF mapping even
+  though closed input still fails explicitly without writes. The card-003
+  non-interactive contract remains pending.
 - Card 006 approves CLI-only reviewer model inspection and configuration,
   one or two new model identifiers, local or global mutation, dry-run, and
   read-only System One display; it does not change MCP or automatically

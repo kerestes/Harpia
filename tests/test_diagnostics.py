@@ -138,6 +138,11 @@ def test_installation_reviewer_assignment_without_valid_project(
     assert all(
         slot["materialized_status"] == "not_checked" for slot in reviewers["slots"]
     )
+    findings = {item["code"]: item for item in result["findings"]}
+    if semantics == "shared":
+        assert findings["reviewers_shared"]["severity"] == "info"
+    else:
+        assert "reviewers_shared" not in findings
     assert result["reconciliation"]["state"] == "not_checked"
     assert {p: p.read_bytes() for p in roots.rglob("*") if p.is_file()} == before
 
@@ -191,6 +196,55 @@ def test_valid_project_reviewer_precedence_and_drift_remain_effective(
     assert [slot["model"] for slot in reviewers["slots"]] == ["project-model"] * 2
     assert [slot["source"] for slot in reviewers["slots"]] == ["project"] * 2
     assert reviewers["materialized_drift"] is True
+    # A single project model is shared by both reviewers: the informational
+    # finding is emitted alongside the existing drift finding.
+    findings = {item["code"]: item for item in result["findings"]}
+    assert findings["reviewers_shared"]["severity"] == "info"
+    assert findings["reviewer_drift"]["severity"] == "warning"
+
+
+def test_checked_distinct_reviewers_emit_no_shared_finding(roots: Path) -> None:
+    _config(roots, "installation")
+    project = roots / "project"
+    marker = _project(project)
+    with marker.open("a") as stream:
+        stream.write(
+            "agents:\n"
+            "  - agent: Codex\n    model: project-a\n"
+            "  - agent: Codex\n    model: project-b\n"
+        )
+    result = diagnostics(DiagnosticsRequest(project))
+    reviewers = result["reviewers"]
+    assert reviewers["state"] == "checked"
+    assert reviewers["semantics"] == "distinct"
+    assert [slot["model"] for slot in reviewers["slots"]] == [
+        "project-a",
+        "project-b",
+    ]
+    assert "reviewers_shared" not in {item["code"] for item in result["findings"]}
+
+
+def test_checked_reviewers_without_models_emit_no_shared_finding(
+    roots: Path,
+) -> None:
+    config = roots / "config/harpia/config.yml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        "schema_version: 1\n"
+        "decider:\n  provider: none\n  endpoint_url: null\n  model: null\n"
+        "  connect_timeout_seconds: 5\n  request_timeout_seconds: 30\n"
+        "  compute_target: unknown\n"
+        "harness:\n  detected: [Codex]\n  compatible: [Codex]\n"
+        "  registered: [Codex]\n  model_preferences: []\n"
+    )
+    project = roots / "project"
+    _project(project)
+    result = diagnostics(DiagnosticsRequest(project))
+    reviewers = result["reviewers"]
+    assert reviewers["state"] == "checked"
+    assert reviewers["semantics"] == "none"
+    assert [slot["model"] for slot in reviewers["slots"]] == [None, None]
+    assert "reviewers_shared" not in {item["code"] for item in result["findings"]}
 
 
 def test_special_global_file_does_not_block(roots: Path) -> None:

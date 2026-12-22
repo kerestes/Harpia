@@ -56,6 +56,16 @@ def _choose_project_model(prompt: str, harness: HarnessName) -> AgentModelDeclar
             )
 
 
+_REVIEWER_PAIR_INTRO = (
+    "The reviewer pair (reviewer and reviewer-2) uses the project-local "
+    "models selected here."
+)
+_REVIEWER_PAIR_SEMANTICS = (
+    "One model is shared by both reviewers: there is no cross-family "
+    "independence. Two distinct models make the reviewers independent."
+)
+
+
 class TerminalDevSetupInteraction:
     """Typer presenter and input boundary for developer setup."""
 
@@ -74,11 +84,25 @@ class TerminalDevSetupInteraction:
         self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
         if len(configured_models) == 1:
+            # Keep the configured suggestion and frame the second-model
+            # question in reviewer-pair terms.
+            typer.echo(_REVIEWER_PAIR_INTRO)
             selected = [
                 AgentModelDeclaration(agent=harness, model=configured_models[0])
             ]
-            if typer.confirm("Use a second project-local model?", default=False):
-                selected.append(_choose_project_model("Second project model", harness))
+            typer.echo(_REVIEWER_PAIR_SEMANTICS)
+            if typer.confirm(
+                "Use a second distinct model for the reviewer pair?", default=False
+            ):
+                selected.append(
+                    _choose_project_model("Second reviewer-pair model", harness)
+                )
+            else:
+                typer.echo(
+                    f"Warning: both reviewers will share the single model "
+                    f"{configured_models[0]}; there is no cross-family "
+                    "independence."
+                )
             return selected
         if len(configured_models) >= 2:
             if typer.confirm("Use the suggested project-local models?", default=True):
@@ -86,7 +110,21 @@ class TerminalDevSetupInteraction:
                     AgentModelDeclaration(agent=harness, model=model)
                     for model in configured_models[:2]
                 ]
-        return [_choose_project_model("Project-local model", harness)]
+            return [_choose_project_model("Project-local model", harness)]
+        # Fresh setup: ask for the first reviewer-pair model, explain the
+        # shared versus independent semantics, then ask about a second
+        # distinct model explicitly.
+        typer.echo(_REVIEWER_PAIR_INTRO)
+        first = _choose_project_model("First reviewer-pair model", harness)
+        typer.echo(_REVIEWER_PAIR_SEMANTICS)
+        if typer.confirm(
+            "Choose a second distinct model for the reviewer pair?", default=False
+        ):
+            return [
+                first,
+                _choose_project_model("Second reviewer-pair model", harness),
+            ]
+        return [first]
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
         return _confirm_replacement(kind, paths)

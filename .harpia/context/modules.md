@@ -118,7 +118,8 @@ checkouts; outstanding findings and verification limits are summarized in
 CLI `dev setup` translates `--check`, `--repair`, and `--refresh` into
 `DevSetupRequest`; `engine/use_cases/dev_setup.py` owns registered-harness
 selection, deferred System One handling, project-local model collection,
-checkout classification, planning, repair and post-commit coordination.
+shared reviewer-assignment reporting, checkout classification, planning,
+repair and post-commit coordination.
 `scaffolding/writer.py` owns
 bounded binary backup writes and recovery reporting. Doctor consumes the
 checkout classifier, and `install/updater.py` prints the manual setup hint for
@@ -129,7 +130,8 @@ CLI `status` and `doctor` are registered by `commands/diagnostics.py`
 (`register_diagnostics`); `DiagnosticsRequest` dispatches to
 `engine/use_cases/diagnostics.py`. The human path renders through
 `shared/presentation.py` (`render_diagnostics`, with a local
-diagnostic-state palette mapping and a doctor-only debug hint); the
+diagnostic-state palette mapping, the informational `reviewers_shared`
+finding, and a doctor-only debug hint); the
 `--json` path goes through `presentation.emit_json`. The working-tree
 implementation and its unresolved findings are summarized in
 `current_state.md`.

@@ -57,7 +57,9 @@ installation preferences sliced `[:2]` or omission; model IDs remain opaque
 with no format/catalog validation. The
 same shared resolver also backs the live MCP `resolve_reviewer_models`
 operation (see below), so materialization and launch-time resolution share
-one precedence implementation.
+one precedence implementation. Developer setup uses that same resolver with
+the materialization inputs to report its post-setup reviewer assignment and
+semantics.
 The plan is an ordered, nonempty `technology_ids` selection; component
 agents are explicit. Each automatically selected skill must have a declared
 recipient among selected component or canonical base agents, and unknown

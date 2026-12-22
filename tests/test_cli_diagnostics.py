@@ -374,9 +374,27 @@ def test_doctor_exits_zero_without_error_findings(roots: Path) -> None:
     )
     result = CliRunner().invoke(app, ["doctor", "--directory", str(project)])
     assert result.exit_code == 0
-    # No findings at all: the Findings section renders a None row.
-    assert "\nNone\n" in result.stdout
+    # The single configured preference is shared by both reviewers: the
+    # informational reviewers_shared finding renders but still exits zero.
+    assert "reviewers_shared" in result.stdout
     assert "Entries: 1 — 1 matched" in result.stdout
+
+
+def test_reviewers_shared_finding_renders_in_human_and_json(roots: Path) -> None:
+    # One installation preference resolves to installation_only shared
+    # semantics; the informational finding renders in both paths.
+    _write_config(roots)
+    machine = CliRunner().invoke(app, ["status", "--directory", str(roots), "--json"])
+    assert machine.exit_code == 0
+    parsed = json.loads(machine.stdout)
+    assert parsed["reviewers"]["semantics"] == "shared"
+    finding = next(
+        item for item in parsed["findings"] if item["code"] == "reviewers_shared"
+    )
+    assert finding["severity"] == "info"
+    text = CliRunner().invoke(app, ["status", "--directory", str(roots)])
+    assert text.exit_code == 0
+    assert "reviewers_shared" in text.stdout
 
 
 def test_reviewers_without_slots_render_no_table(roots: Path) -> None:

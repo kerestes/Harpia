@@ -12,9 +12,32 @@ from harpia.adapters.cli.commands.project_lifecycle.interactions import (
 from harpia.adapters.cli.shared.coordination_presenter import (
     _echo_coordination_state,
 )
+from harpia.agents.reviewer_models import (
+    REVIEWER_AGENT_IDS,
+    ReviewerModelResolution,
+)
 from harpia.engine.dispatcher import dispatch
 from harpia.engine.requests import DevSetupRequest
 from harpia.engine.use_cases.dev_setup import DeveloperSetupError, DevSetupPreview
+
+
+def _echo_reviewer_assignment(assignment: ReviewerModelResolution) -> None:
+    """State the resolved reviewer pair, its sources, and its semantics."""
+    typer.echo("Resolved reviewer model assignment:")
+    for agent_id, model in zip(REVIEWER_AGENT_IDS, assignment.models, strict=True):
+        typer.echo(
+            f"  {agent_id}: {model if model is not None else 'none'} "
+            f"(source: {assignment.source})"
+        )
+    if assignment.semantics == "shared":
+        typer.echo(
+            "Semantics: shared — both reviewers use the same model, so the "
+            "reviewer pair is not independent."
+        )
+    elif assignment.semantics == "distinct":
+        typer.echo("Semantics: distinct — each reviewer uses its own model.")
+    else:
+        typer.echo("Semantics: none — no reviewer models are configured.")
 
 
 def dev_setup(
@@ -79,6 +102,8 @@ def dev_setup(
             typer.echo(
                 f"Possible retired orphan (preserved; ownership uncertain): {path}"
             )
+    if result.reviewer_assignment is not None:
+        _echo_reviewer_assignment(result.reviewer_assignment)
     _echo_coordination_state(
         f"Registered project with Harpia core ({len(result.agent_ids)} curated agents, "
         f"{len(result.skill_ids)} skills).",

@@ -17,6 +17,10 @@ from harpia.agents.materialization import (
     _read_native_regular_bytes,
     plan_developer_profile_materialization,
 )
+from harpia.agents.reviewer_models import (
+    ReviewerModelResolution,
+    resolve_reviewer_model_assignment,
+)
 from harpia.config.coordination_index import (
     CoordinationIndexLoadResult,
     CoordinationInstance,
@@ -89,6 +93,7 @@ class DevSetupResult:
     retired_inventory: tuple[str, ...] = ()
     retired_skills: tuple[str, ...] = ()
     possible_orphans: tuple[str, ...] = ()
+    reviewer_assignment: ReviewerModelResolution | None = None
 
 
 @dataclass(frozen=True)
@@ -645,6 +650,12 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     )
     try:
         project_models = tuple(declaration.model for declaration in selected_agents)
+        # Report the reviewer pair exactly as materialization resolves it:
+        # the same project/installation inputs through the shared resolver.
+        reviewer_assignment = resolve_reviewer_model_assignment(
+            project_models=project_models,
+            installation_models=installation_models,
+        )
         materialization = plan_developer_profile_materialization(
             root,
             harness,
@@ -850,6 +861,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         retired_inventory=retired_inventory,
         retired_skills=retired_skills,
         possible_orphans=possible_orphans,
+        reviewer_assignment=reviewer_assignment,
     )
 
 

@@ -686,11 +686,20 @@ registered-harness selection, and decides identity before any
   implementation/reviewer roles and selected governance gates, and excluding
   `adopter`/`planner`—and its registry-backed
   skills for the selected harness. The validated interactive path
-collects project-local model declarations, using installation preferences only
-as suggestions or fallback. `reviewer`/`reviewer-2` receive the shared
-assignment from the project snapshot (with installation preferences sliced
-`[:2]` as fallback), and no other agent receives a model. It then registers
-best-effort in the central  coordination index, reporting `coordination`/`coordination_diagnostic`; no
+  collects project-local model declarations, using installation preferences only
+  as suggestions or fallback. Fresh setup explicitly asks for the first
+  reviewer-pair model and then whether to choose a second distinct model; a
+  single configured preference keeps its suggestion and asks the same
+  reviewer-pair question, while the two-preference suggestion flow remains.
+  One selected model is shared by `reviewer`/`reviewer-2`; two distinct
+  selected models make the pair distinct. The `DevSetupResult` and successful
+  CLI output report the shared resolver's ordered assignment, source, and
+  `shared`/`distinct`/`none` semantics. Materialization still uses the project
+  snapshot (with installation preferences sliced `[:2]` as fallback), and no
+  other agent receives a model. Status and doctor add the informational
+  `reviewers_shared` finding whenever resolved semantics is `shared`, for both
+  `installation_only` and `checked` reviewer states, but not for `distinct` or
+  `none`. It then registers best-effort in the central  coordination index, reporting `coordination`/`coordination_diagnostic`; no
   registration outcome rolls back local files. Preserved-identity conflicts
   fail before writes for a family mismatch (the same `instance_id`
   indexed under a different family), a duplicate copy presenting the
@@ -729,8 +738,16 @@ best-effort in the central  coordination index, reporting `coordination`/`coordi
   diagnostic. These limitations remain unresolved. The all-mode preview test
   does not compare bytes of existing checkout and index files across the matrix;
   this is an evidence gap, not an observed preview write.
-  Doctor reports checkout classification separately from strict project
-  loading. Successful `harpia update --dev` prints a manual developer-setup
+  The setup summary and the one-configured-model decline warning echo opaque
+  model identifiers without the redaction used by diagnostics; fresh setup's
+  second-model decline, and the existing two-preference declined-suggestion
+  fallback, do not emit the shared warning at that decision point. Terminal
+  EOF still fails explicitly without writes, but Typer's
+  `Abort` bypasses the engine's `EOFError`/`StopIteration` mapping; the broader
+  card-003 non-interactive contract remains pending. These are accepted
+  residual limitations, not corrected findings. Doctor reports checkout
+  classification separately from strict project loading. Successful
+  `harpia update --dev` prints a manual developer-setup
   hint; update does not run setup.
 - `src/harpia/config/instance_reconciliation.py` provides a pure, read-only,
   Git-free reconciliation report: `reconcile_instances(load_result,
