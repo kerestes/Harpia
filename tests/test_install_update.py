@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -124,6 +125,102 @@ def test_successful_update_suggests_dev_setup_without_running_it(
     assert "Next step: run harpia dev setup" in output
     assert not (checkout / ".harpia").exists()
     assert not (checkout / ".opencode").exists()
+
+
+def test_terminal_update_displays_lifecycle_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    from harpia.install import updater as updater_module
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    output = Terminal()
+    monkeypatch.setattr(sys, "stdout", output)
+    instance, _ = make_updater()
+    monkeypatch.setattr(updater_module, "build_production_updater", lambda: instance)
+    assert (
+        updater_module.main(make_checkout(tmp_path), make_active_installation(tmp_path))
+        == 0
+    )
+    assert output.getvalue().count("██╗  ██╗") == 1
+    assert "Creating candidate virtual environment" in output.getvalue()
+    assert "Running final verification after promotion" in output.getvalue()
+
+
+@pytest.mark.parametrize("width", [30, 80])
+def test_update_survives_ascii_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, width: int
+) -> None:
+    import os
+    import sys
+
+    from harpia.install import updater as updater_module
+
+    class AsciiTerminal(io.TextIOWrapper):
+        def isatty(self) -> bool:
+            return True
+
+        def fileno(self) -> int:
+            return 1
+
+    raw = io.BytesIO()
+    output = AsciiTerminal(raw, encoding="ascii", errors="strict", write_through=True)
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(
+        os, "get_terminal_size", lambda fd: os.terminal_size((width, 24))
+    )
+    instance, _ = make_updater()
+    monkeypatch.setattr(updater_module, "build_production_updater", lambda: instance)
+    managed = make_active_installation(tmp_path)
+    assert updater_module.main(make_checkout(tmp_path), managed) == 0
+    assert b"HARPIA" in raw.getvalue()
+    assert b"Running final verification after promotion" in raw.getvalue()
+    assert (managed / ".venv" / "bin" / "python").read_text() == "python"
+
+
+def test_update_entrypoint_interrupt_stops_activity_and_restores_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+    import threading
+
+    from harpia.install import updater as updater_module
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    output = Terminal()
+    monkeypatch.setattr(sys, "stdout", output)
+    checkout = make_checkout(tmp_path)
+    managed = make_active_installation(tmp_path)
+    runner = FakeRunner()
+    original_run = runner.run
+    checks = 0
+
+    def interrupt(args, *, cwd=None, env=None):
+        nonlocal checks
+        if "-c" in args:
+            checks += 1
+            if checks == 3:
+                assert "Running final verification after promotion" in output.getvalue()
+                raise KeyboardInterrupt
+        return original_run(args, cwd=cwd, env=env)
+
+    runner.run = interrupt  # type: ignore[method-assign]
+    instance, _ = make_updater(runner)
+    monkeypatch.setattr(updater_module, "build_production_updater", lambda: instance)
+    before = set(threading.enumerate())
+    with pytest.raises(KeyboardInterrupt):
+        updater_module.main(checkout, managed)
+    assert set(threading.enumerate()) <= before
+    assert (managed / ".venv" / "bin" / "python").read_text() == "old"
+    assert not list(managed.glob(".venv.update-*"))
+    assert not list(managed.glob(".venv.backup-*"))
 
 
 def test_invalid_checkout_fails_before_managed_mutation(tmp_path: Path) -> None:

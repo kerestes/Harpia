@@ -54,6 +54,7 @@ from .harness_detection import (
 from .onboarding import coordinate_onboarding
 from .paths import external_launcher_path, external_mcp_launcher_path
 from .staging import StagingLifecycle
+from .terminal_progress import TerminalProgress, safe_print, write_safe_text
 
 OFFICIAL_OLLAYA_INSTALLER_COMMAND = "curl -fsSL https://ollaya.dev/install.sh | sh"
 MANAGED_COMMAND_NAME = "harpia"
@@ -119,6 +120,10 @@ _PREREQUISITE_STOP_WORDS = {
     "this",
     "to",
 }
+
+
+def _print_progress(message: str) -> None:
+    safe_print(f"Harpia: {message}...", flush=True)
 
 
 def _named_missing_prerequisites(output: str) -> tuple[str, ...]:
@@ -637,6 +642,8 @@ class Installer:
         self._gateway = gateway
         self._system_name = system_name or platform.system()
         self._managed_session_factory = managed_session_factory
+        self._progress = _print_progress
+        self._stage_progress = self._progress
 
     def _probe(self, endpoint: OllayaEndpoint) -> bool:
         """Probe liveness when supported, retaining old injected gateway fakes."""
@@ -743,7 +750,7 @@ class Installer:
 
     @staticmethod
     def _render_pull_output(output: str) -> None:
-        print(output, end="", flush=True)
+        safe_print(output, end="", flush=True)
 
     def _bootstrap_model(self, model: str) -> None:
         self._progress(f"Downloading Ollaya model {model}")
@@ -815,9 +822,8 @@ class Installer:
             _OnboardingCollaborators(self, gpu), request, detector_present
         )
 
-    @staticmethod
-    def _progress(message: str) -> None:
-        print(f"Harpia: {message}...", flush=True)
+    # _progress is an instance attribute set in __init__; production main
+    # replaces it with the encoding-safe TerminalProgress.diagnostic.
 
     @staticmethod
     def _snapshot_harness_files() -> dict[Path, bytes | None]:
@@ -1026,7 +1032,7 @@ class Installer:
         warnings, registrations = StagingLifecycle(
             runner=self._runner,
             venv_builder=self._venv_builder,
-            progress=self._progress,
+            progress=self._stage_progress,
         ).install(
             root=root,
             repository=repository,
@@ -1068,7 +1074,7 @@ def _flush_pending_tty_input() -> None:
 class ConsolePrompt:
     def confirm(self, message: str) -> bool:
         _flush_pending_tty_input()
-        print(f"{message} [y/N] ", end="", file=sys.stderr, flush=True)
+        safe_print(f"{message} [y/N] ", end="", file=sys.stderr, flush=True)
         try:
             answer = input().strip().lower()
         except (EOFError, KeyboardInterrupt):
@@ -1077,10 +1083,14 @@ class ConsolePrompt:
 
     def choose(self, message: str, options: Sequence[str]) -> str:
         _flush_pending_tty_input()
-        print(message, flush=True)
+        safe_print(message, flush=True)
         for index, option in enumerate(options, start=1):
-            print(f"  {index}. {option}", flush=True)
-        answer = input("Choose an option: ").strip()
+            safe_print(f"  {index}. {option}", flush=True)
+        try:
+            answer = input("Choose an option: ").strip()
+        except UnicodeEncodeError:
+            write_safe_text(sys.stdout, "Choose an option: ", flush=True)
+            answer = input().strip()
         try:
             number = int(answer)
         except ValueError as exc:
@@ -1093,7 +1103,11 @@ class ConsolePrompt:
         suffix = f" [{default}]" if default is not None else ""
         _flush_pending_tty_input()
         separator = " " if message.endswith(":") else ": "
-        value = input(f"{message}{suffix}{separator}").strip()
+        try:
+            value = input(f"{message}{suffix}{separator}").strip()
+        except UnicodeEncodeError:
+            write_safe_text(sys.stdout, f"{message}{suffix}{separator}", flush=True)
+            value = input().strip()
         return value or (default or "")
 
 
@@ -1112,7 +1126,9 @@ def build_production_installer() -> Installer:
 def main(argv: list[str] | None = None) -> int:
     from harpia.logging import configure_logging
 
-    configure_logging(file_logging=False).info("Starting Harpia installer")
+    logger = configure_logging(file_logging=False)
+    if not sys.stdout.isatty():
+        logger.info("Starting Harpia installer")
     import argparse
 
     parser = argparse.ArgumentParser(prog="install.sh")
@@ -1122,31 +1138,38 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from harpia.config.paths import managed_installation_path
 
-        result = build_production_installer().install(
-            InstallRequest(
-                repository_root=args.repo_root,
-                managed_root=managed_installation_path(),
-                provider=None,
+        with TerminalProgress(sys.stdout) as progress:
+            if sys.stdout.isatty():
+                logger.info("Starting Harpia installer")
+            installer = build_production_installer()
+            if isinstance(installer, Installer) and sys.stdout.isatty():
+                installer._stage_progress = progress.stage
+                installer._progress = progress.diagnostic
+            result = installer.install(
+                InstallRequest(
+                    repository_root=args.repo_root,
+                    managed_root=managed_installation_path(),
+                    provider=None,
+                )
             )
-        )
     except (InstallError, OSError, urllib.error.URLError) as exc:
-        print(f"Harpia installation failed: {exc}", file=sys.stderr)
+        safe_print(f"Harpia installation failed: {exc}", file=sys.stderr)
         return 1
-    print(f"Harpia installed in {result.managed_root}")
-    print(f"Managed command: {result.managed_command}")
-    print(f"User-local command: {result.external_command}")
+    safe_print(f"Harpia installed in {result.managed_root}")
+    safe_print(f"Managed command: {result.managed_command}")
+    safe_print(f"User-local command: {result.external_command}")
     managed_mcp = getattr(result, "managed_mcp_command", result.managed_command)
     external_mcp = getattr(result, "external_mcp_command", result.external_command)
-    print(f"Managed MCP command: {managed_mcp}")
-    print(f"User-local MCP command: {external_mcp}")
-    print(
+    safe_print(f"Managed MCP command: {managed_mcp}")
+    safe_print(f"User-local MCP command: {external_mcp}")
+    safe_print(
         "If `harpia` is not found immediately, open a new terminal or refresh "
         "the shell command lookup; Harpia does not modify shell startup files."
     )
     for conflict in result.conflicts:
-        print(f"Conflict: {conflict}", file=sys.stderr)
+        safe_print(f"Conflict: {conflict}", file=sys.stderr)
     for warning in result.warnings:
-        print(f"Warning: {warning}")
+        safe_print(f"Warning: {warning}")
     for registration in getattr(result, "registrations", ()):
         stream = (
             sys.stderr
@@ -1159,7 +1182,7 @@ def main(argv: list[str] | None = None) -> int:
             if registration.status == "completed"
             else registration.status
         )
-        print(
+        safe_print(
             f"MCP registration ({registration.harness}): {status}{detail}",
             file=stream,
         )

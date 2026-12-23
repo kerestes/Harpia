@@ -460,6 +460,33 @@ def test_stable_main_reports_tag_without_developer_hint(
     assert "harpia dev setup" not in output
 
 
+def test_stable_terminal_reports_download_and_promotion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    from test_install_update import (
+        FakeRunner,
+        FakeVenvBuilder,
+        make_active_installation,
+    )
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    output = Terminal()
+    monkeypatch.setattr(sys, "stdout", output)
+    with release_client(_archive()) as client:
+        instance = updater.Updater(
+            runner=FakeRunner(), venv_builder=FakeVenvBuilder(), release_client=client
+        )
+        monkeypatch.setattr(updater, "build_production_updater", lambda: instance)
+        assert updater.main(managed_root=make_active_installation(tmp_path)) == 0
+    assert "Resolving and downloading stable release" in output.getvalue()
+    assert "Promoting the verified candidate virtual environment" in output.getvalue()
+
+
 def test_binary_checksum_form_is_accepted(tmp_path: Path) -> None:
     data = _archive()
     checksum = f"{hashlib.sha256(data).hexdigest()} *{NAME}\n".encode()

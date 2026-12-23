@@ -28,6 +28,7 @@ from .contracts import (
     OllayaResponseError,
     RealInstallError,
 )
+from .terminal_progress import safe_print, write_safe_text
 
 
 @dataclass(frozen=True)
@@ -185,8 +186,8 @@ class _ManagedPrompt:
 
     def _write(self, value: str) -> None:
         try:
-            self._output.write(value)
-            self._output.flush()
+            if not write_safe_text(self._output, value):
+                raise RealInstallError(_TERMINAL_MESSAGE)
         except (OSError, ValueError) as exc:
             raise RealInstallError(_TERMINAL_MESSAGE) from exc
 
@@ -664,7 +665,7 @@ def _emit_failure_diagnostic(
     category: str | None = None,
     commit: bool = False,
 ) -> None:
-    print(
+    safe_print(
         f"Harpia: {_failure_diagnostic(error, category=category, commit=commit)}",
         file=sys.stderr,
         flush=True,
@@ -695,7 +696,7 @@ def _main(request: InstallRequest, control_fd: int | None = None) -> int:
                 result, commit = _managed_onboard(request, prompt)
         finally:
             prompt.close()
-        print(
+        safe_print(
             json.dumps(
                 {
                     "status": "ready",
@@ -740,7 +741,7 @@ def _main(request: InstallRequest, control_fd: int | None = None) -> int:
         # untrusted or credential-adjacent diagnostics.
         category = _failure_category(exc)
         _emit_failure_diagnostic(category=category)
-        print(json.dumps({"status": "error", "category": category}), flush=True)
+        safe_print(json.dumps({"status": "error", "category": category}), flush=True)
         return 1
     finally:
         prompt.close()
@@ -755,7 +756,7 @@ def main(argv: list[str] | None = None) -> int:
         request = _request_from_mapping(json.loads(args.request))
     except (TypeError, ValueError, json.JSONDecodeError):
         _emit_failure_diagnostic(category="protocol")
-        print(json.dumps({"status": "error", "category": "protocol"}), flush=True)
+        safe_print(json.dumps({"status": "error", "category": "protocol"}), flush=True)
         return 1
     return _main(request, control_fd=args.control_fd)
 

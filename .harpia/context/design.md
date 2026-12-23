@@ -78,3 +78,47 @@ treats any non-empty `FORCE_COLOR`, including `FORCE_COLOR=0`, as a
 terminal override). An explicit `force_terminal` remains the test/
 developer hatch. `NO_COLOR` is honored natively by rich. This clamp is
 the pinned contract for card 002 and later CLI presentation work.
+
+## Installation and update presentation
+
+The working tree uses the stdlib-only `install.terminal_progress` helper for
+`install.sh --apply` and `harpia update`. On a stdout TTY it prints the
+operator-approved HARPIA artwork, or the compact `────── HARPIA ──────`
+rendering below 60 columns, and presents stage-labelled activity as complete
+lines. `TerminalProgress` itself emits no banner or activity on non-TTY streams.
+Remote bootstrap invokes the same install apply entrypoint.
+
+The first corrective cycle (`HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-001`)
+protected the banner write: `TerminalProgress.__enter__` catches
+`UnicodeEncodeError` and writes the ASCII fallback `------ HARPIA ------`,
+suppressing a second encoding failure instead of aborting install or update.
+The Unicode artwork is preserved on capable TTY streams; entrypoint tests
+exercise both widths (30 and 80 columns) through the installer and updater
+with strict ASCII TTY streams. Periodic activity tests now use a bounded
+event wait rather than a narrow timing margin and assert no output after
+shutdown. The remote integration test reaches a real installer activity stage
+under a controlled PTY with fake network and synthetic venv failure; it does
+not exercise a live installation. Installer and updater interruption after
+activity begins is exercised through their entrypoints with isolated state.
+
+CORR-002 fixed the TTY diagnostic/activity path only. CORR-003 then made
+the shared writer comprehensive for the covered install/update surface:
+`terminal_progress.write_safe_text`/`safe_print` (ASCII replacement, safe
+omission only on a second `UnicodeEncodeError`) now back `TerminalProgress`
+diagnostics/activity and the default `_print_progress`/`_render_pull_output`,
+`installer.main` and `updater.main` failure, success, warning, conflict,
+registration, and result reporting (including the no-compatible-harness
+error), `ConsolePrompt` and managed-session prompt writes, continuation
+diagnostics and JSON protocol writes, staging package-check helpers, and
+onboarding endpoint prints. Focused tests cover strict-ASCII TTY/non-TTY
+writes, prompt writes, entrypoint reporting, and continuation protocol
+output; the architect-recorded complete suite for CORR-003 passed (2101
+passed, 2 FastMCP deprecation warnings). Accepted residuals are not fixed:
+`ConsolePrompt` stdin decoding via `input()` can still fail on strict
+stdin; the installer default `_print_progress` still emits progress lines
+on non-TTY streams; test-strength gaps remain (public no-compatible
+coverage, omission contract, ASCII-only onboarding fixtures, indirect
+acceptance evidence); and dry-run (`install/cli.py`) and uninstaller
+(`install/uninstaller.py`) direct `print` writes were explicitly excluded
+from CORR-003 scope. Prompt-boundary enforcement as a future risk and the
+startup-log scope observation remain unresolved outside that encoding scope.

@@ -300,6 +300,53 @@ materialization path are implemented separately from initialization.
   the consumer accepting leading-zero tags rejected by the release workflow.
   Corrupt-archive promotion and actual resource exhaustion were not established
   end-to-end. See `decisions.md` and the corrective task for dispositions.
+- `src/harpia/install/terminal_progress.py` renders the banner and stage
+  activity for installer and updater TTY streams and owns the shared
+  encoding-safe writer: `write_safe_text` tries the original write, retries
+  with ASCII replacement on `UnicodeEncodeError`, and safely omits output
+  only on a second `UnicodeEncodeError` (other stream errors propagate);
+  `safe_print` is its `print`-like wrapper preserving stream, separator,
+  end, and flush. A `UnicodeEncodeError` on the Unicode banner falls back
+  to `------ HARPIA ------`; a second encoding failure is suppressed, so
+  banner encoding does not abort install apply or update. CORR-003 routed
+  the covered reachable writes through this helper: `TerminalProgress`
+  (`diagnostic`/`_render`/`stage`, including the default `_print_progress`
+  and `_render_pull_output`), `installer.main` failure/success/warning/
+  conflict/registration reporting including the no-compatible-harness error,
+  `updater.main` failure/warning/result reporting, `ConsolePrompt` and
+  managed-session prompt writes, continuation diagnostics and JSON protocol
+  writes, staging package-check helpers, and onboarding endpoint prints.
+  `installer.main` still routes `_progress`/`_stage_progress` through
+  `TerminalProgress` only when stdout is a TTY, and `updater.main` routes
+  `_progress` through `progress.stage` on TTY. Subprocess output decoding
+  remains separate and is not masked by the writer. Focused tests cover
+  strict-ASCII TTY/non-TTY activity and diagnostics, safe-print replacement
+  and second-failure omission, non-TTY progress/pull output, prompt writes,
+  installer/updater entrypoint reporting, continuation protocol writes, and
+  onboarding/managed-session/staging writes; the implementer recorded 308
+  focused-perimeter passes plus passing Ruff and mypy (139 files), and the
+  architect-recorded complete suite for CORR-003 passed (`uv run pytest -q`:
+  2101 passed, 2 FastMCP deprecation warnings); the context-reviewer did
+  not run the suite. Accepted residual findings are not fixed: Medium
+  `corr003-console-prompt-strict-stdin-unicode-decode` — `ConsolePrompt`
+  still reads stdin with `input()`, so strict-stdin decode failures are not
+  handled (prompt writes are guarded; `choose`/`text` handle
+  `UnicodeEncodeError` on prompt construction); Medium
+  `r2-corr003-nontty-installer-progress-001` — the
+  installer default `_print_progress` still emits progress lines on
+  non-TTY streams, so non-TTY silence is not preserved for that path.
+  Low test-strength residuals remain: public no-compatible-harness coverage,
+  the omission contract, ASCII-only onboarding fixtures, and indirect
+  acceptance evidence are weaker than the acceptance criteria imply, and
+  the startup-log scope observation is unresolved. Informational
+  `corr003-info-dry-run-uninstaller-unguarded-writes` is an accepted scope
+  residual: `install/cli.py` dry-run and `install/uninstaller.py` still
+  use direct `print` and were explicitly excluded; `remote-install.sh`,
+  logging-handler architecture, and MCP were unchanged. Interruption
+  during venv creation can still leave the staging directory because
+  `staging.py` catches `Exception`, not `KeyboardInterrupt`, while the
+  previous managed root is preserved. See `decisions.md` for the operator
+  promotion disposition.
 - `src/harpia/install/` contains typed Ollaya endpoint/model/harness/preference
   validation, runtime onboarding coordination, managed-interpreter
   continuation, staging/swap and rollback, disposable-root installation/removal,

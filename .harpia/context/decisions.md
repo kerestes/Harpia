@@ -2,6 +2,78 @@
 
 ## Confirmed
 
+- For `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-003` (2026-12-23),
+  the comprehensive encoding-safe output implementation is in the working
+  tree: shared `write_safe_text`/`safe_print` in `install/terminal_progress.py`
+  (ASCII replacement; safe omission only on a second `UnicodeEncodeError`;
+  other stream errors propagate) backs installer/updater, continuation,
+  staging, onboarding, managed-session, and `TerminalProgress` covered
+  writes. The implementer recorded 308 focused-perimeter passes, Ruff
+  exit 0, and mypy exit 0 (139 files); the architect-recorded complete
+  suite passed (`uv run pytest -q`: 2101 passed, 2 FastMCP deprecation
+  warnings). `select_gates` was waived by the operator; `cli-reviewer`
+  and `qa-regression-reviewer` were reused, with requested models
+  `mimo/mimo-v2.6-pro` for `reviewer`, `openai/gpt-5.6-luna` for
+  `reviewer-2` and `qa-regression-reviewer` (requested, not attested;
+  no cross-family claim). The operator approved promotion with accepted
+  residual findings and no correction cycle: Medium
+  `corr003-console-prompt-strict-stdin-unicode-decode` (input decoding,
+  not prompt writes) and Medium `r2-corr003-nontty-installer-progress-001`
+  (non-TTY installer progress still emitted) are accepted residual risks,
+  not corrected; Low test-strength findings (`QA-CORR003-PUBLIC-NONCOMPATIBLE-COVERAGE-001`,
+  `corr003-test-omission-contract-unasserted`,
+  `corr003-test-onboarding-print-fixture-ascii-only`,
+  `corr003-test-acceptance-scenarios-indirect-evidence`,
+  `corr003-scope-startup-log-emission-moved`) and Informational
+  `corr003-info-dry-run-uninstaller-unguarded-writes` (dry-run/uninstaller
+  excluded from scope) are accepted residuals. This handoff records the
+  disposition; promotion itself is performed by the architect after this
+  context maintenance, not claimed here. See `current_state.md` and
+  `design.md` for the implemented surface and residual boundaries.
+- For `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-001` (first corrective
+  cycle), the banner fallback is implemented: strict ASCII TTY streams use
+  the ASCII fallback instead of aborting install apply or update, with
+  entrypoint coverage at both widths. The architect-recorded complete suite
+  for that corrected code passed (2090 passed, 2 FastMCP deprecation
+  warnings); the context-reviewer did not run the suite. The operator then
+  approved `...-CORR-002`, focused on the High
+  `r2-corr-banner-installer-diagnostic-encoding-001` (unguarded installer
+  detection diagnostics that may contain Unicode from harness output;
+  predating the banner correction, not a new banner regression), Medium
+  `corr-remote-eof-coverage-removed`, Low
+  `corr-remote-activity-termination-unasserted`, and overlapping Low
+  `corr-encoding-guard-partial`. CORR-002 fixed only the TTY
+  diagnostic/activity path (`TerminalProgress._write_safe`, `diagnostic`,
+  `_render`, and production `installer.main` routing on TTY) and restored
+  separate remote EOF coverage plus the remote post-failure activity
+  termination assertion. The architect-recorded complete suite for CORR-002
+  passed (`uv run pytest -q`: 2093 passed, 2 FastMCP deprecation warnings);
+  the context-reviewer did not run the suite. Consolidated review left
+  residual encoding findings: High `r2-corr-encoding-no-compatible-001`
+  (no-compatible-harness error written to strict-ASCII stderr without a
+  safe writer), Medium `corr-encoding-guard-residual-unsafe-writes-001` and
+  `corr002-installer-main-unguarded-postsuccess-and-failure-prints`, and Low
+  `corr002-updater-main-unguarded-postsuccess-warning-print`. The QA
+  relaunch reported no confirmed findings but made no MCP submission
+  (empty batches are rejected); no receipt exists and the QA gate is not
+  treated as passed. Requested reviewer/gate model identities were
+  unattested; no cross-family diversity is claimed. No correction or
+  promotion is claimed for the residual encoding class. On 2026-12-23 the
+  operator approved a comprehensive next corrective cycle,
+  `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-003`, for every reachable
+  user-facing write in install apply and update: TTY/non-TTY progress and
+  diagnostics, prompts, installer/updater failure and post-success
+  reporting, continuation child-process diagnostics/protocol output, and
+  shared installer progress/model-output helpers. `select_gates` is
+  skipped; the previously selected `cli-reviewer` and
+  `qa-regression-reviewer` gates are reused, with requested models
+  `mimo/mimo-v2.6-pro` for `reviewer`, `openai/gpt-5.6-luna` for
+  `reviewer-2` and `qa-regression-reviewer` (requested, not attested).
+  CORR-002 is to be deprecated for CORR-003 after this final context
+  handoff; the operator approved CORR-003 promotion with accepted
+  residuals (see the CORR-003 bullet above). Prompt-boundary
+  and startup-log observations remain unresolved outside this encoding scope
+  except insofar as CORR-003 includes prompts as encoding-safe writes.
 - For implementation-report triage, the operator requested correction of
   `QA-TRIAGE-001`, `REV-001`, and `REV-002` in
   `HARPIA-IMPLEMENTATION-REPORT-TRIAGE-001-CORR-001`; the three corrections
