@@ -18,6 +18,7 @@ from harpia.config.global_config import load_global_config, save_global_config
 from .continuation_state import ContinuationState
 from .finalization import finalize_local_installation
 from .registration import register_installation
+from .terminal_progress import safe_print
 
 
 def _required_artifacts(root: Path, *, staging: bool = False) -> tuple[Path, ...]:
@@ -46,7 +47,7 @@ def verify_managed_runtime(
             f"launcher={launcher} package=<unresolved> import_error={detail}"
         )
         logging.getLogger("harpia").error(message)
-        print(f"Harpia: {message}", file=sys.stderr)
+        safe_print(f"Harpia: {message}", file=sys.stderr)
         raise RuntimeError(message) from exc
 
     if not launcher.is_file():
@@ -56,7 +57,7 @@ def verify_managed_runtime(
             "returncode=<not-run> stderr=launcher missing"
         )
         logging.getLogger("harpia").error(message)
-        print(f"Harpia: {message}", file=sys.stderr)
+        safe_print(f"Harpia: {message}", file=sys.stderr)
         raise RuntimeError(message)
 
     try:
@@ -97,10 +98,10 @@ def verify_managed_runtime(
     logger = logging.getLogger("harpia")
     if returncode != 0:
         logger.error(message)
-        print(f"Harpia: {message}", file=sys.stderr)
+        safe_print(f"Harpia: {message}", file=sys.stderr)
         raise RuntimeError(message)
     logger.info(message)
-    print(f"Harpia: {message}", file=sys.stderr)
+    safe_print(f"Harpia: {message}", file=sys.stderr)
     return message
 
 
@@ -175,10 +176,10 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger("harpia").error(
             "Managed installation continuation failed (cause: %s)", type(exc).__name__
         )
-        print(f"Harpia managed continuation failed: {exc}", file=sys.stderr)
+        safe_print(f"Harpia managed continuation failed: {exc}", file=sys.stderr)
         return 1
     logging.getLogger("harpia").info("Managed installation continuation completed")
-    print(
+    safe_print(
         json.dumps(
             {
                 "status": "completed",

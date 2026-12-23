@@ -220,6 +220,7 @@ def test_list_skills_is_body_free_and_binding_materializes_second_phase(
     assert stored["skill_bindings"] == [
         {"agent_id": "planner", "skill_ids": ["fastmcp-development"]}
     ]
+    assert stored["agent_inventory"][0]["generation_profile"] == "onboarding"
 
     before = (root / ".harpia/project.yml").read_bytes()
     retry = bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))

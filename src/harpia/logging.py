@@ -244,7 +244,7 @@ def log_process_start(
     try:
         fields = process_provenance()
         suffix = f" command={command}" if command is not None else ""
-        logger.info(
+        logger.debug(
             "Starting Harpia %s%s pid=%s ppid=%s parent=%s",
             role,
             suffix,

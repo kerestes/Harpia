@@ -257,6 +257,9 @@ class LibraryVersions(BaseModel):
     skills_version: int | None = None
 
 
+AgentGenerationProfile = Literal["onboarding", "developer", "standard"]
+
+
 class AgentSkillInventory(BaseModel):
     """Canonical agent identity and required skills materialized for a project."""
 
@@ -264,6 +267,9 @@ class AgentSkillInventory(BaseModel):
 
     agent_id: str = Field(min_length=1, max_length=64)
     required_skill_ids: list[str] = Field(default_factory=list)
+    generation_profile: AgentGenerationProfile | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("agent_id")
     @classmethod
@@ -383,7 +389,7 @@ def _read_project_config_bytes(path: Path, *, no_follow: bool) -> bytes:
         try:
             descriptor = os.open(
                 path.name,
-                os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
                 dir_fd=parent_fd,
             )
             try:

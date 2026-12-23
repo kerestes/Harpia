@@ -161,6 +161,19 @@ class ClaudeCodeAdapter(FileHarnessAdapter):
             "conflicting", definition=current if isinstance(current, dict) else None
         )
 
+    def observe_for_reconcile(self, server: McpServerDefinition) -> AdapterObservation:
+        if not self._target_safe():
+            return AdapterObservation("unreadable")
+        document, current, error = self._read_entry(server.name)
+        if error or document is None:
+            return AdapterObservation("unreadable")
+        servers = document.get("mcpServers", {})
+        if server.name not in servers:
+            return AdapterObservation("missing")
+        if current == self.definition(server):
+            return AdapterObservation("exact")
+        return AdapterObservation("conflicting")
+
     def observe_reserved(self, name: str) -> AdapterObservation:
         if not self._target_safe():
             return AdapterObservation(

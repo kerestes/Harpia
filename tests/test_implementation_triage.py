@@ -3,7 +3,10 @@
 import pytest
 
 from harpia.decider.contracts import (
-    ChoiceDecision, DecisionFailure, DecisionFailureCategory, MultiChoiceDecision,
+    ChoiceDecision,
+    DecisionFailure,
+    DecisionFailureCategory,
+    MultiChoiceDecision,
 )
 from harpia.decider.service import DecisionService
 from harpia.engine.requests import ImplementationTriageRequest
@@ -85,7 +88,11 @@ def test_triage_uses_exact_instance_and_reports_unverified_results(project):
             assert "Added the read-only operation" in state
             return MultiChoiceDecision(
                 model="fake", answers={
-                    key: ChoiceDecision(model="fake", probabilities={}, choice="reported_coverage")
+                    key: ChoiceDecision(
+                        model="fake",
+                        probabilities={},
+                        choice="reported_coverage",
+                    )
                     for key in questions
                 }, prompt_tokens=42, output_tokens=7, client_latency_ms=12.0,
             )
@@ -145,10 +152,16 @@ def test_provider_receives_guardrails_for_generic_and_id_only_claims(project, re
     )
     questions, options, state = calls[0]
     question = questions["OBJ-001"]
-    assert "Generic completion claims, IDs or status labels alone do not establish coverage" in question
+    assert (
+        "Generic completion claims, IDs or status labels alone "
+        "do not establish coverage" in question
+    )
     assert "reported_coverage requires concrete relevant work reported" in question
     assert {option["id"] for option in options} == {
-        "reported_coverage", "partial_or_unclear", "insufficient_mention", "explicitly_unfinished"
+        "reported_coverage",
+        "partial_or_unclear",
+        "insufficient_mention",
+        "explicitly_unfinished",
     }
     assert state == report
     assert result.status == "assessed"
@@ -241,7 +254,9 @@ def test_no_provider_returns_unknown_without_a_success_claim(project, monkeypatc
         },
     )
     monkeypatch.setattr(triage, "load_global_config", lambda: config)
-    result = implementation_triage(ImplementationTriageRequest(root, "Added a handler."))
+    result = implementation_triage(
+        ImplementationTriageRequest(root, "Added a handler.")
+    )
     assert result.status == "unavailable"
     assert result.diagnostic == "decider_unavailable"
     assert result.objectives[0].choice is None

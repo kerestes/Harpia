@@ -12,14 +12,11 @@ from typing import Literal
 import yaml
 
 from harpia.agents.materialization import (
-    ReviewerMaterialization,
-    plan_adopter_materialization,
-    plan_context_reviewer_materialization,
-    plan_planner_materialization,
-    plan_reviewer_materialization,
-    plan_stack_agent_materialization,
+    _native_agent_relative_path,
+    current_installation_models,
+    plan_agent_skill_materialization,
+    plan_inventory_agent,
 )
-from harpia.agents.planning import resolve_agent_plan
 from harpia.config.coordination_index import (
     CoordinationState,
     RegistrationDiagnostic,
@@ -30,7 +27,6 @@ from harpia.config.paths import coordination_index_path
 from harpia.config.project_config import (
     AgentSkillInventory,
     ProjectConfig,
-    ProjectPolicy,
     create_project_identity,
 )
 from harpia.config.project_origin import (
@@ -41,19 +37,26 @@ from harpia.config.project_origin import (
 )
 from harpia.git_worktree import GitWorktreeCommandError, git_output, run_git
 from harpia.scaffolding.writer import (
+    ProjectBinaryFile,
     ProjectFile,
     ProjectWriteError,
     ProjectWritePlan,
+    read_regular_file_bytes,
     write_project_files,
 )
-from harpia.skills.materialization import plan_skill_materialization
+from harpia.skills.loader import SkillLoader
+from harpia.skills.materialization import native_skill_artifacts
 
 from ..requests import CreateWorktreeRequest
 
 PreparationMode = Literal["none", "recreate", "copy"]
 _PREPARATION_MODES: tuple[str, ...] = ("none", "recreate", "copy")
 _SUPPORTED_HARNESSES = frozenset({"OpenCode", "Codex", "Claude Code"})
-_REVIEWER_AGENT_IDS = frozenset({"reviewer", "reviewer-2"})
+_NATIVE_HARNESS_ROOTS: dict[str, tuple[Path, ...]] = {
+    "OpenCode": (Path(".opencode"),),
+    "Codex": (Path(".codex"), Path(".agents")),
+    "Claude Code": (Path(".claude"),),
+}
 
 
 class WorktreeError(ValueError):
@@ -101,12 +104,6 @@ def _existing_path(path: Path) -> bool:
 def _absolute_under(root: Path, path: Path) -> Path:
     candidate = path if path.is_absolute() else root / path
     return Path(os.path.normpath(candidate))
-
-
-def _relative_under(root: Path, path: Path) -> Path:
-    candidate = _absolute_under(root, path)
-    root_normalized = Path(os.path.normpath(root))
-    return candidate.relative_to(root_normalized)
 
 
 def _worktree_branches(source_root: Path) -> set[str]:
@@ -202,151 +199,48 @@ def _verify_created(source_root: Path, target: Path, branch_name: str) -> None:
 def _plan_for_root(
     root: Path, source_config: ProjectConfig, harness: str
 ) -> _PreparationPlan:
-    """Plan native files for ``root`` from the source inventory (reuse only).
-
-    The same planning entry points serve both modes: ``recreate`` plans
-    against the destination and uses the rendered contents, while ``copy``
-    plans against the source root and only borrows the recognized paths.
-    Existing targets at ``root`` are preserved by the planners, never
-    overwritten (no replace targets are ever supplied here).
-    """
-
-    resolved_root = root.expanduser().resolve()
-    policy = source_config.policy
-    project_models = tuple(
-        declaration.model
-        for declaration in source_config.agents
-        if declaration.agent == harness
-    )
-    inventory_ids = [entry.agent_id for entry in source_config.agent_inventory]
-    requested_reviewers = {
-        agent_id for agent_id in inventory_ids if agent_id in _REVIEWER_AGENT_IDS
-    }
-
+    """Recreate from explicit profiles, preserving any Git-provided target."""
+    installation_models: tuple[str, ...] = ()
+    if not source_config.agents and any(
+        entry.agent_id in {"reviewer", "reviewer-2"}
+        for entry in source_config.agent_inventory
+    ):
+        installation_models = current_installation_models()
     files_by_path: dict[Path, ProjectFile] = {}
     preserved_by_path: dict[Path, None] = {}
-
-    def add_plan(
-        planned_files: tuple[ProjectFile, ...],
-        planned_preserved: tuple[Path, ...],
-    ) -> None:
-        for planned in planned_files:
-            absolute = _absolute_under(resolved_root, planned.path)
-            if absolute in files_by_path or absolute in preserved_by_path:
-                continue
-            files_by_path[absolute] = ProjectFile(
-                absolute, planned.content, replace_existing=False
-            )
-        for preserved in planned_preserved:
-            absolute = _absolute_under(resolved_root, preserved)
-            if absolute not in files_by_path and absolute not in preserved_by_path:
-                preserved_by_path[absolute] = None
-
-    def rendered_skills(agent_id: str) -> list[str]:
-        resolved = resolve_agent_plan(
-            agent_id,
-            harness=harness,
-            project_policy=policy,
-            project_root=resolved_root,
-        )
-        return list(resolved.skill_plan.skill_ids)
-
     rendered_inventory: list[AgentSkillInventory] = []
-    reviewer_plan: ReviewerMaterialization | None = None
-
+    loader = SkillLoader()
     for entry in source_config.agent_inventory:
-        agent_id = entry.agent_id
-        if agent_id == "planner":
-            planner_policy = (
-                policy
-                if policy is not None
-                else ProjectPolicy.free_with_git_restrictions()
-            )
-            planner_plan = plan_planner_materialization(
-                resolved_root, harness, planner_policy
-            )
-            add_plan(planner_plan.files, planner_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id="planner",
-                    required_skill_ids=["project-discovery"],
-                )
-            )
-        elif agent_id == "adopter":
-            adopter_plan = plan_adopter_materialization(
-                resolved_root,
-                harness,
-                primary=True,
-                project_policy=policy,
-            )
-            add_plan(adopter_plan.files, adopter_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id, required_skill_ids=rendered_skills(agent_id)
-                )
-            )
-        elif agent_id == "context-reviewer":
-            context_plan = plan_context_reviewer_materialization(
-                resolved_root,
-                harness,
-                project_policy=policy,
-            )
-            add_plan(context_plan.files, context_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id, required_skill_ids=rendered_skills(agent_id)
-                )
-            )
-        elif agent_id in _REVIEWER_AGENT_IDS:
-            if reviewer_plan is None:
-                reviewer_plan = plan_reviewer_materialization(
-                    resolved_root,
-                    harness,
-                    project_models,
-                    project_policy=policy,
-                )
-            reviewer_files = tuple(
-                planned
-                for planned in reviewer_plan.files
-                if planned.path.stem in requested_reviewers
-                or _absolute_under(resolved_root, planned.path).stem
-                in requested_reviewers
-            )
-            reviewer_preserved = tuple(
-                preserved
-                for preserved in reviewer_plan.preserved
-                if preserved.stem in requested_reviewers
-            )
-            add_plan(reviewer_files, reviewer_preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id, required_skill_ids=rendered_skills(agent_id)
-                )
-            )
-        else:
-            resolved = resolve_agent_plan(
-                agent_id,
-                harness=harness,
-                project_policy=policy,
-                project_root=resolved_root,
-            )
-            stack_plan = plan_stack_agent_materialization(
-                resolved_root,
-                harness,
-                (resolved,),
-                project_models=project_models,
-            )
-            add_plan(stack_plan.files, stack_plan.preserved)
-            skill_plan = plan_skill_materialization(
-                resolved_root, harness, resolved.skill_plan
-            )
-            add_plan(skill_plan.files, skill_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id,
-                    required_skill_ids=list(resolved.skill_plan.skill_ids),
-                )
-            )
+        target = root / _native_agent_relative_path(harness, entry.agent_id)
+        if _existing_path(target):
+            preserved_by_path[target] = None
+            rendered_inventory.append(entry)
+            # Keep the recorded skill composition without selecting a renderer.
+            for skill_id in entry.required_skill_ids:
+                skill = loader.load(skill_id)
+                for artifact in native_skill_artifacts(harness, skill):
+                    path = root / artifact.path
+                    if _existing_path(path):
+                        preserved_by_path[path] = None
+                    else:
+                        files_by_path.setdefault(
+                            path, ProjectFile(path, artifact.content)
+                        )
+            continue
+        native, plan = plan_inventory_agent(
+            root, harness, source_config, entry, installation_models
+        )
+        files_by_path[target] = ProjectFile(target, native.content)
+        rendered_inventory.append(AgentSkillInventory(
+            agent_id=entry.agent_id,
+            generation_profile=entry.generation_profile,
+            required_skill_ids=list(plan.skill_plan.skill_ids),
+        ))
+        skills = plan_agent_skill_materialization(root, harness, plan)
+        for item in skills.files:
+            files_by_path.setdefault(item.path, item)
+        for path in skills.preserved:
+            preserved_by_path.setdefault(path, None)
 
     return _PreparationPlan(
         tuple(files_by_path.values()),
@@ -364,14 +258,13 @@ def _copy_plan(
     """Build copy-mode files from recognized source paths only."""
 
     source_root = source_instance.directory
-    planned = _plan_for_root(source_root, source_config, harness)
     expected: dict[Path, None] = {}
-    for planned_file in planned.files:
-        relative = _relative_under(source_root, planned_file.path)
-        expected.setdefault(relative, None)
-    for preserved_path in planned.preserved:
-        relative = _relative_under(source_root, preserved_path)
-        expected.setdefault(relative, None)
+    loader = SkillLoader()
+    for entry in source_config.agent_inventory:
+        expected.setdefault(_native_agent_relative_path(harness, entry.agent_id), None)
+        for skill_id in entry.required_skill_ids:
+            for artifact in native_skill_artifacts(harness, loader.load(skill_id)):
+                expected.setdefault(artifact.path, None)
 
     copied: list[ProjectFile] = []
     preserved_files: list[Path] = []
@@ -439,12 +332,59 @@ def _copy_plan(
     return tuple(copied), tuple(preserved_files), tuple(skipped_files)
 
 
+def _copy_native_harness(
+    source: Path, target: Path, harness: str
+) -> tuple[tuple[ProjectBinaryFile, ...], tuple[Path, ...]]:
+    """Copy absent parent native roots through the bounded writer."""
+    copied: list[ProjectBinaryFile] = []
+    preserved: list[Path] = []
+    for relative_root in _NATIVE_HARNESS_ROOTS[harness]:
+        destination_root = target / relative_root
+        if _existing_path(destination_root):
+            preserved.append(destination_root)
+            continue
+        source_root = source / relative_root
+        if not _existing_path(source_root):
+            continue
+        if source_root.is_symlink() or not source_root.is_dir():
+            raise WorktreeError(
+                "Harpia preparation failed for the surviving worktree at "
+                f"{target}: native harness root is not a directory: {source_root}. "
+                "The Git worktree and branch survive."
+            )
+        for path in sorted(source_root.rglob("*")):
+            relative = path.relative_to(source)
+            if path.is_symlink():
+                raise WorktreeError(
+                    "Harpia preparation failed for the surviving worktree at "
+                    f"{target}: native harness content is a symlink: {path}. "
+                    "The Git worktree and branch survive."
+                )
+            if path.is_dir():
+                continue
+            try:
+                if not stat.S_ISREG(path.lstat().st_mode):
+                    raise OSError("native harness content is not a regular file")
+                content = path.read_bytes()
+            except (OSError, UnicodeDecodeError) as exc:
+                raise WorktreeError(
+                    "Harpia preparation failed for the surviving worktree at "
+                    f"{target}: native harness content is unavailable: {path}. "
+                    "The Git worktree and branch survive."
+                ) from exc
+            copied.append(
+                ProjectBinaryFile(_absolute_under(target, relative), content)
+            )
+    return tuple(copied), tuple(preserved)
+
+
 def _prepare_destination(
     *,
     preparation: PreparationMode,
     source_instance: LocalInstance,
     harness: str,
     target: Path,
+    automatic_inheritance: bool = False,
 ) -> tuple[ProjectConfig, tuple[Path, ...], tuple[Path, ...], tuple[Path, ...]]:
     """Write the derived identity plus mode files in one bounded transaction.
 
@@ -454,7 +394,7 @@ def _prepare_destination(
     """
 
     conflicting = target / ".harpia" / "project.yml"
-    if _existing_path(conflicting):
+    if _existing_path(conflicting) and not automatic_inheritance:
         raise WorktreeError(
             "Harpia preparation failed for the surviving worktree at "
             f"{target}: destination already contains {conflicting}. "
@@ -464,12 +404,23 @@ def _prepare_destination(
         )
 
     source_config = source_instance.metadata
+    mode_files: tuple[ProjectFile | ProjectBinaryFile, ...]
+    preserved_files: tuple[Path, ...]
+    skipped_files: tuple[Path, ...]
     try:
-        if preparation == "recreate":
+        if automatic_inheritance:
+            mode_files, preserved_files = _copy_native_harness(
+                source_instance.directory, target, harness
+            )
+            skipped_files = ()
+            destination_inventory = [
+                entry.model_copy(deep=True) for entry in source_config.agent_inventory
+            ]
+        elif preparation == "recreate":
             planned = _plan_for_root(target, source_config, harness)
             mode_files = planned.files
             preserved_files = planned.preserved
-            skipped_files: tuple[Path, ...] = ()
+            skipped_files = ()
             destination_inventory = [
                 entry.model_copy(deep=True) for entry in planned.rendered_inventory
             ]
@@ -504,8 +455,25 @@ def _prepare_destination(
     config_content = yaml.safe_dump(
         destination_config.model_dump(mode="json"), sort_keys=False
     )
+    config_replace = _existing_path(conflicting)
+    expected_config: bytes | None = None
+    if config_replace:
+        try:
+            expected_config = read_regular_file_bytes(conflicting, root=target)
+            expected_config.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise WorktreeError(
+                "Harpia preparation failed for the surviving worktree at "
+                f"{target}: destination project metadata is unavailable. "
+                "The Git worktree and branch survive."
+            ) from exc
     files = (
-        ProjectFile(conflicting, config_content, replace_existing=False),
+        ProjectFile(
+            conflicting,
+            config_content,
+            replace_existing=config_replace,
+            expected_bytes=expected_config,
+        ),
         *mode_files,
     )
     try:
@@ -538,6 +506,7 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
 
     source_instance: LocalInstance | None = None
     harness: str | None = None
+    automatic_inheritance = False
     if preparation != "none":
         try:
             resolved_source = resolve_local_instance(source_root)
@@ -559,6 +528,28 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
             )
         source_instance = resolved_source
         harness = source_harnesses[0]
+    else:
+        # A generic Git source remains generic.  Only a valid local Harpia
+        # marker with one supported persisted harness opts into inheritance.
+        try:
+            resolved_source = resolve_local_instance(source_root)
+        except (LocalInstanceInvalidError, LocalInstanceNotFoundError):
+            resolved_source = None
+        if resolved_source is not None and resolved_source.directory == source_root:
+            source_harnesses = resolved_source.metadata.harnesses
+            if len(source_harnesses) != 1:
+                raise WorktreeError(
+                    "Source Harpia instance must declare exactly one harness "
+                    "for automatic worktree inheritance"
+                )
+            if source_harnesses[0] not in _SUPPORTED_HARNESSES:
+                raise WorktreeError(
+                    "Source Harpia instance harness is unsupported for "
+                    f"automatic worktree inheritance: {source_harnesses[0]}"
+                )
+            source_instance = resolved_source
+            harness = source_harnesses[0]
+            automatic_inheritance = True
 
     target = _target_path(request, source_root)
     try:
@@ -606,15 +597,19 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
             "inspect it with `git worktree list` and recover it manually."
         ) from None
 
-    if preparation == "none" or source_instance is None or harness is None:
+    if source_instance is None or harness is None:
         return WorktreeResult(source_root, target, request.branch_name)
 
+    effective_preparation: PreparationMode = (
+        "copy" if automatic_inheritance else preparation
+    )
     destination_config, created_files, preserved_files, skipped_files = (
         _prepare_destination(
-            preparation=preparation,
+            preparation=effective_preparation,
             source_instance=source_instance,
             harness=harness,
             target=target,
+            automatic_inheritance=automatic_inheritance,
         )
     )
 
@@ -636,7 +631,7 @@ def create_worktree(request: CreateWorktreeRequest) -> WorktreeResult:
         source_root,
         target,
         request.branch_name,
-        preparation=preparation,
+        preparation=effective_preparation,
         family_id=identity.family_id,
         instance_id=identity.instance_id,
         derived_from_instance_id=identity.derived_from_instance_id,

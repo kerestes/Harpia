@@ -918,6 +918,16 @@ def build_effective_permission_plan(
         f"protected minimum overrides project deny: {operation}"
         for operation in minimum_conflicts
     )
+    outside_write_permission = (
+        _operation_permission(
+            getattr(project_policy, "filesystem_outside_write", "approve")
+        )
+        if project_policy is not None
+        and not isinstance(project_policy, PermissionBoundary)
+        else "requires_confirmation"
+    )
+    if profile == "architect" and outside_write_permission != "requires_confirmation":
+        outside_write_permission = "requires_confirmation"
     return PermissionPlan(
         profile=role.name,
         capabilities=capabilities,
@@ -943,14 +953,7 @@ def build_effective_permission_plan(
             and not isinstance(project_policy, PermissionBoundary)
             else "allow"
         ),
-        outside_write_permission=(
-            _operation_permission(
-                getattr(project_policy, "filesystem_outside_write", "approve")
-            )
-            if project_policy is not None
-            and not isinstance(project_policy, PermissionBoundary)
-            else "requires_confirmation"
-        ),
+        outside_write_permission=outside_write_permission,
         outside_policy_applied=(
             project_policy is not None
             and not isinstance(project_policy, PermissionBoundary)

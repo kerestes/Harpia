@@ -698,6 +698,23 @@ class OpenCodeAdapter(FileHarnessAdapter):
             definition=entries[0] if isinstance(entries[0], dict) else None,
         )
 
+    def observe_for_reconcile(self, server: McpServerDefinition) -> AdapterObservation:
+        if not self._paths_safe():
+            return AdapterObservation("unreadable")
+        layers, error = self._read_layers(server.name)
+        if error:
+            return AdapterObservation("unreadable")
+        entries = [
+            document["mcp"]["servers"][server.name]
+            for _, document, _ in layers
+            if server.name in document.get("mcp", {}).get("servers", {})
+        ]
+        if not entries:
+            return AdapterObservation("missing")
+        if all(entry == self.definition(server) for entry in entries):
+            return AdapterObservation("exact")
+        return AdapterObservation("conflicting")
+
     def observe_reserved(self, name: str) -> AdapterObservation:
         if not self._paths_safe():
             return AdapterObservation(

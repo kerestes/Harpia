@@ -31,6 +31,7 @@ from harpia.git_worktree import GitWorktreeCommandError, git_output
 
 from .contracts import CommandResult, CommandRunner, InstallError, VenvBuilder
 from .installer import LocalVenvBuilder, SubprocessRunner
+from .terminal_progress import TerminalProgress, safe_print
 
 _NEUTRAL_CWD = Path(tempfile.gettempdir())
 _IMPORT_PATH_OVERRIDES = ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP")
@@ -707,6 +708,7 @@ class Updater:
     def update_stable(self, managed_root: Path) -> UpdateResult:
         """Resolve, extract, validate, and update from the latest stable release."""
         try:
+            self._progress("Resolving and downloading stable release")
             with tempfile.TemporaryDirectory(
                 prefix="harpia-update-release-"
             ) as temporary:
@@ -777,27 +779,33 @@ def main(
 
     root = managed_root or managed_installation_path()
     try:
-        updater = build_production_updater()
-        if dev:
-            source = _validate_dev_checkout()
-            result = updater.update(repository_root=source, managed_root=root)
-        elif repository_root is not None:
-            result = updater.update(repository_root=repository_root, managed_root=root)
-        else:
-            result = updater.update_stable(managed_root=root)
+        with TerminalProgress(sys.stdout) as progress:
+            updater = build_production_updater()
+            if isinstance(updater, Updater) and sys.stdout.isatty():
+                updater._progress = progress.stage
+            progress.stage("Preparing update")
+            if dev:
+                source = _validate_dev_checkout()
+                result = updater.update(repository_root=source, managed_root=root)
+            elif repository_root is not None:
+                result = updater.update(
+                    repository_root=repository_root, managed_root=root
+                )
+            else:
+                result = updater.update_stable(managed_root=root)
     except (UpdateError, OSError, AttributeError) as exc:
-        print(f"Harpia update failed: {exc}", file=sys.stderr)
+        safe_print(f"Harpia update failed: {exc}", file=sys.stderr)
         return 1
-    print(
+    safe_print(
         "Harpia updated its managed virtual environment at "
         f"{result.virtual_environment}"
     )
     for warning in result.warnings:
-        print(f"Warning: {warning}")
+        safe_print(f"Warning: {warning}")
     if result.release_tag is not None:
-        print(f"Stable release: {result.release_tag}")
+        safe_print(f"Stable release: {result.release_tag}")
     else:
-        print("Next step: run harpia dev setup in this checkout.")
+        safe_print("Next step: run harpia dev setup in this checkout.")
     return 0
 
 

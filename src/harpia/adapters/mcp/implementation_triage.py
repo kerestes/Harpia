@@ -8,8 +8,8 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from harpia.engine.requests import ImplementationTriageRequest
-from .runtime import _dispatch_decision
 
+from .runtime import _dispatch_decision
 
 _OBJECTIVE_SCHEMA = {
     "type": "object",
@@ -66,16 +66,22 @@ def implementation_triage(directory: str, report: str) -> dict[str, Any]:
     try:
         result = _dispatch_decision(ImplementationTriageRequest(path, report))
     except ValueError:
-        raise ToolError("Unable to assess implementation report for the supplied directory") from None
+        raise ToolError(
+            "Unable to assess implementation report for the supplied directory"
+        ) from None
     except Exception:
-        raise ToolError("Implementation report triage is temporarily unavailable") from None
+        raise ToolError(
+            "Implementation report triage is temporarily unavailable"
+        ) from None
     try:
         payload = asdict(result)
         payload["resolved_root"] = str(payload["resolved_root"])
         payload["objectives"] = list(payload["objectives"])
         return payload
     except Exception:
-        raise ToolError("Implementation report triage is temporarily unavailable") from None
+        raise ToolError(
+            "Implementation report triage is temporarily unavailable"
+        ) from None
 
 
 def register_implementation_triage(mcp: FastMCP) -> None:

@@ -63,6 +63,14 @@ class ProjectWriteError(RuntimeError):
         super().__init__(message)
 
 
+class ProjectWriteInterrupted(KeyboardInterrupt):
+    """An interrupted write with paths the bounded rollback could not clear."""
+
+    def __init__(self, recovery_paths: tuple[Path, ...]) -> None:
+        super().__init__()
+        self.recovery_paths = recovery_paths
+
+
 @dataclass
 class ProjectWriteTransaction:
     """Tracks only paths created by one project-file write attempt."""
@@ -71,6 +79,7 @@ class ProjectWriteTransaction:
     _created_directories: list[Path] = field(default_factory=list)
     _replaced_files: dict[Path, tuple[bytes, int]] = field(default_factory=dict)
     _recovery_files: set[Path] = field(default_factory=set)
+    _pending_link: tuple[Path, Path] | None = None
 
     @property
     def created_files(self) -> tuple[Path, ...]:
@@ -121,6 +130,22 @@ class ProjectWriteTransaction:
             except OSError:
                 failures.append(path)
         return tuple(sorted(set(failures), key=str))
+
+    def _recover_interrupted_link(self) -> tuple[Path, ...]:
+        if self._pending_link is None:
+            return ()
+        temporary, target = self._pending_link
+        # os.link may have published the file before Python delivered Ctrl-C.
+        # Only claim it if it is still the same inode as our staged file.
+        try:
+            published = os.path.samestat(temporary.lstat(), target.lstat())
+        except FileNotFoundError:
+            return ()
+        except OSError:
+            return (target,)
+        if published and target not in self._created_files:
+            self._record_file(target)
+        return ()
 
 
 def _remove_created_file(path: Path) -> None:
@@ -282,6 +307,59 @@ def _ensure_parent(transaction: ProjectWriteTransaction, parent: Path) -> None:
         transaction._record_directory(directory)
 
 
+def read_regular_file_bytes(path: Path, *, root: Path) -> bytes:
+    """Read one root-contained regular file through a no-follow boundary."""
+    root = root.expanduser()
+    candidate = path if path.is_absolute() else root / path
+    try:
+        relative = candidate.relative_to(root)
+    except ValueError as exc:
+        raise OSError(f"Path escapes the read root: {path}") from exc
+    if not relative.parts:
+        raise OSError(f"Read target is the root directory: {root}")
+
+    parent_descriptor: int | None = None
+    descriptor: int | None = None
+    try:
+        parent_descriptor = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        )
+        for component in relative.parts[:-1]:
+            next_descriptor = os.open(
+                component,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                dir_fd=parent_descriptor,
+            )
+            os.close(parent_descriptor)
+            parent_descriptor = next_descriptor
+        descriptor = os.open(
+            relative.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            dir_fd=parent_descriptor,
+        )
+        descriptor_stat = os.fstat(descriptor)
+        path_stat = os.stat(
+            relative.name, dir_fd=parent_descriptor, follow_symlinks=False
+        )
+        if not stat.S_ISREG(descriptor_stat.st_mode) or not os.path.samestat(
+            descriptor_stat, path_stat
+        ):
+            raise OSError(f"Read target is not a stable regular file: {path}")
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(descriptor, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if parent_descriptor is not None:
+            os.close(parent_descriptor)
+
+
 def _write_file(
     transaction: ProjectWriteTransaction,
     target: Path,
@@ -341,8 +419,10 @@ def _write_file(
             transaction._forget_file(temporary)
         else:
             # A hard link is an atomic no-overwrite creation on the same filesystem.
+            transaction._pending_link = (temporary, target)
             os.link(temporary, target)
             transaction._record_file(target)
+            transaction._pending_link = None
             temporary.unlink()
             transaction._forget_file(temporary)
     except Exception:
@@ -353,8 +433,10 @@ def _write_file(
         raise
 
 
-def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
-    """Apply a bounded plan and roll back its own paths when application fails."""
+def write_project_files(
+    plan: ProjectWritePlan, *, rollback_on_interrupt: bool = False
+) -> ProjectWriteTransaction:
+    """Apply a bounded plan with opt-in rollback on catchable interruption."""
 
     root, files = _validated_files(plan)
     transaction = ProjectWriteTransaction()
@@ -373,6 +455,12 @@ def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
                 )
             else:
                 _write_file(transaction, planned.path, planned.content)
+    except KeyboardInterrupt as exc:
+        if not rollback_on_interrupt:
+            raise
+        uncertain = transaction._recover_interrupted_link()
+        recovery_paths = tuple(sorted(set(uncertain + transaction.rollback()), key=str))
+        raise ProjectWriteInterrupted(recovery_paths) from exc
     except (OSError, ValueError) as exc:
         recovery_paths = transaction.rollback()
         raise ProjectWriteError(
@@ -388,7 +476,9 @@ __all__ = [
     "ProjectFile",
     "ProjectBinaryFile",
     "ProjectWriteError",
+    "ProjectWriteInterrupted",
     "ProjectWritePlan",
     "ProjectWriteTransaction",
+    "read_regular_file_bytes",
     "write_project_files",
 ]

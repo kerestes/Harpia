@@ -2,6 +2,115 @@
 
 ## Confirmed
 
+- For `HARPIA-MERGE-012-CLI-EXPERIENCE-001`, the operator approved promotion
+  and merge while accepting `QA-MERGE-001` as an unresolved evidence gap for
+  divergent preserved reviewers, without a corrective test cycle. This
+  disposition does not establish a fix or a promotion receipt.
+- For `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-003` (2026-12-23),
+  the comprehensive encoding-safe output implementation is in the working
+  tree: shared `write_safe_text`/`safe_print` in `install/terminal_progress.py`
+  (ASCII replacement; safe omission only on a second `UnicodeEncodeError`;
+  other stream errors propagate) backs installer/updater, continuation,
+  staging, onboarding, managed-session, and `TerminalProgress` covered
+  writes. The implementer recorded 308 focused-perimeter passes, Ruff
+  exit 0, and mypy exit 0 (139 files); the architect-recorded complete
+  suite passed (`uv run pytest -q`: 2101 passed, 2 FastMCP deprecation
+  warnings). `select_gates` was waived by the operator; `cli-reviewer`
+  and `qa-regression-reviewer` were reused, with requested models
+  `mimo/mimo-v2.6-pro` for `reviewer`, `openai/gpt-5.6-luna` for
+  `reviewer-2` and `qa-regression-reviewer` (requested, not attested;
+  no cross-family claim). The operator approved promotion with accepted
+  residual findings and no correction cycle: Medium
+  `corr003-console-prompt-strict-stdin-unicode-decode` (input decoding,
+  not prompt writes) and Medium `r2-corr003-nontty-installer-progress-001`
+  (non-TTY installer progress still emitted) are accepted residual risks,
+  not corrected; Low test-strength findings (`QA-CORR003-PUBLIC-NONCOMPATIBLE-COVERAGE-001`,
+  `corr003-test-omission-contract-unasserted`,
+  `corr003-test-onboarding-print-fixture-ascii-only`,
+  `corr003-test-acceptance-scenarios-indirect-evidence`,
+  `corr003-scope-startup-log-emission-moved`) and Informational
+  `corr003-info-dry-run-uninstaller-unguarded-writes` (dry-run/uninstaller
+  excluded from scope) are accepted residuals. This handoff records the
+  disposition; promotion itself is performed by the architect after this
+  context maintenance, not claimed here. See `current_state.md` and
+  `design.md` for the implemented surface and residual boundaries.
+- For `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-001` (first corrective
+  cycle), the banner fallback is implemented: strict ASCII TTY streams use
+  the ASCII fallback instead of aborting install apply or update, with
+  entrypoint coverage at both widths. The architect-recorded complete suite
+  for that corrected code passed (2090 passed, 2 FastMCP deprecation
+  warnings); the context-reviewer did not run the suite. The operator then
+  approved `...-CORR-002`, focused on the High
+  `r2-corr-banner-installer-diagnostic-encoding-001` (unguarded installer
+  detection diagnostics that may contain Unicode from harness output;
+  predating the banner correction, not a new banner regression), Medium
+  `corr-remote-eof-coverage-removed`, Low
+  `corr-remote-activity-termination-unasserted`, and overlapping Low
+  `corr-encoding-guard-partial`. CORR-002 fixed only the TTY
+  diagnostic/activity path (`TerminalProgress._write_safe`, `diagnostic`,
+  `_render`, and production `installer.main` routing on TTY) and restored
+  separate remote EOF coverage plus the remote post-failure activity
+  termination assertion. The architect-recorded complete suite for CORR-002
+  passed (`uv run pytest -q`: 2093 passed, 2 FastMCP deprecation warnings);
+  the context-reviewer did not run the suite. Consolidated review left
+  residual encoding findings: High `r2-corr-encoding-no-compatible-001`
+  (no-compatible-harness error written to strict-ASCII stderr without a
+  safe writer), Medium `corr-encoding-guard-residual-unsafe-writes-001` and
+  `corr002-installer-main-unguarded-postsuccess-and-failure-prints`, and Low
+  `corr002-updater-main-unguarded-postsuccess-warning-print`. The QA
+  relaunch reported no confirmed findings but made no MCP submission
+  (empty batches are rejected); no receipt exists and the QA gate is not
+  treated as passed. Requested reviewer/gate model identities were
+  unattested; no cross-family diversity is claimed. No correction or
+  promotion is claimed for the residual encoding class. On 2026-12-23 the
+  operator approved a comprehensive next corrective cycle,
+  `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-003`, for every reachable
+  user-facing write in install apply and update: TTY/non-TTY progress and
+  diagnostics, prompts, installer/updater failure and post-success
+  reporting, continuation child-process diagnostics/protocol output, and
+  shared installer progress/model-output helpers. `select_gates` is
+  skipped; the previously selected `cli-reviewer` and
+  `qa-regression-reviewer` gates are reused, with requested models
+  `mimo/mimo-v2.6-pro` for `reviewer`, `openai/gpt-5.6-luna` for
+  `reviewer-2` and `qa-regression-reviewer` (requested, not attested).
+  CORR-002 is to be deprecated for CORR-003 after this final context
+  handoff; the operator approved CORR-003 promotion with accepted
+  residuals (see the CORR-003 bullet above). Prompt-boundary
+  and startup-log observations remain unresolved outside this encoding scope
+  except insofar as CORR-003 includes prompts as encoding-safe writes.
+- For `HARPIA-PROJECT-AGENTS-UPDATE-001-CORR-001`, the operator directed
+  promotion without another corrective cycle. Four findings remain unresolved,
+  not fixed: `CORR-DEV-01` (an interruption can leave an unreported newly
+  created directory), `CORR-DEV-02` (the prompt and EOF cancellation message
+  use stdout), `CORR-DEV-03` (a failed restore and cleanup can leave an
+  unreported `.restore` file), and `CORR-DEV-04` (a caught interruption can
+  report uncertainty even before a write). The original `DEV-06` also remains
+  accepted: invalid inventory fails closed but may receive a generic diagnostic.
+- For `HARPIA-INIT-OPTIONAL-REVIEWER-MODELS`, the approved init flow asks
+  for both optional reviewer values even with no global suggestions; empty
+  answers do not implicitly select suggestions. A local list takes precedence
+  over global preferences, one value is shared, two are ordered, and absence
+  of both sources leaves the harness default. `models set` retains positional
+  syntax and adds repeated `--model`, rejecting mixed forms. The operator
+  authorized promotion with reported findings left unresolved as residuals;
+  that authorization does not establish correction or a promotion receipt.
+  The selected CLI gate has no persisted participant batch, and reviewer
+  launch model identities are unattested.
+- For `HARPIA-HARNESS-RECONCILE-002`, the operator directed a corrective
+  cycle for `CLI-RECONCILE-001` (output streams),
+  `QA-HARNESS-RECONCILE-001` (rollback classification), and `REV-001`
+  (color test evidence); the corrective behavior and tests are implemented,
+  subject to the distinct residuals in `current_state.md`. The operator
+  rejected `R2-HARNESS-001` blanket symlink blocking as disproportionate for a
+  user-controlled local installation; the interpreter-symlink limitation is
+  not fixed. `REV-002` is informational, with no refactor requested.
+  The operator directed promotion of the corrective task as-is, leaving
+  `REV-CORR-001` (Medium, synthetic installer false rollback failure for a
+  pre-existing non-regular target) and `R2-CORR-001` (Low, command-level TTY
+  color evidence gap) unresolved, not corrected. Promotion is not claimed
+  without a receipt. The corrective CLI and QA gates reported no findings and
+  submitted no receipts; requested reviewer models were unattested, so no
+  reviewer-family diversity is claimed.
 - For implementation-report triage, the operator requested correction of
   `QA-TRIAGE-001`, `REV-001`, and `REV-002` in
   `HARPIA-IMPLEMENTATION-REPORT-TRIAGE-001-CORR-001`; the three corrections
@@ -226,8 +335,9 @@
   materializes planner as the onboarding primary; adoption mode materializes
   adopter as the onboarding primary. Both modes also materialize the
   context-reviewer and independent reviewer pair, with the selected onboarding
-  agent's role skills. `harpia init` does not materialize the canonical
-  user-facing `architect`/`feasibility-tester`/`solution-explorer`/
+  agent's role skills and the reviewers' required skill packages. `harpia init`
+  does not materialize the canonical user-facing
+  `architect`/`feasibility-tester`/`solution-explorer`/
   `screen-explorer`/`vibe-coder`
   agents or the 13 optional gates;
   `implement_stack` retains that canonical project-agent set; `harpia dev setup`
@@ -882,6 +992,23 @@
   init, `dev setup`, and `implement_stack` select the first two installation
   preferences, so valid three-preference installations remain usable. Only
   `reviewer`/`reviewer-2` receive a model; no other agent does.
+- For `HARPIA-CLI-EXPERIENCE-004-DEV-SETUP-REVIEWER-MODEL-SELECTION`, the
+  operator authorized option C: developer setup explicitly presents the
+  reviewer-pair choice, reports the shared resolver's ordered assignment and
+  semantics after setup, and emits informational `reviewers_shared` findings
+  for shared semantics in both `installation_only` and `checked` diagnostics
+  states. The architect-recorded hard gate was `uv run pytest -q` exit 0 with
+  2076 passed and two pre-existing FastMCP deprecation warnings; Ruff and mypy
+  also exited 0. Advisory `harpia_review_findings` returned
+  `human_review_required`/`finding_malformed` for all seven positions and is
+  not review evidence. After the deviation report, the operator authorized
+  promotion with participant findings accepted as unresolved residuals, not
+  corrections: raw model identifiers can be echoed by the setup summary and
+  one-configured-model decline warning, fresh setup and the existing
+  two-preference declined-suggestion fallback lack the decision-point decline
+  warning, and Typer `Abort` bypasses the engine's cited EOF mapping even
+  though closed input still fails explicitly without writes. The card-003
+  non-interactive contract remains pending.
 - Card 006 approves CLI-only reviewer model inspection and configuration,
   one or two new model identifiers, local or global mutation, dry-run, and
   read-only System One display; it does not change MCP or automatically
@@ -1332,12 +1459,11 @@
   identity from that source instance (same `family_id`, new `instance_id`
   and `created_at`, `derived_from_instance_id` set to the source; no role
   field and never the newest-indexed parent used by manual flows), using
-  the source policy and reviewer models. `recreate` renders the source
-  `agent_inventory` fresh from canonical sources (dedicated planners for
-  planner/adopter/context-reviewer/reviewers, adopter as primary;
-  `resolve_agent_plan` plus stack/skill planning for other agents) without
-  substituting the canonical project set or developer profile. `copy`
-  copies only planner-recognized native artifacts, never the source
+  the source policy and reviewer models. When `recreate` generates an
+  inventoried agent, use its recorded generation profile, not a guessed
+  recipe or a substituted agent set. Preserve the recorded profile when
+  preserving the existing definition. `copy` copies only planner-recognized
+  native artifacts, never the source
   `.harpia/project.yml` or unrecognized source files, skipping and
   reporting missing recognized paths and failing before writes on unsafe
   recognized source entries. A tracked destination `.harpia/project.yml`
@@ -1386,6 +1512,51 @@
   rejected; and live concurrency, power-loss, TOCTOU, and harness-reload
   behavior were not tested. These limitations are evidence boundaries, not
   claims that the corrected paths provide those guarantees.
+- For `HARPIA-CLI-EXPERIENCE-001-PRESENTATION-FOUNDATION`
+  (cli-experience-evolution trail, 2026-12-21), the operator approved the
+  CLI presentation standard (basic rich style names only: green ok/success,
+  blue info/informational, yellow warning, red error; bold section titles;
+  dim labels; diagnostics-key section naming; reviewer table columns
+  Agent | Model | Source | Materialized status; `--json` byte-identity
+  invariant) and pinned the FORCE_COLOR clamp as the contract for card 002:
+  the console factory derives terminal capability from the real stream TTY
+  status when `force_terminal` is omitted, so non-TTY streams never receive
+  styling independently of `FORCE_COLOR`; explicit `force_terminal` remains
+  the test/developer hatch; `NO_COLOR` is honored natively. The standard is
+  documented in `design.md`. The operator accepted Theme B (`emit_json`
+  self-referential test-evidence chain) and Theme C (legacy `name`-bearing
+  harness doubles remaining in `tests/test_agent_materialization.py` and
+  `tests/test_flexible_stack_phase2.py`) as recorded residual findings, not
+  corrections. Per the explicit operator scope, only focused tests and
+  file-level static checks were run after the Theme A clamp correction; the
+  complete suite was not rerun, and the pre-correction full-suite result
+  (2040 passed) is not claimed for the final code.
+- For `HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`
+  (cli-experience-evolution trail, operator-approved 2026-12-21/22), the
+  operator approved the status/doctor human rendering through the card-001
+  shared presenter with: a local diagnostic-state palette mapping in
+  `diagnostics.py` (Q1); reconciliation summary rows of state plus
+  per-category entry counts plus anomaly count (Q2); the doctor-only
+  Developer setup section when present (Q3); the doctor-only dim
+  debug-logging hint after Findings (Q4); the minimal
+  `tests/test_diagnostics.py` presentation-assertion update preserving the
+  JSON and redaction assertions (Q5); reviewer semantics and
+  materialized-drift label rows above the slot table when present (Q6); and
+  the approved micro-details (empty lists `none`; booleans as
+  `present`/`missing`; full IDs with console-width wrapping; empty Findings
+  `None` row). The operator disposition is APPROVE with accepted residual
+  findings: findings 2-7 were not selected for correction and are delivered
+  as-is; findings 3/7 (the Reconciliation `Diagnostic` row beyond the
+  enumerated Q2 set) are ratified as delivered. The High finding
+  `R2-002-01` (reviewer slot table markup sink) is accepted as a latent
+  residual and remains uncorrected, and the operator directed recording it
+  in project context as guidance: avoid square brackets in values rendered
+  to the terminal/CLI tables, because they can cause information loss or a
+  crash. A `Text`-literal cell fix would touch `presentation.py` and needs
+  review agreement. Architect-recorded verification: baseline complete suite
+  2043 passed at pristine HEAD; focused perimeter 81 passed; complete suite
+  2062 passed (2 pre-existing FastMCP deprecation warnings); ruff and mypy
+  exit 0. This record is not a promotion.
 
 ## Accepted residual risks
 - For Jev installation onboarding, the operator accepted two unresolved Low
@@ -1713,7 +1884,8 @@
   a registry entry carrying one blocks registration until hand-fixed;
   machine-generated values are unaffected (always canonical).
 
-- Worktree preparation was approved for promotion with accepted residuals,
+- The original explicit worktree preparation was approved for promotion with
+  accepted residuals,
   none described as corrected: `F-002` — planner/policy degradations have
   no confirmation channel in this use case, and the operator deferred
   designing a future mechanism to remove planner/adopter after a
@@ -1723,7 +1895,10 @@
   and exotic post-Git error-wording observations remain accepted as
   recorded in `current_state.md`. `F-001` (adopter rendered as primary in
   `recreate`) was corrected before promotion. No live MCP-client or
-  native-harness interoperability run was performed for prepared creation.
+  native-harness interoperability run was performed for prepared creation. The
+  later default automatic-inheritance behavior is governed by active task
+  `HARPIA-PRE-012-LIFECYCLE-PREREQUISITES-001` and its corrective disposition
+  below.
 - Card 006 plus corrective `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` were
   promoted with accepted residuals, none described as corrected:
   `006-LOW-002` (unbounded predecessor read before classification, local
@@ -1832,6 +2007,54 @@
   limitations in the card-010 decision above (200-candidate reachability,
   ASCII-only presence phase, stateless re-evaluation) are disclosed scope
   limits, not corrected findings.
+- `R2-002-01-reviewer-table-markup-sink` (High, reviewer-2, task
+  `HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`) is an
+  operator-accepted latent residual, not fixed:
+  `presentation.render_reviewer_slots` adds table cells as plain `str`,
+  which rich parses as console markup; model identifiers are opaque
+  unvalidated strings and the engine's own `[redacted]` marker contains
+  brackets, so schema-accepted bracketed model values can silently lose
+  information (balanced markup consumed; the `[redacted]` marker dropped
+  from the Model column) or crash with an uncaught `MarkupError` (e.g.
+  `evil[/]model`). `--json`, exit codes, and secrets are unaffected. The
+  defect is latent in the operator's environment: the current configuration
+  carries no bracketed model values and installed 0.1.2 lacks the reviewer
+  table. Operator guidance recorded: avoid square brackets in values
+  rendered to the terminal/CLI tables, because they can cause information
+  loss or a crash. A clean fix (Text-literal cells in
+  `render_reviewer_slots`) would touch `presentation.py` and needs review
+  agreement if pursued. The same batch's findings 2-7 were not selected for
+  correction and are delivered as-is: `QA-002-DISPATCH-STDERR-001`
+  (dispatch-failure stderr routing untested), `R2-002-02` (redaction
+  assertions not discriminating for table cells),
+  `rev-hint-placement-style-untested` (debug-hint placement/dim style and
+  the reviewers no-table rule untested),
+  `cli-002-undecided-hint-width-coupling` (safe at the default 80-column
+  width), and the duplicate Reconciliation `Diagnostic`-row observations
+  (findings 3/7), which the approval ratifies as delivered.
+
+- For corrective task
+  `HARPIA-PRE-012-LIFECYCLE-PREREQUISITES-001-CORR-001`, the operator approved
+  promotion after the final review. The implemented scope establishes the
+  architect semantic `external_directory: ask` floor even when project policy
+  says deny, root-granular inheritance for OpenCode/Codex/Claude Code, an
+  automatic source-instance directory gate at the Git root, no-follow nonblocking
+  destination-marker snapshots, explicit rejection of valid multiple or
+  unsupported source harnesses, and focused cross-harness regression coverage.
+  Final evidence is 172 focused tests passed, focused Ruff passed,
+  `git diff --check` passed, and the architect-owned complete suite recorded
+  `2041 passed` with two existing FastMCP deprecation warnings. Implementation
+  triage was unavailable and is not evidence of successful triage. The
+  operator rejected `SOURCE-MARKER-SYMLINK-002` and
+  `READER-DOTDOT-ESCAPE-002` as excessive defensive development for currently
+  reachable flows; their underlying observations remain residuals, not fixes.
+  Remaining Low/Informational observations include the invalid zero-harness
+  plus policy generic fallback, the architect permission comment wording, and
+  `preparation: copy` disclosure when no harness bytes were copied. The source
+  harness check-then-use race remains outside scope. Persisted review reports
+  came from `reviewer`, `reviewer-2`, `security-reviewer`, and
+  `filesystem-reviewer`; `qa-regression-reviewer` was cancelled and submitted
+  no report. No promotion operation is claimed in this context handoff.
 
 ## Open
 

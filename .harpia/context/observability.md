@@ -41,9 +41,16 @@ through their decision-failure messages.
 
 CLI startup logs the invoked command identity, PID, PPID, and the direct
 parent's sanitized Linux `/proc/<ppid>/comm` value when available (`unknown`
-otherwise). MCP startup logs the same process fields; MCP tool lifecycle records
-include PID for correlation. These records exclude raw arguments, command lines,
-environment variables, and tool inputs/descriptions.
+otherwise) at DEBUG level, so routine CLI invocations are quiet on stderr by
+default. `HARPIA_LOG_LEVEL=DEBUG` makes the record visible on stderr, while
+the managed file handler captures it at DEBUG when enabled. The executable
+selects stderr-only startup logging when it resolves `project agents update`,
+before parsing that command's options. The command does not open managed log
+storage, even for help or rejected options; this exception does not apply to
+unrelated CLI commands. MCP startup logs the same process fields at DEBUG;
+MCP tool lifecycle records include PID for
+correlation. These records exclude raw arguments, command lines, environment
+variables, and tool inputs/descriptions.
 
 Instrumented Harpia OpenCode adapter writes and registration snapshot restores
 emit payload-free INFO start and terminal outcome records. They identify the

@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import io
 import json
 import os
 import pty
+import select
+import shutil
 import signal
+import struct
 import subprocess
 import tarfile
+import termios
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -155,6 +160,7 @@ def run_remote(
     env: dict[str, str],
     stdin: int | None = None,
     release_json: str | None = None,
+    stdout: int | None = None,
 ) -> subprocess.CompletedProcess[str]:
     if isinstance(payload["assets"], list):
         for asset in payload["assets"]:
@@ -193,11 +199,192 @@ cp "$HARPIA_FAKE_CURL_ROOT/${url#https://fixture/}" "$output"
     return subprocess.run(
         ["bash", str(SCRIPT)],
         text=True,
-        capture_output=True,
+        stdout=subprocess.PIPE if stdout is None else stdout,
+        stderr=subprocess.PIPE,
         env=process_env,
         stdin=subprocess.DEVNULL if stdin is None else stdin,
         check=False,
     )
+
+
+def test_remote_real_install_apply_reaches_terminal_activity(tmp_path: Path) -> None:
+    source = tmp_path / "source" / "harpia-framework-v0.1.2"
+    source.mkdir(parents=True)
+    shutil.copy(ROOT / "install.sh", source / "install.sh")
+    shutil.copy(ROOT / "pyproject.toml", source / "pyproject.toml")
+    shutil.copytree(
+        ROOT / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    artifact = tmp_path / "harpia-framework-v0.1.2.tar.gz"
+    with tarfile.open(artifact, "w:gz") as archive:
+        archive.add(source, arcname=source.name)
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    (tmp_path / "SHA256SUMS").write_text(f"{digest}  {artifact.name}\n")
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    command = fake_bin / "opencode"
+    command.write_text("#!/bin/sh\nprintf 'opencode 2.1.0\\n'\n")
+    command.chmod(0o755)
+    for name in ("codex", "claude"):
+        command = fake_bin / name
+        command.write_text("#!/bin/sh\nexit 1\n")
+        command.chmod(0o755)
+    curl = fake_bin / "curl"
+    curl.write_text(
+        "#!/bin/sh\nurl=; output=\n"
+        'while [ "$#" -gt 0 ]; do\n'
+        'case "$1" in --output) output="$2"; shift;; '
+        'https://fixture/*) url="$1";; esac\nshift\ndone\n'
+        'cp "$HARPIA_FAKE_CURL_ROOT/${url#https://fixture/}" "$output"\n'
+    )
+    curl.chmod(0o755)
+    payload = release_payload(artifact)
+    for asset in payload["assets"]:
+        asset["browser_download_url"] = f"https://fixture/{asset['name']}"
+    (tmp_path / "latest").write_text(json.dumps(payload))
+    # Fail at the first actual stage, without creating an environment or using pip.
+    (tmp_path / "sitecustomize.py").write_text(
+        "import venv\n"
+        "def fail(self, path):\n"
+        "    raise OSError('synthetic venv failure')\n"
+        "venv.EnvBuilder.create = fail\n"
+    )
+    env = os.environ.copy()
+    env.update(
+        HOME=str(tmp_path / "home"),
+        XDG_DATA_HOME=str(tmp_path / "data"),
+        XDG_CONFIG_HOME=str(tmp_path / "config"),
+        PYTHONPATH=str(tmp_path),
+        PATH=f"{fake_bin}{os.pathsep}{env['PATH']}",
+        HARPIA_FAKE_CURL_ROOT=str(tmp_path),
+        HARPIA_RELEASE_API_URL="https://fixture/latest",
+        TERM="dumb",
+    )
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    process = subprocess.Popen(
+        ["bash", str(SCRIPT)], stdin=slave, stdout=slave, stderr=slave,
+        env=env, start_new_session=True,
+    )
+    os.close(slave)
+    output = bytearray()
+    try:
+        deadline = time.monotonic() + 15
+        answered = False
+        while time.monotonic() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if not answered and b"[y/N]" in output:
+                    os.write(master, b"y\n")
+                    answered = True
+            elif process.poll() is not None:
+                break
+        process.wait(timeout=2)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=5)
+        os.close(master)
+    text = output.decode("utf-8", errors="replace")
+    assert answered, text
+    assert process.returncode == 1, text
+    assert "██╗  ██╗" in text
+    assert "Creating managed virtual environment" in text
+    assert "synthetic venv failure" in text
+    assert "Harpia installation failed" in text
+    failure_index = text.rindex("Harpia installation failed")
+    assert not any(
+        line.startswith(("| ", "/ ", "- "))
+        for line in text[failure_index:].splitlines()
+    ), text[failure_index:]
+    assert not (tmp_path / "data" / "harpia").exists()
+
+
+def test_remote_real_install_eof_declines_with_failure(tmp_path: Path) -> None:
+    source = tmp_path / "source" / "harpia-framework-v0.1.2"
+    source.mkdir(parents=True)
+    shutil.copy(ROOT / "install.sh", source / "install.sh")
+    shutil.copy(ROOT / "pyproject.toml", source / "pyproject.toml")
+    shutil.copytree(
+        ROOT / "src", source / "src", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    artifact = tmp_path / "harpia-framework-v0.1.2.tar.gz"
+    with tarfile.open(artifact, "w:gz") as archive:
+        archive.add(source, arcname=source.name)
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    (tmp_path / "SHA256SUMS").write_text(f"{digest}  {artifact.name}\n")
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for name, body in (
+        ("opencode", "#!/bin/sh\nprintf 'opencode 2.1.0\\n'\n"),
+        ("codex", "#!/bin/sh\nexit 1\n"),
+        ("claude", "#!/bin/sh\nexit 1\n"),
+    ):
+        command = fake_bin / name
+        command.write_text(body)
+        command.chmod(0o755)
+    curl = fake_bin / "curl"
+    curl.write_text(
+        "#!/bin/sh\nurl=; output=\n"
+        'while [ "$#" -gt 0 ]; do\n'
+        'case "$1" in --output) output="$2"; shift;; '
+        'https://fixture/*) url="$1";; esac\nshift\ndone\n'
+        'cp "$HARPIA_FAKE_CURL_ROOT/${url#https://fixture/}" "$output"\n'
+    )
+    curl.chmod(0o755)
+    payload = release_payload(artifact)
+    for asset in payload["assets"]:
+        asset["browser_download_url"] = f"https://fixture/{asset['name']}"
+    (tmp_path / "latest").write_text(json.dumps(payload))
+    env = os.environ.copy()
+    env.update(
+        HOME=str(tmp_path / "home"),
+        XDG_DATA_HOME=str(tmp_path / "data"),
+        XDG_CONFIG_HOME=str(tmp_path / "config"),
+        PYTHONPATH=str(tmp_path),
+        PATH=f"{fake_bin}{os.pathsep}{env['PATH']}",
+        HARPIA_FAKE_CURL_ROOT=str(tmp_path),
+        HARPIA_RELEASE_API_URL="https://fixture/latest",
+        TERM="dumb",
+    )
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    process = subprocess.Popen(
+        ["bash", str(SCRIPT)], stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
+        env=env, start_new_session=True,
+    )
+    os.close(slave)
+    output = bytearray()
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+            elif process.poll() is not None:
+                break
+        process.wait(timeout=2)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=5)
+        os.close(master)
+    text = output.decode("utf-8", errors="replace")
+    assert process.returncode == 1, text
+    assert "██╗  ██╗" in text
+    assert "Harpia installation failed" in text
+    assert not (tmp_path / "data" / "harpia").exists()
 
 
 def release_payload(artifact: Path) -> dict[str, object]:

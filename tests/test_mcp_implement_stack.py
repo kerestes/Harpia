@@ -273,6 +273,12 @@ def test_implement_stack_rejects_drifted_preserved_skill_before_inventory_commit
     )
     implement_stack(request, index_path=tmp_path / "index.yml")
     marker = root / ".harpia/project.yml"
+    from harpia.config.project_config import load_project_config
+
+    assert {
+        entry.generation_profile
+        for entry in load_project_config(marker).agent_inventory
+    } == {"standard"}
     before = marker.read_bytes()
     skill = root / ".opencode/skills/project-governance/SKILL.md"
     skill.write_text("operator-owned drift", encoding="utf-8")

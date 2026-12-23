@@ -29,6 +29,7 @@ from .contracts import (
     RealInstallError,
     VenvBuilder,
 )
+from .terminal_progress import safe_print
 
 
 def _continuation_artifacts(root: Path, *, staging: bool) -> tuple[Path, ...]:
@@ -249,10 +250,10 @@ def _print_managed_package_check(
         (result.stdout or result.stderr).strip().replace("\n", " ")
     )
     if result.returncode == 0 and "PACKAGE_PRESENT_IN_VENV:" in output:
-        print(f"Harpia: package check {checkpoint}: package is here: {output}")
+        safe_print(f"Harpia: package check {checkpoint}: package is here: {output}")
     else:
         detail = output or f"child exit code {result.returncode}"
-        print(f"Harpia: package check {checkpoint}: package is not here: {detail}")
+        safe_print(f"Harpia: package check {checkpoint}: package is not here: {detail}")
 
 
 @dataclass(frozen=True)
@@ -330,7 +331,7 @@ def _require_managed_package_origin(
     check = _check_managed_package_origin(runner, interpreter, cwd=cwd)
     if not check.verified:
         raise RealInstallError("Managed Harpia package origin could not be verified")
-    print(f"Harpia: package check {checkpoint}: installed package origin verified")
+    safe_print(f"Harpia: package check {checkpoint}: installed package origin verified")
 
 
 def _managed_environment() -> dict[str, str]:

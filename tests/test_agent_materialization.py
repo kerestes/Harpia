@@ -899,6 +899,75 @@ def test_opencode_external_directory_denies_with_systemic_filesystem_denial(
     } in rules
 
 
+def test_architect_opencode_external_directory_is_ask_without_broad_edit_access(
+    tmp_path: Path,
+) -> None:
+    from harpia.agents.materialization import plan_stack_agent_materialization
+    from harpia.agents.planning import resolve_agent_plan
+
+    plan = resolve_agent_plan(
+        "architect",
+        harness="OpenCode",
+        project_root=tmp_path,
+    )
+    materialized = plan_stack_agent_materialization(tmp_path, "OpenCode", (plan,))
+    rules = _frontmatter(materialized.files[0].content)["permissions"]
+
+    assert {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask",
+    } in rules
+    assert {
+        "action": "edit",
+        "resource": "*",
+        "effect": "allow",
+    } not in rules
+
+
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_architect_external_directory_floor_is_disclosed_for_each_harness(
+    tmp_path: Path, harness: str
+) -> None:
+    from harpia.agents.materialization import plan_stack_agent_materialization
+    from harpia.agents.planning import resolve_agent_plan
+
+    plan = resolve_agent_plan(
+        "architect",
+        harness=harness,
+        project_root=tmp_path,
+    )
+    materialized = plan_stack_agent_materialization(tmp_path, harness, (plan,))
+
+    assert "- `external_directory`: ask" in materialized.files[0].content
+
+
+def test_architect_opencode_external_directory_deny_policy_stays_ask(
+    tmp_path: Path,
+) -> None:
+    from harpia.agents.materialization import plan_stack_agent_materialization
+    from harpia.agents.planning import resolve_agent_plan
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem_outside_write": "deny"}
+    )
+    plan = resolve_agent_plan(
+        "architect",
+        harness="OpenCode",
+        project_root=tmp_path,
+        project_policy=policy,
+    )
+    materialized = plan_stack_agent_materialization(tmp_path, "OpenCode", (plan,))
+    rules = _frontmatter(materialized.files[0].content)["permissions"]
+
+    assert {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask",
+    } in rules
+
+
 def test_opencode_renders_secret_and_system_read_denials(
     tmp_path: Path,
 ) -> None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -194,6 +195,167 @@ class Gateway:
         if model == "harpia-installer-nonexistent-model":
             raise ModelNotFoundError("Ollaya returned MODEL_NOT_FOUND")
         return DecisionVerification("choice", "ready", {"ready": 1.0}, 1, 1)
+
+
+def test_install_apply_survives_unicode_incompatible_harness_diagnostic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.config import paths
+    from harpia.install import installer as installer_module
+
+    class IncompatibleUnicodeRunner(Runner):
+        def run(self, args, *, cwd=None, env=None):
+            if tuple(args) == ("opencode", "--version"):
+                return SimpleNamespace(
+                    returncode=0, stdout="opencode 1.0.0 — café ünïcode\n", stderr=""
+                )
+            return super().run(args, cwd=cwd, env=env)
+
+    class AsciiTerminal(io.TextIOWrapper):
+        def isatty(self) -> bool:
+            return True
+
+        def fileno(self) -> int:
+            return 1
+
+    raw = io.BytesIO()
+    output = AsciiTerminal(raw, encoding="ascii", errors="strict", write_through=True)
+    monkeypatch.setattr(sys, "stdout", output)
+    repository = tmp_path / "source"
+    repository.mkdir()
+    (repository / "pyproject.toml").write_text("[project]\nname='fixture'\n")
+    root = tmp_path / "managed"
+    monkeypatch.setattr(paths, "managed_installation_path", lambda: root)
+    instance = Installer(
+        runner=IncompatibleUnicodeRunner(), venv_builder=Venv(), prompt=Prompt(),
+        ollaya_detector=Detector(), gpu_detector=Gpu(), gateway=Gateway(),
+    )
+    monkeypatch.setattr(
+        installer_module, "build_production_installer", lambda: instance
+    )
+    assert installer_module.main(["--apply", "--repo-root", str(repository)]) == 0
+    assert b"Finalizing under the managed interpreter" in raw.getvalue()
+    assert (root / "config.yml").exists()
+
+
+def test_install_terminal_activity_starts_after_authorization(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.config import paths
+    from harpia.install import installer as installer_module
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    output = Terminal()
+    monkeypatch.setattr(sys, "stdout", output)
+    repository = tmp_path / "source"
+    repository.mkdir()
+    (repository / "pyproject.toml").write_text("[project]\nname='fixture'\n")
+    root = tmp_path / "managed"
+    monkeypatch.setattr(paths, "managed_installation_path", lambda: root)
+
+    class CheckingPrompt(Prompt):
+        def confirm(self, message: str) -> bool:
+            assert "Creating managed virtual environment" not in output.getvalue()
+            return super().confirm(message)
+
+    installer = Installer(
+        runner=Runner(),
+        venv_builder=Venv(),
+        prompt=CheckingPrompt(),
+        ollaya_detector=Detector(),
+        gpu_detector=Gpu(),
+        gateway=Gateway(),
+    )
+    monkeypatch.setattr(
+        installer_module, "build_production_installer", lambda: installer
+    )
+    assert installer_module.main(["--apply", "--repo-root", str(repository)]) == 0
+    assert output.getvalue().count("██╗  ██╗") == 1
+    assert "Creating managed virtual environment" in output.getvalue()
+    assert "Finalizing under the managed interpreter" in output.getvalue()
+
+
+@pytest.mark.parametrize("width", [30, 80])
+def test_install_apply_survives_ascii_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, width: int
+) -> None:
+    from harpia.config import paths
+    from harpia.install import installer as installer_module
+
+    class AsciiTerminal(io.TextIOWrapper):
+        def isatty(self) -> bool:
+            return True
+
+        def fileno(self) -> int:
+            return 1
+
+    raw = io.BytesIO()
+    output = AsciiTerminal(raw, encoding="ascii", errors="strict", write_through=True)
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(
+        os, "get_terminal_size", lambda fd: os.terminal_size((width, 24))
+    )
+    repository = tmp_path / "source"
+    repository.mkdir()
+    (repository / "pyproject.toml").write_text("[project]\nname='fixture'\n")
+    root = tmp_path / "managed"
+    monkeypatch.setattr(paths, "managed_installation_path", lambda: root)
+    instance = Installer(
+        runner=Runner(), venv_builder=Venv(), prompt=Prompt(),
+        ollaya_detector=Detector(), gpu_detector=Gpu(), gateway=Gateway(),
+    )
+    monkeypatch.setattr(
+        installer_module, "build_production_installer", lambda: instance
+    )
+    assert installer_module.main(["--apply", "--repo-root", str(repository)]) == 0
+    assert b"HARPIA" in raw.getvalue()
+    assert b"Finalizing under the managed interpreter" in raw.getvalue()
+    assert (root / "config.yml").exists()
+
+
+def test_install_entrypoint_interrupt_stops_activity_and_preserves_old_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    from harpia.config import paths
+    from harpia.install import installer as installer_module
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    output = Terminal()
+    monkeypatch.setattr(sys, "stdout", output)
+    repository = tmp_path / "source"
+    repository.mkdir()
+    (repository / "pyproject.toml").write_text("[project]\nname='fixture'\n")
+    root = tmp_path / "managed"
+    root.mkdir()
+    (root / "old").write_text("preserved")
+    monkeypatch.setattr(paths, "managed_installation_path", lambda: root)
+
+    class InterruptedVenv:
+        def create(self, path: Path) -> None:
+            assert "Creating managed virtual environment" in output.getvalue()
+            raise KeyboardInterrupt
+
+    instance = Installer(
+        runner=Runner(), venv_builder=InterruptedVenv(), prompt=Prompt(),
+        ollaya_detector=Detector(), gpu_detector=Gpu(), gateway=Gateway(),
+    )
+    monkeypatch.setattr(
+        installer_module, "build_production_installer", lambda: instance
+    )
+    before = set(threading.enumerate())
+    with pytest.raises(KeyboardInterrupt):
+        installer_module.main(["--apply", "--repo-root", str(repository)])
+    assert set(threading.enumerate()) <= before
+    assert (root / "old").read_text() == "preserved"
+    assert len(list(tmp_path.glob(".managed.staging-*"))) == 1
 
 
 def test_host_bootstrap_import_isolated_from_managed_dependencies(

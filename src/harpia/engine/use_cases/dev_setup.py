@@ -16,6 +16,11 @@ from harpia.agents.materialization import (
     DeveloperProfileMaterialization,
     _read_native_regular_bytes,
     plan_developer_profile_materialization,
+    require_inventory_profile,
+)
+from harpia.agents.reviewer_models import (
+    ReviewerModelResolution,
+    resolve_reviewer_model_assignment,
 )
 from harpia.config.coordination_index import (
     CoordinationIndexLoadResult,
@@ -89,6 +94,7 @@ class DevSetupResult:
     retired_inventory: tuple[str, ...] = ()
     retired_skills: tuple[str, ...] = ()
     possible_orphans: tuple[str, ...] = ()
+    reviewer_assignment: ReviewerModelResolution | None = None
 
 
 @dataclass(frozen=True)
@@ -321,6 +327,8 @@ def _project_config(
         policy=policy,
         agents=agents,
         agent_inventory=inventory,
+        skill_bindings=existing.skill_bindings if existing else [],
+        skill_binding_completed=existing.skill_binding_completed if existing else False,
     )
 
 
@@ -505,11 +513,14 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         raise DeveloperSetupError(str(exc)) from exc
     harness = selection.harness
 
-    policy = ProjectPolicy.free_with_git_restrictions()
     config_path = root / ".harpia" / "project.yml"
     index_path = coordination_index_path()
     snapshot = classify_checkout_metadata(root)
     existing = snapshot.config
+    policy = (
+        existing.policy if existing is not None and existing.policy is not None
+        else ProjectPolicy.free_with_git_restrictions()
+    )
     if request.check and snapshot.classification in {"invalid", "unsafe"}:
         return DevSetupPreview(
             classification=snapshot.classification,
@@ -645,26 +656,81 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     )
     try:
         project_models = tuple(declaration.model for declaration in selected_agents)
+        # Report the configured assignment, not the contents of preserved files.
+        reviewer_assignment = resolve_reviewer_model_assignment(
+            project_models=project_models,
+            installation_models=installation_models,
+        )
+        prior = {
+            entry.agent_id: entry
+            for entry in (existing.agent_inventory if existing else ())
+        }
+        unprofiled_targets = {
+            root / native_dir / (entry.agent_id + suffix)
+            for entry in prior.values()
+            if entry.generation_profile is None
+        }
         materialization = plan_developer_profile_materialization(
             root,
             harness,
             policy,
             project_models=project_models,
             installation_models=installation_models,
+            existing_config=existing,
         )
-        inventory = [
-            AgentSkillInventory(
-                agent_id=plan.agent.metadata.id,
-                required_skill_ids=list(plan.skill_plan.skill_ids),
+        # The planner already verifies unprofiled targets for preservation only.
+        # Compare the other generated targets before asking for replacement consent.
+        candidates = plan_developer_profile_materialization(
+            root,
+            harness,
+            policy,
+            replace_targets=tuple(
+                path for path in materialization.preserved
+                if path not in unprofiled_targets
+            ),
+            project_models=project_models,
+            installation_models=installation_models,
+            existing_config=existing,
+        )
+        replacement_snapshots = _changed_targets(
+            root, candidates, materialization.preserved
+        )
+        replacements = tuple(replacement_snapshots)
+        written = {item.path for item in materialization.files} | set(replacements)
+        inventory: list[AgentSkillInventory] = []
+        for plan in materialization.plans:
+            agent_id = plan.agent.metadata.id
+            entry = prior.get(agent_id)
+            target = root / native_dir / (agent_id + suffix)
+            if entry is not None and target not in written:
+                inventory.append(entry)
+                continue
+            inventory.append(
+                AgentSkillInventory(
+                    agent_id=agent_id,
+                    required_skill_ids=list(plan.skill_plan.skill_ids),
+                    generation_profile=(
+                        require_inventory_profile(entry)
+                        if entry is not None
+                        else "developer"
+                    ),
+                )
             )
-            for plan in materialization.plans
-        ]
+        if existing is not None:
+            bound_agents = {item.agent_id for item in existing.skill_bindings}
+            same_harness = existing.harnesses == [harness]
+            # Keep the existing binding-related carryover on harness changes.
+            inventory.extend(
+                entry
+                for entry in prior.values()
+                if entry.agent_id not in DEVELOPER_PROFILE_AGENTS
+                and (same_harness or entry.agent_id in bound_agents)
+            )
         config = (
             _project_config(
                 existing, identity, harness, policy, inventory, selected_agents
             )
-            if identity is not None
-            else None
+            if identity is not None else None
         )
     except DeveloperSetupError:
         raise
@@ -680,34 +746,10 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         config_content = ""
     files: list[ProjectFile | ProjectBinaryFile] = []
     if snapshot.raw is None or snapshot.raw != config_content.encode():
-        files.append(
-            ProjectFile(
-                config_path,
-                config_content,
-                replace_existing=snapshot.raw is not None,
-                expected_bytes=snapshot.raw,
-            )
-        )
-
-    # First plan only observes collisions. Exact generated targets are idempotent;
-    # changed Harpia targets require an explicit operator decision.
-    try:
-        candidates = plan_developer_profile_materialization(
-            root,
-            harness,
-            policy,
-            replace_targets=materialization.preserved,
-            project_models=project_models,
-            installation_models=installation_models,
-        )
-        replacement_snapshots = _changed_targets(
-            root, candidates, materialization.preserved
-        )
-        replacements = tuple(replacement_snapshots)
-    except DeveloperSetupError:
-        raise
-    except (OSError, ValueError) as exc:
-        raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc
+        files.append(ProjectFile(
+            config_path, config_content,
+            replace_existing=snapshot.raw is not None, expected_bytes=snapshot.raw,
+        ))
     if request.check:
         backup_candidate = config_path.with_name("project.yml.bak")
         diagnostic = None
@@ -767,13 +809,18 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
             replace_targets=replacements,
             project_models=project_models,
             installation_models=installation_models,
+            existing_config=existing,
         )
     except (OSError, ValueError) as exc:
         raise DeveloperSetupError(f"Developer setup planning failed: {exc}") from exc
     authorized_targets = {item.path for item in materialization.files} | set(
         replacements
     )
-    if any(item.path not in authorized_targets for item in final_materialization.files):
+    final_targets = {item.path for item in final_materialization.files}
+    if final_targets != authorized_targets or any(
+        item.path in replacement_snapshots and not item.replace_existing
+        for item in final_materialization.files
+    ):
         raise DeveloperSetupError(
             "Developer setup plan changed after inspection; rerun before writing."
         )
@@ -850,6 +897,7 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
         retired_inventory=retired_inventory,
         retired_skills=retired_skills,
         possible_orphans=possible_orphans,
+        reviewer_assignment=reviewer_assignment,
     )
 
 

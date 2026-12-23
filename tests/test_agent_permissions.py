@@ -261,6 +261,87 @@ def test_repository_policy_preserves_architect_coordination_capability() -> None
     assert plan.can_execute("coordinate")
 
 
+def test_non_architect_external_write_without_policy_requires_confirmation(
+    tmp_path: Path,
+) -> None:
+    plan = build_effective_permission_plan(
+        "implementation",
+        project_root=tmp_path,
+        task_scope=boundary(write=(".",)),
+        component_scope=boundary(write=(".",)),
+    )
+    outside = tmp_path.parent / "outside.txt"
+
+    assert plan.outside_write_permission == "requires_confirmation"
+    assert not plan.can_write(outside)
+    assert plan.can_write(outside, confirmed=True)
+
+
+@pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
+def test_architect_external_directory_floor_is_confirmation_required(
+    harness: str, tmp_path: Path
+) -> None:
+    plan = build_effective_permission_plan(
+        "architect",
+        harness=harness,
+        project_root=tmp_path,
+    )
+
+    assert plan.outside_write_permission == "requires_confirmation"
+    assert not plan.can_write(tmp_path.parent / "outside.txt", confirmed=True)
+
+
+def test_architect_external_directory_floor_overrides_project_allow(
+    tmp_path: Path,
+) -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem_outside_write": "allow"}
+    )
+    plan = build_effective_permission_plan(
+        "architect",
+        project_policy=policy,
+        project_root=tmp_path,
+    )
+
+    assert plan.outside_write_permission == "requires_confirmation"
+
+
+def test_architect_external_directory_floor_overrides_project_deny(
+    tmp_path: Path,
+) -> None:
+    from harpia.config.project_config import ProjectPolicy
+
+    policy = ProjectPolicy.free_with_git_restrictions().model_copy(
+        update={"filesystem_outside_write": "deny"}
+    )
+    plan = build_effective_permission_plan(
+        "architect",
+        project_policy=policy,
+        project_root=tmp_path,
+    )
+
+    assert plan.outside_write_permission == "requires_confirmation"
+    assert not plan.can_write(tmp_path.parent / "outside.txt", confirmed=True)
+
+
+def test_architect_external_directory_floor_does_not_remove_systemic_guards(
+    tmp_path: Path,
+) -> None:
+    installed = tmp_path / "installed"
+    plan = build_effective_permission_plan(
+        "architect",
+        project_root=tmp_path,
+        installed_harpia_root=installed,
+    )
+
+    assert plan.outside_write_permission == "requires_confirmation"
+    assert not plan.can_read(installed / "src/harpia/__init__.py")
+    assert not plan.can_write(installed / "src/harpia/__init__.py", confirmed=True)
+    assert not plan.can_read(tmp_path / ".env")
+
+
 def test_feasibility_tester_can_use_only_bounded_workspace_and_future_tasks() -> (
     None
 ):

@@ -15,6 +15,7 @@ from .requests import (
     DevSetupRequest,
     DiagnosticsRequest,
     FinalizeTaskRequest,
+    HarnessReconcileRequest,
     ImplementationTriageRequest,
     ImplementStackRequest,
     InitializeProjectRequest,
@@ -42,6 +43,7 @@ from .use_cases.create_worktree import create_worktree
 from .use_cases.decide_stack import decide_stack
 from .use_cases.dev_setup import DevSetupResult, dev_setup
 from .use_cases.diagnostics import diagnostics
+from .use_cases.harness_reconcile import reconcile_harnesses
 from .use_cases.implement_stack import implement_stack
 from .use_cases.implementation_triage import implementation_triage
 from .use_cases.initialize_project import InitializeProjectResult, initialize_project
@@ -68,6 +70,8 @@ def dispatch(request: object, *, service: DecisionService | None = None) -> Any:
         return create_worktree(request)
     if isinstance(request, DiagnosticsRequest):
         return diagnostics(request)
+    if isinstance(request, HarnessReconcileRequest):
+        return reconcile_harnesses(request)
     if isinstance(request, ShowModelsRequest):
         return show_models(request)
     if isinstance(request, ChangeModelsRequest):

@@ -18,6 +18,7 @@ from .contracts import (
     TagsResponse,
     validate_model_identifier,
 )
+from .terminal_progress import safe_print
 
 
 class EnrollmentPrompt(Protocol):
@@ -167,7 +168,7 @@ def _choose_existing_endpoint(
                 not recheck_local_on_selection or collaborators.probe(local)
             ):
                 return local, collaborators.discover(local), False
-            print(f"Ollaya endpoint is unavailable: {local.base_url}", flush=True)
+            safe_print(f"Ollaya endpoint is unavailable: {local.base_url}", flush=True)
             local_available = False
             continue
         alternate = OllayaEndpoint.from_url(
@@ -175,7 +176,7 @@ def _choose_existing_endpoint(
         )
         if collaborators.probe(alternate):
             return alternate, collaborators.discover(alternate), False
-        print(f"Ollaya endpoint is unavailable: {alternate.base_url}", flush=True)
+        safe_print(f"Ollaya endpoint is unavailable: {alternate.base_url}", flush=True)
 
 
 def coordinate_onboarding(
@@ -216,7 +217,9 @@ def coordinate_onboarding(
         elif collaborators.probe(configured):
             endpoint, tags = configured, collaborators.discover(configured)
         else:
-            print(f"Ollaya endpoint is unavailable: {configured.base_url}", flush=True)
+            safe_print(
+                f"Ollaya endpoint is unavailable: {configured.base_url}", flush=True
+            )
             local_available = collaborators.probe(local)
             endpoint, tags, setup_selected = _choose_existing_endpoint(
                 collaborators, local_available=local_available

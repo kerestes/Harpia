@@ -70,6 +70,15 @@ def _finding(result: dict[str, Any], code: str, severity: str, remedy: str) -> N
     result["findings"].append({"code": code, "severity": severity, "remedy": remedy})
 
 
+# Informational finding emitted whenever the resolved reviewer semantics is
+# ``shared``: one model serves both reviewer slots, so the pair is not
+# independent. The remedy is state-neutral for installation_only and checked.
+_REVIEWERS_SHARED_REMEDY = (
+    "Both reviewers share one model, so the reviewer pair is not "
+    "independent; select a second distinct model for independent reviewers."
+)
+
+
 def _read_diagnostic_config() -> GlobalConfig:
     path = global_config_path()
     try:
@@ -265,6 +274,10 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
                 )
             ],
         }
+        if assignment.semantics == "shared":
+            _finding(
+                result, "reviewers_shared", "info", _REVIEWERS_SHARED_REMEDY
+            )
     elif local is not None and config is not None:
         try:
             reviewers = resolve_reviewer_models(
@@ -297,6 +310,10 @@ def diagnostics(request: DiagnosticsRequest) -> dict[str, Any]:
                     "reviewer_drift",
                     "warning",
                     "Inspect the native reviewer model definitions.",
+                )
+            if reviewers.semantics == "shared":
+                _finding(
+                    result, "reviewers_shared", "info", _REVIEWERS_SHARED_REMEDY
                 )
 
     if request.doctor and local is not None:

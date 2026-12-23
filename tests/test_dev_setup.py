@@ -104,6 +104,7 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
     assert not hasattr(config.project, "invocation_address")
     assert config.harnesses == ["OpenCode"]
     assert config.policy is not None
+    assert {item.generation_profile for item in config.agent_inventory} == {"developer"}
     assert {item.agent_id for item in config.agent_inventory} == {
         "architect", "vibe-coder", "feasibility-tester", "solution-explorer",
         "backend-developer",
@@ -113,6 +114,15 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
         "qa-regression-reviewer",
     }
     assert (target / ".opencode/agents/architect.md").is_file()
+    from harpia.agents.materialization import plan_inventory_agent
+
+    backend = next(
+        entry for entry in config.agent_inventory
+        if entry.agent_id == "backend-developer"
+    )
+    rendered, plan = plan_inventory_agent(target, "OpenCode", config, backend, ())
+    assert plan.permissions.can_write("src/example.py")
+    assert rendered.path.read_bytes() == rendered.content.encode()
     assert (target / ".opencode/agents/vibe-coder.md").is_file()
     assert "mode: primary" in (target / ".opencode/agents/architect.md").read_text()
     assert "mode: primary" in (
@@ -176,6 +186,127 @@ def test_dev_setup_architect_permission_restrictions_survive_broad_scopes() -> N
             assert plan.can_execute(operation, confirmed=True)
         else:
             assert plan.can_execute(operation)
+
+
+def test_dev_setup_retry_preserves_bound_developer_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.engine.use_cases.bind_skills as binding
+    import harpia.engine.use_cases.materialize_agent as additive
+    from harpia.engine.requests import BindSkillsRequest, MaterializeAgentRequest
+
+    root = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    setup = _invoke_dev_setup(root, managed, monkeypatch)
+    assert setup.exit_code == 0, setup.output
+    monkeypatch.setattr(binding, "load_global_config", lambda: GLOBAL_CONFIG)
+    monkeypatch.setattr(additive, "load_global_config", lambda: GLOBAL_CONFIG)
+    marker = root / ".harpia/project.yml"
+    agent = root / ".opencode/agents/backend-developer.md"
+    before_rules = yaml.safe_load(agent.read_text().split("---", 2)[1])["permissions"]
+
+    binding.bind_skills(BindSkillsRequest(
+        root, "backend-developer", ("fastmcp-development",),
+    ))
+
+    profile = next(
+        entry.generation_profile
+        for entry in load_project_config(marker).agent_inventory
+        if entry.agent_id == "backend-developer"
+    )
+    assert profile == "developer"
+    assert yaml.safe_load(agent.read_text().split("---", 2)[1])["permissions"] == (
+        before_rules
+    )
+    agent_bytes, marker_bytes = agent.read_bytes(), marker.read_bytes()
+    assert b"fastmcp-development" in agent_bytes
+    assert additive.materialize_agent(
+        MaterializeAgentRequest(root, "backend-developer")
+    ).created_files == ()
+
+    retry = _invoke_dev_setup(root, managed, monkeypatch)
+
+    assert retry.exit_code == 0, retry.output
+    assert agent.read_bytes() == agent_bytes
+    assert marker.read_bytes() == marker_bytes
+
+
+def test_dev_setup_retry_keeps_unbound_gate_in_same_harness_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.engine.use_cases.materialize_agent as additive
+    from harpia.engine.requests import MaterializeAgentRequest
+
+    root = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    setup = _invoke_dev_setup(root, managed, monkeypatch)
+    assert setup.exit_code == 0, setup.output
+    monkeypatch.setattr(additive, "load_global_config", lambda: GLOBAL_CONFIG)
+    gate_id = "http-api-reviewer"
+    additive.materialize_agent(MaterializeAgentRequest(root, gate_id))
+    marker = root / ".harpia/project.yml"
+    before = load_project_config(marker)
+    gate_entry = next(
+        item for item in before.agent_inventory if item.agent_id == gate_id
+    )
+    assert gate_entry.generation_profile == "standard"
+    assert gate_entry.required_skill_ids
+    assert not before.skill_bindings
+    gate = root / ".opencode/agents" / f"{gate_id}.md"
+    gate_bytes = gate.read_bytes()
+
+    retry = _invoke_dev_setup(root, managed, monkeypatch)
+
+    assert retry.exit_code == 0, retry.output
+    assert gate.read_bytes() == gate_bytes
+    assert gate_entry in load_project_config(marker).agent_inventory
+
+
+@pytest.mark.parametrize("target_state", ["missing", "changed", "unchanged"])
+def test_dev_setup_retry_does_not_infer_existing_generation_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target_state: str
+) -> None:
+    root = _checkout(tmp_path / "harpia")
+    setup = _invoke_dev_setup(root, tmp_path / "managed", monkeypatch)
+    assert setup.exit_code == 0, setup.output
+    marker = root / ".harpia/project.yml"
+    data = yaml.safe_load(marker.read_bytes())
+    entry = next(
+        item for item in data["agent_inventory"] if item["agent_id"] == "architect"
+    )
+    del entry["generation_profile"]
+    marker.write_text(yaml.safe_dump(data, sort_keys=False))
+    agent = root / ".opencode/agents/architect.md"
+    if target_state == "missing":
+        agent.unlink()
+    elif target_state == "changed":
+        agent.write_text("Local notes for the architect.\n")
+    index = _index_path_for(root)
+
+    def project_bytes() -> dict[Path, bytes]:
+        return {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+    before = project_bytes()
+    index_bytes = index.read_bytes()
+    retry = CliRunner().invoke(app, ["dev", "setup", "--refresh"], input="\n" * 20)
+
+    if target_state == "unchanged":
+        assert retry.exit_code == 0, retry.output
+        assert project_bytes() == before
+        preserved = next(
+            item for item in load_project_config(marker).agent_inventory
+            if item.agent_id == "architect"
+        )
+        assert preserved.generation_profile is None
+        assert preserved.required_skill_ids == entry["required_skill_ids"]
+    else:
+        assert retry.exit_code == 1, retry.output
+        assert "architect" in retry.output
+        assert "generation_profile" in retry.output
+        assert ".harpia/project.yml" in retry.output
+        assert project_bytes() == before
+        assert index.read_bytes() == index_bytes
 
 
 def test_dev_setup_missing_managed_core_still_succeeds_without_legacy_registry(
@@ -1726,7 +1857,7 @@ def test_dev_setup_emits_reviewer_models_from_global_preferences(
         lambda: tmp_path / "coordination-index.yml",
     )
 
-    input_data = "project-local\n" if not preferences else "\n" * 20
+    input_data = "project-local\nn\n" if not preferences else "\n" * 20
     result = CliRunner().invoke(app, ["dev", "setup"], input=input_data)
 
     assert result.exit_code == 0, result.stdout
@@ -1826,6 +1957,303 @@ def test_dev_setup_preserves_model_less_reviewers_until_confirmation(
     assert repeat.calls == []
     assert reviewer_path.read_bytes() == confirmed_bytes
     assert reviewer_2_path.read_bytes() == confirmed_bytes_2
+
+
+def test_dev_setup_result_reports_reviewer_assignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from harpia.engine.requests import DevSetupRequest
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "load_global_config", lambda *_: _global_config(("synthetic-a",))
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    interaction = _DevSetupInteraction(False)
+    result = module.dev_setup(
+        DevSetupRequest(target, interaction=interaction)  # type: ignore[arg-type]
+    )
+    assignment = result.reviewer_assignment
+    # The assignment resolves from the persisted project model through the
+    # shared resolver's single-source precedence: one model, shared.
+    assert assignment is not None
+    assert assignment.models == ("synthetic-a", "synthetic-a")
+    assert assignment.source == "project"
+    assert assignment.semantics == "shared"
+
+
+def test_dev_setup_reports_none_assignment_without_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from harpia.engine.requests import DevSetupRequest
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "load_global_config", lambda *_: _global_config(()))
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    result = module.dev_setup(DevSetupRequest(target))
+    assignment = result.reviewer_assignment
+    assert assignment is not None
+    assert assignment.models == (None, None)
+    assert assignment.source == "none"
+    assert assignment.semantics == "none"
+
+
+def test_reviewer_assignment_output_distinguishes_configuration_from_native_files(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from harpia.adapters.cli.commands.project_lifecycle.dev_setup import (
+        _echo_reviewer_assignment,
+    )
+    from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+
+    assignment = resolve_reviewer_model_assignment(
+        project_models=("synthetic-a",), installation_models=()
+    )
+    _echo_reviewer_assignment(assignment)
+    output = capsys.readouterr().out
+    assert "Configured reviewer model assignment" in output
+    assert "Preserved native reviewer files may contain different models." in output
+
+
+def test_dev_setup_echoes_resolved_reviewer_assignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "load_global_config", lambda *_: _global_config(("synthetic-a",))
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup"], input="\n")
+    assert result.exit_code == 0, result.stdout
+    output = result.stdout
+    # The success report states the resolved assignment and semantics.
+    assert "reviewer: synthetic-a (source: project)" in output
+    assert "reviewer-2: synthetic-a (source: project)" in output
+    assert "Semantics: shared" in output
+
+
+def test_dev_setup_fresh_setup_prompts_reviewer_pair_and_summarizes_assignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "load_global_config", lambda *_: _global_config(()))
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup"], input="model-a\nn\n")
+    assert result.exit_code == 0, result.stdout
+    output = result.stdout
+    # The first-model prompt names the reviewer-pair role, and the flow
+    # explains the shared versus independent reviewer semantics.
+    assert "reviewer pair (reviewer and reviewer-2)" in output
+    assert "One model is shared by both reviewers" in output
+    assert "Two distinct models make the reviewers independent" in output
+    assert "Choose a second distinct model for the reviewer pair?" in output
+    agents = target / ".opencode/agents"
+    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "model-a"
+    assert _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-a"
+    assert "reviewer: model-a (source: project)" in output
+    assert "Semantics: shared" in output
+
+
+def test_dev_setup_fresh_setup_accepts_second_distinct_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "load_global_config", lambda *_: _global_config(()))
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(
+        app, ["dev", "setup"], input="model-a\ny\nmodel-b\n"
+    )
+    assert result.exit_code == 0, result.stdout
+    output = result.stdout
+    assert "Choose a second distinct model for the reviewer pair?" in output
+    agents = target / ".opencode/agents"
+    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "model-a"
+    assert _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-b"
+    assert "reviewer: model-a (source: project)" in output
+    assert "reviewer-2: model-b (source: project)" in output
+    assert "Semantics: distinct" in output
+
+
+def test_dev_setup_one_configured_model_warns_when_second_model_declined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "load_global_config", lambda *_: _global_config(("synthetic-a",))
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup"], input="\n")
+    assert result.exit_code == 0, result.stdout
+    output = result.stdout
+    # The suggestion is kept and the question is framed in reviewer-pair
+    # terms; declining the second model surfaces the shared warning.
+    assert "Use a second distinct model for the reviewer pair?" in output
+    assert "both reviewers will share the single model synthetic-a" in output
+    agents = target / ".opencode/agents"
+    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "synthetic-a"
+    assert (
+        _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "synthetic-a"
+    )
+    assert "Semantics: shared" in output
+
+
+def test_dev_setup_one_configured_model_accepts_second_distinct_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module, "load_global_config", lambda *_: _global_config(("synthetic-a",))
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup"], input="y\nmodel-b\n")
+    assert result.exit_code == 0, result.stdout
+    output = result.stdout
+    assert "Use a second distinct model for the reviewer pair?" in output
+    assert "share the single model" not in output
+    agents = target / ".opencode/agents"
+    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "synthetic-a"
+    assert _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-b"
+    assert "Semantics: distinct" in output
+
+
+def test_dev_setup_two_configured_models_keep_the_suggestion_flow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda *_: _global_config(("synthetic-a", "synthetic-b")),
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup"], input="\n")
+    assert result.exit_code == 0, result.stdout
+    output = result.stdout
+    # The existing suggestion flow is kept: first two configured models.
+    assert "Use the suggested project-local models?" in output
+    agents = target / ".opencode/agents"
+    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "synthetic-a"
+    assert (
+        _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "synthetic-b"
+    )
+    assert "Semantics: distinct" in output
+
+
+def test_dev_setup_declined_suggestion_falls_back_to_single_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(
+        module,
+        "load_global_config",
+        lambda *_: _global_config(("synthetic-a", "synthetic-b")),
+    )
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    result = CliRunner().invoke(app, ["dev", "setup"], input="n\nmodel-c\n")
+    assert result.exit_code == 0, result.stdout
+    # The declined suggestion keeps the existing single-prompt fallback;
+    # the one selected model is shared by both reviewers.
+    agents = target / ".opencode/agents"
+    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "model-c"
+    assert (
+        _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-c"
+    )
+    assert "Semantics: shared" in result.stdout
+
+
+@pytest.mark.parametrize("input_data", ["", "model-a\n"])
+def test_dev_setup_closed_stdin_fails_explicitly_without_hanging(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    input_data: str,
+) -> None:
+    import importlib
+
+    target = _checkout(tmp_path / "harpia")
+    module = importlib.import_module("harpia.engine.use_cases.dev_setup")
+    monkeypatch.setattr(module, "load_global_config", lambda *_: _global_config(()))
+    monkeypatch.setattr(
+        module,
+        "coordination_index_path",
+        lambda: tmp_path / "coordination-index.yml",
+    )
+    monkeypatch.chdir(target)
+    # Closed stdin at any reviewer-pair prompt (the first model or the new
+    # second-model question) fails explicitly without project writes; the
+    # card-003 automation contract remains pending.
+    result = CliRunner().invoke(app, ["dev", "setup"], input=input_data)
+    assert result.exit_code != 0
+    assert not (target / ".harpia").exists()
 
 
 def test_dev_setup_undecided_without_interaction_fails_before_writes(
