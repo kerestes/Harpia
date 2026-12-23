@@ -23,7 +23,8 @@ from harpia.engine.use_cases.dev_setup import DeveloperSetupError, DevSetupPrevi
 
 def _echo_reviewer_assignment(assignment: ReviewerModelResolution) -> None:
     """State the resolved reviewer pair, its sources, and its semantics."""
-    typer.echo("Resolved reviewer model assignment:")
+    typer.echo("Configured reviewer model assignment:")
+    typer.echo("Preserved native reviewer files may contain different models.")
     for agent_id, model in zip(REVIEWER_AGENT_IDS, assignment.models, strict=True):
         typer.echo(
             f"  {agent_id}: {model if model is not None else 'none'} "
@@ -31,11 +32,11 @@ def _echo_reviewer_assignment(assignment: ReviewerModelResolution) -> None:
         )
     if assignment.semantics == "shared":
         typer.echo(
-            "Semantics: shared — both reviewers use the same model, so the "
-            "reviewer pair is not independent."
+            "Semantics: shared — both reviewers are assigned the same model, "
+            "so the reviewer pair is not independent by configuration."
         )
     elif assignment.semantics == "distinct":
-        typer.echo("Semantics: distinct — each reviewer uses its own model.")
+        typer.echo("Semantics: distinct — each reviewer is assigned its own model.")
     else:
         typer.echo("Semantics: none — no reviewer models are configured.")
 

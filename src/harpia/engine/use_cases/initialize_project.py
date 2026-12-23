@@ -288,12 +288,30 @@ def _agents(
     return selected
 
 
+def _plan_initial_reviewers(
+    root: Path,
+    harness: str,
+    config: ProjectConfig,
+    installation_models: tuple[str, ...],
+    *,
+    replacement_targets: tuple[Path, ...] = (),
+) -> ReviewerMaterialization:
+    return plan_reviewer_materialization(
+        root,
+        harness,
+        tuple(declaration.model for declaration in config.agents),
+        installation_models,
+        replace_targets=replacement_targets,
+        include_required_skills=True,
+        project_policy=config.policy,
+    )
+
+
 def _write_new_project_files(
     root: Path,
     config: ProjectConfig,
     context: tuple[tuple[str, str], ...],
     harness: str,
-    project_models: tuple[str, ...],
     installation_models: tuple[str, ...],
     adoption_mode: bool,
     replacement_targets: tuple[Path, ...],
@@ -345,13 +363,12 @@ def _write_new_project_files(
                 seen_paths.add(item.path)
 
     add_unique(onboarding_plan.files)
-    reviewer_plan = plan_reviewer_materialization(
+    reviewer_plan = _plan_initial_reviewers(
         root,
         harness,
-        project_models,
+        config,
         installation_models,
-        replace_targets=replacement_targets,
-        project_policy=config.policy,
+        replacement_targets=replacement_targets,
     )
     add_unique(reviewer_plan.files)
     context_reviewer_plan = plan_context_reviewer_materialization(
@@ -497,6 +514,9 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
     initial_inventory = [
         AgentSkillInventory(
             agent_id=agent_id,
+            generation_profile=(
+                "onboarding" if agent_id in {"planner", "adopter"} else "standard"
+            ),
             required_skill_ids=(
                 ["project-discovery"]
                 if agent_id == "planner"
@@ -525,6 +545,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         agents=selected_agents,
         agent_inventory=initial_inventory,
     )
+    installation_models = tuple(global_config.harness.model_preferences)
     try:
         if adoption_mode:
             onboarding_plan: PlannerMaterialization | ReviewerMaterialization = (
@@ -555,11 +576,8 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
         collisions_list: list[Path] = []
         collisions_list.extend(onboarding_plan.preserved)
         collisions_list.extend(
-            plan_reviewer_materialization(
-                root,
-                harness,
-                tuple(declaration.model for declaration in selected_agents),
-                tuple(global_config.harness.model_preferences),
+            _plan_initial_reviewers(
+                root, harness, config, installation_models
             ).preserved
         )
         context_reviewer_plan = plan_context_reviewer_materialization(root, harness)
@@ -594,8 +612,7 @@ def initialize_project(request: InitializeProjectRequest) -> InitializeProjectRe
             config,
             _context_sources(),
             harness,
-            tuple(declaration.model for declaration in selected_agents),
-            tuple(global_config.harness.model_preferences),
+            installation_models,
             adoption_mode,
             replacement_targets,
             replace_agents_file,

@@ -1,8 +1,13 @@
+import os
+import stat
+import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 import harpia.config.global_config as global_config
 import harpia.config.resources as resources
@@ -12,6 +17,7 @@ from harpia.config.global_config import (
     load_global_config,
 )
 from harpia.config.project_config import (
+    AgentSkillInventory,
     ProjectConfigError,
     create_project_identity,
     load_project_config,
@@ -22,6 +28,59 @@ FAMILY_ID = "fam_0123456789abcdef0123456789abcdef"
 INSTANCE_ID = "inst_0123456789abcdef0123456789abcdef"
 DERIVED_FROM_ID = "inst_fedcba9876543210fedcba9876543210"
 CREATED_AT = "2026-01-01T12:00:00Z"
+
+
+def test_agent_inventory_generation_profile_is_explicit_and_validated() -> None:
+    for profile in ("onboarding", "developer", "standard"):
+        entry = AgentSkillInventory.model_validate(
+            {"agent_id": "planner", "generation_profile": profile}
+        )
+        assert entry.generation_profile == profile
+    with pytest.raises(ValidationError):
+        AgentSkillInventory.model_validate(
+            {"agent_id": "planner", "generation_profile": "unknown"}
+        )
+
+
+def test_missing_generation_profile_is_not_invented_when_serialized() -> None:
+    entry = AgentSkillInventory(agent_id="planner")
+    assert entry.generation_profile is None
+    assert "generation_profile" not in entry.model_dump(mode="json")
+
+
+def test_no_follow_metadata_reader_rejects_fifo_without_waiting(tmp_path: Path) -> None:
+    marker = tmp_path / "project.yml"
+    os.mkfifo(marker)
+    home = tmp_path / "home"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        **{f"XDG_{kind}_HOME": str(home / kind.lower()) for kind in (
+            "CACHE", "CONFIG", "DATA", "STATE",
+        )},
+    }
+
+    result = subprocess.run(
+        [
+            sys.executable, "-c",
+            "from pathlib import Path\n"
+            "from harpia.config.project_config import (\n"
+            "    ProjectConfigError, load_project_config_with_bytes,\n"
+            ")\n"
+            "try:\n"
+            "    load_project_config_with_bytes(Path('project.yml'), no_follow=True)\n"
+            "except ProjectConfigError as exc:\n"
+            "    print(exc)\n"
+            "else:\n"
+            "    raise SystemExit('non-regular metadata was accepted')\n",
+        ],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10, check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Cannot read Harpia project config" in result.stdout
+    assert stat.S_ISFIFO(marker.lstat().st_mode)
+    assert list(tmp_path.iterdir()) == [marker]
 
 
 def _identity_yaml(derived: str = "null", created_at: str = CREATED_AT) -> str:

@@ -274,6 +274,13 @@ def _restore_targets(snapshots: dict[Path, bytes | None]) -> None:
 
     for target, content in snapshots.items():
         try:
+            if content is None:
+                try:
+                    target.lstat()
+                except FileNotFoundError:
+                    continue
+                errors.append(f"harness rollback verification failed: {target}")
+                continue
             actual = (
                 target.read_bytes()
                 if target.is_file() and not target.is_symlink()

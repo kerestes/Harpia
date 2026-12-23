@@ -11,7 +11,8 @@ harness is persisted in project metadata and is used by stack implementation,
 skill binding, reviewer-model resolution, agent discovery (`list_agents`),
 additive agent materialization (`materialize_agent`), and diagnostics. Global model
 preferences remain suggestions/fallbacks; interactive initialization collects a
-project-local model snapshot, including when global preferences are empty.
+project-local model snapshot, which may be empty even when global preferences
+exist.
 
 Initialization and developer setup share the registered-harness selection and
 deferred System One boundaries. They collect project-local models through
@@ -23,6 +24,11 @@ shows the `harpia systemone set` hint. Project policy remains local metadata,
 while this undecided-provider choice may update the global decider state through
 the shared System One use case. Global reviewer model preferences remain
 suggestions or fallback and are not changed by init or developer setup.
+
+For the integrated merge, the architect recorded `uv run pytest -q` exit 0:
+2252 passed and two FastMCP deprecation warnings (2153.88 seconds). Earlier
+branch or corrective-cycle suite results below retain their original scope and
+do not independently verify the integrated tree.
 
 Known limitations include incomplete public-flow and downstream precedence
 oracles, Click/Typer cancellation wording gaps, some System One
@@ -119,6 +125,57 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers CLI-only `harpia project agents update` with
+  exactly one of `--check` or `--apply`. Inspection resolves the nearest exact
+  local instance and compares only inventoried native agents with the current
+  installed rendering for the persisted harness and recorded
+  `generation_profile` (`onboarding`, `developer`, or `standard`). The profile
+  selects a recipe, not a historical version or proof of customization.
+  Project config can still load inventory entries with no profile, but update
+  requires a supported profile for every entry and does not migrate metadata.
+  Unsupported harnesses and non-regular project metadata are refused before
+  planning writes; the metadata read is no-follow and nonblocking. Check is
+  project-read-only: this update command uses stderr-only startup logging,
+  even when its options are rejected (see `observability.md`). The preview
+  escapes backslashes and nonprinting characters distinctly.
+  Apply asks separately, default No, before replacing a differing agent or
+  restoring a missing one. It verifies required skills and rechecks metadata,
+  the rendering, and expected target bytes before each bounded agent write;
+  it does not write skills, bindings, or project metadata. The writes are not
+  an all-agent transaction, a serialized compare-and-swap, or durable crash
+  recovery. Malformed or cancelled confirmation stops later writes, as does a
+  caught interruption during an approved update. Neither undoes completed
+  items. After a caught update interruption, the command reports uncertainty,
+  lists known recovery paths, and advises inspecting the target and its
+  directory before rerunning `--check`. An empty list does not prove full
+  restoration. The command advises a restart when it reports completed
+  writes; it does not verify live harness loading. See `decisions.md` for
+  unresolved limitations.
+- The working tree registers CLI-only `harpia harness reconcile` to detect
+  OpenCode, Codex, and Claude Code, observe their user-scope registrations,
+  request individual default-no consent for missing entries, and attempt one
+  final save of detected, compatible, and confirmed registered lists.
+  Exact entries are reported unchanged; conflicts and unverifiable entries are
+  preserved. Incomplete observation retains the previous global snapshot and
+  reports it unverified. Catchable interruption attempts to save completed
+  progress; global and external writes are not a cross-file transaction.
+  Confirmation is configuration observation, not live health verification.
+  Consent prompts, retries, and operational failures use stderr; ordinary
+  results use stdout. Rollback verification reports failure when an originally
+  absent target remains occupied by a non-regular entry, which is preserved.
+  A shared installer residual remains: its snapshot records an already existing
+  directory or FIFO as absent, so a failed installation can falsely report
+  rollback failure for that untouched entry, obscuring the original error in
+  the exception cause chain. This was reproduced with synthetic adapters, not
+  a real host. Terminal palette and NO_COLOR tests exercise the interaction
+  directly; the command-level test is non-TTY and cannot prove styled terminal
+  output or command-level NO_COLOR behavior.
+  The launcher check follows the managed interpreter symlink; the operator
+  rejected blanket symlink blocking as disproportionate for this local
+  installation, not as a fix. See `decisions.md` for dispositions.
+  The architect recorded the harness-reconcile corrective-cycle `uv run pytest -q` exit 0 under a
+  45-minute timeout: 2118 passed and two FastMCP deprecation warnings.
+  Live harness interoperability and concurrency guarantees are not established.
 - The working tree registers the read-only, instance-bound MCP
   `implementation_triage` operation. It reads the signed current task's
   explicit `## Plan objectives` and compares them with the caller's factual
@@ -207,9 +264,9 @@ materialization path are implemented separately from initialization.
   console factory (`build_console` and lazy `get_console`), the approved state
   palette, section/finding/reviewer-slot renderers, and the `emit_json` helper
   keeping the `--json` path byte-identical. The `status`/`doctor` commands
-  are its first command consumers (card 002): their human path renders
-  through the presenter and their `--json` path goes through `emit_json`;
-  no other command module imports the presenter. Terminal styling clamps to
+  render their human path through the presenter and their `--json` path
+  through `emit_json`; harness reconciliation also imports the presenter.
+  Terminal styling clamps to
   the real stream TTY status when `force_terminal` is omitted: non-TTY
   streams never receive styling independently of `FORCE_COLOR`; explicit
   `force_terminal` remains the test/developer hatch and `NO_COLOR` is
@@ -217,17 +274,18 @@ materialization path are implemented separately from initialization.
   `decisions.md`). Focused coverage is
   `tests/test_cli_presentation.py` (23 tests) plus the CLI layout budget.
   The card-001 clamp correction itself was verified only by focused tests
-  and file-level static checks (explicit operator scope); the current
-  working tree carries the architect-recorded card-002 complete-suite
-  result (2062 passed, 2 pre-existing FastMCP deprecation warnings) plus
-  passing ruff and mypy, recorded in `.harpia/tasks/current.md`.
+  and file-level static checks (explicit operator scope); the card-002
+  branch's architect-recorded complete-suite result was 2062 passed with
+  2 pre-existing FastMCP deprecation warnings, plus passing ruff and mypy.
+  That result does not verify the merged tree.
 - The CLI `models show`, `set`, and `clear` commands are registered through
   typed requests and now work against valid schema-v1 configuration without
   referencing the removed `HarnessSettings.name`. Global output reports
   detected, compatible, and registered harness lists; global model
   preferences persist through set/clear, and project/local behavior is
   retained. Show offers JSON and raw scopes; mutations select global or local
-  scope and support dry-run.
+  scope and support dry-run. `models set` accepts one or two ordered positional
+  identifiers or repeated `--model` options, but not both forms.
   Global changes use validated temporary-file replacement; local changes use
   the bounded project writer. Neither automatically rematerializes reviewers.
   Non-URL identifiers containing `#` or `?` are preserved in display and
@@ -244,6 +302,25 @@ materialization path are implemented separately from initialization.
   replacement, not a serialized compare-and-swap; path-based operations also
   remain vulnerable to a concurrent parent-directory swap. These limitations
   are accepted residuals, not corrected findings; see `decisions.md`.
+- Interactive `harpia init` asks for two optional reviewer models, displays
+  global preferences as informational suggestions, and summarizes the local
+  choice and effective assignment. Empty inputs declare no local models;
+  either single input is shared between reviewers, while two are assigned in
+  order. The shared resolver uses the local list in preference to global
+  preferences and omits the model when both are empty. These overrides concern
+  reviewers, not developer or architect models. Init uses shared section
+  rendering for headings, but policy detail lines still use `typer.echo` and
+  the policy heading includes an empty-value row. Real-TTY styling remains
+  unverified.
+  The new public init matrix does not assert populated native reviewer fields;
+  repeatable-option tests do not distinguish exact ordered preview values or
+  verify a two-model local write, and do not pin all rejection exit codes or
+  `models show` help. Two broad summary assertions also match pre-prompt text,
+  although separate summary tests scope checks to post-prompt output. These
+  are unresolved evidence limitations, not observed model failures.
+  The lifecycle branch architect recorded a full-suite rerun with 2134 passed and two FastMCP
+  deprecation warnings; the selected CLI gate has no persisted submission and
+  is not claimed passed. Requested reviewer model identities were not attested.
 - Python package metadata, pinned runtime/development dependencies, and
   `harpia`/`harpia-mcp` entrypoints.
 - The working tree registers `harpia version` alongside `harpia --version`;
@@ -741,7 +818,9 @@ registered-harness selection, and decides identity before any
   One selected model is shared by `reviewer`/`reviewer-2`; two distinct
   selected models make the pair distinct. The `DevSetupResult` and successful
   CLI output report the shared resolver's ordered assignment, source, and
-  `shared`/`distinct`/`none` semantics. Materialization still uses the project
+  `shared`/`distinct`/`none` semantics. This is the configured assignment, not
+  an assessment of preserved native reviewer files: those files may contain
+  different models or no model. Materialization still uses the project
   snapshot (with installation preferences sliced `[:2]` as fallback), and no
   other agent receives a model. Status and doctor add the informational
   `reviewers_shared` finding whenever resolved semantics is `shared`, for both
@@ -765,6 +844,8 @@ registered-harness selection, and decides identity before any
   context/task scaffolding or change normal `harpia init`. Focused
   dev-setup tests repeat the operation with models to assert reviewer-file
   byte stability and no reconfirmation.
+  The operator accepted `QA-MERGE-001` as an unresolved evidence gap for
+  divergent preserved reviewers; it was not corrected by this context update.
   Checkout-only `--check` previews classification, identity decision,
   targets, and conditional coordination in text or JSON without checkout or
   index writes; CLI startup may still write a managed log. `--repair` permits
@@ -842,8 +923,10 @@ registered-harness selection, and decides identity before any
   registered, delegated canonical agent whose frontmatter carries the shared
   `exposure`/`permission_profile` fields (effective profile stays `architect`),
   with no legacy planner inventory allowance in project-config validation.
-  Initialization
-  materializes the canonical `reviewer`/`reviewer-2` pair in each harness's native format,
+  In the working tree, initialization includes the canonical
+  `reviewer`/`reviewer-2` pair's required skill packages in the same bounded
+  plan in both starter and adoption modes, deduplicating shared native targets.
+  Initialization materializes the pair in each harness's native format,
   using project models before installation preferences, assigning
   one model to both reviewers when only one is available, and omitting model
   fields when neither source exists; OpenCode and Claude Code preserve model
@@ -1022,13 +1105,16 @@ local metadata.
   writes. `harness_mcp_startup` and `direct_agent_installation_access` remain
   systemic denials. Init's outside filesystem read/write choices are consumed
   by this same effective plan for absolute external paths; repository-relative
-   access remains fixed allow. Native materialization uses positive-default
-   semantics: redundant allow rules are omitted, while approve/deny restrictions
-   are emitted where the harness can represent them. Read protections are
-   systemic secret/credential path guards
-  matched after symlink resolution; installed Harpia and configured/default
-  system resources remain denied, while ordinary project and external reads
-  remain permissive. External writes require confirmation. This is a semantic
+  access remains fixed allow. Native materialization uses positive-default
+  semantics: redundant allow rules are omitted, while approve/deny restrictions
+  are emitted where the harness can represent them. Read protections are
+  systemic secret/credential path guards matched after symlink resolution;
+  installed Harpia and configured/default system resources remain denied, while
+  ordinary project and external reads remain permissive. External writes
+  normally require confirmation. The architect profile clamps every project
+  outside-write value, including `allow` and `deny`, to the semantic
+  `requires_confirmation` floor and discloses `external_directory: ask` for
+  supported harnesses, without weakening systemic guards. This is a semantic
   plan boundary, not complete native permission enforcement in every harness.
   OpenCode materializations render typed operation states, systemic absolute
   path denials where supported, secret/path denials, and restrictive effective
@@ -1599,8 +1685,48 @@ reviewer/reviewer-2 pair with per-slot
   dev-setup/stack reviewer-model matrices, and the Git-free
   `test_instance_reconciliation.py` / `test_cli_reconcile.py` matrices.
 
-- Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Optional Harpia preparation (`none` by default, `recreate`, or `copy`; CLI `--prepare`, MCP one optional `preparation` parameter with compact receipt) resolves the source instance server-side from the Git source root before Git side effects and requires exactly one source harness (`harnesses[0]`); callers supply no identity, harness, inventory, or index parameters. `none` needs no Harpia metadata. Preparation mints derived identity via `create_project_identity` (same `family_id`, new `instance_id` and `created_at`, `derived_from_instance_id` set to the source instance; graph model, no role field) and copies the other source `ProjectConfig` fields. `recreate` renders fresh native artifacts from canonical sources for the source `agent_inventory` (dedicated planners for planner/adopter/context-reviewer/reviewers, adopter as primary; `resolve_agent_plan` plus stack/skill planning for other agents, using source policy, harness, and reviewer models from copied source declarations); `copy` copies only planner-recognized native artifacts, never the source `.harpia/project.yml`, skipping and reporting missing recognized paths and failing before writes on unsafe (symlink, non-regular, non-UTF-8) recognized source entries. A tracked destination `.harpia/project.yml` fails preparation before any preparation write and is preserved. Failures after Git creation roll back only preparation artifacts and report the surviving worktree and branch. Coordination registration is best-effort after the local preparation commit (`registered|pending|unavailable` plus diagnostic) and never rolls back local artifacts. Git subprocesses use argv with an explicit repository directory, remove a named set of repository/discovery environment variables, disable hooks for the operation, and use `DEVNULL` stdin. Git inspection and path-resolution errors are normalized to the CLI worktree error presentation. The sanitizer does not remove `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, or indexed Git config variables; inherited Git config injection is a documented residual, and the destination path check/create race is not atomic.
-- The 2026-12-08 corrective worktree verification recorded 36 focused tests and 703 full-suite tests passing, plus Ruff, mypy (28 source files), and `git diff --check`. The operator accepted the unverified breadth of inherited Git config environment coverage as Low residual; isolated probes did not reproduce a redirect using `GIT_CONFIG_COUNT` with `core.worktree`. The destination parent/symlink race remains an accepted Informational residual.
+- Generic Git worktree creation is available through the typed shared engine use case, CLI `worktree` command, and MCP `create_worktree` tool. It supports explicit new-branch or existing-local-branch modes, validates the source and destination, and requires CLI confirmation of the resolved target; MCP requires the caller to supply the explicit confirmed target but cannot verify out-of-band confirmation. Explicit Harpia preparation (`recreate` or `copy`; CLI `--prepare`, MCP one optional `preparation` parameter with compact receipt) resolves the source instance server-side from the Git source root before Git side effects and requires exactly one source harness (`harnesses[0]`); callers supply no identity, harness, inventory, or index parameters. Preparation mints derived identity via `create_project_identity` (same `family_id`, new `instance_id` and `created_at`, `derived_from_instance_id` set to the source instance; graph model, no role field) and copies the other source `ProjectConfig` fields. `recreate` renders fresh native artifacts from canonical sources for the source `agent_inventory`; `copy` copies only planner-recognized native artifacts, never the source `.harpia/project.yml`, skipping and reporting missing recognized paths and failing before writes on unsafe recognized source entries. A tracked destination marker still fails explicit preparation before any preparation write.
+
+  The default preparation mode remains generic for plain Git sources but
+  automatically opts into derived identity and native-harness inheritance when
+  local-instance resolution finds a valid Harpia project with exactly one
+  supported persisted harness. The automatic path replaces a Git-materialized
+  destination `.harpia/project.yml` with a newly derived identity; each
+  configured native root is handled independently, present roots are preserved
+  without inspection, and absent parent roots are copied through the bounded
+  writer. Existing destination metadata is snapshotted through a no-follow,
+  nonblocking regular-file reader before replacement. Nested Git sources do not
+  inherit an ancestor project in the automatic path because the resolved
+  instance directory must equal the Git source root. Valid multiple or
+  unsupported source harness declarations fail before Git side effects.
+  Remaining limitations are that symlinked source metadata can still redirect
+  automatic inheritance to an external identity/harness, an invalid
+  zero-harness marker combined with a project policy can fall back to generic
+  creation, and `preparation: copy` can remain in the receipt when no harness
+  bytes were copied. The shared reader accepts `..` components, but its current
+  caller supplies a fixed marker path. The operator rejected the source-marker
+  and `..` observations as excessive defensive development for currently
+  reachable flows; they remain disclosed residual observations, not fixes.
+  Failures after Git creation roll back only preparation artifacts and report
+  the surviving worktree and branch. Coordination registration is best-effort
+  after the local preparation commit (`registered|pending|unavailable` plus
+  diagnostic) and never rolls back local artifacts. Git subprocesses use argv
+  with an explicit repository directory, remove a named set of
+  repository/discovery environment variables, disable hooks for the operation,
+  and use `DEVNULL` stdin. Git configuration injection variables remain a
+  documented Low residual, and destination path check/create is not atomic.
+- The lifecycle-prerequisite corrective implementation added the architect
+  permission floor, root-granular supported-harness inheritance, destination
+  metadata snapshot boundary, and cross-harness regression coverage. Its final
+  evidence is 172 focused tests passed, focused Ruff passed, `git diff --check`
+  passed, and the architect-owned complete suite recorded `2041 passed` with
+  two existing FastMCP deprecation warnings. Implementation triage was
+  unavailable and was not treated as evidence. The operator rejected the
+  source-marker symlink and reader-`..` observations as excessive defensive
+  development for currently reachable flows, while the invalid-harness
+  fallback, comment wording, and preparation disclosure observations remain
+  disclosed residuals. Promotion was approved with these residuals; no
+  promotion operation is claimed here.
 - Tests cover CLI version/init/uninstall isolation, direct Typer policy-summary
   presentation and pre-write rejection, MCP status and `decide_stack`, project
   policy, project registry and reusable writer rollback, configuration and resource
@@ -1794,7 +1920,7 @@ reviewer/reviewer-2 pair with per-slot
   local identity when it writes for another healable divergence, but
   reconcile alone does not surface or trigger on snapshot-only divergence.
   Accepted scope limitation.
-- Worktree-preparation accepted limitations (not corrected): planner and
+- Existing explicit worktree-preparation limitations (not corrected): planner and
   other-agent policy degradations computed by canonical planners have no
   confirmation or surfacing channel in this use case, so a recreated
   destination can render weaker than its copied policy claims for some

@@ -269,6 +269,15 @@ def _validated_package_files(skill: Skill) -> tuple[tuple[str, str], ...]:
         ) from exc
 
 
+def native_skill_artifacts(harness: str, skill: Skill) -> tuple[ProjectFile, ...]:
+    """Return canonical relative artifacts of an inventoried package."""
+    directory = Path(_SUPPORTED_SKILL_ROOTS[harness]) / skill.metadata.name
+    return tuple(
+        ProjectFile(directory / name, content)
+        for name, content in _validated_package_files(skill)
+    )
+
+
 def plan_skill_materialization(
     root: Path,
     harness: str,
@@ -290,13 +299,13 @@ def plan_skill_materialization(
         raise SkillMaterializationError(f"Project root is not a directory: {root}")
 
     resources = _validate_plan(plan)
-    skill_root = root / _SUPPORTED_SKILL_ROOTS[harness]
     generated: list[ProjectFile] = []
     preserved: list[Path] = []
     artifacts: list[ProjectFile] = []
     for skill in resources:
-        for relative_path, content in _validated_package_files(skill):
-            target = skill_root / skill.metadata.name / Path(relative_path)
+        for native in native_skill_artifacts(harness, skill):
+            target = root / native.path
+            content = native.content
             artifact = ProjectFile(target, content)
             artifacts.append(artifact)
             if target.exists() or target.is_symlink():

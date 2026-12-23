@@ -31,6 +31,16 @@ setup, and catalog-backed decision discovery, MCP `decide_stack`, project-indepe
 flow are implemented. Complete compatibility approval, complete stack
 combinations, and application source generation are not.
 
+## Harness registration reconciliation
+
+CLI `harness reconcile` translates terminal interaction into a typed
+`HarnessReconcileRequest`; the engine detects compatible harnesses, observes
+adapter configuration before consent and registration, and attempts one final
+global-config save. External registration and global persistence are separate
+effects with bounded compensation, not an atomic transaction. It does not add
+an MCP operation or establish live harness health. Current limitations and
+operator dispositions are in `current_state.md` and `decisions.md`.
+
 ## Implemented stack implementation flow
 
 ```text
@@ -58,8 +68,9 @@ with no format/catalog validation. The
 same shared resolver also backs the live MCP `resolve_reviewer_models`
 operation (see below), so materialization and launch-time resolution share
 one precedence implementation. Developer setup uses that same resolver with
-the materialization inputs to report its post-setup reviewer assignment and
-semantics.
+the materialization inputs to report configured reviewer assignment and
+semantics; preserved native files may differ and are not assessed by that
+setup report.
 The plan is an ordered, nonempty `technology_ids` selection; component
 agents are explicit. Each automatically selected skill must have a declared
 recipient among selected component or canonical base agents, and unknown
@@ -94,7 +105,7 @@ MCP list_agents(directory?) / materialize_agent(directory, agent_id)
 
 `list_agents` is project-independent when no directory is supplied and reports
 registered metadata only. With a directory it resolves the exact local instance,
-uses the installation-wide harness, and marks an agent materialized only when
+uses its persisted project harness, and marks an agent materialized only when
 the inventory, all resolved required skill package files, and renderer-owned
 native agent definition match. Planner/adopter definitions use their dedicated
 primary renderer for this comparison. `materialize_agent` adds one registered
@@ -197,29 +208,44 @@ coverage uncertainty as a Low residual. Destination validation and Git's later
 path-based creation are not atomic; the local parent/symlink race remains an
 accepted Informational residual.
 
-With preparation `recreate` or `copy` (`none` is the default and leaves
-generic behavior unchanged, requiring no Harpia metadata), the same use
-case resolves the source instance server-side from the Git source root
-before Git side effects and requires exactly one source harness
-(`harnesses[0]`; the global configuration is not consulted). Callers
-supply no identity, harness, inventory, or index parameters: CLI adds
-`worktree --prepare`, and MCP adds one optional `preparation` parameter
-returning a compact receipt, while detailed created/preserved/skipped
-file lists stay in the internal engine result printed by the CLI.
+With explicit preparation `recreate` or `copy`, the same use case resolves the
+source instance server-side from the Git source root before Git side effects
+and requires exactly one source harness (`harnesses[0]`; the global
+configuration is not consulted). Callers supply no identity, harness,
+inventory, or index parameters: CLI adds `worktree --prepare`, and MCP adds one
+optional `preparation` parameter returning a compact receipt, while detailed
+created/preserved/skipped file lists stay in the internal engine result printed
+by the CLI. The default `none` mode remains generic for a plain Git source, but
+automatically enters the inheritance path when local-instance resolution finds
+a valid Harpia project with exactly one supported persisted harness.
 Destination identity is minted from the source (same `family_id`, new
 `instance_id`/`created_at`, `derived_from_instance_id` set to the source;
-graph model, no role field). `recreate` renders the source
-`agent_inventory` fresh from canonical sources (dedicated planners for
-planner/adopter/context-reviewer/reviewers, adopter as primary;
-`resolve_agent_plan` plus stack/skill planning for other agents, using
-source policy, harness, and copied reviewer-model declarations); `copy`
-copies only planner-recognized native artifacts, never the source
+graph model, no role field). In the working tree, `recreate` uses the
+shared inventory renderer for missing agent targets, selecting the recorded
+generation profile and applying the source project settings. Existing
+destination agent definitions and their recorded profiles are preserved
+without choosing a renderer. `copy` copies only planner-recognized native
+artifacts, never the source
 `.harpia/project.yml`, skipping and reporting missing recognized paths
-and failing before writes on unsafe recognized source entries. A
-tracked destination `.harpia/project.yml` fails preparation before any
-preparation write. Failures after Git creation roll back preparation
-artifacts only, report the surviving worktree and branch, and are
-followed by best-effort central registration after the local commit
+and failing before writes on unsafe recognized source entries. In the automatic
+path, destination identity is always derived from the source; each configured
+native root is handled independently, an existing Git-materialized root is
+accepted without inspection or replacement, and an absent parent root is copied
+through the bounded writer. An existing destination marker is replaced only
+after a no-follow, nonblocking regular-file snapshot supplies expected bytes to
+the writer. Automatic source resolution still follows symlinked `.harpia`
+metadata and can therefore adopt an external identity/harness; the operator
+rejected that source-marker observation as excessive defensive development for
+the currently reachable flow, but it remains a disclosed limitation rather
+than a fixed guarantee. A valid source with multiple or unsupported harnesses
+fails explicitly before Git side effects. An invalid zero-harness marker
+combined with a project policy can still fall back to generic creation because
+source-resolution invalidity is caught with the not-found case. The shared
+reader also accepts `..` components in caller-supplied paths; its current
+production caller supplies a fixed marker path, and the operator rejected this
+observation as excessive defensive development. Failures after Git creation
+roll back preparation artifacts only, report the surviving worktree and
+branch, and are followed by best-effort central registration after the local commit
 (`registered|pending|unavailable`), which never rolls back local files.
 
 ## Implemented skill planning and materialization flow
@@ -982,7 +1008,11 @@ Omitted operations remain allowed. Later task/component/invocation boundaries
 cannot broaden authority. Secret and credential read patterns are systemic and
 matched after path resolution, including resolved symlink destinations; installed
 Harpia and default/configured system resources are denied, ordinary project and
-external reads remain permissive, and external writes require confirmation.
+external reads remain permissive, and external writes normally require
+confirmation. The architect profile clamps every project outside-write value,
+including `allow` and `deny`, to the semantic `requires_confirmation` floor and
+discloses `external_directory: ask` for supported harnesses; systemic path
+guards remain effective.
 `harness_mcp_startup` and `direct_agent_installation_access` remain systemic
 operation denials. Protected minimum paths are restored before hard execution
 scope narrowing, including architect task paths and context-review paths.

@@ -80,6 +80,56 @@ def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     assert payload["reviewers"][0]["materialized_status"] == "unavailable"
 
 
+def test_repeatable_model_option_preserves_order(
+    environment: tuple[Path, Path],
+) -> None:
+    config, _ = environment
+    result = CliRunner().invoke(
+        app, ["models", "set", "--global", "--model", "first", "--model", "second"]
+    )
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(config.read_text())["harness"]["model_preferences"] == [
+        "first", "second"
+    ]
+
+
+def test_model_option_preview_and_invalid_forms_do_not_write(
+    environment: tuple[Path, Path],
+) -> None:
+    config, root = environment
+    metadata = root / ".harpia" / "project.yml"
+    metadata.parent.mkdir()
+    project = ProjectConfig(
+        schema_version=2, identity=create_project_identity("demo"),
+        project=ProjectInfo(name="demo"), stack=StackSelection(),
+        harnesses=["OpenCode"], libraries=LibraryVersions(),
+    )
+    metadata.write_text(yaml.safe_dump(project.model_dump(mode="json")))
+    runner = CliRunner()
+    global_before, local_before = config.read_bytes(), metadata.read_bytes()
+    for scope in ("--global", "--local"):
+        preview = runner.invoke(app, [
+            "models", "set", scope, "--dry-run", "--model", "a", "--model", "b"
+        ])
+        assert preview.exit_code == 0, preview.output
+        assert "a" in preview.output and "b" in preview.output
+        for values in (["--model", "a", "positional"],
+                       ["--model", "a", "--model", "b", "--model", "c"],
+                       [], ["--model", "bad model"]):
+            rejected = runner.invoke(app, ["models", "set", scope, *values])
+            assert rejected.exit_code != 0
+        assert config.read_bytes() == global_before
+        assert metadata.read_bytes() == local_before
+    applied = runner.invoke(app, ["models", "set", "--local", "--model", "a"])
+    assert applied.exit_code == 0, applied.output
+    assert yaml.safe_load(metadata.read_text())["agents"] == [
+        {"agent": "OpenCode", "model": "a"}
+    ]
+    assert config.read_bytes() == global_before
+    help_result = runner.invoke(app, ["models", "set", "--help"])
+    assert "--model" in help_result.output and "order" in help_result.output
+
+
 def test_undecided_provider_is_reported_without_changes(
     environment: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

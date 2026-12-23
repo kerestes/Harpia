@@ -15,10 +15,9 @@ The shared implementation is
 `src/harpia/adapters/cli/shared/presentation.py`, with `rich==15.0.0`
 as a direct pinned dependency. Card 002
 (task `HARPIA-CLI-EXPERIENCE-002-STATUS-DOCTOR-PRESENTATION`,
-operator-approved) wired the foundation: `status`/`doctor` are its first
-command consumers, rendering their human output through the presenter
-(`render_diagnostics`) and their `--json` output through `emit_json`. No
-other command module imports the presenter.
+operator-approved) wired the foundation: `status`/`doctor` render their human
+output through `render_diagnostics` and their `--json` output through
+`emit_json`. The `harness reconcile` command also imports the shared presenter.
 
 ### Palette
 

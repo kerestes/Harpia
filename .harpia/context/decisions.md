@@ -2,6 +2,10 @@
 
 ## Confirmed
 
+- For `HARPIA-MERGE-012-CLI-EXPERIENCE-001`, the operator approved promotion
+  and merge while accepting `QA-MERGE-001` as an unresolved evidence gap for
+  divergent preserved reviewers, without a corrective test cycle. This
+  disposition does not establish a fix or a promotion receipt.
 - For `HARPIA-CLI-BANNER-INSTALL-UPDATE-001-CORR-003` (2026-12-23),
   the comprehensive encoding-safe output implementation is in the working
   tree: shared `write_safe_text`/`safe_print` in `install/terminal_progress.py`
@@ -74,6 +78,39 @@
   residuals (see the CORR-003 bullet above). Prompt-boundary
   and startup-log observations remain unresolved outside this encoding scope
   except insofar as CORR-003 includes prompts as encoding-safe writes.
+- For `HARPIA-PROJECT-AGENTS-UPDATE-001-CORR-001`, the operator directed
+  promotion without another corrective cycle. Four findings remain unresolved,
+  not fixed: `CORR-DEV-01` (an interruption can leave an unreported newly
+  created directory), `CORR-DEV-02` (the prompt and EOF cancellation message
+  use stdout), `CORR-DEV-03` (a failed restore and cleanup can leave an
+  unreported `.restore` file), and `CORR-DEV-04` (a caught interruption can
+  report uncertainty even before a write). The original `DEV-06` also remains
+  accepted: invalid inventory fails closed but may receive a generic diagnostic.
+- For `HARPIA-INIT-OPTIONAL-REVIEWER-MODELS`, the approved init flow asks
+  for both optional reviewer values even with no global suggestions; empty
+  answers do not implicitly select suggestions. A local list takes precedence
+  over global preferences, one value is shared, two are ordered, and absence
+  of both sources leaves the harness default. `models set` retains positional
+  syntax and adds repeated `--model`, rejecting mixed forms. The operator
+  authorized promotion with reported findings left unresolved as residuals;
+  that authorization does not establish correction or a promotion receipt.
+  The selected CLI gate has no persisted participant batch, and reviewer
+  launch model identities are unattested.
+- For `HARPIA-HARNESS-RECONCILE-002`, the operator directed a corrective
+  cycle for `CLI-RECONCILE-001` (output streams),
+  `QA-HARNESS-RECONCILE-001` (rollback classification), and `REV-001`
+  (color test evidence); the corrective behavior and tests are implemented,
+  subject to the distinct residuals in `current_state.md`. The operator
+  rejected `R2-HARNESS-001` blanket symlink blocking as disproportionate for a
+  user-controlled local installation; the interpreter-symlink limitation is
+  not fixed. `REV-002` is informational, with no refactor requested.
+  The operator directed promotion of the corrective task as-is, leaving
+  `REV-CORR-001` (Medium, synthetic installer false rollback failure for a
+  pre-existing non-regular target) and `R2-CORR-001` (Low, command-level TTY
+  color evidence gap) unresolved, not corrected. Promotion is not claimed
+  without a receipt. The corrective CLI and QA gates reported no findings and
+  submitted no receipts; requested reviewer models were unattested, so no
+  reviewer-family diversity is claimed.
 - For implementation-report triage, the operator requested correction of
   `QA-TRIAGE-001`, `REV-001`, and `REV-002` in
   `HARPIA-IMPLEMENTATION-REPORT-TRIAGE-001-CORR-001`; the three corrections
@@ -298,8 +335,9 @@
   materializes planner as the onboarding primary; adoption mode materializes
   adopter as the onboarding primary. Both modes also materialize the
   context-reviewer and independent reviewer pair, with the selected onboarding
-  agent's role skills. `harpia init` does not materialize the canonical
-  user-facing `architect`/`feasibility-tester`/`solution-explorer`/
+  agent's role skills and the reviewers' required skill packages. `harpia init`
+  does not materialize the canonical user-facing
+  `architect`/`feasibility-tester`/`solution-explorer`/
   `screen-explorer`/`vibe-coder`
   agents or the 13 optional gates;
   `implement_stack` retains that canonical project-agent set; `harpia dev setup`
@@ -1421,12 +1459,11 @@
   identity from that source instance (same `family_id`, new `instance_id`
   and `created_at`, `derived_from_instance_id` set to the source; no role
   field and never the newest-indexed parent used by manual flows), using
-  the source policy and reviewer models. `recreate` renders the source
-  `agent_inventory` fresh from canonical sources (dedicated planners for
-  planner/adopter/context-reviewer/reviewers, adopter as primary;
-  `resolve_agent_plan` plus stack/skill planning for other agents) without
-  substituting the canonical project set or developer profile. `copy`
-  copies only planner-recognized native artifacts, never the source
+  the source policy and reviewer models. When `recreate` generates an
+  inventoried agent, use its recorded generation profile, not a guessed
+  recipe or a substituted agent set. Preserve the recorded profile when
+  preserving the existing definition. `copy` copies only planner-recognized
+  native artifacts, never the source
   `.harpia/project.yml` or unrecognized source files, skipping and
   reporting missing recognized paths and failing before writes on unsafe
   recognized source entries. A tracked destination `.harpia/project.yml`
@@ -1847,7 +1884,8 @@
   a registry entry carrying one blocks registration until hand-fixed;
   machine-generated values are unaffected (always canonical).
 
-- Worktree preparation was approved for promotion with accepted residuals,
+- The original explicit worktree preparation was approved for promotion with
+  accepted residuals,
   none described as corrected: `F-002` — planner/policy degradations have
   no confirmation channel in this use case, and the operator deferred
   designing a future mechanism to remove planner/adopter after a
@@ -1857,7 +1895,10 @@
   and exotic post-Git error-wording observations remain accepted as
   recorded in `current_state.md`. `F-001` (adopter rendered as primary in
   `recreate`) was corrected before promotion. No live MCP-client or
-  native-harness interoperability run was performed for prepared creation.
+  native-harness interoperability run was performed for prepared creation. The
+  later default automatic-inheritance behavior is governed by active task
+  `HARPIA-PRE-012-LIFECYCLE-PREREQUISITES-001` and its corrective disposition
+  below.
 - Card 006 plus corrective `HARPIA-LOCAL-MCP-CONTRACTS-006-CORR-001` were
   promoted with accepted residuals, none described as corrected:
   `006-LOW-002` (unbounded predecessor read before classification, local
@@ -1991,6 +2032,29 @@
   `cli-002-undecided-hint-width-coupling` (safe at the default 80-column
   width), and the duplicate Reconciliation `Diagnostic`-row observations
   (findings 3/7), which the approval ratifies as delivered.
+
+- For corrective task
+  `HARPIA-PRE-012-LIFECYCLE-PREREQUISITES-001-CORR-001`, the operator approved
+  promotion after the final review. The implemented scope establishes the
+  architect semantic `external_directory: ask` floor even when project policy
+  says deny, root-granular inheritance for OpenCode/Codex/Claude Code, an
+  automatic source-instance directory gate at the Git root, no-follow nonblocking
+  destination-marker snapshots, explicit rejection of valid multiple or
+  unsupported source harnesses, and focused cross-harness regression coverage.
+  Final evidence is 172 focused tests passed, focused Ruff passed,
+  `git diff --check` passed, and the architect-owned complete suite recorded
+  `2041 passed` with two existing FastMCP deprecation warnings. Implementation
+  triage was unavailable and is not evidence of successful triage. The
+  operator rejected `SOURCE-MARKER-SYMLINK-002` and
+  `READER-DOTDOT-ESCAPE-002` as excessive defensive development for currently
+  reachable flows; their underlying observations remain residuals, not fixes.
+  Remaining Low/Informational observations include the invalid zero-harness
+  plus policy generic fallback, the architect permission comment wording, and
+  `preparation: copy` disclosure when no harness bytes were copied. The source
+  harness check-then-use race remains outside scope. Persisted review reports
+  came from `reviewer`, `reviewer-2`, `security-reviewer`, and
+  `filesystem-reviewer`; `qa-regression-reviewer` was cancelled and submitted
+  no report. No promotion operation is claimed in this context handoff.
 
 ## Open
 

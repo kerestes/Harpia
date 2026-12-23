@@ -194,7 +194,11 @@ def test_primary_onboarding_artifacts_are_discoverable(
     config_path = tmp_path / ".harpia/project.yml"
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     config["agent_inventory"] = [
-        {"agent_id": agent_id, "required_skill_ids": ["project-discovery"]}
+        {
+            "agent_id": agent_id,
+            "required_skill_ids": ["project-discovery"],
+            "generation_profile": "onboarding",
+        }
     ]
     config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     monkeypatch.setattr(
@@ -247,6 +251,7 @@ def test_additive_vibe_coder_uses_bounded_task_component_scope(
 ) -> None:
     from types import SimpleNamespace
 
+    import harpia.agents.materialization as recipes
     import harpia.engine.use_cases.materialize_agent as materializer
     from harpia.engine.requests import MaterializeAgentRequest
     from harpia.engine.use_cases.materialize_agent import materialize_agent
@@ -260,7 +265,7 @@ def test_additive_vibe_coder_uses_bounded_task_component_scope(
         ),
     )
     captured: list[object] = []
-    original = materializer.resolve_agent_plan
+    original = recipes.resolve_agent_plan
 
     def capture(*args, **kwargs):
         resolved = original(*args, **kwargs)
@@ -268,7 +273,7 @@ def test_additive_vibe_coder_uses_bounded_task_component_scope(
             captured.append(resolved)
         return resolved
 
-    monkeypatch.setattr(materializer, "resolve_agent_plan", capture)
+    monkeypatch.setattr(recipes, "resolve_agent_plan", capture)
 
     materialize_agent(MaterializeAgentRequest(tmp_path, "vibe-coder"))
 
