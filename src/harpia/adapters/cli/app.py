@@ -14,11 +14,17 @@ from harpia.adapters.cli.commands.install_lifecycle import (
     register_install_lifecycle,
 )
 from harpia.adapters.cli.commands.models import register_models
+from harpia.adapters.cli.commands.project_agents import register_project_agents
 from harpia.adapters.cli.commands.project_lifecycle import (
     register_project_lifecycle,
 )
 from harpia.adapters.cli.commands.reconcile import register_reconcile
-from harpia.adapters.cli.commands.root import LifecycleGroup, command_group, version
+from harpia.adapters.cli.commands.root import (
+    CliStartup,
+    LifecycleGroup,
+    command_group,
+    version,
+)
 from harpia.adapters.cli.commands.system_one import register_systemone
 from harpia.adapters.cli.commands.worktree import register_worktree
 
@@ -30,7 +36,7 @@ app = typer.Typer(
         "Initialize and manage project-aware agent workflows.\n\n"
         "Example: harpia init\n\n"
         "Exit codes depend on the command; usage errors exit 2. "
-        "CLI startup may create the managed root and write a log."
+        "Some commands may create the managed root and write a startup log."
     ),
     cls=LifecycleGroup,
     no_args_is_help=True,
@@ -49,6 +55,7 @@ app.add_typer(dev_app, name="dev")
 
 app.callback(invoke_without_command=True)(command_group)
 register_project_lifecycle(app, dev_app)
+register_project_agents(app)
 register_install_lifecycle(app)
 register_worktree(app)
 register_reconcile(app)
@@ -62,7 +69,9 @@ app.command("version")(version)
 def main() -> None:
     """Run the Harpia CLI."""
 
-    from harpia.logging import configure_logging
-
-    configure_logging()
-    app()
+    startup = CliStartup()
+    try:
+        app(obj=startup)
+    finally:
+        # Root/group help and errors may exit without reaching a command.
+        startup.configure()

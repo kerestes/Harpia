@@ -2,6 +2,14 @@
 
 ## Confirmed
 
+- For `HARPIA-PROJECT-AGENTS-UPDATE-001-CORR-001`, the operator directed
+  promotion without another corrective cycle. Four findings remain unresolved,
+  not fixed: `CORR-DEV-01` (an interruption can leave an unreported newly
+  created directory), `CORR-DEV-02` (the prompt and EOF cancellation message
+  use stdout), `CORR-DEV-03` (a failed restore and cleanup can leave an
+  unreported `.restore` file), and `CORR-DEV-04` (a caught interruption can
+  report uncertainty even before a write). The original `DEV-06` also remains
+  accepted: invalid inventory fails closed but may receive a generic diagnostic.
 - For `HARPIA-INIT-OPTIONAL-REVIEWER-MODELS`, the approved init flow asks
   for both optional reviewer values even with no global suggestions; empty
   answers do not implicitly select suggestions. A local list takes precedence
@@ -251,8 +259,9 @@
   materializes planner as the onboarding primary; adoption mode materializes
   adopter as the onboarding primary. Both modes also materialize the
   context-reviewer and independent reviewer pair, with the selected onboarding
-  agent's role skills. `harpia init` does not materialize the canonical
-  user-facing `architect`/`feasibility-tester`/`solution-explorer`/
+  agent's role skills and the reviewers' required skill packages. `harpia init`
+  does not materialize the canonical user-facing
+  `architect`/`feasibility-tester`/`solution-explorer`/
   `screen-explorer`/`vibe-coder`
   agents or the 13 optional gates;
   `implement_stack` retains that canonical project-agent set; `harpia dev setup`
@@ -1357,12 +1366,11 @@
   identity from that source instance (same `family_id`, new `instance_id`
   and `created_at`, `derived_from_instance_id` set to the source; no role
   field and never the newest-indexed parent used by manual flows), using
-  the source policy and reviewer models. `recreate` renders the source
-  `agent_inventory` fresh from canonical sources (dedicated planners for
-  planner/adopter/context-reviewer/reviewers, adopter as primary;
-  `resolve_agent_plan` plus stack/skill planning for other agents) without
-  substituting the canonical project set or developer profile. `copy`
-  copies only planner-recognized native artifacts, never the source
+  the source policy and reviewer models. When `recreate` generates an
+  inventoried agent, use its recorded generation profile, not a guessed
+  recipe or a substituted agent set. Preserve the recorded profile when
+  preserving the existing definition. `copy` copies only planner-recognized
+  native artifacts, never the source
   `.harpia/project.yml` or unrecognized source files, skipping and
   reporting missing recognized paths and failing before writes on unsafe
   recognized source entries. A tracked destination `.harpia/project.yml`

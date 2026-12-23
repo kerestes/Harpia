@@ -63,6 +63,14 @@ class ProjectWriteError(RuntimeError):
         super().__init__(message)
 
 
+class ProjectWriteInterrupted(KeyboardInterrupt):
+    """An interrupted write with paths the bounded rollback could not clear."""
+
+    def __init__(self, recovery_paths: tuple[Path, ...]) -> None:
+        super().__init__()
+        self.recovery_paths = recovery_paths
+
+
 @dataclass
 class ProjectWriteTransaction:
     """Tracks only paths created by one project-file write attempt."""
@@ -71,6 +79,7 @@ class ProjectWriteTransaction:
     _created_directories: list[Path] = field(default_factory=list)
     _replaced_files: dict[Path, tuple[bytes, int]] = field(default_factory=dict)
     _recovery_files: set[Path] = field(default_factory=set)
+    _pending_link: tuple[Path, Path] | None = None
 
     @property
     def created_files(self) -> tuple[Path, ...]:
@@ -121,6 +130,22 @@ class ProjectWriteTransaction:
             except OSError:
                 failures.append(path)
         return tuple(sorted(set(failures), key=str))
+
+    def _recover_interrupted_link(self) -> tuple[Path, ...]:
+        if self._pending_link is None:
+            return ()
+        temporary, target = self._pending_link
+        # os.link may have published the file before Python delivered Ctrl-C.
+        # Only claim it if it is still the same inode as our staged file.
+        try:
+            published = os.path.samestat(temporary.lstat(), target.lstat())
+        except FileNotFoundError:
+            return ()
+        except OSError:
+            return (target,)
+        if published and target not in self._created_files:
+            self._record_file(target)
+        return ()
 
 
 def _remove_created_file(path: Path) -> None:
@@ -394,8 +419,10 @@ def _write_file(
             transaction._forget_file(temporary)
         else:
             # A hard link is an atomic no-overwrite creation on the same filesystem.
+            transaction._pending_link = (temporary, target)
             os.link(temporary, target)
             transaction._record_file(target)
+            transaction._pending_link = None
             temporary.unlink()
             transaction._forget_file(temporary)
     except Exception:
@@ -406,8 +433,10 @@ def _write_file(
         raise
 
 
-def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
-    """Apply a bounded plan and roll back its own paths when application fails."""
+def write_project_files(
+    plan: ProjectWritePlan, *, rollback_on_interrupt: bool = False
+) -> ProjectWriteTransaction:
+    """Apply a bounded plan with opt-in rollback on catchable interruption."""
 
     root, files = _validated_files(plan)
     transaction = ProjectWriteTransaction()
@@ -426,6 +455,12 @@ def write_project_files(plan: ProjectWritePlan) -> ProjectWriteTransaction:
                 )
             else:
                 _write_file(transaction, planned.path, planned.content)
+    except KeyboardInterrupt as exc:
+        if not rollback_on_interrupt:
+            raise
+        uncertain = transaction._recover_interrupted_link()
+        recovery_paths = tuple(sorted(set(uncertain + transaction.rollback()), key=str))
+        raise ProjectWriteInterrupted(recovery_paths) from exc
     except (OSError, ValueError) as exc:
         recovery_paths = transaction.rollback()
         raise ProjectWriteError(
@@ -441,6 +476,7 @@ __all__ = [
     "ProjectFile",
     "ProjectBinaryFile",
     "ProjectWriteError",
+    "ProjectWriteInterrupted",
     "ProjectWritePlan",
     "ProjectWriteTransaction",
     "read_regular_file_bytes",

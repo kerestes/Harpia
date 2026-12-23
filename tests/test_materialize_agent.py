@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from harpia.config.project_config import load_project_config
 from harpia.engine.requests import MaterializeAgentRequest
 from harpia.engine.use_cases.materialize_agent import materialize_agent
 
@@ -65,7 +66,7 @@ def test_directory_path_materializes_project_harness(
     """
     project = tmp_path / "project"
     project.mkdir()
-    _project(project, harnesses="Codex")
+    marker = _project(project, harnesses="Codex")
 
     result = materialize_agent(MaterializeAgentRequest(project, "vibe-coder"))
 
@@ -74,6 +75,13 @@ def test_directory_path_materializes_project_harness(
     assert result.resolved_root == project.resolve()
     assert result.instance_id == "inst_0123456789abcdef0123456789abcdef"
     assert (project / ".codex" / "agents" / "vibe-coder.toml").is_file()
+    assert load_project_config(marker).agent_inventory[0].generation_profile == (
+        "standard"
+    )
+    before = marker.read_bytes()
+    retry = materialize_agent(MaterializeAgentRequest(project, "vibe-coder"))
+    assert retry.created_files == ()
+    assert marker.read_bytes() == before
 
 
 def test_directory_without_exactly_one_harness_fails_before_writes(

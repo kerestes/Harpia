@@ -9,7 +9,9 @@ from harpia.adapters.cli.app import app
 
 
 @pytest.fixture
-def init_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+def init_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Path, Path]:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -76,7 +78,9 @@ def test_no_global_models_invalid_retry_and_non_tty(
         assert "model:" not in (root / f".opencode/agents/{name}.md").read_text()
     show = CliRunner().invoke(app, ["models", "show", "--json"])
     assert show.exit_code == 0, show.output
-    assert [slot["model"] for slot in json.loads(show.stdout)["reviewers"]] == [None, None]
+    assert [slot["model"] for slot in json.loads(show.stdout)["reviewers"]] == [
+        None, None
+    ]
 
 
 def test_model_prompt_cancellation_writes_no_project(
@@ -84,7 +88,9 @@ def test_model_prompt_cancellation_writes_no_project(
 ) -> None:
     root, config = init_environment
     before = config.read_bytes()
-    result = CliRunner().invoke(app, ["init"], input="\n".join(["demo", *[""] * 7, "y", ""]))
+    result = CliRunner().invoke(
+        app, ["init"], input="\n".join(["demo", *[""] * 7, "y", ""])
+    )
     assert result.exit_code != 0
     assert not (root / ".harpia").exists()
     assert config.read_bytes() == before
@@ -147,5 +153,7 @@ def test_global_suggestion_url_is_redacted(
     )
     assert result.exit_code == 0, result.output
     assert "https://example.test/[redacted]" in result.output
-    assert "synthetic-secret" not in result.output and "token=hidden" not in result.output
+    assert (
+        "synthetic-secret" not in result.output and "token=hidden" not in result.output
+    )
     assert config.read_bytes() == before

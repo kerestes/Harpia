@@ -217,12 +217,12 @@ automatically enters the inheritance path when local-instance resolution finds
 a valid Harpia project with exactly one supported persisted harness.
 Destination identity is minted from the source (same `family_id`, new
 `instance_id`/`created_at`, `derived_from_instance_id` set to the source;
-graph model, no role field). `recreate` renders the source
-`agent_inventory` fresh from canonical sources (dedicated planners for
-planner/adopter/context-reviewer/reviewers, adopter as primary;
-`resolve_agent_plan` plus stack/skill planning for other agents, using
-source policy, harness, and copied reviewer-model declarations); `copy`
-copies only planner-recognized native artifacts, never the source
+graph model, no role field). In the working tree, `recreate` uses the
+shared inventory renderer for missing agent targets, selecting the recorded
+generation profile and applying the source project settings. Existing
+destination agent definitions and their recorded profiles are preserved
+without choosing a renderer. `copy` copies only planner-recognized native
+artifacts, never the source
 `.harpia/project.yml`, skipping and reporting missing recognized paths
 and failing before writes on unsafe recognized source entries. In the automatic
 path, destination identity is always derived from the source; each configured

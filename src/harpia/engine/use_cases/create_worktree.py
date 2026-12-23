@@ -12,14 +12,11 @@ from typing import Literal
 import yaml
 
 from harpia.agents.materialization import (
-    ReviewerMaterialization,
-    plan_adopter_materialization,
-    plan_context_reviewer_materialization,
-    plan_planner_materialization,
-    plan_reviewer_materialization,
-    plan_stack_agent_materialization,
+    _native_agent_relative_path,
+    current_installation_models,
+    plan_agent_skill_materialization,
+    plan_inventory_agent,
 )
-from harpia.agents.planning import resolve_agent_plan
 from harpia.config.coordination_index import (
     CoordinationState,
     RegistrationDiagnostic,
@@ -30,7 +27,6 @@ from harpia.config.paths import coordination_index_path
 from harpia.config.project_config import (
     AgentSkillInventory,
     ProjectConfig,
-    ProjectPolicy,
     create_project_identity,
 )
 from harpia.config.project_origin import (
@@ -48,14 +44,14 @@ from harpia.scaffolding.writer import (
     read_regular_file_bytes,
     write_project_files,
 )
-from harpia.skills.materialization import plan_skill_materialization
+from harpia.skills.loader import SkillLoader
+from harpia.skills.materialization import native_skill_artifacts
 
 from ..requests import CreateWorktreeRequest
 
 PreparationMode = Literal["none", "recreate", "copy"]
 _PREPARATION_MODES: tuple[str, ...] = ("none", "recreate", "copy")
 _SUPPORTED_HARNESSES = frozenset({"OpenCode", "Codex", "Claude Code"})
-_REVIEWER_AGENT_IDS = frozenset({"reviewer", "reviewer-2"})
 _NATIVE_HARNESS_ROOTS: dict[str, tuple[Path, ...]] = {
     "OpenCode": (Path(".opencode"),),
     "Codex": (Path(".codex"), Path(".agents")),
@@ -108,12 +104,6 @@ def _existing_path(path: Path) -> bool:
 def _absolute_under(root: Path, path: Path) -> Path:
     candidate = path if path.is_absolute() else root / path
     return Path(os.path.normpath(candidate))
-
-
-def _relative_under(root: Path, path: Path) -> Path:
-    candidate = _absolute_under(root, path)
-    root_normalized = Path(os.path.normpath(root))
-    return candidate.relative_to(root_normalized)
 
 
 def _worktree_branches(source_root: Path) -> set[str]:
@@ -209,151 +199,48 @@ def _verify_created(source_root: Path, target: Path, branch_name: str) -> None:
 def _plan_for_root(
     root: Path, source_config: ProjectConfig, harness: str
 ) -> _PreparationPlan:
-    """Plan native files for ``root`` from the source inventory (reuse only).
-
-    The same planning entry points serve both modes: ``recreate`` plans
-    against the destination and uses the rendered contents, while ``copy``
-    plans against the source root and only borrows the recognized paths.
-    Existing targets at ``root`` are preserved by the planners, never
-    overwritten (no replace targets are ever supplied here).
-    """
-
-    resolved_root = root.expanduser().resolve()
-    policy = source_config.policy
-    project_models = tuple(
-        declaration.model
-        for declaration in source_config.agents
-        if declaration.agent == harness
-    )
-    inventory_ids = [entry.agent_id for entry in source_config.agent_inventory]
-    requested_reviewers = {
-        agent_id for agent_id in inventory_ids if agent_id in _REVIEWER_AGENT_IDS
-    }
-
+    """Recreate from explicit profiles, preserving any Git-provided target."""
+    installation_models: tuple[str, ...] = ()
+    if not source_config.agents and any(
+        entry.agent_id in {"reviewer", "reviewer-2"}
+        for entry in source_config.agent_inventory
+    ):
+        installation_models = current_installation_models()
     files_by_path: dict[Path, ProjectFile] = {}
     preserved_by_path: dict[Path, None] = {}
-
-    def add_plan(
-        planned_files: tuple[ProjectFile, ...],
-        planned_preserved: tuple[Path, ...],
-    ) -> None:
-        for planned in planned_files:
-            absolute = _absolute_under(resolved_root, planned.path)
-            if absolute in files_by_path or absolute in preserved_by_path:
-                continue
-            files_by_path[absolute] = ProjectFile(
-                absolute, planned.content, replace_existing=False
-            )
-        for preserved in planned_preserved:
-            absolute = _absolute_under(resolved_root, preserved)
-            if absolute not in files_by_path and absolute not in preserved_by_path:
-                preserved_by_path[absolute] = None
-
-    def rendered_skills(agent_id: str) -> list[str]:
-        resolved = resolve_agent_plan(
-            agent_id,
-            harness=harness,
-            project_policy=policy,
-            project_root=resolved_root,
-        )
-        return list(resolved.skill_plan.skill_ids)
-
     rendered_inventory: list[AgentSkillInventory] = []
-    reviewer_plan: ReviewerMaterialization | None = None
-
+    loader = SkillLoader()
     for entry in source_config.agent_inventory:
-        agent_id = entry.agent_id
-        if agent_id == "planner":
-            planner_policy = (
-                policy
-                if policy is not None
-                else ProjectPolicy.free_with_git_restrictions()
-            )
-            planner_plan = plan_planner_materialization(
-                resolved_root, harness, planner_policy
-            )
-            add_plan(planner_plan.files, planner_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id="planner",
-                    required_skill_ids=["project-discovery"],
-                )
-            )
-        elif agent_id == "adopter":
-            adopter_plan = plan_adopter_materialization(
-                resolved_root,
-                harness,
-                primary=True,
-                project_policy=policy,
-            )
-            add_plan(adopter_plan.files, adopter_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id, required_skill_ids=rendered_skills(agent_id)
-                )
-            )
-        elif agent_id == "context-reviewer":
-            context_plan = plan_context_reviewer_materialization(
-                resolved_root,
-                harness,
-                project_policy=policy,
-            )
-            add_plan(context_plan.files, context_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id, required_skill_ids=rendered_skills(agent_id)
-                )
-            )
-        elif agent_id in _REVIEWER_AGENT_IDS:
-            if reviewer_plan is None:
-                reviewer_plan = plan_reviewer_materialization(
-                    resolved_root,
-                    harness,
-                    project_models,
-                    project_policy=policy,
-                )
-            reviewer_files = tuple(
-                planned
-                for planned in reviewer_plan.files
-                if planned.path.stem in requested_reviewers
-                or _absolute_under(resolved_root, planned.path).stem
-                in requested_reviewers
-            )
-            reviewer_preserved = tuple(
-                preserved
-                for preserved in reviewer_plan.preserved
-                if preserved.stem in requested_reviewers
-            )
-            add_plan(reviewer_files, reviewer_preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id, required_skill_ids=rendered_skills(agent_id)
-                )
-            )
-        else:
-            resolved = resolve_agent_plan(
-                agent_id,
-                harness=harness,
-                project_policy=policy,
-                project_root=resolved_root,
-            )
-            stack_plan = plan_stack_agent_materialization(
-                resolved_root,
-                harness,
-                (resolved,),
-                project_models=project_models,
-            )
-            add_plan(stack_plan.files, stack_plan.preserved)
-            skill_plan = plan_skill_materialization(
-                resolved_root, harness, resolved.skill_plan
-            )
-            add_plan(skill_plan.files, skill_plan.preserved)
-            rendered_inventory.append(
-                AgentSkillInventory(
-                    agent_id=agent_id,
-                    required_skill_ids=list(resolved.skill_plan.skill_ids),
-                )
-            )
+        target = root / _native_agent_relative_path(harness, entry.agent_id)
+        if _existing_path(target):
+            preserved_by_path[target] = None
+            rendered_inventory.append(entry)
+            # Keep the recorded skill composition without selecting a renderer.
+            for skill_id in entry.required_skill_ids:
+                skill = loader.load(skill_id)
+                for artifact in native_skill_artifacts(harness, skill):
+                    path = root / artifact.path
+                    if _existing_path(path):
+                        preserved_by_path[path] = None
+                    else:
+                        files_by_path.setdefault(
+                            path, ProjectFile(path, artifact.content)
+                        )
+            continue
+        native, plan = plan_inventory_agent(
+            root, harness, source_config, entry, installation_models
+        )
+        files_by_path[target] = ProjectFile(target, native.content)
+        rendered_inventory.append(AgentSkillInventory(
+            agent_id=entry.agent_id,
+            generation_profile=entry.generation_profile,
+            required_skill_ids=list(plan.skill_plan.skill_ids),
+        ))
+        skills = plan_agent_skill_materialization(root, harness, plan)
+        for item in skills.files:
+            files_by_path.setdefault(item.path, item)
+        for path in skills.preserved:
+            preserved_by_path.setdefault(path, None)
 
     return _PreparationPlan(
         tuple(files_by_path.values()),
@@ -371,14 +258,13 @@ def _copy_plan(
     """Build copy-mode files from recognized source paths only."""
 
     source_root = source_instance.directory
-    planned = _plan_for_root(source_root, source_config, harness)
     expected: dict[Path, None] = {}
-    for planned_file in planned.files:
-        relative = _relative_under(source_root, planned_file.path)
-        expected.setdefault(relative, None)
-    for preserved_path in planned.preserved:
-        relative = _relative_under(source_root, preserved_path)
-        expected.setdefault(relative, None)
+    loader = SkillLoader()
+    for entry in source_config.agent_inventory:
+        expected.setdefault(_native_agent_relative_path(harness, entry.agent_id), None)
+        for skill_id in entry.required_skill_ids:
+            for artifact in native_skill_artifacts(harness, loader.load(skill_id)):
+                expected.setdefault(artifact.path, None)
 
     copied: list[ProjectFile] = []
     preserved_files: list[Path] = []

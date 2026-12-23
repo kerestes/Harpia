@@ -345,7 +345,8 @@ class TerminalInitInteraction(InitInteraction):
                     break
                 except ValueError:
                     typer.echo(
-                        "Invalid project-local model. Enter an identifier without whitespace."
+                        "Invalid project-local model. "
+                        "Enter an identifier without whitespace."
                     )
         models = tuple(item.model for item in selected)
         resolved = resolve_reviewer_model_assignment(models, tuple(configured_models))

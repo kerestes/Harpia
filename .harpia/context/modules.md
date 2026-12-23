@@ -57,6 +57,14 @@ unsafe or byte-drifted existing targets fail closed while missing planned
 targets remain writable through the bounded writer. See `architecture.md` for
 the boundary and current verification limitations.
 
+In the working tree, `adapters/cli/commands/project_agents.py` registers
+`project agents update` and owns the preview and per-agent confirmation.
+It calls `inspect_project_agents` and `apply_approved_agent` in
+`engine/use_cases/project_agents_update.py`. `config/project_config.py`
+owns the inventory field and `agents/materialization.py` owns profile
+selection and rendering via `plan_inventory_agent`; `scaffolding/writer.py`
+owns the bounded file write.
+
 The MCP skill-binding owner `skill_binding.py` registers project-independent
 body-free `list_skills` and exact-instance `bind_skills`, including their
 translators and closed output schemas. `stack_schemas.py` owns closed decision

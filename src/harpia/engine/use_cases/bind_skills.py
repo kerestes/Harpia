@@ -8,8 +8,12 @@ from pathlib import Path
 import yaml
 
 from harpia.agents.loader import AgentLoader
-from harpia.agents.materialization import plan_bound_agent_materialization
-from harpia.agents.planning import resolve_agent_plan
+from harpia.agents.materialization import (
+    initial_additive_profile,
+    plan_bound_agent_materialization,
+    require_inventory_profile,
+    resolve_profile_agent,
+)
 from harpia.config.global_config import load_global_config
 from harpia.config.project_config import AgentSkillBinding, AgentSkillInventory
 from harpia.config.project_origin import resolve_local_instance
@@ -201,11 +205,17 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
     )
     installation_models = tuple(global_config.harness.model_preferences)[:2]
     # Resolve once with the installation-wide harness used for materialization.
-    resolved = resolve_agent_plan(
+    profile = (
+        require_inventory_profile(existing_inventory)
+        if existing_inventory is not None
+        else initial_additive_profile(agent.metadata.id)
+    )
+    resolved = resolve_profile_agent(
         agent.metadata.id,
-        resource_root=resource,
+        profile,
+        resources=resource,
         project_policy=config.policy,
-        project_root=root,
+        root=root,
         harness=harness,
         bound_selection=bound_selection,
         approved_stack_skill_ids=approved_stack_skill_ids,
@@ -221,6 +231,7 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         installation_models=installation_models,
         project_policy=config.policy,
         replace_targets=(replacement,),
+        generation_profile=profile,
     )
 
     bindings = [
@@ -228,15 +239,15 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         for binding in config.skill_bindings
         if binding.agent_id != agent.metadata.id
     ]
-    if existing is None:
-        bindings.append(
-            AgentSkillBinding(agent_id=agent.metadata.id, skill_ids=list(selected_ids))
-        )
+    bindings.append(
+        AgentSkillBinding(agent_id=agent.metadata.id, skill_ids=list(selected_ids))
+    )
     bindings.sort(key=lambda binding: binding.agent_id)
     inventory = list(config.agent_inventory)
     inventory_item = AgentSkillInventory(
         agent_id=agent.metadata.id,
         required_skill_ids=list(resolved.skill_plan.skill_ids),
+        generation_profile=profile,
     )
     inventory_indices = {item.agent_id: index for index, item in enumerate(inventory)}
     if agent.metadata.id in inventory_indices:

@@ -80,7 +80,9 @@ def test_global_set_preview_and_show(environment: tuple[Path, Path]) -> None:
     assert payload["reviewers"][0]["materialized_status"] == "unavailable"
 
 
-def test_repeatable_model_option_preserves_order(environment: tuple[Path, Path]) -> None:
+def test_repeatable_model_option_preserves_order(
+    environment: tuple[Path, Path],
+) -> None:
     config, _ = environment
     result = CliRunner().invoke(
         app, ["models", "set", "--global", "--model", "first", "--model", "second"]

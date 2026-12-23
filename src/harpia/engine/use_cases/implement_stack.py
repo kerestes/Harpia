@@ -11,10 +11,8 @@ from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
     STACK_BASE_AGENT_IDS,
     plan_stack_agent_materialization,
-)
-from harpia.agents.planning import (
-    bounded_materialization_scopes,
-    resolve_agent_plan,
+    require_inventory_profile,
+    resolve_profile_agent,
 )
 from harpia.catalog.loader import load_catalog
 from harpia.config.coordination_index import (
@@ -25,7 +23,7 @@ from harpia.config.coordination_index import (
 )
 from harpia.config.global_config import load_global_config
 from harpia.config.paths import coordination_index_path
-from harpia.config.project_config import AgentSkillInventory
+from harpia.config.project_config import AgentGenerationProfile, AgentSkillInventory
 from harpia.config.project_origin import resolve_local_instance
 from harpia.config.resources import resource_root
 from harpia.engine.requests import ImplementStackRequest
@@ -138,15 +136,20 @@ def implement_stack(
             raise ValueError(f"Missing stack recipients for skill: {skill.entry.id}")
         if not set(skill.entry.stack_recipients).intersection(selected_ids):
             raise MissingEffectiveRecipientError(skill.entry.id)
+    existing = {item.agent_id: item for item in config.agent_inventory}
+    profiles: dict[str, AgentGenerationProfile] = {
+        agent_id: require_inventory_profile(existing[agent_id])
+        if agent_id in existing else "standard"
+        for agent_id in selected_ids
+    }
     plans = tuple(
-        resolve_agent_plan(
+        resolve_profile_agent(
             agent_id,
-            resource_root=resource,
+            profiles[agent_id],
+            resources=resource,
             project_policy=config.policy,
-            project_root=root,
+            root=root,
             harness=harness,
-            task_scope=bounded_materialization_scopes(agent_id)[0],
-            component_scope=bounded_materialization_scopes(agent_id)[1],
             approved_stack_skill_ids=tuple(
                 skill.entry.id
                 for skill in resolved_stack.skills
@@ -173,11 +176,12 @@ def implement_stack(
         approved = tuple(
             skill_id for skill_id in item.required_skill_ids if skill_id not in role_ids
         )
-        baseline = resolve_agent_plan(
+        baseline = resolve_profile_agent(
             item.agent_id,
-            resource_root=resource,
+            profiles[item.agent_id],
+            resources=resource,
             project_policy=config.policy,
-            project_root=root,
+            root=root,
             harness=harness,
             approved_stack_skill_ids=approved,
         )
@@ -192,6 +196,7 @@ def implement_stack(
         installation_models=installation_models,
         verify_existing=True,
         baseline_plans=baseline_plans,
+        profiles=profiles,
     )
     files.extend(agent_materialization.files)
     preserved.update(agent_materialization.preserved)
@@ -210,6 +215,7 @@ def implement_stack(
         AgentSkillInventory(
             agent_id=plan.agent.metadata.id,
             required_skill_ids=list(plan.skill_plan.skill_ids),
+            generation_profile=profiles[plan.agent.metadata.id],
         )
         for plan in plans
     ]

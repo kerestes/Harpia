@@ -19,6 +19,7 @@ from harpia.config.project_config import (
     Permission,
     load_project_config,
 )
+from harpia.config.resources import resource_root
 from harpia.engine.use_cases.harness_selection import (
     HarnessSelectionError,
     configure_undecided_system_one,
@@ -240,6 +241,15 @@ def test_init_writes_valid_metadata_context_and_core_snapshot(
         "reviewer-2",
         "context-reviewer",
     }
+    profiles = {
+        item.agent_id: item.generation_profile for item in config.agent_inventory
+    }
+    assert profiles == {
+        "planner": "onboarding",
+        "reviewer": "standard",
+        "reviewer-2": "standard",
+        "context-reviewer": "standard",
+    }
     assert not (target / ".harpia" / "agents").exists()
     assert not (target / ".harpia" / "skills").exists()
     native_agents = target / ".opencode" / "agents"
@@ -421,12 +431,124 @@ def test_init_reports_best_effort_agent_path_scopes(
         interaction=interaction,
     )
 
-    initialize_project(request_value)
+    result = initialize_project(request_value)
+    from harpia.agents.materialization import (
+        plan_agent_skill_materialization,
+        plan_inventory_agent,
+    )
+    from harpia.config.global_config import load_global_config
+    from harpia.skills.materialization import verify_existing_skill_artifacts
+
+    for entry in result.project.agent_inventory:
+        # Use the actual global fallback used at initialization.
+        native, plan = plan_inventory_agent(
+            target, harness, result.project, entry,
+            tuple(load_global_config(global_path).harness.model_preferences),
+        )
+        assert (target / native.path).read_bytes() == native.content.encode()
+        skills = plan_agent_skill_materialization(target, harness, plan)
+        verify_existing_skill_artifacts(target, skills, require_all=True)
 
     assert any(
         "best-effort" in message.lower() and "path" in message.lower()
         for message in interaction.messages
     )
+
+
+@pytest.mark.parametrize(
+    ("harness", "skill_root"),
+    [
+        ("OpenCode", ".opencode/skills"),
+        ("Claude Code", ".claude/skills"),
+        ("Codex", ".agents/skills"),
+    ],
+)
+@pytest.mark.parametrize("adoption", [False, True])
+def test_init_installs_reviewer_skills_once_per_native_target(
+    tmp_path: Path, harness: str, skill_root: str, adoption: bool
+) -> None:
+    target = tmp_path / "project"
+    target.mkdir()
+    if adoption:
+        (target / "main.py").write_text("print('owned')\n", encoding="utf-8")
+    init_request = request(tmp_path, target, Interaction())
+    assert init_request.global_config_path is not None
+    init_request.global_config_path.write_text(
+        GLOBAL.replace("[OpenCode]", f"[{harness}]"), encoding="utf-8"
+    )
+
+    result = initialize_project(init_request)
+
+    assert result.adoption_mode is adoption
+    for package in ("review-contract", "project-governance"):
+        skill = target / skill_root / package / "SKILL.md"
+        canonical = resource_root() / "libraries/skills" / package / "SKILL.md"
+        assert skill.is_file()
+        assert skill.read_bytes() == canonical.read_bytes()
+        assert result.created_files.count(skill) == 1
+
+
+@pytest.mark.parametrize("approve", [False, True])
+def test_init_confirms_exact_reviewer_skill_replacements(
+    tmp_path: Path, isolated_coordination_index: Path, approve: bool
+) -> None:
+    class ReplacementInteraction(Interaction):
+        def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
+            assert kind == "Harpia agent/skill"
+            replacements.append(paths)
+            return approve
+
+    target = tmp_path / "project"
+    native_skills = target / ".opencode/skills"
+    review_contract = native_skills / "review-contract/SKILL.md"
+    governance = native_skills / "project-governance/SKILL.md"
+    unrelated = native_skills / "custom/SKILL.md"
+    original = b"operator-owned content\n"
+    for path in (review_contract, governance, unrelated):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(original)
+    replacements: list[tuple[Path, ...]] = []
+    init_request = request(tmp_path, target, ReplacementInteraction())
+
+    if approve:
+        initialize_project(init_request)
+        for path in (review_contract, governance):
+            canonical = resource_root() / "libraries/skills" / path.parent.name
+            assert path.read_bytes() == (canonical / "SKILL.md").read_bytes()
+    else:
+        with pytest.raises(InitializationError, match="replacement"):
+            initialize_project(init_request)
+        assert not isolated_coordination_index.exists()
+        assert {path for path in target.rglob("*") if path.is_file()} == {
+            review_contract,
+            governance,
+            unrelated,
+        }
+        assert review_contract.read_bytes() == original
+        assert governance.read_bytes() == original
+    assert len(replacements) == 1
+    assert len(replacements[0]) == 2
+    assert set(replacements[0]) == {review_contract, governance}
+    assert unrelated.read_bytes() == original
+
+
+def test_init_rejects_reviewer_skill_symlink_even_with_confirmation(
+    tmp_path: Path, isolated_coordination_index: Path
+) -> None:
+    target = tmp_path / "project"
+    linked_skill = target / ".opencode/skills/review-contract/SKILL.md"
+    linked_skill.parent.mkdir(parents=True)
+    outside = tmp_path / "operator-skill.md"
+    outside.write_bytes(b"untouched\n")
+    linked_skill.symlink_to(outside)
+
+    with pytest.raises(InitializationError, match="not a regular file"):
+        initialize_project(request(tmp_path, target, Interaction()))
+
+    assert linked_skill.is_symlink()
+    assert outside.read_bytes() == b"untouched\n"
+    assert not (target / ".harpia").exists()
+    assert not isolated_coordination_index.exists()
 
 
 def test_init_preserves_existing_starter_and_harness_content(tmp_path: Path) -> None:
@@ -660,9 +782,16 @@ def test_coordination_write_failure_is_pending_without_rollback(
     )
 
 
-@pytest.mark.parametrize("failure_name", ["current_state.md", "AGENTS.md"])
+@pytest.mark.parametrize(
+    "failure_path",
+    [
+        ".harpia/context/current_state.md",
+        ".opencode/skills/review-contract/SKILL.md",
+        "AGENTS.md",
+    ],
+)
 def test_init_rolls_back_project_files_when_materialization_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_name: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_path: str
 ) -> None:
     target = tmp_path / "project"
     target.mkdir()
@@ -671,8 +800,8 @@ def test_init_rolls_back_project_files_when_materialization_fails(
     original = module._write_file
 
     def fail_at_target(transaction, path: Path, content: str) -> None:
-        if path.name == failure_name:
-            raise OSError(f"injected failure for {failure_name}")
+        if path == target / failure_path:
+            raise OSError(f"injected failure for {failure_path}")
         original(transaction, path, content)
 
     monkeypatch.setattr(module, "_write_file", fail_at_target)
@@ -680,8 +809,7 @@ def test_init_rolls_back_project_files_when_materialization_fails(
     with pytest.raises(InitializationError, match="rolled back"):
         initialize_project(request(tmp_path, target, Interaction()))
 
-    assert not (target / ".harpia").exists()
-    assert not (target / "AGENTS.md").exists()
+    assert tuple(target.iterdir()) == (target / ".gitignore",)
 
 
 def test_init_reports_deterministic_recovery_paths_when_rollback_fails(

@@ -104,6 +104,7 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
     assert not hasattr(config.project, "invocation_address")
     assert config.harnesses == ["OpenCode"]
     assert config.policy is not None
+    assert {item.generation_profile for item in config.agent_inventory} == {"developer"}
     assert {item.agent_id for item in config.agent_inventory} == {
         "architect", "vibe-coder", "feasibility-tester", "solution-explorer",
         "backend-developer",
@@ -113,6 +114,15 @@ def test_dev_setup_creates_curated_metadata_and_native_profile(
         "qa-regression-reviewer",
     }
     assert (target / ".opencode/agents/architect.md").is_file()
+    from harpia.agents.materialization import plan_inventory_agent
+
+    backend = next(
+        entry for entry in config.agent_inventory
+        if entry.agent_id == "backend-developer"
+    )
+    rendered, plan = plan_inventory_agent(target, "OpenCode", config, backend, ())
+    assert plan.permissions.can_write("src/example.py")
+    assert rendered.path.read_bytes() == rendered.content.encode()
     assert (target / ".opencode/agents/vibe-coder.md").is_file()
     assert "mode: primary" in (target / ".opencode/agents/architect.md").read_text()
     assert "mode: primary" in (
@@ -176,6 +186,127 @@ def test_dev_setup_architect_permission_restrictions_survive_broad_scopes() -> N
             assert plan.can_execute(operation, confirmed=True)
         else:
             assert plan.can_execute(operation)
+
+
+def test_dev_setup_retry_preserves_bound_developer_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.engine.use_cases.bind_skills as binding
+    import harpia.engine.use_cases.materialize_agent as additive
+    from harpia.engine.requests import BindSkillsRequest, MaterializeAgentRequest
+
+    root = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    setup = _invoke_dev_setup(root, managed, monkeypatch)
+    assert setup.exit_code == 0, setup.output
+    monkeypatch.setattr(binding, "load_global_config", lambda: GLOBAL_CONFIG)
+    monkeypatch.setattr(additive, "load_global_config", lambda: GLOBAL_CONFIG)
+    marker = root / ".harpia/project.yml"
+    agent = root / ".opencode/agents/backend-developer.md"
+    before_rules = yaml.safe_load(agent.read_text().split("---", 2)[1])["permissions"]
+
+    binding.bind_skills(BindSkillsRequest(
+        root, "backend-developer", ("fastmcp-development",),
+    ))
+
+    profile = next(
+        entry.generation_profile
+        for entry in load_project_config(marker).agent_inventory
+        if entry.agent_id == "backend-developer"
+    )
+    assert profile == "developer"
+    assert yaml.safe_load(agent.read_text().split("---", 2)[1])["permissions"] == (
+        before_rules
+    )
+    agent_bytes, marker_bytes = agent.read_bytes(), marker.read_bytes()
+    assert b"fastmcp-development" in agent_bytes
+    assert additive.materialize_agent(
+        MaterializeAgentRequest(root, "backend-developer")
+    ).created_files == ()
+
+    retry = _invoke_dev_setup(root, managed, monkeypatch)
+
+    assert retry.exit_code == 0, retry.output
+    assert agent.read_bytes() == agent_bytes
+    assert marker.read_bytes() == marker_bytes
+
+
+def test_dev_setup_retry_keeps_unbound_gate_in_same_harness_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.engine.use_cases.materialize_agent as additive
+    from harpia.engine.requests import MaterializeAgentRequest
+
+    root = _checkout(tmp_path / "harpia")
+    managed = tmp_path / "managed"
+    setup = _invoke_dev_setup(root, managed, monkeypatch)
+    assert setup.exit_code == 0, setup.output
+    monkeypatch.setattr(additive, "load_global_config", lambda: GLOBAL_CONFIG)
+    gate_id = "http-api-reviewer"
+    additive.materialize_agent(MaterializeAgentRequest(root, gate_id))
+    marker = root / ".harpia/project.yml"
+    before = load_project_config(marker)
+    gate_entry = next(
+        item for item in before.agent_inventory if item.agent_id == gate_id
+    )
+    assert gate_entry.generation_profile == "standard"
+    assert gate_entry.required_skill_ids
+    assert not before.skill_bindings
+    gate = root / ".opencode/agents" / f"{gate_id}.md"
+    gate_bytes = gate.read_bytes()
+
+    retry = _invoke_dev_setup(root, managed, monkeypatch)
+
+    assert retry.exit_code == 0, retry.output
+    assert gate.read_bytes() == gate_bytes
+    assert gate_entry in load_project_config(marker).agent_inventory
+
+
+@pytest.mark.parametrize("target_state", ["missing", "changed", "unchanged"])
+def test_dev_setup_retry_does_not_infer_existing_generation_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target_state: str
+) -> None:
+    root = _checkout(tmp_path / "harpia")
+    setup = _invoke_dev_setup(root, tmp_path / "managed", monkeypatch)
+    assert setup.exit_code == 0, setup.output
+    marker = root / ".harpia/project.yml"
+    data = yaml.safe_load(marker.read_bytes())
+    entry = next(
+        item for item in data["agent_inventory"] if item["agent_id"] == "architect"
+    )
+    del entry["generation_profile"]
+    marker.write_text(yaml.safe_dump(data, sort_keys=False))
+    agent = root / ".opencode/agents/architect.md"
+    if target_state == "missing":
+        agent.unlink()
+    elif target_state == "changed":
+        agent.write_text("Local notes for the architect.\n")
+    index = _index_path_for(root)
+
+    def project_bytes() -> dict[Path, bytes]:
+        return {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+    before = project_bytes()
+    index_bytes = index.read_bytes()
+    retry = CliRunner().invoke(app, ["dev", "setup", "--refresh"], input="\n" * 20)
+
+    if target_state == "unchanged":
+        assert retry.exit_code == 0, retry.output
+        assert project_bytes() == before
+        preserved = next(
+            item for item in load_project_config(marker).agent_inventory
+            if item.agent_id == "architect"
+        )
+        assert preserved.generation_profile is None
+        assert preserved.required_skill_ids == entry["required_skill_ids"]
+    else:
+        assert retry.exit_code == 1, retry.output
+        assert "architect" in retry.output
+        assert "generation_profile" in retry.output
+        assert ".harpia/project.yml" in retry.output
+        assert project_bytes() == before
+        assert index.read_bytes() == index_bytes
 
 
 def test_dev_setup_missing_managed_core_still_succeeds_without_legacy_registry(

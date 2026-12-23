@@ -12,7 +12,13 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from harpia.config.project_config import ProjectPolicy
+from harpia.config.global_config import GlobalConfigError, load_global_config
+from harpia.config.project_config import (
+    AgentGenerationProfile,
+    AgentSkillInventory,
+    ProjectConfig,
+    ProjectPolicy,
+)
 from harpia.config.resources import resource_root
 from harpia.permissions import (
     PermissionBoundary,
@@ -178,10 +184,11 @@ def plan_reviewer_materialization(
     installation_models: tuple[str, ...] = (),
     *,
     replace_targets: tuple[Path, ...] = (),
+    include_required_skills: bool = False,
     project_policy: object | None = None,
     installed_harpia_root: Path | None = None,
 ) -> ReviewerMaterialization:
-    """Build a root-contained, no-overwrite native reviewer plan."""
+    """Plan native reviewer definitions and, for init, their required skills."""
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
@@ -221,6 +228,18 @@ def plan_reviewer_materialization(
         for path in (root / directory / "agents" / f"{identifier}{suffix}",)
         if (path.exists() or path.is_symlink()) and path not in replace_targets
     )
+    if include_required_skills:
+        skill_files: dict[Path, ProjectFile] = {}
+        skill_collisions: list[Path] = []
+        for resolved in resolved_plans.values():
+            skills = plan_agent_skill_materialization(
+                root, harness, resolved, replace_targets=replace_targets
+            )
+            for item in skills.files:
+                skill_files.setdefault(item.path, item)
+            skill_collisions.extend(skills.preserved)
+        generated.extend(skill_files.values())
+        preserved += tuple(dict.fromkeys(skill_collisions))
     degradations = tuple(
         dict.fromkeys(
             degradation
@@ -647,48 +666,6 @@ def _stack_agent_file(
     return ProjectFile(path, content)
 
 
-def _owned_agent_file(
-    root: Path,
-    harness: str,
-    agent_id: str,
-    *,
-    project_policy: object | None,
-    primary: bool,
-) -> ProjectFile:
-    """Render an agent with the native renderer that owns its lifecycle."""
-    target = root / _native_agent_relative_path(harness, agent_id)
-    planned: PlannerMaterialization | ReviewerMaterialization
-    if agent_id == "planner":
-        planned = plan_planner_materialization(
-            root,
-            harness,
-            project_policy
-            if isinstance(project_policy, ProjectPolicy)
-            else ProjectPolicy.free_with_git_restrictions(),
-            replace_targets=(target,),
-            primary=primary,
-            include_discovery_skill=True,
-        )
-        return next(item for item in planned.files if item.path == target)
-    if agent_id == "adopter":
-        planned = plan_adopter_materialization(
-            root,
-            harness,
-            replace_targets=(target,),
-            primary=primary,
-            project_policy=project_policy,
-        )
-        return next(item for item in planned.files if item.path == target)
-    resolved = resolve_agent_plan(
-        agent_id,
-        resource_root=resource_root(),
-        project_policy=project_policy,
-        project_root=root,
-        harness=harness,
-    )
-    return _stack_agent_file(resolved, harness, primary=primary)
-
-
 def _native_agent_relative_path(harness: str, agent_id: str) -> Path:
     suffix = ".toml" if harness == "Codex" else ".md"
     directory = {
@@ -760,56 +737,6 @@ def _read_native_regular_bytes(root: Path, path: Path) -> bytes:
             os.close(parent_descriptor)
 
 
-def _binding_baseline_file(
-    root: Path,
-    harness: str,
-    agent_id: str,
-    *,
-    project_policy: object | None,
-    primary: bool,
-    approved_stack_skill_ids: tuple[str, ...],
-    model: str | None,
-) -> ProjectFile:
-    """Render the phase-one bytes with the renderer that owns the target."""
-    suffix = ".toml" if harness == "Codex" else ".md"
-    directory = {
-        "OpenCode": ".opencode",
-        "Codex": ".codex",
-        "Claude Code": ".claude",
-    }[harness]
-    target = root / directory / "agents" / f"{agent_id}{suffix}"
-    if agent_id == "planner":
-        planned_planner = plan_planner_materialization(
-            root,
-            harness,
-            project_policy
-            if isinstance(project_policy, ProjectPolicy)
-            else ProjectPolicy.free_with_git_restrictions(),
-            replace_targets=(target,),
-            primary=primary,
-            include_discovery_skill=True,
-        )
-        return next(item for item in planned_planner.files if item.path == target)
-    if agent_id == "adopter":
-        planned_adopter = plan_adopter_materialization(
-            root,
-            harness,
-            replace_targets=(target,),
-            primary=primary,
-            project_policy=project_policy,
-        )
-        return next(item for item in planned_adopter.files if item.path == target)
-    baseline = resolve_agent_plan(
-        agent_id,
-        resource_root=resource_root(),
-        project_policy=project_policy,
-        project_root=root,
-        harness=harness,
-        approved_stack_skill_ids=approved_stack_skill_ids,
-    )
-    return _stack_agent_file(baseline, harness, model=model, primary=primary)
-
-
 DEVELOPER_PROFILE_AGENTS = (
     "architect",
     "vibe-coder",
@@ -826,6 +753,130 @@ DEVELOPER_PROFILE_AGENTS = (
     "filesystem-reviewer",
     "qa-regression-reviewer",
 )
+
+
+def initial_additive_profile(agent_id: str) -> AgentGenerationProfile:
+    """Select the renderer owned by a new additive installation."""
+    return "onboarding" if agent_id in {"planner", "adopter"} else "standard"
+
+
+def current_installation_models() -> tuple[str, ...]:
+    """Use the installed preferences when present, not when invalid."""
+    try:
+        return tuple(load_global_config().harness.model_preferences)[:2]
+    except GlobalConfigError as exc:
+        if not isinstance(exc.__cause__, FileNotFoundError):
+            raise
+        return ()
+
+
+def _validate_profile(agent_id: str, profile: AgentGenerationProfile) -> None:
+    if profile == "onboarding" and agent_id not in {"planner", "adopter"}:
+        raise ValueError(f"Unsupported onboarding generation profile for {agent_id}")
+    if profile == "developer" and agent_id not in DEVELOPER_PROFILE_AGENTS:
+        raise ValueError(f"Unsupported developer generation profile for {agent_id}")
+
+
+def require_inventory_profile(entry: AgentSkillInventory) -> AgentGenerationProfile:
+    profile = entry.generation_profile
+    if profile is None:
+        raise ValueError(f"Missing generation_profile for {entry.agent_id}")
+    _validate_profile(entry.agent_id, profile)
+    return profile
+
+
+def inventory_skill_inputs(
+    config: ProjectConfig, entry: AgentSkillInventory, role_ids: list[str]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    bound = next(
+        (tuple(item.skill_ids) for item in config.skill_bindings
+         if item.agent_id == entry.agent_id),
+        (),
+    )
+    excluded = set(role_ids) | set(bound)
+    approved = tuple(
+        skill for skill in entry.required_skill_ids if skill not in excluded
+    )
+    return approved, bound
+
+
+def resolve_profile_agent(
+    agent_id: str,
+    profile: AgentGenerationProfile,
+    *,
+    root: Path,
+    harness: str,
+    project_policy: object | None,
+    approved_stack_skill_ids: tuple[str, ...] = (),
+    bound_selection: BoundSkillSelection | None = None,
+    resources: Path | None = None,
+) -> ResolvedAgentPlan:
+    _validate_profile(agent_id, profile)
+    task, component = bounded_materialization_scopes(agent_id)
+    if profile == "developer" and agent_id == "backend-developer":
+        task = PermissionBoundary(write_paths=(".",), name="developer_setup_task")
+        component = PermissionBoundary(
+            write_paths=(".",), name="developer_setup_component"
+        )
+    if profile == "onboarding" and agent_id == "planner" and project_policy is None:
+        project_policy = ProjectPolicy.free_with_git_restrictions()
+    return resolve_agent_plan(
+        agent_id,
+        resource_root=resources,
+        project_policy=project_policy,
+        project_root=root,
+        harness=harness,
+        task_scope=task,
+        component_scope=component,
+        approved_stack_skill_ids=approved_stack_skill_ids,
+        bound_selection=bound_selection,
+    )
+
+
+def render_profile_agent(
+    root: Path,
+    harness: str,
+    profile: AgentGenerationProfile,
+    plan: ResolvedAgentPlan,
+    model: str | None,
+) -> ProjectFile:
+    if profile == "developer":
+        return _developer_agent_file(root, harness, plan, model)
+    # The dedicated init planner substitutes this canonical rendering for its
+    # definition; init adopter uses the same primary recipe. Reviewer and
+    # context-reviewer init definitions use the ordinary non-primary recipe.
+    return _stack_agent_file(
+        plan, harness, model=model, primary=profile == "onboarding"
+    )
+
+
+def plan_inventory_agent(
+    root: Path,
+    harness: str,
+    config: ProjectConfig,
+    entry: AgentSkillInventory,
+    installation_models: tuple[str, ...],
+    *,
+    resources: Path | None = None,
+) -> tuple[ProjectFile, ResolvedAgentPlan]:
+    profile = require_inventory_profile(entry)
+    agent = AgentLoader(resources).load(entry.agent_id)
+    approved, bound = inventory_skill_inputs(config, entry, agent.metadata.skills)
+    plan = resolve_profile_agent(
+        entry.agent_id, profile, root=root, harness=harness,
+        project_policy=config.policy, approved_stack_skill_ids=approved,
+        bound_selection=(
+            BoundSkillSelection(role=agent.metadata.role, skill_ids=list(bound))
+            if bound else None
+        ),
+        resources=resources,
+    )
+    project_models = tuple(
+        item.model for item in config.agents if item.agent == harness
+    )
+    models = _reviewer_model_by_id(project_models, installation_models)
+    model = models.get(entry.agent_id)
+    return render_profile_agent(root, harness, profile, plan, model), plan
 
 
 def _permission_instructions(plan: ResolvedAgentPlan | PermissionPlan) -> str:
@@ -935,6 +986,7 @@ def plan_developer_profile_materialization(
     replace_targets: tuple[Path, ...] = (),
     project_models: tuple[str, ...] = (),
     installation_models: tuple[str, ...] = (),
+    existing_config: ProjectConfig | None = None,
 ) -> DeveloperProfileMaterialization:
     """Plan only the approved contributor agents and their role skills."""
     if harness not in {"OpenCode", "Codex", "Claude Code"}:
@@ -945,42 +997,66 @@ def plan_developer_profile_materialization(
     reviewer_model_by_id = _reviewer_model_by_id(project_models, installation_models)
 
     resource = resource_root()
-    plans = tuple(
-        resolve_agent_plan(
-            agent_id,
-            resource_root=resource,
-            project_policy=project_policy,
-            task_scope=(
-                PermissionBoundary(write_paths=(".",), name="developer_setup_task")
-                if agent_id == "backend-developer"
-                else bounded_materialization_scopes(agent_id)[0]
+    prior = {
+        entry.agent_id: entry
+        for entry in (existing_config.agent_inventory if existing_config else ())
+    }
+    profiles: dict[str, AgentGenerationProfile | None] = {}
+    plans: list[ResolvedAgentPlan] = []
+    for agent_id in DEVELOPER_PROFILE_AGENTS:
+        entry = prior.get(agent_id)
+        profile = entry.generation_profile if entry is not None else "developer"
+        profiles[agent_id] = profile
+        approved: tuple[str, ...] = ()
+        bound: tuple[str, ...] = ()
+        agent = AgentLoader(resource).load(agent_id)
+        if existing_config is not None:
+            approved, bound = inventory_skill_inputs(
+                existing_config,
+                entry or AgentSkillInventory(agent_id=agent_id),
+                agent.metadata.skills,
+            )
+        plans.append(resolve_profile_agent(
+            agent_id, profile or "developer", resources=resource, root=root,
+            project_policy=project_policy, harness=harness,
+            approved_stack_skill_ids=approved,
+            bound_selection=(
+                BoundSkillSelection(role=agent.metadata.role, skill_ids=list(bound))
+                if bound else None
             ),
-            component_scope=(
-                PermissionBoundary(
-                    write_paths=(".",), name="developer_setup_component"
-                )
-                if agent_id == "backend-developer"
-                else bounded_materialization_scopes(agent_id)[1]
-            ),
-            harness=harness,
-            project_root=root,
-        )
-        for agent_id in DEVELOPER_PROFILE_AGENTS
-    )
+        ))
     files: list[ProjectFile] = []
     preserved: list[Path] = []
     seen_files: set[Path] = set()
     seen_preserved: set[Path] = set()
     for plan in plans:
-        agent_file = _developer_agent_file(
-            root,
-            harness,
-            plan,
-            model=reviewer_model_by_id.get(plan.agent.metadata.id),
+        agent_id = plan.agent.metadata.id
+        profile = profiles[agent_id]
+        rendered = render_profile_agent(
+            root, harness, profile or "developer", plan,
+            reviewer_model_by_id.get(agent_id),
         )
+        agent_file = ProjectFile(root / rendered.path, rendered.content)
         if agent_file.path in seen_files:
             continue
-        if agent_file.path.exists() or agent_file.path.is_symlink():
+        exists = agent_file.path.exists() or agent_file.path.is_symlink()
+        if profile is None:
+            # The developer rendering above is only a comparison baseline here.
+            # A matching file needs no write and does not establish its profile.
+            if (
+                not exists
+                or agent_file.path in replace_targets
+                or _read_native_regular_bytes(root, agent_file.path)
+                != agent_file.content.encode("utf-8")
+            ):
+                raise ValueError(
+                    f"Cannot regenerate {agent_id} without a recorded "
+                    "generation_profile. Restore .harpia/project.yml with "
+                    "the project's known profile before retrying."
+                )
+            preserved.append(agent_file.path)
+            seen_preserved.add(agent_file.path)
+        elif exists:
             if agent_file.path in replace_targets:
                 files.append(
                     ProjectFile(
@@ -1015,7 +1091,7 @@ def plan_developer_profile_materialization(
         )
     )
     return DeveloperProfileMaterialization(
-        tuple(files), tuple(preserved), plans, degradations
+        tuple(files), tuple(preserved), tuple(plans), degradations
     )
 
 
@@ -1028,6 +1104,7 @@ def plan_stack_agent_materialization(
     installation_models: tuple[str, ...] = (),
     verify_existing: bool = False,
     baseline_plans: dict[str, ResolvedAgentPlan] | None = None,
+    profiles: dict[str, AgentGenerationProfile] | None = None,
 ) -> ReviewerMaterialization:
     """Plan stack agents, optionally requiring existing definitions to match."""
     if harness not in {"OpenCode", "Codex", "Claude Code"}:
@@ -1037,18 +1114,20 @@ def plan_stack_agent_materialization(
     files: list[ProjectFile] = []
     preserved: list[Path] = []
     for plan in agent_plans:
-        planned = _stack_agent_file(
-            plan, harness, model=reviewer_model_by_id.get(plan.agent.metadata.id)
+        agent_id = plan.agent.metadata.id
+        profile = (profiles or {}).get(agent_id, "standard")
+        model = reviewer_model_by_id.get(agent_id)
+        planned = render_profile_agent(
+            root, harness, profile, plan, model
         )
         target = root / planned.path
         if target.exists() or target.is_symlink():
             if verify_existing:
                 current = _read_native_regular_bytes(root, target)
                 if current != planned.content.encode("utf-8"):
-                    baseline = (baseline_plans or {}).get(plan.agent.metadata.id)
-                    if baseline is None or current != _stack_agent_file(
-                        baseline, harness,
-                        model=reviewer_model_by_id.get(plan.agent.metadata.id),
+                    baseline = (baseline_plans or {}).get(agent_id)
+                    if baseline is None or current != render_profile_agent(
+                        root, harness, profile, baseline, model,
                     ).content.encode("utf-8"):
                         raise ValueError(
                             f"Agent target conflict: existing definition does not "
@@ -1086,6 +1165,7 @@ def plan_bound_agent_materialization(
     project_policy: object | None = None,
     replace_targets: tuple[Path, ...] = (),
     primary: bool | None = None,
+    generation_profile: AgentGenerationProfile | None = None,
 ) -> ReviewerMaterialization:
     """Plan one target agent with its confirmed project-bound skill group.
 
@@ -1098,11 +1178,14 @@ def plan_bound_agent_materialization(
     root = root.expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
-    resolved = resolve_agent_plan(
+    profile = generation_profile or initial_additive_profile(agent_id)
+    if generation_profile is None and primary is not None:
+        profile = "onboarding" if primary else "standard"
+    resolved = resolve_profile_agent(
         agent_id,
-        resource_root=resource_root(),
+        profile,
         project_policy=project_policy,
-        project_root=root,
+        root=root,
         harness=harness,
         bound_selection=BoundSkillSelection(
             role=AgentLoader(resource_root()).load(agent_id).metadata.role,
@@ -1110,20 +1193,15 @@ def plan_bound_agent_materialization(
         ),
         approved_stack_skill_ids=approved_stack_skill_ids,
     )
-    if primary is None:
-        primary = agent_id in {"planner", "adopter"}
     model_by_id = _reviewer_model_by_id(project_models, installation_models)
     model = model_by_id.get(agent_id)
-    agent_file = _stack_agent_file(resolved, harness, model=model, primary=primary)
-    baseline_file = _binding_baseline_file(
-        root,
-        harness,
-        agent_id,
+    agent_file = render_profile_agent(root, harness, profile, resolved, model)
+    baseline = resolve_profile_agent(
+        agent_id, profile, root=root, harness=harness,
         project_policy=project_policy,
-        primary=primary,
         approved_stack_skill_ids=approved_stack_skill_ids,
-        model=model,
     )
+    baseline_file = render_profile_agent(root, harness, profile, baseline, model)
     target = root / agent_file.path
     files: list[ProjectFile] = []
     preserved: list[Path] = []

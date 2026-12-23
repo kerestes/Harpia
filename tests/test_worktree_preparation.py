@@ -92,7 +92,13 @@ def _source_document(
         ),
         "agents": agents if agents is not None else [],
         "agent_inventory": [
-            {"agent_id": agent_id, "required_skill_ids": list(skills)}
+            {
+                "agent_id": agent_id,
+                "required_skill_ids": list(skills),
+                "generation_profile": (
+                    "onboarding" if agent_id in {"planner", "adopter"} else "standard"
+                ),
+            }
             for agent_id, skills in inventory
         ],
     }
@@ -646,6 +652,33 @@ def test_preparation_without_source_instance_fails_before_git(
     assert _git(source, "worktree", "list", "--porcelain").count("worktree ") == 1
 
 
+def test_recreate_uses_recorded_developer_recipe_and_binding(
+    tmp_path: Path, coordination_index: Path
+) -> None:
+    source = _source_repository(
+        tmp_path, inventory=(("backend-developer", ["fastmcp-development"]),)
+    )
+    marker = source / ".harpia/project.yml"
+    document = yaml.safe_load(marker.read_bytes())
+    document["agent_inventory"][0]["generation_profile"] = "developer"
+    document["skill_bindings"] = [
+        {"agent_id": "backend-developer", "skill_ids": ["fastmcp-development"]}
+    ]
+    document["skill_binding_completed"] = True
+    marker.write_text(yaml.safe_dump(document))
+    target = tmp_path / "recreated"
+
+    dispatch(_request(source, target, preparation="recreate"))
+
+    rendered = (target / ".opencode/agents/backend-developer.md").read_text()
+    assert "- `fastmcp-development`" in rendered
+    assert "- `filesystem.write`: allow" in rendered
+    config = load_project_config(target / ".harpia/project.yml")
+    assert config.agent_inventory[0].generation_profile == "developer"
+    assert "fastmcp-development" in config.agent_inventory[0].required_skill_ids
+    assert config.skill_bindings[0].skill_ids == ["fastmcp-development"]
+
+
 def test_preparation_with_invalid_source_instance_fails_before_git(
     tmp_path: Path, coordination_index: Path
 ) -> None:
@@ -800,9 +833,9 @@ def test_planner_only_inventory_recreates_without_crash(
     assert (target / ".opencode" / "agents" / "planner.md").is_file()
     config = load_project_config(target / ".harpia" / "project.yml")
     assert [
-        (entry.agent_id, entry.required_skill_ids)
+        (entry.agent_id, entry.required_skill_ids, entry.generation_profile)
         for entry in config.agent_inventory
-    ] == [("planner", ["project-discovery"])]
+    ] == [("planner", ["project-discovery"], "onboarding")]
 
 
 def test_copy_unsafe_symlink_source_entry_fails_before_preparation_writes(

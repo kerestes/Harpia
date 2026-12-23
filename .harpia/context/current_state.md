@@ -120,6 +120,32 @@ materialization path are implemented separately from initialization.
 
 ## Implemented
 
+- The working tree registers CLI-only `harpia project agents update` with
+  exactly one of `--check` or `--apply`. Inspection resolves the nearest exact
+  local instance and compares only inventoried native agents with the current
+  installed rendering for the persisted harness and recorded
+  `generation_profile` (`onboarding`, `developer`, or `standard`). The profile
+  selects a recipe, not a historical version or proof of customization.
+  Project config can still load inventory entries with no profile, but update
+  requires a supported profile for every entry and does not migrate metadata.
+  Unsupported harnesses and non-regular project metadata are refused before
+  planning writes; the metadata read is no-follow and nonblocking. Check is
+  project-read-only: this update command uses stderr-only startup logging,
+  even when its options are rejected (see `observability.md`). The preview
+  escapes backslashes and nonprinting characters distinctly.
+  Apply asks separately, default No, before replacing a differing agent or
+  restoring a missing one. It verifies required skills and rechecks metadata,
+  the rendering, and expected target bytes before each bounded agent write;
+  it does not write skills, bindings, or project metadata. The writes are not
+  an all-agent transaction, a serialized compare-and-swap, or durable crash
+  recovery. Malformed or cancelled confirmation stops later writes, as does a
+  caught interruption during an approved update. Neither undoes completed
+  items. After a caught update interruption, the command reports uncertainty,
+  lists known recovery paths, and advises inspecting the target and its
+  directory before rerunning `--check`. An empty list does not prove full
+  restoration. The command advises a restart when it reports completed
+  writes; it does not verify live harness loading. See `decisions.md` for
+  unresolved limitations.
 - The working tree registers CLI-only `harpia harness reconcile` to detect
   OpenCode, Codex, and Claude Code, observe their user-scope registrations,
   request individual default-no consent for missing entries, and attempt one
@@ -803,8 +829,10 @@ best-effort in the central  coordination index, reporting `coordination`/`coordi
   registered, delegated canonical agent whose frontmatter carries the shared
   `exposure`/`permission_profile` fields (effective profile stays `architect`),
   with no legacy planner inventory allowance in project-config validation.
-  Initialization
-  materializes the canonical `reviewer`/`reviewer-2` pair in each harness's native format,
+  In the working tree, initialization includes the canonical
+  `reviewer`/`reviewer-2` pair's required skill packages in the same bounded
+  plan in both starter and adoption modes, deduplicating shared native targets.
+  Initialization materializes the pair in each harness's native format,
   using project models before installation preferences, assigning
   one model to both reviewers when only one is available, and omitting model
   fields when neither source exists; OpenCode and Claude Code preserve model
