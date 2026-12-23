@@ -161,6 +161,7 @@ def run_remote(
     stdin: int | None = None,
     release_json: str | None = None,
     stdout: int | None = None,
+    detached: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     if isinstance(payload["assets"], list):
         for asset in payload["assets"]:
@@ -203,11 +204,15 @@ cp "$HARPIA_FAKE_CURL_ROOT/${url#https://fixture/}" "$output"
         stderr=subprocess.PIPE,
         env=process_env,
         stdin=subprocess.DEVNULL if stdin is None else stdin,
+        start_new_session=detached,
         check=False,
     )
 
 
-def test_remote_real_install_apply_reaches_terminal_activity(tmp_path: Path) -> None:
+@pytest.mark.parametrize("piped,answer", [(False, "y"), (True, "y"), (True, "n")])
+def test_remote_real_install_apply_reaches_terminal_activity(
+    tmp_path: Path, piped: bool, answer: str
+) -> None:
     source = tmp_path / "source" / "harpia-framework-v0.1.2"
     source.mkdir(parents=True)
     shutil.copy(ROOT / "install.sh", source / "install.sh")
@@ -249,6 +254,8 @@ def test_remote_real_install_apply_reaches_terminal_activity(tmp_path: Path) -> 
         "    raise OSError('synthetic venv failure')\n"
         "venv.EnvBuilder.create = fail\n"
     )
+    temp_root = tmp_path / "temporary"
+    temp_root.mkdir()
     env = os.environ.copy()
     env.update(
         HOME=str(tmp_path / "home"),
@@ -258,14 +265,27 @@ def test_remote_real_install_apply_reaches_terminal_activity(tmp_path: Path) -> 
         PATH=f"{fake_bin}{os.pathsep}{env['PATH']}",
         HARPIA_FAKE_CURL_ROOT=str(tmp_path),
         HARPIA_RELEASE_API_URL="https://fixture/latest",
+        TMPDIR=str(temp_root),
         TERM="dumb",
     )
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+
+    def controlling_terminal() -> None:
+        os.setsid()
+        fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+        if os.tcgetpgrp(slave) != os.getpgrp():
+            raise RuntimeError("PTY is not the foreground controlling terminal")
+
     process = subprocess.Popen(
-        ["bash", str(SCRIPT)], stdin=slave, stdout=slave, stderr=slave,
-        env=env, start_new_session=True,
+        ["bash"] if piped else ["bash", str(SCRIPT)],
+        stdin=subprocess.PIPE if piped else slave, stdout=slave, stderr=slave,
+        env=env, preexec_fn=controlling_terminal,
     )
+    if piped:
+        assert process.stdin is not None
+        process.stdin.write(SCRIPT.read_bytes())
+        process.stdin.close()
     os.close(slave)
     output = bytearray()
     try:
@@ -281,7 +301,7 @@ def test_remote_real_install_apply_reaches_terminal_activity(tmp_path: Path) -> 
                     break
                 output.extend(chunk)
                 if not answered and b"[y/N]" in output:
-                    os.write(master, b"y\n")
+                    os.write(master, f"{answer}\n".encode())
                     answered = True
             elif process.poll() is not None:
                 break
@@ -295,6 +315,13 @@ def test_remote_real_install_apply_reaches_terminal_activity(tmp_path: Path) -> 
     assert answered, text
     assert process.returncode == 1, text
     assert "██╗  ██╗" in text
+    assert not list(temp_root.iterdir())
+    if answer == "n":
+        assert "not authorized" in text
+        assert "Creating managed virtual environment" not in text
+        assert not (tmp_path / "data" / "harpia").exists()
+        assert not (tmp_path / "config").exists()
+        return
     assert "Creating managed virtual environment" in text
     assert "synthetic venv failure" in text
     assert "Harpia installation failed" in text
@@ -356,9 +383,12 @@ def test_remote_real_install_eof_declines_with_failure(tmp_path: Path) -> None:
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
     process = subprocess.Popen(
-        ["bash", str(SCRIPT)], stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
+        ["bash"], stdin=subprocess.PIPE, stdout=slave, stderr=slave,
         env=env, start_new_session=True,
     )
+    assert process.stdin is not None
+    process.stdin.write(SCRIPT.read_bytes())
+    process.stdin.close()
     os.close(slave)
     output = bytearray()
     try:
@@ -383,8 +413,11 @@ def test_remote_real_install_eof_declines_with_failure(tmp_path: Path) -> None:
     text = output.decode("utf-8", errors="replace")
     assert process.returncode == 1, text
     assert "██╗  ██╗" in text
+    assert "No terminal is available" in text
+    assert "not authorized" in text
     assert "Harpia installation failed" in text
     assert not (tmp_path / "data" / "harpia").exists()
+    assert not (tmp_path / "config").exists()
 
 
 def release_payload(artifact: Path) -> dict[str, object]:
@@ -618,7 +651,8 @@ def test_remote_install_reports_no_terminal_and_passes_eof(tmp_path: Path) -> No
     )
     marker = tmp_path / "marker"
     result = run_remote(
-        tmp_path, release_payload(artifact), {"HARPIA_TEST_MARKER": str(marker)}
+        tmp_path, release_payload(artifact), {"HARPIA_TEST_MARKER": str(marker)},
+        detached=True,
     )
     assert result.returncode == 0
     assert marker.read_text() == "no-terminal"
@@ -632,9 +666,12 @@ def test_remote_install_prompt_receives_real_eof_without_installer_invocation(
         tmp_path,
         install_body=(
             "#!/bin/sh\n"
-            "if read answer; then printf answered > \"$HARPIA_TEST_MARKER\"; "
-            "exit 9; fi\n"
-            "printf eof > \"$HARPIA_TEST_MARKER\"\n"
+            "python3 -c 'import os, select, sys; "
+            "ready, _, _ = select.select([sys.stdin], [], [], 5); "
+            "data = os.read(0, 1) if ready else b\"timeout\"; "
+            "open(os.environ[\"HARPIA_TEST_MARKER\"], \"w\").write("
+            "\"answered\" if data else \"eof\"); "
+            "sys.exit(9 if data else 0)'\n"
         ),
     )
     (tmp_path / "SHA256SUMS").write_text(
@@ -645,6 +682,7 @@ def test_remote_install_prompt_receives_real_eof_without_installer_invocation(
         tmp_path,
         release_payload(artifact),
         {"HARPIA_TEST_MARKER": str(marker)},
+        detached=True,
     )
     assert result.returncode == 0
     assert marker.read_text() == "eof"

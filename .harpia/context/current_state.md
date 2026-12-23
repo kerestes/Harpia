@@ -453,14 +453,21 @@ materialization path are implemented separately from initialization.
   publishes a GitHub release. Distribution metadata now derives its version from
   `src/harpia/__init__.py` (`0.1.2` in the current tree); the three maintained
   README quick starts use the fixed `v0.1.2` bootstrap reference.
-  The bootstrap tracks active child processes for signal forwarding and waiting,
-  supplies EOF when stdin is not a terminal, and bounds metadata parser
-  diagnostics. Focused tests cover simulated downloads and installer behavior,
-  including SIGTERM during download and installer execution; they do not
-  establish signal coverage for every phase and signal, or full non-interactive
-  behavior of the real installer. No live GitHub release or clean-machine test
-  has been run; the checksum does not independently authenticate the download
-  origin.
+  The working-tree bootstrap tracks active child processes for signal forwarding
+  and waiting, passes terminal stdin through, otherwise attempts to open the
+  controlling terminal, and supplies EOF if that open fails. It bounds metadata
+  parser diagnostics. Isolated tests exercise piped input with a foreground
+  controlling PTY and the real installer prompt, refusal, direct terminal input,
+  and no-controlling-terminal EOF. Signal tests cover simulated downloads and
+  installer execution, including SIGTERM, but not interruption under a
+  controlling PTY or every phase and signal. Actual tests have not been run
+  from a controlling terminal after the no-terminal test isolation correction.
+  The architect recorded the post-correction full suite as 2254 passed with two
+  FastMCP deprecation warnings; the context reviewer did not run it. The
+  reported initial RED test identifier differs from the current parameterized
+  identifiers. No live GitHub release or clean-machine test has been run; the
+  fixed v0.1.2 README reference is not claimed to contain this correction, and
+  the checksum does not independently authenticate the download origin.
 - Ollaya endpoint parsing accepts bare IPv4 addresses, normalizes them to HTTP
   on port `11435` by default, and retains an explicitly supplied port. Existing
   absolute HTTP(S) URL normalization remains supported; IPv6 is unsupported.

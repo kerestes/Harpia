@@ -198,27 +198,21 @@ fi
 chmod +x "${roots[0]}/install.sh"
 printf 'Installing Harpia %s from a verified release artifact\n' "$tag"
 if [[ -t 0 ]]; then
-    bash "${roots[0]}/install.sh" --apply <&0 &
-    installer_pid=$!
-    active_pid=$installer_pid
-    if wait "$installer_pid"; then
-        status=0
-    else
-        status=$?
-    fi
-    installer_pid=
-    active_pid=
+    installer_input=/dev/stdin
+elif { exec {terminal_fd}</dev/tty; } 2>/dev/null; then
+    installer_input="/dev/fd/$terminal_fd"
 else
     printf 'No terminal is available; installer prompts will receive EOF\n' >&2
-    bash "${roots[0]}/install.sh" --apply </dev/null &
-    installer_pid=$!
-    active_pid=$installer_pid
-    if wait "$installer_pid"; then
-        status=0
-    else
-        status=$?
-    fi
-    installer_pid=
-    active_pid=
+    installer_input=/dev/null
 fi
+bash "${roots[0]}/install.sh" --apply <"$installer_input" &
+installer_pid=$!
+active_pid=$installer_pid
+if wait "$installer_pid"; then
+    status=0
+else
+    status=$?
+fi
+installer_pid=
+active_pid=
 exit "$status"

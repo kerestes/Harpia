@@ -2,6 +2,16 @@
 
 ## Confirmed
 
+- For `HARPIA-REMOTE-INSTALL-PIPE-TTY-001`, the operator directed the
+  architect to correct the no-terminal test isolation in the same task and
+  bypass independent corrective reviews, the focused correction TDD loop, and
+  separate focused reruns. Low `QA-TTY-SIGNAL-001` (controlling-PTY
+  interruption coverage) is accepted and unresolved; informational
+  `R2-PIPE-TTY-002` (RED identifier provenance) remains disclosed without
+  explicit acceptance. The operator authorized subsequent promotion, not a
+  release publication. The architect-recorded post-correction full suite
+  passed; actual tests under a controlling terminal remain unverified. No
+  promotion receipt is claimed here.
 - For `HARPIA-MERGE-012-CLI-EXPERIENCE-001`, the operator approved promotion
   and merge while accepting `QA-MERGE-001` as an unresolved evidence gap for
   divergent preserved reviewers, without a corrective test cycle. This
