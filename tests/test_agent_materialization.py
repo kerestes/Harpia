@@ -43,7 +43,7 @@ def test_reviewer_contracts_are_equivalent_but_textually_distinct() -> None:
     assert resources[0] != resources[1]
 
 
-def test_reviewer_materialization_uses_native_formats_and_model_order(
+def test_reviewer_materialization_uses_native_formats_without_models(
     tmp_path: Path,
 ) -> None:
     for harness, suffix in (
@@ -58,15 +58,15 @@ def test_reviewer_materialization_uses_native_formats_and_model_order(
         if harness == "Codex":
             first = tomllib.loads(plan.files[0].content)
             second = tomllib.loads(plan.files[1].content)
-            assert first["model"] == "first"
-            assert second["model"] == "second"
+            assert "model" not in first
+            assert "model" not in second
             assert "developer_instructions" in first
             assert "instructions" not in first
         else:
             first = _frontmatter(plan.files[0].content)
             second = _frontmatter(plan.files[1].content)
-            assert first["model"] == "first"
-            assert second["model"] == "second"
+            assert "model" not in first
+            assert "model" not in second
             if harness == "OpenCode":
                 assert first["mode"] == "subagent"
                 assert "description" in first
@@ -78,28 +78,37 @@ def test_reviewer_materialization_uses_native_formats_and_model_order(
 def test_project_models_take_precedence_over_installation_models(
     tmp_path: Path,
 ) -> None:
+    from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+
     plan = plan_reviewer_materialization(
         tmp_path, "OpenCode", ("project",), ("installation",)
     )
-    assert all(_frontmatter(item.content)["model"] == "project" for item in plan.files)
+    assert all("model" not in _frontmatter(item.content) for item in plan.files)
+    assert resolve_reviewer_model_assignment(
+        ("project",), ("installation",)
+    ).models == ("project", "project")
 
 
 def test_one_model_is_distributed_to_both_reviewers(tmp_path: Path) -> None:
+    from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+
     plan = plan_reviewer_materialization(tmp_path, "Claude Code", ("one",))
-    assert all(_frontmatter(item.content)["model"] == "one" for item in plan.files)
+    assert all("model" not in _frontmatter(item.content) for item in plan.files)
+    assert resolve_reviewer_model_assignment(("one",)).models == ("one", "one")
 
 
-def test_yaml_model_identifiers_remain_strings_in_native_frontmatter(
+def test_opaque_model_identifiers_remain_strings_in_live_resolution(
     tmp_path: Path,
 ) -> None:
+    from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+
     for harness in ("OpenCode", "Claude Code"):
         for value in ("true", "null", "[foo]", "{foo: bar}"):
             root = tmp_path / harness.replace(" ", "-") / value.replace(" ", "-")
             root.mkdir(parents=True)
             plan = plan_reviewer_materialization(root, harness, (value,))
-            assert all(
-                _frontmatter(item.content)["model"] == value for item in plan.files
-            )
+            assert all("model" not in _frontmatter(item.content) for item in plan.files)
+            assert resolve_reviewer_model_assignment((value,)).models == (value, value)
 
 
 def test_model_is_omitted_from_every_native_format_when_sources_are_empty(
@@ -1166,8 +1175,12 @@ def test_developer_profile_materialization_assigns_only_reviewer_models(
         )
         by_stem = _files_by_stem(plan.files)
         assert by_stem["reviewer"].path.name == f"reviewer{suffix}"  # type: ignore[attr-defined]
-        assert _native_model(by_stem["reviewer"].content, harness) == expected[0]  # type: ignore[attr-defined]
-        assert _native_model(by_stem["reviewer-2"].content, harness) == expected[1]  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer"].content, harness) is None  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer-2"].content, harness) is None  # type: ignore[attr-defined]
+        from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+        assert (
+            resolve_reviewer_model_assignment(project, installation).models == expected
+        )
         for agent_id, item in by_stem.items():
             if agent_id not in {"reviewer", "reviewer-2"}:
                 assert _native_model(item.content, harness) is None, (harness, agent_id)  # type: ignore[attr-defined]
@@ -1195,8 +1208,12 @@ def test_stack_materialization_assigns_only_reviewer_models(
             installation_models=installation,
         )
         by_stem = _files_by_stem(plan.files)
-        assert _native_model(by_stem["reviewer"].content, harness) == expected[0]  # type: ignore[attr-defined]
-        assert _native_model(by_stem["reviewer-2"].content, harness) == expected[1]  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer"].content, harness) is None  # type: ignore[attr-defined]
+        assert _native_model(by_stem["reviewer-2"].content, harness) is None  # type: ignore[attr-defined]
+        from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+        assert (
+            resolve_reviewer_model_assignment(project, installation).models == expected
+        )
         assert _native_model(by_stem["architect"].content, harness) is None
 
 
@@ -1244,8 +1261,10 @@ def test_reviewer_model_assignment_slices_installation_models_to_two(
         installation_models=("a", "b", "c"),
     )
     by_stem = _files_by_stem(plan.files)
-    assert _native_model(by_stem["reviewer"].content, "OpenCode") == "a"
-    assert _native_model(by_stem["reviewer-2"].content, "OpenCode") == "b"
+    assert _native_model(by_stem["reviewer"].content, "OpenCode") is None
+    assert _native_model(by_stem["reviewer-2"].content, "OpenCode") is None
+    from harpia.agents.reviewer_models import resolve_reviewer_model_assignment
+    assert resolve_reviewer_model_assignment((), ("a", "b", "c")).models == ("a", "b")
 
 
 def _write_stack_project(
@@ -1270,6 +1289,25 @@ def _write_stack_project(
 
 def _native_file_model(path: Path, harness: str):  # type: ignore[no-untyped-def]
     return _native_model(path.read_text(encoding="utf-8"), harness)
+
+
+def _assert_live_models(
+    project: Path,
+    installation: tuple[str, ...],
+    expected: tuple[str | None, str | None],
+) -> None:
+    from types import SimpleNamespace
+
+    from harpia.engine.requests import ResolveReviewerModelsRequest
+    from harpia.engine.use_cases.resolve_reviewer_models import resolve_reviewer_models
+
+    result = resolve_reviewer_models(
+        ResolveReviewerModelsRequest(project),
+        global_config=SimpleNamespace(  # type: ignore[arg-type]
+            harness=SimpleNamespace(model_preferences=installation)
+        ),
+    )
+    assert tuple(slot.model for slot in result.slots) == expected
 
 
 @pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
@@ -1316,11 +1354,13 @@ def test_implement_stack_slices_third_installation_reviewer_model(
     ]
     suffix = ".toml" if harness == "Codex" else ".md"
     agents_dir = project / folder / "agents"
-    assert _native_file_model(agents_dir / f"reviewer{suffix}", harness) == "install-a"
+    assert _native_file_model(agents_dir / f"reviewer{suffix}", harness) is None
     assert (
-        _native_file_model(agents_dir / f"reviewer-2{suffix}", harness) == "install-b"
+        _native_file_model(agents_dir / f"reviewer-2{suffix}", harness) is None
     )
     assert _native_file_model(agents_dir / f"architect{suffix}", harness) is None
+    _assert_live_models(project, ("install-a", "install-b", "install-c"),
+                        ("install-a", "install-b"))
 
 
 def test_implement_stack_project_snapshot_models_take_precedence(
@@ -1370,9 +1410,10 @@ def test_implement_stack_project_snapshot_models_take_precedence(
     )
 
     agents_dir = project / ".opencode" / "agents"
-    assert _native_file_model(agents_dir / "reviewer.md", "OpenCode") == "project-a"
-    assert _native_file_model(agents_dir / "reviewer-2.md", "OpenCode") == "project-b"
+    assert _native_file_model(agents_dir / "reviewer.md", "OpenCode") is None
+    assert _native_file_model(agents_dir / "reviewer-2.md", "OpenCode") is None
     assert _native_file_model(agents_dir / "architect.md", "OpenCode") is None
+    _assert_live_models(project, ("install-a", "install-b"), ("project-a", "project-b"))
 
 
 @pytest.mark.parametrize(
@@ -1435,8 +1476,10 @@ def test_implement_stack_uses_persisted_project_harness_over_global_state(
     agents_dir = project / ".codex" / "agents"
     reviewer = agents_dir / "reviewer.toml"
     reviewer_2 = agents_dir / "reviewer-2.toml"
-    assert _native_file_model(reviewer, "Codex") == "codex-project-a"
-    assert _native_file_model(reviewer_2, "Codex") == "codex-project-b"
+    assert _native_file_model(reviewer, "Codex") is None
+    assert _native_file_model(reviewer_2, "Codex") is None
+    _assert_live_models(project, installation_preferences,
+                        ("codex-project-a", "codex-project-b"))
     assert not (project / ".opencode").exists()
 
 
@@ -1493,15 +1536,16 @@ def test_implement_stack_project_snapshot_models_take_precedence_for_each_harnes
     agents_dir = project / folder / "agents"
     reviewer = agents_dir / f"reviewer{suffix}"
     reviewer_2 = agents_dir / f"reviewer-2{suffix}"
-    assert _native_file_model(reviewer, harness) == "project-a"
-    assert _native_file_model(reviewer_2, harness) == "project-b"
+    assert _native_file_model(reviewer, harness) is None
+    assert _native_file_model(reviewer_2, harness) is None
     assert _native_file_model(agents_dir / f"architect{suffix}", harness) is None
+    _assert_live_models(project, ("install-a", "install-b"), ("project-a", "project-b"))
     if harness == "Claude Code":
         assert (
-            _frontmatter(reviewer.read_text(encoding="utf-8"))["model"] == "project-a"
+            "model" not in _frontmatter(reviewer.read_text(encoding="utf-8"))
         )
         assert (
-            _frontmatter(reviewer_2.read_text(encoding="utf-8"))["model"] == "project-b"
+            "model" not in _frontmatter(reviewer_2.read_text(encoding="utf-8"))
         )
 
 
@@ -1596,7 +1640,8 @@ def test_implement_stack_uses_project_harness_for_snapshot_models_including_clau
     agents_dir = project / folder / "agents"
     reviewer = agents_dir / f"reviewer{suffix}"
     reviewer_2 = agents_dir / f"reviewer-2{suffix}"
-    assert _native_file_model(reviewer, snapshot_harness) == snapshot_models[0]
-    assert _native_file_model(reviewer_2, snapshot_harness) == snapshot_models[1]
+    assert _native_file_model(reviewer, snapshot_harness) is None
+    assert _native_file_model(reviewer_2, snapshot_harness) is None
+    _assert_live_models(project, installation_preferences, snapshot_models)
     for other in set(folders) - {snapshot_harness}:
         assert not (project / folders[other]).exists()

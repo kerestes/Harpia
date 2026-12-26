@@ -160,31 +160,34 @@ def test_shared_resolver_rejects_more_than_two_project_models() -> None:
 
 @pytest.mark.parametrize("harness", ["OpenCode", "Codex", "Claude Code"])
 @pytest.mark.parametrize(
-    ("project", "installation"),
+    ("project", "installation", "expected"),
     [
-        ((), ()),
-        ((), ("a",)),
-        ((), ("a", "b")),
-        ((), ("a", "b", "c")),
-        (("p1", "p2"), ("i1", "i2")),
-        (("p1",), ("i1", "i2")),
+        ((), (), (None, None)),
+        ((), ("a",), ("a", "a")),
+        ((), ("a", "b"), ("a", "b")),
+        ((), ("a", "b", "c"), ("a", "b")),
+        (("p1", "p2"), ("i1", "i2"), ("p1", "p2")),
+        (("p1",), ("i1", "i2"), ("p1", "p1")),
     ],
 )
-def test_materialization_agrees_with_shared_resolver(
-    tmp_path: Path, harness: str, project, installation
+def test_materialization_is_independent_of_live_resolution(
+    tmp_path: Path, harness: str, project, installation, expected
 ) -> None:
     from harpia.agents.materialization import plan_reviewer_materialization
     from harpia.agents.reviewer_models import (
         resolve_reviewer_model_assignment as resolve_reviewer_models,
     )
 
-    expected = resolve_reviewer_models(project, installation).models
     root = tmp_path / harness.replace(" ", "-")
     root.mkdir(parents=True)
     plan = plan_reviewer_materialization(root, harness, project, installation)
     by_stem = {item.path.stem: item for item in plan.files}
-    assert _native_model(by_stem["reviewer"].content, harness) == expected[0]
-    assert _native_model(by_stem["reviewer-2"].content, harness) == expected[1]
+    assert _native_model(by_stem["reviewer"].content, harness) is None
+    assert _native_model(by_stem["reviewer-2"].content, harness) is None
+    assert [item.content for item in plan.files] == [
+        item.content for item in plan_reviewer_materialization(root, harness).files
+    ]
+    assert resolve_reviewer_models(project, installation).models == expected
 
 
 # --- Live engine use case ---------------------------------------------------

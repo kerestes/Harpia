@@ -1,6 +1,7 @@
 """Focused explicit stack-agent selection checks."""
 
 import shutil
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -233,7 +234,9 @@ def test_actual_init_stack_and_binding(
     from harpia.engine.requests import (
         BindSkillsRequest,
         InitializeProjectRequest,
+        ResolveReviewerModelsRequest,
     )
+    from harpia.engine.use_cases.resolve_reviewer_models import resolve_reviewer_models
 
     initialization = importlib.import_module(
         "harpia.engine.use_cases.initialize_project"
@@ -270,10 +273,21 @@ def test_actual_init_stack_and_binding(
     implementation.implement_stack(request, index_path=tmp_path / "index")
     assert target.read_bytes() == before
     reviewer = (agents / f"reviewer{suffix}").read_text()
-    assert "agent:model" in reviewer
     reviewer2 = (agents / f"reviewer-2{suffix}").read_bytes()
     reviewer_before = (agents / f"reviewer{suffix}").read_bytes()
-    assert b"agent:model" in reviewer2
+    for content in (reviewer, reviewer2.decode()):
+        metadata = (
+            tomllib.loads(content)
+            if harness == "Codex"
+            else yaml.safe_load(content.split("---", 2)[1])
+        )
+        assert "model" not in metadata
+    live = resolve_reviewer_models(
+        ResolveReviewerModelsRequest(root), global_config=config
+    )
+    assert tuple(slot.model for slot in live.slots) == ("agent:model", "agent:model")
+    assert all(slot.source == "project" for slot in live.slots)
+    assert not live.materialized_drift
     assert "direct_agent_installation_access" in target.read_text()
     result = binding.bind_skills(
         BindSkillsRequest(root, "backend-developer", ("fastmcp-development",))

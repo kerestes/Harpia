@@ -25,10 +25,10 @@ while this undecided-provider choice may update the global decider state through
 the shared System One use case. Global reviewer model preferences remain
 suggestions or fallback and are not changed by init or developer setup.
 
-For the integrated merge, the architect recorded `uv run pytest -q` exit 0:
-2252 passed and two FastMCP deprecation warnings (2153.88 seconds). Earlier
-branch or corrective-cycle suite results below retain their original scope and
-do not independently verify the integrated tree.
+For the reviewer-model setup task, the architect recorded `uv run pytest -q`
+exit 0: 2271 passed and two FastMCP deprecation warnings. No post-suite
+frozen-file hash snapshot was recorded, so that evidence alone cannot establish
+post-suite byte identity.
 
 Known limitations include incomplete public-flow and downstream precedence
 oracles, Click/Typer cancellation wording gaps, some System One
@@ -113,11 +113,10 @@ includes the canonical agents and skills, and materializes them only for the
 harness persisted by that project; global model preferences remain an
 installation-wide fallback; best-effort
 identity-only coordination is reported on its receipt and central
-registration is never required. Reviewer definitions receive the
-shared project-over-installation model assignment (project snapshot filtered
-to that harness, installation preferences sliced to two); other agents
-receive no model. It merges the project agent inventory through bounded
-writes.
+registration is never required. Generated reviewer definitions omit model
+fields; live reviewer assignment uses project declarations filtered to that
+harness before installation preferences sliced to two. It merges the project
+agent inventory through bounded writes.
   Complete stack compatibility
 approval and application-source generation remain unimplemented. A strict
 86-resource skill library, typed composition boundary, and direct native skill
@@ -302,8 +301,8 @@ materialization path are implemented separately from initialization.
   replacement, not a serialized compare-and-swap; path-based operations also
   remain vulnerable to a concurrent parent-directory swap. These limitations
   are accepted residuals, not corrected findings; see `decisions.md`.
-- Interactive `harpia init` asks for two optional reviewer models, displays
-  global preferences as informational suggestions, and summarizes the local
+- Interactive `harpia init` and `harpia dev setup` ask for two optional reviewer
+  models, display global preferences as informational suggestions, and summarize the local
   choice and effective assignment. Empty inputs declare no local models;
   either single input is shared between reviewers, while two are assigned in
   order. The shared resolver uses the local list in preference to global
@@ -318,6 +317,18 @@ materialization path are implemented separately from initialization.
   `models show` help. Two broad summary assertions also match pre-prompt text,
   although separate summary tests scope checks to post-prompt output. These
   are unresolved evidence limitations, not observed model failures.
+  On repeated interactive developer setup, empty selections intentionally
+  choose global or harness fallback rather than retaining previous local
+  selections. A single answer, including one entered only at the second prompt,
+  is shared; the summary reports the result. Model-free generated definitions
+  avoid model-change-only conflicts; legacy files are not automatically
+  migrated. Accepted unresolved observations include missing fresh developer
+  setup model-prompt cancellation regression coverage, plain rather than dim
+  reviewer label rows, and model identifiers with control characters being
+  echoed unescaped on affected paths. The isolated wheel regression requires
+  `uv`, assumes a POSIX `venv/bin/python`, uses 60–180 second subprocess
+  timeouts and a fresh cache, may require network access, and borrows test
+  dependencies. It does not establish the original live installation's source.
   The lifecycle branch architect recorded a full-suite rerun with 2134 passed and two FastMCP
   deprecation warnings; the selected CLI gate has no persisted submission and
   is not claimed passed. Requested reviewer model identities were not attested.

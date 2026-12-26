@@ -126,6 +126,8 @@ Init's `TerminalInitInteraction` collects optional reviewer overrides and
 uses the shared reviewer resolver for its effective-choice summary. It imports
 the private `commands/models.py` `_safe` helper for displayed model redaction,
 creating a cross-command internal coupling.
+The shared resolver validates selections for materialization and resolves live
+assignments; generated native reviewer definitions omit configured models.
 
 The working-tree CLI `systemone set` is registered by
 `commands/system_one.py`; `SetSystemOneRequest` dispatches to

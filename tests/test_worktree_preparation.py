@@ -543,8 +543,11 @@ def test_recreate_happy_derives_identity_and_renders_native_files(
         .read_text(encoding="utf-8")
         .split("---", 2)[1]
     )
-    assert reviewer["model"] == "synthetic-model-a"
-    assert reviewer_2["model"] == "synthetic-model-b"
+    assert "model" not in reviewer
+    assert "model" not in reviewer_2
+    assert [item.model for item in resolved.metadata.agents] == [
+        "synthetic-model-a", "synthetic-model-b"
+    ]
     assert (target / ".opencode" / "agents" / "context-reviewer.md").is_file()
     assert (target / ".opencode" / "agents" / "architect.md").is_file()
     assert (

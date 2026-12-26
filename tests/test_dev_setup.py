@@ -455,9 +455,11 @@ def test_text_and_json_check_agree_without_minting_identity(
         app, ["dev", "setup", "--check", "--refresh", "--json"], input="\n" * 20
     )
     assert text.exit_code == data.exit_code == 0
+    heading, *rows = text.output.splitlines()
+    assert heading == "Developer setup"
     text_fields = {
         key: json.loads(value)
-        for line in text.output.splitlines()
+        for line in rows
         for key, value in [line.split(": ", 1)]
     }
     assert text_fields == json.loads(data.output)
@@ -1857,15 +1859,17 @@ def test_dev_setup_emits_reviewer_models_from_global_preferences(
         lambda: tmp_path / "coordination-index.yml",
     )
 
-    input_data = "project-local\nn\n" if not preferences else "\n" * 20
+    input_data = "project-local\n\n" if not preferences else "\n\n"
     result = CliRunner().invoke(app, ["dev", "setup"], input=input_data)
 
     assert result.exit_code == 0, result.stdout
     agents = target / ".opencode/agents"
     reviewer = _frontmatter((agents / "reviewer.md").read_text(encoding="utf-8"))
     reviewer_2 = _frontmatter((agents / "reviewer-2.md").read_text(encoding="utf-8"))
-    assert reviewer.get("model") == expected[0]
-    assert reviewer_2.get("model") == expected[1]
+    assert "model" not in reviewer
+    assert "model" not in reviewer_2
+    assert f"reviewer: {expected[0]} " in result.output
+    assert f"reviewer-2: {expected[1]} " in result.output
     assert "model" not in _frontmatter((agents / "architect.md").read_text())
 
 
@@ -1897,7 +1901,7 @@ class _DevSetupInteraction:
         del message
 
 
-def test_dev_setup_preserves_model_less_reviewers_until_confirmation(
+def test_dev_setup_model_change_preserves_reviewers_and_custom_file_needs_consent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import importlib
@@ -1938,17 +1942,23 @@ def test_dev_setup_preserves_model_less_reviewers_until_confirmation(
         "load_global_config",
         lambda *_: _global_config(("synthetic-a", "synthetic-b")),
     )
+    module.dev_setup(DevSetupRequest(target, interaction=declined))  # type: ignore[arg-type]
+    assert not declined.calls
+    assert reviewer_path.read_bytes() == before
+    assert reviewer_2_path.read_bytes() == before_2
+
+    reviewer_path.write_text("custom reviewer\n")
     with pytest.raises(DeveloperSetupError):
         module.dev_setup(DevSetupRequest(target, interaction=declined))  # type: ignore[arg-type]
     assert declined.calls
-    assert reviewer_path.read_bytes() == before
+    assert reviewer_path.read_text() == "custom reviewer\n"
     assert reviewer_2_path.read_bytes() == before_2
 
     confirmed = _DevSetupInteraction(True)
     module.dev_setup(DevSetupRequest(target, interaction=confirmed))  # type: ignore[arg-type]
     assert confirmed.calls
-    assert _frontmatter(reviewer_path.read_text())["model"] == "synthetic-a"
-    assert _frontmatter(reviewer_2_path.read_text())["model"] == "synthetic-b"
+    assert reviewer_path.read_bytes() == before
+    assert reviewer_2_path.read_bytes() == before_2
 
     confirmed_bytes = reviewer_path.read_bytes()
     confirmed_bytes_2 = reviewer_2_path.read_bytes()
@@ -2045,12 +2055,12 @@ def test_dev_setup_echoes_resolved_reviewer_assignment(
         lambda: tmp_path / "coordination-index.yml",
     )
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup"], input="\n")
+    result = CliRunner().invoke(app, ["dev", "setup"], input="\n\n")
     assert result.exit_code == 0, result.stdout
     output = result.stdout
     # The success report states the resolved assignment and semantics.
-    assert "reviewer: synthetic-a (source: project)" in output
-    assert "reviewer-2: synthetic-a (source: project)" in output
+    assert "reviewer: synthetic-a (source: installation)" in output
+    assert "reviewer-2: synthetic-a (source: installation)" in output
     assert "Semantics: shared" in output
 
 
@@ -2068,18 +2078,17 @@ def test_dev_setup_fresh_setup_prompts_reviewer_pair_and_summarizes_assignment(
         lambda: tmp_path / "coordination-index.yml",
     )
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup"], input="model-a\nn\n")
+    result = CliRunner().invoke(app, ["dev", "setup"], input="model-a\n\n")
     assert result.exit_code == 0, result.stdout
     output = result.stdout
-    # The first-model prompt names the reviewer-pair role, and the flow
-    # explains the shared versus independent reviewer semantics.
-    assert "reviewer pair (reviewer and reviewer-2)" in output
+    # Both slots are explicit and the shared-versus-ordered behavior is explained.
+    assert "First reviewer model:" in output
     assert "One model is shared by both reviewers" in output
-    assert "Two distinct models make the reviewers independent" in output
-    assert "Choose a second distinct model for the reviewer pair?" in output
+    assert "two are assigned in order" in output
+    assert "Second reviewer model:" in output
     agents = target / ".opencode/agents"
-    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "model-a"
-    assert _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-a"
+    assert "model" not in _frontmatter((agents / "reviewer.md").read_text())
+    assert "model" not in _frontmatter((agents / "reviewer-2.md").read_text())
     assert "reviewer: model-a (source: project)" in output
     assert "Semantics: shared" in output
 
@@ -2099,14 +2108,14 @@ def test_dev_setup_fresh_setup_accepts_second_distinct_model(
     )
     monkeypatch.chdir(target)
     result = CliRunner().invoke(
-        app, ["dev", "setup"], input="model-a\ny\nmodel-b\n"
+        app, ["dev", "setup"], input="model-a\nmodel-b\n"
     )
     assert result.exit_code == 0, result.stdout
     output = result.stdout
-    assert "Choose a second distinct model for the reviewer pair?" in output
+    assert "Second reviewer model:" in output
     agents = target / ".opencode/agents"
-    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "model-a"
-    assert _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-b"
+    assert "model" not in _frontmatter((agents / "reviewer.md").read_text())
+    assert "model" not in _frontmatter((agents / "reviewer-2.md").read_text())
     assert "reviewer: model-a (source: project)" in output
     assert "reviewer-2: model-b (source: project)" in output
     assert "Semantics: distinct" in output
@@ -2128,18 +2137,16 @@ def test_dev_setup_one_configured_model_warns_when_second_model_declined(
         lambda: tmp_path / "coordination-index.yml",
     )
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup"], input="\n")
+    result = CliRunner().invoke(app, ["dev", "setup"], input="\n\n")
     assert result.exit_code == 0, result.stdout
     output = result.stdout
-    # The suggestion is kept and the question is framed in reviewer-pair
-    # terms; declining the second model surfaces the shared warning.
-    assert "Use a second distinct model for the reviewer pair?" in output
-    assert "both reviewers will share the single model synthetic-a" in output
+    # An empty local selection uses the global preference for both reviewers.
+    assert "Second reviewer model:" in output
+    assert "shared by both reviewers" in output
     agents = target / ".opencode/agents"
-    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "synthetic-a"
-    assert (
-        _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "synthetic-a"
-    )
+    assert "model" not in _frontmatter((agents / "reviewer.md").read_text())
+    assert "model" not in _frontmatter((agents / "reviewer-2.md").read_text())
+    assert "reviewer: synthetic-a (source: installation)" in output
     assert "Semantics: shared" in output
 
 
@@ -2159,14 +2166,16 @@ def test_dev_setup_one_configured_model_accepts_second_distinct_model(
         lambda: tmp_path / "coordination-index.yml",
     )
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup"], input="y\nmodel-b\n")
+    result = CliRunner().invoke(app, ["dev", "setup"], input="synthetic-a\nmodel-b\n")
     assert result.exit_code == 0, result.stdout
     output = result.stdout
-    assert "Use a second distinct model for the reviewer pair?" in output
+    assert "Second reviewer model:" in output
     assert "share the single model" not in output
     agents = target / ".opencode/agents"
-    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "synthetic-a"
-    assert _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-b"
+    assert "model" not in _frontmatter((agents / "reviewer.md").read_text())
+    assert "model" not in _frontmatter((agents / "reviewer-2.md").read_text())
+    assert "reviewer: synthetic-a (source: project)" in output
+    assert "reviewer-2: model-b (source: project)" in output
     assert "Semantics: distinct" in output
 
 
@@ -2188,16 +2197,16 @@ def test_dev_setup_two_configured_models_keep_the_suggestion_flow(
         lambda: tmp_path / "coordination-index.yml",
     )
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup"], input="\n")
+    result = CliRunner().invoke(app, ["dev", "setup"], input="\n\n")
     assert result.exit_code == 0, result.stdout
     output = result.stdout
-    # The existing suggestion flow is kept: first two configured models.
-    assert "Use the suggested project-local models?" in output
+    # Empty local choices retain the ordered global fallback.
+    assert "Global suggestions" in output
     agents = target / ".opencode/agents"
-    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "synthetic-a"
-    assert (
-        _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "synthetic-b"
-    )
+    assert "model" not in _frontmatter((agents / "reviewer.md").read_text())
+    assert "model" not in _frontmatter((agents / "reviewer-2.md").read_text())
+    assert "reviewer: synthetic-a (source: installation)" in output
+    assert "reviewer-2: synthetic-b (source: installation)" in output
     assert "Semantics: distinct" in output
 
 
@@ -2219,15 +2228,13 @@ def test_dev_setup_declined_suggestion_falls_back_to_single_prompt(
         lambda: tmp_path / "coordination-index.yml",
     )
     monkeypatch.chdir(target)
-    result = CliRunner().invoke(app, ["dev", "setup"], input="n\nmodel-c\n")
+    result = CliRunner().invoke(app, ["dev", "setup"], input="model-c\n\n")
     assert result.exit_code == 0, result.stdout
-    # The declined suggestion keeps the existing single-prompt fallback;
-    # the one selected model is shared by both reviewers.
+    # One explicit local choice overrides global suggestions and is shared.
     agents = target / ".opencode/agents"
-    assert _frontmatter((agents / "reviewer.md").read_text())["model"] == "model-c"
-    assert (
-        _frontmatter((agents / "reviewer-2.md").read_text())["model"] == "model-c"
-    )
+    assert "model" not in _frontmatter((agents / "reviewer.md").read_text())
+    assert "model" not in _frontmatter((agents / "reviewer-2.md").read_text())
+    assert "reviewer: model-c (source: project)" in result.stdout
     assert "Semantics: shared" in result.stdout
 
 

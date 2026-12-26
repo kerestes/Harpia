@@ -5,12 +5,19 @@ from dataclasses import asdict
 from pathlib import Path
 
 import typer
+from rich.text import Text
 
+from harpia.adapters.cli.commands.models import _safe
 from harpia.adapters.cli.commands.project_lifecycle.interactions import (
     TerminalDevSetupInteraction,
 )
 from harpia.adapters.cli.shared.coordination_presenter import (
     _echo_coordination_state,
+)
+from harpia.adapters.cli.shared.presentation import (
+    build_console,
+    emit_json,
+    render_section,
 )
 from harpia.agents.reviewer_models import (
     REVIEWER_AGENT_IDS,
@@ -23,11 +30,12 @@ from harpia.engine.use_cases.dev_setup import DeveloperSetupError, DevSetupPrevi
 
 def _echo_reviewer_assignment(assignment: ReviewerModelResolution) -> None:
     """State the resolved reviewer pair, its sources, and its semantics."""
+    render_section(build_console(), "Reviewers", [])
     typer.echo("Configured reviewer model assignment:")
     typer.echo("Preserved native reviewer files may contain different models.")
     for agent_id, model in zip(REVIEWER_AGENT_IDS, assignment.models, strict=True):
         typer.echo(
-            f"  {agent_id}: {model if model is not None else 'none'} "
+            f"  {agent_id}: {_safe(model) if model is not None else 'none'} "
             f"(source: {assignment.source})"
         )
     if assignment.semantics == "shared":
@@ -82,11 +90,16 @@ def dev_setup(
     if isinstance(result, DevSetupPreview):
         payload = asdict(result)
         if json_output:
-            typer.echo(json.dumps(payload))
+            emit_json(payload)
         else:
+            console = build_console()
+            render_section(console, "Developer setup", [])
             for key, value in payload.items():
-                typer.echo(f"{key}: {json.dumps(value)}")
+                console.print(
+                    Text(f"{key}: {json.dumps(value)}", style="dim"), soft_wrap=True
+                )
         return
+    render_section(build_console(), "Developer setup", [])
     typer.echo(f"Prepared Harpia contributor checkout at {result.address}")
     if result.backup_path is not None:
         typer.echo(f"Original metadata backup: {result.backup_path}")

@@ -1,7 +1,7 @@
 """Single shared reviewer-model resolution and materialized-drift reporting.
 
-This module is the one resolution logic used by native materialization and
-by the live engine/MCP resolver. Precedence is positional and single-source:
+This module provides live engine/MCP resolution. Native definitions omit
+configured models. Precedence is positional and single-source:
 the 1st selected model goes to ``reviewer`` and the 2nd to ``reviewer-2``.
 Project declarations (already harness-filtered by the caller) win outright;
 installation preferences apply only when the project declares none, and are
@@ -10,8 +10,7 @@ no selected model yields explicit ``none`` semantics for both slots.
 
 Model identifiers are deliberately not re-validated or normalized here:
 live inputs arrive through the existing config validators (non-empty, no
-whitespace/control), and raw materialization callers keep their established
-opaque-string rendering (including YAML quoting). Case is preserved exactly
+whitespace/control). Case is preserved exactly
 as declared. No model catalog is consulted.
 """
 

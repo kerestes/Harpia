@@ -2,6 +2,13 @@
 
 ## Confirmed
 
+- For `HARPIA-REVIEWER-MODEL-SETUP-001`, the operator approved model-free
+  generated reviewer definitions and live launch-time resolution, without
+  automatic migration or backwards compatibility for old projects. Repeated
+  interactive developer setup requires a fresh selection; two empty answers
+  deliberately select global/harness fallback. The operator directed promotion
+  without corrections; other findings remain accepted unresolved observations.
+  This direction is not a promotion receipt.
 - For `HARPIA-REMOTE-INSTALL-PIPE-TTY-001`, the operator directed the
   architect to correct the no-terminal test isolation in the same task and
   bypass independent corrective reviews, the focused correction TDD loop, and
@@ -300,8 +307,9 @@
   (missing-target expected-bytes race) and MCP-STACK-INPUT-SCHEMA-002
   (`minItems`) as disproportionate; neither is fixed. The connected live MCP
   installation is stale and the operator intends a separate update.
-  Reviewer-model-change baseline/history work is deferred; a pristine target
-  may be unverifiable after a model change. The operator requested corrective
+  Reviewer-model-change baseline/history work is superseded for newly generated
+  model-free reviewer definitions; legacy targets are not automatically
+  migrated. The operator requested corrective
   promotion with Low
   `reviewer-dependency-alternatives-all-or-nothing-suppression` still
   unresolved, without a more specific acceptance or rejection.
@@ -468,12 +476,11 @@
   directories. The root `.opencode/` directory is ignored; its importer command
   is future work.
 - Keep `reviewer` and `reviewer-2` as the canonical independent, read-only
-  reviewer pair. During `harpia init`, materialize their native OpenCode,
-  Codex, and Claude Code artifacts through the bounded writer; use
-  project model declarations before installation preferences, share one model
-  when only one is available, preserve declaration order for two models, and
-  omit `model` when both sources are empty. OpenCode and Claude Code preserve
-  model identifiers as YAML strings. The Ollaya decider model is not a reviewer
+  reviewer pair. During `harpia init`, materialize their model-free native OpenCode,
+  Codex, and Claude Code artifacts through the bounded writer; live resolution uses
+  project model declarations before installation preferences, shares one model
+  when only one is available, preserves declaration order for two models, and
+  uses no model when both sources are empty. The Ollaya decider model is not a reviewer
   fallback, and Codex uses `developer_instructions`. Existing exact native
   Harpia targets may be replaced only after explicit confirmation; unrelated
   native files are preserved. Agent permissions remain semantic; native
@@ -997,11 +1004,11 @@
 - Use one shared reviewer-model assignment for `harpia init`, `harpia dev
   setup`, and `implement_stack`: project declarations win over installation
   preferences, one model is shared by both reviewers when only one source
-  model exists, and the field is omitted when neither source exists. More
+  model exists, and no model is passed when neither source exists. More
   than two selected models keep the shared helper's `ValueError` semantics;
   init, `dev setup`, and `implement_stack` select the first two installation
-  preferences, so valid three-preference installations remain usable. Only
-  `reviewer`/`reviewer-2` receive a model; no other agent does.
+  preferences, so valid three-preference installations remain usable. Generated
+  reviewer definitions omit configured models; the assignment is for launch.
 - For `HARPIA-CLI-EXPERIENCE-004-DEV-SETUP-REVIEWER-MODEL-SELECTION`, the
   operator authorized option C: developer setup explicitly presents the
   reviewer-pair choice, reports the shared resolver's ordered assignment and

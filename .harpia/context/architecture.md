@@ -60,14 +60,11 @@ MCP implement_stack(plan, directory)
 The operation uses explicit catalog-backed selections and resolves the exact
 local instance before selecting the one harness persisted in that project's
 metadata; project-local harness metadata is the source of the materialization
-target and caller-supplied overrides do not select it. Only `reviewer`/`reviewer-2`
-definitions carry a model, via the shared project-over-installation assignment:
-project snapshot declarations for the selected harness win, falling back to
-installation preferences sliced `[:2]` or omission; model IDs remain opaque
-with no format/catalog validation. The
-same shared resolver also backs the live MCP `resolve_reviewer_models`
-operation (see below), so materialization and launch-time resolution share
-one precedence implementation. Developer setup uses that same resolver with
+target and caller-supplied overrides do not select it. Generated agent
+definitions omit reviewer model fields. Live reviewer assignment uses project
+snapshot declarations for the selected harness, falling back to installation
+preferences sliced `[:2]` or none. The shared resolver backs the live MCP
+`resolve_reviewer_models` operation (see below). Developer setup uses it with
 the materialization inputs to report configured reviewer assignment and
 semantics; preserved native files may differ and are not assessed by that
 setup report.
@@ -173,13 +170,12 @@ MCP resolve_reviewer_models(directory)
   -> structured MCP result (identity + drift flag); writes nothing, launches nobody
 ```
 
-Materialized native `model:` fields are generated evidence only; the live
+Existing native `model:` fields are materialization evidence only; the live
 result is the launch-time source of truth and drift is reported, never
 silently trusted. Overall materialized drift is true only for a
 present-but-different model; `model_absent` is decoupled evidence. Generic
-`create_worktree` flow and semantics are unchanged. The same shared resolver
-backs `agents.materialization` reviewer rendering, so the two paths cannot
-diverge by construction. The
+`create_worktree` flow and semantics are unchanged. Generated reviewer
+rendering is model-free; assignment is resolved separately at launch. The
 canonical architect contract resolves through this MCP function before
 launching the pair in a new session (session reuse allowed, default call on
 none, requested-vs-attested recording, session-failure

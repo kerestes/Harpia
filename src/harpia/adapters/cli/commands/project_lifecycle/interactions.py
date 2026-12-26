@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import typer
+from rich.text import Text
 
 from harpia.adapters.cli.commands.models import _safe
 from harpia.adapters.cli.shared.presentation import build_console, render_section
@@ -48,28 +49,6 @@ def _choose_harness(harnesses: tuple[HarnessName, ...]) -> HarnessName:
         return harnesses[index - 1]
 
 
-def _choose_project_model(prompt: str, harness: HarnessName) -> AgentModelDeclaration:
-    while True:
-        value = str(typer.prompt(prompt)).strip()
-        try:
-            return AgentModelDeclaration(agent=harness, model=value)
-        except ValueError:
-            typer.echo(
-                "Invalid project-local model. Enter a non-empty identifier "
-                "without whitespace."
-            )
-
-
-_REVIEWER_PAIR_INTRO = (
-    "The reviewer pair (reviewer and reviewer-2) uses the project-local "
-    "models selected here."
-)
-_REVIEWER_PAIR_SEMANTICS = (
-    "One model is shared by both reviewers: there is no cross-family "
-    "independence. Two distinct models make the reviewers independent."
-)
-
-
 class TerminalDevSetupInteraction:
     """Typer presenter and input boundary for developer setup."""
 
@@ -87,48 +66,19 @@ class TerminalDevSetupInteraction:
     def choose_agents(
         self, harness: HarnessName, configured_models: list[str]
     ) -> list[AgentModelDeclaration]:
-        if len(configured_models) == 1:
-            # Keep the configured suggestion and frame the second-model
-            # question in reviewer-pair terms.
-            typer.echo(_REVIEWER_PAIR_INTRO)
-            selected = [
-                AgentModelDeclaration(agent=harness, model=configured_models[0])
-            ]
-            typer.echo(_REVIEWER_PAIR_SEMANTICS)
-            if typer.confirm(
-                "Use a second distinct model for the reviewer pair?", default=False
-            ):
-                selected.append(
-                    _choose_project_model("Second reviewer-pair model", harness)
-                )
-            else:
-                typer.echo(
-                    f"Warning: both reviewers will share the single model "
-                    f"{configured_models[0]}; there is no cross-family "
-                    "independence."
-                )
-            return selected
-        if len(configured_models) >= 2:
-            if typer.confirm("Use the suggested project-local models?", default=True):
-                return [
-                    AgentModelDeclaration(agent=harness, model=model)
-                    for model in configured_models[:2]
-                ]
-            return [_choose_project_model("Project-local model", harness)]
-        # Fresh setup: ask for the first reviewer-pair model, explain the
-        # shared versus independent semantics, then ask about a second
-        # distinct model explicitly.
-        typer.echo(_REVIEWER_PAIR_INTRO)
-        first = _choose_project_model("First reviewer-pair model", harness)
-        typer.echo(_REVIEWER_PAIR_SEMANTICS)
-        if typer.confirm(
-            "Choose a second distinct model for the reviewer pair?", default=False
-        ):
-            return [
-                first,
-                _choose_project_model("Second reviewer-pair model", harness),
-            ]
-        return [first]
+        return TerminalInitInteraction().choose_agents(harness, configured_models)
+
+    def choose_agents_with_fallback(
+        self, harness: HarnessName, configured_models: list[str],
+        global_models: list[str],
+    ) -> list[AgentModelDeclaration]:
+        """Distinguish prior local choices from the actual global fallback."""
+        if configured_models != global_models:
+            typer.echo(
+                "Existing project-local models (informational only): "
+                + json.dumps(_safe(configured_models))
+            )
+        return TerminalInitInteraction().choose_agents(harness, global_models)
 
     def confirm_replacement(self, kind: str, paths: tuple[Path, ...]) -> bool:
         return _confirm_replacement(kind, paths)
@@ -262,10 +212,14 @@ class TerminalInitInteraction(InitInteraction):
 
     def confirm_policy(self, policy: ProjectPolicy) -> bool:
         typer.echo()
-        render_section(build_console(), "Project", [("Selected repository policy", "")])
+        console = build_console()
+        render_section(console, "Project", [])
 
         def present(field: str, value: object, description: str) -> None:
-            typer.echo(f"- {field}: {value} — {description}")
+            console.print(
+                Text(f"- {field}: {value} — {description}", style="dim"),
+                soft_wrap=True,
+            )
 
         present("preset", policy.preset, "repository permission preset")
         present(
@@ -404,4 +358,8 @@ class TerminalInitInteraction(InitInteraction):
                 f"Effective reviewer models from {source}: "
                 f"{json.dumps(_safe(list(resolved.models)))} ({behavior})."
             )
+        for agent_id, model in zip(
+            ("reviewer", "reviewer-2"), resolved.models, strict=True
+        ):
+            typer.echo(f"{agent_id}: {_safe(model) if model is not None else 'none'}")
         return selected

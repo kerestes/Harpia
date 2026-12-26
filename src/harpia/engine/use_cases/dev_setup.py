@@ -590,12 +590,19 @@ def dev_setup(request: DevSetupRequest) -> DevSetupResult | DevSetupPreview:
     if request.interaction is not None and not request.check:
         suggestions = existing_models or list(installation_models)
         choose_agents = getattr(request.interaction, "choose_agents", None)
+        choose_with_fallback = getattr(
+            request.interaction, "choose_agents_with_fallback", None
+        )
         if not callable(choose_agents):
             raise DeveloperSetupError(
                 "Interactive developer setup requires project-local model selection."
             )
         try:
-            selected_agents = choose_agents(harness, suggestions)
+            selected_agents = (
+                choose_with_fallback(harness, suggestions, list(installation_models))
+                if callable(choose_with_fallback)
+                else choose_agents(harness, suggestions)
+            )
         except (EOFError, StopIteration) as exc:
             raise DeveloperSetupError(
                 "Project-local model selection was cancelled."
