@@ -54,6 +54,7 @@ out of optional context files.
 | `security.md` | Security boundaries, controls, threats, and trust assumptions | When security facts need focused treatment | Not created |
 | `observability.md` | Logging behavior, diagnostic boundaries, and verified limitations (owner: application maintainers) | When logging and diagnostics have a stable cross-module contract | Created |
 | `cli_mcp_adapter_evolution.md` | Temporary design record for the CLI/MCP adapter evolution trail: target layout, module size budget and verified exceptions, preservation inventories (owner: operator/architect) | While the `cli-mcp-adapter-evolution` trail is active on its branch; deleted at trail closure (card 010) | Created (temporary) |
+| `windows_portability.md` | Temporary planning record for operating-system decoupling and native Windows 11 support (owner: operator/architect) | While the `windows-portability` trail is active; transfer verified durable facts and remove this entry at trail closure | Created (temporary) |
 | `testing.md` | Test strategy, test boundaries, and verified coverage | When testing facts exceed concise current state | Not created |
 | `design.md` | Product or interaction design principles and decisions; current content is the CLI presentation standard (owner: CLI adapter maintainers) | When design guidance is substantial and maintained | Created |
 | `configuration.md` | Configuration sources, defaults, and ownership | When configuration behavior needs focused documentation | Not created |
@@ -73,6 +74,8 @@ implementation and are not substitutes for current state.
 Read `observability.md` for the shared logging contract, setup boundaries, and
 accepted logging-specific limitations. Read `design.md` for the CLI
 presentation standard and the pinned FORCE_COLOR clamp contract.
+Read `windows_portability.md` for the proposed two-block portability trail,
+its evidence inventory, dependencies, and unresolved platform decisions.
 
 ## Source precedence and ownership
 
