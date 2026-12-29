@@ -25,7 +25,7 @@ def test_selector_rejects_unimplemented_platform() -> None:
     from harpia.config.platform_paths import select_platform_paths
 
     with pytest.raises(NotImplementedError):
-        select_platform_paths("win32")
+        select_platform_paths("darwin")
 
 
 def test_staging_and_continuation_use_shared_root_paths(
@@ -89,6 +89,19 @@ def test_global_config_uses_shared_managed_root(
     monkeypatch.setattr(LinuxPaths, "managed_root", lambda self: root)
     assert global_config_path() == root / "config.yml"
     assert not root.exists()
+
+
+def test_global_config_uses_windows_managed_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from harpia.config import platform_paths, windows_paths
+    from harpia.config.global_config import global_config_path
+
+    local = tmp_path / "local"
+    monkeypatch.setattr(windows_paths, "_local_app_data", lambda: local)
+    monkeypatch.setattr(platform_paths.sys, "platform", "win32")
+    assert global_config_path() == local / "Programs" / "Harpia" / "config.yml"
+    assert not local.exists()
 
 
 @pytest.mark.parametrize(

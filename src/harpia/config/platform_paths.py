@@ -11,7 +11,6 @@ from typing import Protocol
 class PlatformPaths(Protocol):
     def managed_root(self) -> Path: ...
     def data_root(self) -> Path: ...
-    def secrets(self, data_root: Path | None = None) -> Path: ...
     def coordination_index(self, data_root: Path | None = None) -> Path: ...
     def external_launcher(self, name: str) -> Path: ...
     def environment(self, root: Path) -> Path: ...
@@ -75,11 +74,15 @@ def select_platform_paths(platform: str | None = None) -> PlatformPaths:
     platform = sys.platform if platform is None else platform
     if platform.startswith("linux"):
         return LinuxPaths()
+    if platform == "win32":
+        from .windows_paths import WindowsPaths
+
+        return WindowsPaths()
     raise NotImplementedError(f"No path implementation for platform: {platform}")
 
 
 def legacy_platform_paths() -> PlatformPaths:
-    """Keep legacy POSIX-shaped paths where no platform implementation exists."""
-    if sys.platform.startswith("linux"):
+    """Select supported paths; retain legacy paths for other platforms."""
+    if sys.platform.startswith("linux") or sys.platform == "win32":
         return select_platform_paths()
     return LinuxPaths()

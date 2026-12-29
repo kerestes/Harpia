@@ -2,6 +2,20 @@
 
 ## Confirmed
 
+- For `HARPIA-WINDOWS-PORTABILITY-002B`, the operator approved managed
+  Windows paths under Local AppData `Programs/Harpia` and separate durable
+  data under Local AppData `Harpia`, and deferred launcher paths and protected
+  credential storage. No unprotected secret fallback or PATH changes were
+  authorized. The operator deferred the full Windows suite and directed
+  promotion with Low `QA-WIN-002B-001` and overlapping `R2-002` accepted as
+  one uncorrected native independent-oracle gap, and Low `R2-001` accepted
+  as an uncorrected provider-substitution compatibility risk. Informational
+  `R2-003` remains an uncorrected diagnostic observation; reachability and
+  a criterion violation were not established. Reviewer, security and
+  filesystem reported no findings without persisted batches; these are not
+  persisted passes. The separate advisory returned `human_review_required` /
+  `finding_malformed`, not a substantive assessment. This direction is not a
+  promotion receipt. See `current_state.md` for verification limitations.
 - For `HARPIA-WINDOWS-PORTABILITY-002A`, the operator directed promotion
   with Low `QA-PATHS-001` accepted as an uncorrected lifecycle interpreter-path
   regression-evidence gap. The independent reviewer pair was skipped. The
@@ -9,8 +23,8 @@
   no persisted participant batches; neither is claimed passed. QA submitted
   its finding. The separate advisory returned `human_review_required` and
   `finding_malformed`, not a substantive successful assessment. This direction
-  is not a promotion receipt. Windows implementation and portable temporary
-  workspace policy remain outside this task.
+  is not a promotion receipt. Windows implementation was outside that task;
+  portable temporary workspace policy remains unresolved.
 - For `HARPIA-REVIEWER-MODEL-SETUP-001`, the operator approved model-free
   generated reviewer definitions and live launch-time resolution, without
   automatic migration or backwards compatibility for old projects. Repeated

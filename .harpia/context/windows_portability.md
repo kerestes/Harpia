@@ -205,7 +205,9 @@ evidence can change. Declared preliminary commands are not proof.
 ## Open operator decisions
 
 1. Windows 11 architecture(s), Python/runtime acquisition, supported shells,
-   per-user installation/PATH and administrator requirements.
+   automatic user PATH integration and administrator requirements. The 002B
+   per-user managed and durable path layout is decided; it does not establish
+   installation or integration support.
 2. Initial harness set and real harness versions; native Windows versus WSL
    are separate targets. WSL is not native Windows evidence.
 3. Supported filesystems, local versus network/removable paths, junctions,

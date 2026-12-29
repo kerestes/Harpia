@@ -341,21 +341,27 @@ materialization path are implemented separately from initialization.
   interpreter with `venv`. `--dry-run` remains dependency-safe and
   non-destructive; `--apply` invokes the real installer from the repository
   root.
-- `src/harpia/config/platform_paths.py` defines the path protocol and Linux
-  implementation for managed and durable roots, configuration, secrets,
-  coordination index, environments, interpreters, and managed and external
-  launchers. It accepts explicit roots for lifecycle paths and resolves paths
-  without creating them. `config/paths.py` retains public path functions;
-  secrets and the index derive from its public `user_data_path()` seam.
-  `platformdirs` is loaded lazily, with dependency-light XDG and home
-  fallbacks. The new selector rejects unimplemented platforms; legacy callers
-  retain the Linux-shaped fallback on non-Linux platforms. This is not Windows
-  support. Registration writes and snapshots use the same external launcher
-  helpers. The architect recorded the corrected full suite as 2286 passed and
-  two FastMCP deprecation warnings, after an earlier full-suite failure and
-  correction. Low `QA-PATHS-001` remains an accepted evidence gap: default
-  Linux lifecycle tests do not distinguish shared interpreter routing from
-  hard-coded Linux paths. Native Windows behavior remains unverified.
+- `src/harpia/config/platform_paths.py` defines a path protocol and selects
+  Linux or Windows paths. Linux retains lazy `platformdirs` loading with
+  dependency-light XDG and home fallbacks; legacy selection retains Linux-shaped
+  paths for other platforms. `config/windows_paths.py` queries the Windows
+  Local AppData known folder without optional dependencies or an environment
+  fallback. It derives managed `Programs/Harpia`, durable `Harpia`, config
+  and coordination-index paths, and `Scripts/python.exe` for a supplied
+  environment. Resolution does not create paths. Windows launcher paths and
+  credential storage explicitly fail as unimplemented; the shared protocol
+  does not require file-based secrets. Linux retains its public secret path
+  and `user_data_path()` seam. Registration writes and snapshots use the
+  shared external launcher helpers.
+  The architect recorded the Linux full suite as 2294 passed, one native-only
+  skip and two FastMCP deprecation warnings. The implementer reported eight
+  focused native Windows tests passed; the architect did not independently rerun
+  them. The full Windows suite was deferred. These are path-boundary results,
+  not Windows product support or evidence of filesystem safety, launcher or
+  harness interoperability. The native known-folder test lacks an independent
+  location oracle; provider-substitution compatibility and simulated ctypes
+  failure diagnostics also have unresolved observations. Low `QA-PATHS-001`
+  remains an accepted Linux lifecycle interpreter-routing evidence gap.
   `src/harpia/install/contracts.py` owns shared
   installer/Ollaya types, the config filename, runner/venv protocols, and pure
   validation; `install.staging` owns the disposable-root staging, promotion, and

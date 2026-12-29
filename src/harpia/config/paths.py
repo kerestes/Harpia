@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .platform_paths import legacy_platform_paths as LinuxPaths
+from .platform_paths import LinuxPaths as LinuxPathImplementation
 
 
 def managed_installation_path() -> Path:
@@ -25,7 +26,10 @@ def user_data_path() -> Path:
 def secret_directory_path() -> Path:
     """Return the durable directory for Harpia credentials."""
 
-    return LinuxPaths().secrets(user_data_path())
+    paths = LinuxPaths()
+    if not isinstance(paths, LinuxPathImplementation):
+        raise NotImplementedError("Windows credential storage is not implemented")
+    return paths.secrets(user_data_path())
 
 
 def coordination_index_path() -> Path:
