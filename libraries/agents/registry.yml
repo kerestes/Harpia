@@ -25,6 +25,7 @@ agents:
   - backend-architecture
   - frontend-architecture
   - safe-scaffolding
+  - task-authoring
 - id: feasibility-tester
   source: feasibility-tester.md
   exposure: user-facing

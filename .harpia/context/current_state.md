@@ -956,7 +956,7 @@ registered-harness selection, and decides identity before any
   Code planner output includes `name: planner` and `description`.
 - `libraries/skills/registry.yml` is a strict schema-version-2 allowlist
   (exact integer `2`; `2.0`, `"2"`, and `true` are rejected at load) for 86
-  portable skill packages (55 definition, 15 identity, 16 contextual). Every
+  portable skill packages (56 definition, 15 identity, 15 contextual). Every
   entry carries an explicit, mandatory `applies_to`: 28 skills declare a
   concrete `entity` selector for a catalog technology,
   `relational-data-modeling` and `document-data-modeling` declare

@@ -91,7 +91,7 @@ select technologies, grant permissions, or imply complete stack implementation.
 | `schema-migration-change` | contextual | Teaches how to evolve application mappings and persisted data together without breaking readers, writers, or domain meaning. |
 | `schema-migrations` | definition | Teaches schema-evolution strategies, migration failure modes, compatibility, backfills, DDL costs, and recovery. |
 | `security-sensitive-change` | contextual | Implements security-sensitive behavior by translating trust-boundary risks into concrete controls, failure behavior, and boundary-level verification. |
-| `task-authoring` | contextual | Turns approved work into a bounded, machine-searchable task record with explicit scope, lineage, verification, corrective cycles, and operator bypass events. |
+| `task-authoring` | definition | Turns approved work into a bounded, machine-searchable task record with explicit scope, lineage, verification, corrective cycles, and operator bypass events. |
 | `transactions-and-concurrency` | definition | Teaches invariant-centered transaction design, isolation anomalies, locking, conflict handling, retries, and cross-system consistency. |
 | `verification` | contextual | Evaluates whether fresh, scoped evidence actually supports a software-quality claim, including what the evidence cannot establish. |
 | `visual-regression-testing` | contextual | Detects unintended visual changes by comparing the same approved UI states under controlled viewport, data, and rendering conditions. |

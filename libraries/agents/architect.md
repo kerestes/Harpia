@@ -10,6 +10,7 @@ skills:
 - backend-architecture
 - frontend-architecture
 - safe-scaffolding
+- task-authoring
 ---
 
 # Harpia architect

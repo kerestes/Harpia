@@ -24,6 +24,7 @@ EXPECTED_ROLE_SKILLS = {
         "backend-architecture",
         "frontend-architecture",
         "safe-scaffolding",
+        "task-authoring",
     ],
     "feasibility-tester": ["project-governance", "concept-testing"],
     "solution-explorer": ["project-governance", "solution-exploration"],

@@ -872,7 +872,7 @@
   stdlib-first under card 007 (no Go framework entity), this closes
   the stack-catalog-expansion sequence (006 Kotlin/Angular,
   007 Go/FastAPI/Vue, 008 Rust/Axum). The registry therefore totals
-  86 skills (55 definition, 15 identity, 16 contextual) with
+  86 skills (56 definition, 15 identity, 15 contextual) with
   28 concrete `entity` selectors. No engine, schema, relation-type,
   or MCP contract change.
 - Keep the configured System One decider sequential and typed. Ollaya uses its
@@ -1182,7 +1182,7 @@
   typed artifact, future-task, and temporary-workspace scopes narrow delegated
   plans, and relative repository wildcards never match absolute paths.
 - Keep the skill library as a strict schema-version-2 registry with 86
-  harness-neutral portable packages (55 definition, 15 identity, 16
+  harness-neutral portable packages (56 definition, 15 identity, 15
   contextual; one `SKILL.md` body plus optional contained `references/`
   files; `SKILL.md` frontmatter remains name/description only). Validate
   metadata, activations, classifications, relationships, mandatory

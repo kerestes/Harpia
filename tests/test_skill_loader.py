@@ -103,6 +103,7 @@ def test_skills_readme_matches_registry_and_canonical_frontmatter() -> None:
         "queue-processing",
         "safe-scaffolding",
         "security-sensitive-change",
+        "task-authoring",
         "vue-ssr",
     }
     for entry in registry.skills:
@@ -632,11 +633,11 @@ def test_production_registry_metadata_projection_is_complete() -> None:
         "queue-processing",
         "schema-migration-change",
         "security-sensitive-change",
-        "task-authoring",
         "verification",
         "visual-regression-testing",
     ]
-    assert len(contextual_ids) == 16
+    assert len(contextual_ids) == 15
+    assert by_id["task-authoring"].classification == "definition"
     assert by_id["angular-ssr"].classification == "contextual"
     assert by_id["angular-ssr"].applies_to == ()
     assert by_id["vue-ssr"].classification == "contextual"

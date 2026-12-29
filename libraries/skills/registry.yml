@@ -458,10 +458,9 @@ skills:
   conflicts: []
 - id: task-authoring
   source: task-authoring/SKILL.md
-  classification: contextual
+  classification: definition
   activations:
-  - task
-  compatible_roles: []
+  - role
   applies_to: []
   references: []
   dependencies: []
