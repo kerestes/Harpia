@@ -6,6 +6,7 @@ import stat
 from pathlib import Path
 
 from harpia.config.global_config import load_global_config, save_global_config
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 
 from .continuation_state import ContinuationState
 from .contracts import JEV_AUTH_REFERENCE
@@ -64,9 +65,10 @@ def finalize_local_installation(
     """Validate/write global config and finalize managed launchers."""
 
     root = state.managed_root
-    interpreter = root / ".venv" / "bin" / "python"
-    command = root / "bin" / "harpia"
-    mcp_command = root / "bin" / "harpia-mcp"
+    paths = LinuxPaths()
+    interpreter = paths.interpreter(paths.environment(root))
+    command = paths.launcher(root, "harpia")
+    mcp_command = paths.launcher(root, "harpia-mcp")
     command_content = launcher_content(interpreter, "harpia.adapters.cli.app", "harpia")
     mcp_content = launcher_content(
         interpreter, "harpia.adapters.mcp.server", "harpia-mcp"
@@ -78,7 +80,7 @@ def finalize_local_installation(
         if not write_launcher(mcp_command, mcp_content):
             raise RuntimeError(f"Managed launcher conflict: {mcp_command}")
 
-    config_path = root / "config.yml"
+    config_path = paths.config(root)
     if config_path.exists():
         # Validate before deriving the replacement document. Existing explicit
         # timeout choices remain authoritative during re-finalization.

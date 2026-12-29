@@ -341,9 +341,22 @@ materialization path are implemented separately from initialization.
   interpreter with `venv`. `--dry-run` remains dependency-safe and
   non-destructive; `--apply` invokes the real installer from the repository
   root.
-- `src/harpia/config/paths.py` owns canonical managed-installation and virtual-
-  environment paths, with lazy `platformdirs` loading and the dependency-light
-  XDG/`~/.config/harpia` fallback. `src/harpia/install/contracts.py` owns shared
+- `src/harpia/config/platform_paths.py` defines the path protocol and Linux
+  implementation for managed and durable roots, configuration, secrets,
+  coordination index, environments, interpreters, and managed and external
+  launchers. It accepts explicit roots for lifecycle paths and resolves paths
+  without creating them. `config/paths.py` retains public path functions;
+  secrets and the index derive from its public `user_data_path()` seam.
+  `platformdirs` is loaded lazily, with dependency-light XDG and home
+  fallbacks. The new selector rejects unimplemented platforms; legacy callers
+  retain the Linux-shaped fallback on non-Linux platforms. This is not Windows
+  support. Registration writes and snapshots use the same external launcher
+  helpers. The architect recorded the corrected full suite as 2286 passed and
+  two FastMCP deprecation warnings, after an earlier full-suite failure and
+  correction. Low `QA-PATHS-001` remains an accepted evidence gap: default
+  Linux lifecycle tests do not distinguish shared interpreter routing from
+  hard-coded Linux paths. Native Windows behavior remains unverified.
+  `src/harpia/install/contracts.py` owns shared
   installer/Ollaya types, the config filename, runner/venv protocols, and pure
   validation; `install.staging` owns the disposable-root staging, promotion, and
   recovery lifecycle. `install.finalization` owns managed local configuration

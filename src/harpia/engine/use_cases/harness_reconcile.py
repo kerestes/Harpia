@@ -18,6 +18,7 @@ from harpia.config.global_config import (
     save_global_config,
 )
 from harpia.config.paths import managed_installation_path
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 from harpia.engine.requests import HarnessReconcileRequest
 from harpia.install.harness_detection import detect_compatible_harnesses
 from harpia.install.installer import SubprocessRunner
@@ -34,8 +35,8 @@ class HarnessReconcileResult:
 
 
 def _launcher_is_valid(root: Path) -> bool:
-    launcher = root / "bin" / "harpia-mcp"
-    interpreter = root / ".venv" / "bin" / "python"
+    launcher = LinuxPaths().launcher(root, "harpia-mcp")
+    interpreter = LinuxPaths().interpreter(LinuxPaths().environment(root))
     try:
         if any(part.is_symlink() for part in (launcher, *launcher.parents)):
             return False
@@ -120,7 +121,9 @@ def reconcile_harnesses(request: HarnessReconcileRequest) -> HarnessReconcileRes
         )
 
     root = managed_installation_path()
-    server = McpServerDefinition("harpia", (str(root / "bin" / "harpia-mcp"),))
+    server = McpServerDefinition(
+        "harpia", (str(LinuxPaths().launcher(root, "harpia-mcp")),)
+    )
     adapters = supported_adapters(home=Path.home())
     outcomes: list[tuple[str, str]] = []
     diagnostics: list[str] = []

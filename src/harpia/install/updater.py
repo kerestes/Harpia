@@ -26,6 +26,7 @@ import httpx
 
 from harpia.adapters.harness.base import _safe_diagnostic
 from harpia.config.paths import managed_installation_path
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 from harpia.config.project_origin import resolve_local_instance
 from harpia.git_worktree import GitWorktreeCommandError, git_output
 
@@ -469,8 +470,8 @@ class Updater:
     @staticmethod
     def _validate_active_environment(managed_root: Path) -> tuple[Path, Path]:
         root = _reject_symlinked_components(managed_root)
-        environment = root / ".venv"
-        interpreter = environment / "bin" / "python"
+        environment = LinuxPaths().environment(root)
+        interpreter = LinuxPaths().interpreter(environment)
         if (
             not root.is_dir()
             or environment.is_symlink()
@@ -567,7 +568,7 @@ class Updater:
         managed_path = _reject_symlinked_components(managed_root)
         self._validate_no_overlap(source, managed_path)
         root, active = self._validate_active_environment(managed_path)
-        self._validate_active_interpreter(active / "bin" / "python")
+        self._validate_active_interpreter(LinuxPaths().interpreter(active))
         candidate = root / f".venv.update-{uuid.uuid4().hex}"
         backup = root / f".venv.backup-{uuid.uuid4().hex}"
         old_root_moved = False
@@ -576,7 +577,7 @@ class Updater:
         try:
             self._progress("Creating candidate virtual environment")
             self._venv_builder.create(candidate)
-            candidate_interpreter = candidate / "bin" / "python"
+            candidate_interpreter = LinuxPaths().interpreter(candidate)
             if (
                 candidate_interpreter.is_symlink()
                 or not candidate_interpreter.is_file()
@@ -644,7 +645,7 @@ class Updater:
             candidate.rename(active)
 
             self._progress("Running final verification after promotion")
-            self._verify_environment(active / "bin" / "python", stage="Final")
+            self._verify_environment(LinuxPaths().interpreter(active), stage="Final")
         except BaseException as exc:
             recovery = self._restore_previous(
                 active=active, backup=backup, old_root_moved=old_root_moved

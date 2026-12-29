@@ -2,22 +2,9 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-
-def _fallback_managed_installation_path() -> Path:
-    config_home = os.environ.get("XDG_CONFIG_HOME")
-    if config_home:
-        return Path(config_home).expanduser() / "harpia"
-    return Path.home() / ".config" / "harpia"
-
-
-def _fallback_user_data_path() -> Path:
-    data_home = os.environ.get("XDG_DATA_HOME")
-    if data_home:
-        return Path(data_home).expanduser() / "harpia"
-    return Path.home() / ".local" / "share" / "harpia"
+from .platform_paths import legacy_platform_paths as LinuxPaths
 
 
 def managed_installation_path() -> Path:
@@ -26,33 +13,25 @@ def managed_installation_path() -> Path:
     # The shell bootstrap must be usable before Harpia dependencies are
     # installed. The fallback mirrors platformdirs' Linux user-config policy;
     # an installed platformdirs remains authoritative whenever available.
-    try:
-        from platformdirs import user_config_path
-    except ModuleNotFoundError:
-        return _fallback_managed_installation_path()
-    return Path(user_config_path("harpia", appauthor=False))
+    return LinuxPaths().managed_root()
 
 
 def user_data_path() -> Path:
     """Return Harpia's platform-resolved durable user data directory."""
 
-    try:
-        from platformdirs import user_data_path as platform_user_data_path
-    except ModuleNotFoundError:
-        return _fallback_user_data_path()
-    return Path(platform_user_data_path("harpia", appauthor=False))
+    return LinuxPaths().data_root()
 
 
 def secret_directory_path() -> Path:
     """Return the durable directory for Harpia credentials."""
 
-    return user_data_path() / "secrets"
+    return LinuxPaths().secrets(user_data_path())
 
 
 def coordination_index_path() -> Path:
     """Return the durable central coordination index path."""
 
-    return user_data_path() / "coordination-index.yml"
+    return LinuxPaths().coordination_index(user_data_path())
 
 
 def paths_overlap(first: Path, second: Path) -> bool:
@@ -75,4 +54,4 @@ def paths_overlap(first: Path, second: Path) -> bool:
 def virtual_environment_path() -> Path:
     """Return the future isolated Python environment path."""
 
-    return managed_installation_path() / ".venv"
+    return LinuxPaths().environment(managed_installation_path())

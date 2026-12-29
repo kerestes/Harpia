@@ -18,6 +18,7 @@ from harpia.config.paths import (
     paths_overlap,
     secret_directory_path,
 )
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 
 from .paths import (
     external_launcher_path,
@@ -137,7 +138,7 @@ def _external_plan(
     removable: list[PlannedEntry] = []
     preserved: list[PlannedEntry] = []
     rejected: list[RejectedEntry] = []
-    interpreter = root / ".venv" / "bin" / "python"
+    interpreter = LinuxPaths().interpreter(LinuxPaths().environment(root))
     for path, module, name in (
         (
             external_launcher_path(),

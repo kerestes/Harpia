@@ -20,10 +20,11 @@ from harpia.adapters.harness.registration import (
     RegistrationStatus,
     json_compatible_definition,
 )
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 
 from .continuation_state import ContinuationState
+from .contracts import CONFIG_FILENAME as CONFIG_FILENAME
 from .contracts import (
-    CONFIG_FILENAME,
     CommandResult,
     CommandRunner,
     RealInstallError,
@@ -33,9 +34,12 @@ from .terminal_progress import safe_print
 
 
 def _continuation_artifacts(root: Path, *, staging: bool) -> tuple[Path, ...]:
-    artifacts = [root / ".venv" / "bin" / "python", root / CONFIG_FILENAME]
+    paths = LinuxPaths()
+    artifacts = [paths.interpreter(paths.environment(root)), paths.config(root)]
     if not staging:
-        artifacts.extend((root / "bin" / "harpia", root / "bin" / "harpia-mcp"))
+        artifacts.extend(
+            (paths.launcher(root, "harpia"), paths.launcher(root, "harpia-mcp"))
+        )
     return tuple(artifacts)
 
 
@@ -79,7 +83,7 @@ def _read_continuation(
     registrations: list[RegistrationResult] = []
     seen_harnesses: set[str] = set()
     allowed_statuses = {"completed", "skipped", "conflicting", "preserved", "failed"}
-    expected_command = str(root / "bin" / "harpia-mcp")
+    expected_command = str(LinuxPaths().launcher(root, "harpia-mcp"))
     expected_definitions = {
         "OpenCode": {
             "type": "local",
@@ -398,8 +402,10 @@ class StagingLifecycle:
             configure_logging(managed_root=staging_root)
             logging.getLogger("harpia").info("Installer staging root created")
             self._progress("Creating managed virtual environment")
-            self._venv_builder.create(staging_root / ".venv")
-            interpreter = staging_root / ".venv" / "bin" / "python"
+            self._venv_builder.create(LinuxPaths().environment(staging_root))
+            interpreter = LinuxPaths().interpreter(
+                LinuxPaths().environment(staging_root)
+            )
             if not interpreter.is_file():
                 raise RealInstallError(
                     f"Managed venv has no interpreter: {interpreter}"
@@ -489,7 +495,7 @@ class StagingLifecycle:
     ) -> tuple[tuple[str, ...], tuple[RegistrationResult, ...]]:
         root = prepared.managed_root
         stage = prepared.staging_root
-        interpreter = stage / ".venv" / "bin" / "python"
+        interpreter = LinuxPaths().interpreter(LinuxPaths().environment(stage))
         backup = root.parent / f".{root.name}.backup-{uuid.uuid4().hex}"
         old_present = prepared.old_present
         warnings: list[str] = []
@@ -505,7 +511,7 @@ class StagingLifecycle:
         ) -> None:
             state = replace(continuation, managed_root=continuation_root)
             args = [
-                str(continuation_root / ".venv" / "bin" / "python"),
+                str(LinuxPaths().interpreter(LinuxPaths().environment(continuation_root))),
                 "-m",
                 "harpia.install.continuation",
                 "--state",
@@ -530,7 +536,7 @@ class StagingLifecycle:
             registrations.extend(continuation_registrations)
 
         try:
-            previous_config = root / CONFIG_FILENAME
+            previous_config = LinuxPaths().config(root)
             try:
                 descriptor = os.open(
                     previous_config, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -546,7 +552,7 @@ class StagingLifecycle:
                         raise RealInstallError("Unsafe existing global configuration")
                     source_mode = stat.S_IMODE(source_stat.st_mode)
                     data = source.read()
-                staged_path = stage / CONFIG_FILENAME
+                staged_path = LinuxPaths().config(stage)
                 staged_fd = os.open(
                     staged_path,
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
@@ -576,7 +582,7 @@ class StagingLifecycle:
             swapped = True
             _require_managed_package_origin(
                 self._runner,
-                root / ".venv" / "bin" / "python",
+                LinuxPaths().interpreter(LinuxPaths().environment(root)),
                 checkpoint="3 after promotion",
                 cwd=root,
             )
@@ -590,7 +596,7 @@ class StagingLifecycle:
             )
             _require_managed_package_origin(
                 self._runner,
-                root / ".venv" / "bin" / "python",
+                LinuxPaths().interpreter(LinuxPaths().environment(root)),
                 checkpoint="4 after final continuation",
                 cwd=root,
             )

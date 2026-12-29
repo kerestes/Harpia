@@ -9,16 +9,16 @@ This plan does not establish Windows support or authorize implementation.
 ## Operator direction and authority
 
 On 2026-12-28 the operator requested full native Windows 11 support, including
-the core, installation, update and removal, while retaining Linux. The agreed
-sequence has two blocks: first decouple operating-system-specific mechanisms
-while preserving Linux; only then implement and validate Linux/Windows
-platform implementations. Linux retains its Bash remote installation; Windows
+the core, installation, update and removal, while retaining Linux. The
+original sequence deferred all Windows implementations until Linux
+decoupling closed; the later operator-directed revision below supersedes that
+sequence for relevant first-eight boundary drafts. Linux retains its Bash remote installation; Windows
 uses terminal-based PowerShell bootstrap, with `iex` as the requested user
 experience, not a graphical `.exe` installer. The bootstrap trust model is
 unresolved; direct downloaded-script execution is not authentication.
 
 The operator explicitly requested this temporary context and future-card
-preparation directly in a new Harpia-created worktree. This is planning-only,
+preparation directly in a new Harpia-created worktree. That was planning-only,
 not an implementation-cycle authorization or a promotion disposition. No
 developer, gate selection, independent review, full suite, or final context
 handoff was launched for this preparation; none is represented as passed.
@@ -38,6 +38,31 @@ identity or preparation, and the marker was not independently validated by
 the instance resolver. Resolve the exact instance through approved workflows
 before any future instance-bound canonical task; do not infer successful
 preparation or coordination from the worktree receipt or marker alone.
+
+### Operator-directed boundary replan
+
+On 2026-12-28 the operator directed reorganization of the relevant first-eight
+future drafts around complete platform boundaries: interfaces and approved
+Linux and Windows implementations and consumers. Path work is split into
+002A (interface and Linux) and 002B (Windows). Secure filesystem, protected
+services, launchers/harnesses, and lifecycle drafts likewise include their
+approved Windows counterparts. The operator directed that unrelated drafts
+and cards 009 onward remain unchanged; after the first eight, the operator
+will reassess the later trail. A platform-boundary result is not proof of
+complete Windows product support.
+
+This is a direct planning-only override outside the canonical implementation
+and review cycle, limited to this record and relevant future drafts. No
+application or test files were changed; no developer implementation, gate
+selection, independent review, full suite, or final context-reviewer handoff
+was run for this replan. No active task existed in this worktree, so no task
+record was created or modified. Structural checks are reported separately
+and do not establish implementation or native Windows correctness.
+The architect's first structural-check attempt could not start because
+`python` was unavailable; the equivalent `python3` check read the nine
+planning files, checked required headings and whitespace, and parsed all
+eight draft YAML headers successfully. `git diff --check` exited 0 but does
+not cover ignored future drafts; the `python3` check read them directly.
 
 ## Architecture and preservation boundaries
 
@@ -83,11 +108,14 @@ Correct documentation when the appropriate future task is authorized.
 
 ## Card 001 boundary baseline
 
-The entries below are **source and test inspection**, not results from running
+The entries below are the card-001 historical **source and test inspection**,
+not results from running
 those tests in this task. Test references identify examples and their observed
 assertions, not comprehensive coverage. The proposed boundaries are handoff
 questions for later cards, not approved interfaces, Windows implementations,
-or guarantees. Linux limitations apply even when a test covers a related case.
+or guarantees. References to later-card ownership are the original handoff
+and must be read with the revised trail below; cards 009 onward are intentionally
+not yet replanned. Linux limitations apply even when a test covers a related case.
 
 ### Lifecycle and release
 
@@ -125,10 +153,10 @@ or guarantees. Linux limitations apply even when a test covers a related case.
 collection and uses POSIX sessions/signals; `tests/test_project_config.py`
 uses `os.mkfifo`; mode, symlink, executable and `venv/bin` assumptions appear
 in the inspected tests above. These are concrete porting inputs, not evidence
-that a platform-neutral subset collects on Windows. Card 008 should establish
-the preserved Linux regression evidence after decoupling; card 009 should
-establish native Windows collection and skips with explicit reasons. Native
-Windows 11 lifecycle, filesystem, console and real harness evidence remains
+that a platform-neutral subset collects on Windows. Under the revised plan,
+each relevant boundary needs native evidence and card 008 reconciles results;
+card 009 remains an unchanged draft to reassess later. Native Windows 11
+lifecycle, filesystem, console and real harness evidence remains
 necessary; fake runners, WSL and Windows Server alone cannot establish it.
 
 ## Trail and dependencies
@@ -141,15 +169,16 @@ assuming the drafts will survive worktree removal or transfer.
 
 | Block | Card | Outcome | Depends on |
 |---|---|---|---|
-| 1 | 001 | Contracts and inventory baseline | Operator authorization |
-| 1 | 002 | Platform paths and identification | 001 |
-| 1 | 003 | Processes, terminal and Git | 001, 002 |
-| 1 | 004 | Safe filesystem boundary | 001, 002 |
-| 1 | 005 | Secrets, logging and configuration boundaries | 004 |
-| 1 | 006 | Harnesses, resources and portable agent instructions | 002, 003, 004 |
-| 1 | 007 | Decoupled Linux lifecycle | 002–006 |
-| 1 | 008 | Linux regression and block closure | 007 |
-| 2 | 009 | Native Windows test baseline | 008 |
+| 1 | 001 | Contracts and inventory baseline (promoted) | Operator authorization |
+| 1 | 002A | Path interface, Linux implementation and consumers | 001 |
+| 1 | 002B | Windows path implementation and consumers | 002A; Windows path and validation decisions |
+| 1 | 003 | Processes, terminal and Git: unchanged draft | 001, 002; scope to be reconciled at activation |
+| 1 | 004 | Safe filesystem interface, platform implementations and consumers | 001, 002A/002B; safety decisions |
+| 1 | 005 | Protected services interfaces, platform implementations and consumers | 004; protected Windows backend decision |
+| 1 | 006 | Launchers, harnesses and related platform consumers | 002A/002B, 003, 004; harness and workspace decisions |
+| 1 | 007 | Linux and Windows lifecycle boundaries and consumers | 002A/002B, 003–006; lifecycle decisions |
+| 1 | 008 | Reconcile platform evidence and prepare later-trail reassessment | 001–007 |
+| 2 | 009 | Native Windows test baseline (unchanged draft) | 008 |
 | 2 | 010 | Windows paths and processes | 009 |
 | 2 | 011 | Windows safe filesystem | 009, 010 |
 | 2 | 012 | Windows secrets and logging | 010, 011; security decisions |
@@ -158,6 +187,14 @@ assuming the drafts will survive worktree removal or transfer.
 | 2 | 015 | Windows PowerShell installation | 014; runtime and trust decisions |
 | 2 | 016 | Windows update, reinstall and uninstall | 015; active-process protocol |
 | 2 | 017 | Release compatibility, documentation and final acceptance | 016; distribution decisions |
+
+Cards 009–017 above preserve the original draft descriptions and dependencies
+at the operator's direction, not a validated future sequence: they may overlap
+with revised work and will be reassessed after card 008. Card 003 remains
+unchanged because it was not part of the specified boundary groups; its
+Linux-only scope and process prerequisites must be reconciled at activation,
+not silently treated as a Windows implementation. The legacy 002 file is an
+index for 002A and 002B.
 
 The sequence is serial by default; overlap in files and unfinished decisions
 must not be split into concurrent worktrees without a separate approved

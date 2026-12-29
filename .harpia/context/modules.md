@@ -5,6 +5,7 @@ entrypoints, not every file in the repository.
 
 | Path | Responsibility | Key entrypoints |
 |---|---|---|
+| `src/harpia/config/platform_paths.py` | Dependency-light platform path contract and Linux path selection; legacy non-Linux compatibility | `PlatformPaths`, `LinuxPaths`, `select_platform_paths`, `legacy_platform_paths` |
 | `src/harpia/adapters/cli/commands/harness.py` | CLI harness registration reconciliation | `register_harness`, `reconcile` |
 | `src/harpia/adapters/cli/commands/project_agents.py` | CLI project-agent inspection and approved updates | `register_project_agents`, `update_agents_cli` |
 | `src/harpia/engine/use_cases/harness_reconcile.py` | Harness reconciliation through the typed dispatcher | `reconcile_harnesses`; `HarnessReconcileRequest` in `requests.py` |

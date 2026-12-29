@@ -2,6 +2,15 @@
 
 ## Confirmed
 
+- For `HARPIA-WINDOWS-PORTABILITY-002A`, the operator directed promotion
+  with Low `QA-PATHS-001` accepted as an uncorrected lifecycle interpreter-path
+  regression-evidence gap. The independent reviewer pair was skipped. The
+  security and filesystem gates reported no findings conversationally but have
+  no persisted participant batches; neither is claimed passed. QA submitted
+  its finding. The separate advisory returned `human_review_required` and
+  `finding_malformed`, not a substantive successful assessment. This direction
+  is not a promotion receipt. Windows implementation and portable temporary
+  workspace policy remain outside this task.
 - For `HARPIA-REVIEWER-MODEL-SETUP-001`, the operator approved model-free
   generated reviewer definitions and live launch-time resolution, without
   automatic migration or backwards compatibility for old projects. Repeated

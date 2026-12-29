@@ -252,11 +252,9 @@ def test_global_config_path_does_not_create_files(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config_root = tmp_path / "harpia"
-    monkeypatch.setattr(
-        global_config,
-        "user_config_path",
-        lambda *args, **kwargs: config_root,
-    )
+    from harpia.config.platform_paths import LinuxPaths
+
+    monkeypatch.setattr(LinuxPaths, "managed_root", lambda self: config_root)
     path = global_config_path()
 
     assert path.name == "config.yml"

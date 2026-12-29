@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import os
 import shlex
 from pathlib import Path
 
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
+
 
 def external_launcher_path() -> Path:
-    return Path(os.path.abspath(os.path.expanduser("~/.local/bin/harpia")))
+    return LinuxPaths().external_launcher("harpia")
 
 
 def external_mcp_launcher_path() -> Path:
-    return Path(os.path.abspath(os.path.expanduser("~/.local/bin/harpia-mcp")))
+    return LinuxPaths().external_launcher("harpia-mcp")
 
 
 def launcher_content(interpreter: Path, module: str, name: str) -> bytes:

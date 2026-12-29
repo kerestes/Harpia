@@ -14,6 +14,7 @@ from typing import Any
 from harpia.adapters.harness import RegistrationResult
 from harpia.adapters.harness.base import _safe_diagnostic
 from harpia.config.global_config import load_global_config, save_global_config
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 
 from .continuation_state import ContinuationState
 from .finalization import finalize_local_installation
@@ -22,9 +23,12 @@ from .terminal_progress import safe_print
 
 
 def _required_artifacts(root: Path, *, staging: bool = False) -> tuple[Path, ...]:
-    artifacts = [root / ".venv" / "bin" / "python", root / "config.yml"]
+    paths = LinuxPaths()
+    artifacts = [paths.interpreter(paths.environment(root)), paths.config(root)]
     if not staging:
-        artifacts.extend((root / "bin" / "harpia", root / "bin" / "harpia-mcp"))
+        artifacts.extend(
+            (paths.launcher(root, "harpia"), paths.launcher(root, "harpia-mcp"))
+        )
     return tuple(artifacts)
 
 
@@ -35,7 +39,7 @@ def verify_managed_runtime(
 ) -> str:
     """Prove the promoted interpreter and exact managed MCP launcher work."""
     interpreter = Path(sys.executable).resolve()
-    launcher = (root / "bin" / "harpia-mcp").resolve()
+    launcher = LinuxPaths().launcher(root, "harpia-mcp").resolve()
     try:
         import harpia
 
@@ -119,7 +123,7 @@ def finalize_installation(
     if not register:
         return (), ()
     warnings, registrations = register_installation(
-        state.managed_root / "bin" / "harpia-mcp",
+        LinuxPaths().launcher(state.managed_root, "harpia-mcp"),
         command_content,
         mcp_content,
         previous_root=previous_root,
@@ -132,7 +136,7 @@ def finalize_installation(
     ]
     if not successful:
         raise RuntimeError("No harness registration succeeded")
-    path = state.managed_root / "config.yml"
+    path = LinuxPaths().config(state.managed_root)
     expected = path.read_bytes()
     document = load_global_config(path).model_dump(mode="json")
     document["harness"]["registered"] = successful

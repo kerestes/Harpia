@@ -10,7 +10,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import yaml
-from platformdirs import user_config_path
+from platformdirs import user_config_path as user_config_path
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -20,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 from harpia.install.contracts import OllayaEndpoint, validate_model_identifier
 
 UNDECIDED_HINT = (
@@ -139,7 +140,8 @@ class GlobalConfigError(ValueError):
 def global_config_path() -> Path:
     """Return the user-level config path without creating it."""
 
-    return user_config_path("harpia", appauthor=False) / "config.yml"
+    paths = LinuxPaths()
+    return paths.config(paths.managed_root())
 
 
 def load_global_config(path: Path | None = None) -> GlobalConfig:

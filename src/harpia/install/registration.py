@@ -13,6 +13,7 @@ from harpia.adapters.harness import (
 )
 from harpia.adapters.harness.base import FileHarnessAdapter, _safe_diagnostic
 from harpia.adapters.harness.codex import CodexTableLocationError
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 from harpia.logging import log_config_mutation
 
 from .finalization import write_launcher
@@ -93,7 +94,7 @@ def register_installation(
 
     previous_command_content = (
         launcher_content(
-            previous_root / ".venv" / "bin" / "python",
+            LinuxPaths().interpreter(LinuxPaths().environment(previous_root)),
             "harpia.adapters.cli.app",
             "harpia",
         )
@@ -102,7 +103,7 @@ def register_installation(
     )
     previous_mcp_content = (
         launcher_content(
-            previous_root / ".venv" / "bin" / "python",
+            LinuxPaths().interpreter(LinuxPaths().environment(previous_root)),
             "harpia.adapters.mcp.server",
             "harpia-mcp",
         )
@@ -114,16 +115,22 @@ def register_installation(
     warnings: list[str] = []
     registrations: list[RegistrationResult] = []
     try:
-        external = Path.home() / ".local" / "bin"
-        for path, content in (
-            (external / "harpia", command_content),
-            (external / "harpia-mcp", mcp_content),
+        for path, content, previous_content, module, name in (
+            (
+                external_launcher_path(),
+                command_content,
+                previous_command_content,
+                "harpia.adapters.cli.app",
+                "harpia",
+            ),
+            (
+                external_mcp_launcher_path(),
+                mcp_content,
+                previous_mcp_content,
+                "harpia.adapters.mcp.server",
+                "harpia-mcp",
+            ),
         ):
-            previous_content = (
-                previous_command_content
-                if path.name == "harpia"
-                else previous_mcp_content
-            )
             if path not in launcher_snapshots:
                 warnings.append(f"Preserved unsafe user-local launcher path: {path}")
                 continue
@@ -132,12 +139,8 @@ def register_installation(
                 content,
                 previous_content=previous_content,
                 migrate_harpia_launcher=previous_root is not None,
-                module=(
-                    "harpia.adapters.cli.app"
-                    if path.name == "harpia"
-                    else "harpia.adapters.mcp.server"
-                ),
-                name=path.name,
+                module=module,
+                name=name,
             ):
                 launcher_snapshots.pop(path)
                 warnings.append(

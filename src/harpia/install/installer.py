@@ -25,10 +25,11 @@ from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 
 from harpia.adapters.harness import RegistrationResult, supported_adapters
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 
 from .continuation_state import ContinuationState
+from .contracts import CONFIG_FILENAME as CONFIG_FILENAME
 from .contracts import (
-    CONFIG_FILENAME,
     DEFAULT_OLLAYA_ENDPOINT,
     CommandResult,
     CommandRunner,
@@ -890,10 +891,12 @@ class Installer:
 
         expected = {
             external_launcher_path(): launcher_content(
-                root / ".venv" / "bin" / "python", "harpia.adapters.cli.app", "harpia"
+                LinuxPaths().interpreter(LinuxPaths().environment(root)),
+                "harpia.adapters.cli.app",
+                "harpia",
             ),
             external_mcp_launcher_path(): launcher_content(
-                root / ".venv" / "bin" / "python",
+                LinuxPaths().interpreter(LinuxPaths().environment(root)),
                 "harpia.adapters.mcp.server",
                 "harpia-mcp",
             ),
@@ -1009,7 +1012,7 @@ class Installer:
         if authorize_config is None:
             authorize_config = self._prompt.confirm(
                 "Write validated Harpia global configuration to "
-                f"{root / CONFIG_FILENAME}?"
+                f"{LinuxPaths().config(root)}?"
             )
         if not authorize_config:
             raise RealInstallError(
@@ -1049,9 +1052,9 @@ class Installer:
                 "User-local command directory is not on PATH: "
                 f"{external_command.parent}; shell startup files were not modified"
             )
-        environment = root / ".venv"
-        command_path = root / "bin" / MANAGED_COMMAND_NAME
-        mcp_command_path = root / "bin" / MANAGED_MCP_COMMAND_NAME
+        environment = LinuxPaths().environment(root)
+        command_path = LinuxPaths().launcher(root, MANAGED_COMMAND_NAME)
+        mcp_command_path = LinuxPaths().launcher(root, MANAGED_MCP_COMMAND_NAME)
         return InstallResult(
             managed_root=root,
             virtual_environment=environment,
@@ -1059,7 +1062,7 @@ class Installer:
             external_command=external_command,
             managed_mcp_command=mcp_command_path,
             external_mcp_command=external_mcp_command,
-            config_path=root / CONFIG_FILENAME,
+            config_path=LinuxPaths().config(root),
             conflicts=tuple(warning_items),
             warnings=tuple(warning_items),
             registrations=registrations,

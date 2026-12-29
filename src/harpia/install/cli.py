@@ -7,6 +7,7 @@ import platform
 import sys
 
 from harpia.config.paths import virtual_environment_path
+from harpia.config.platform_paths import legacy_platform_paths as LinuxPaths
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     print("Installation detects supported harnesses and registers compatible ones.")
     environment_path = virtual_environment_path()
-    interpreter_path = environment_path / "bin" / "python"
+    interpreter_path = LinuxPaths().interpreter(environment_path)
     print(
         "Plan an isolated Python virtual environment named .venv at "
         f"{environment_path} under the platformdirs-managed Harpia "
