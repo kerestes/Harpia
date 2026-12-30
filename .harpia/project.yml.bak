@@ -1,0 +1,118 @@
+schema_version: 2
+identity:
+  family_id: fam_ea8842589dfb460ab8c4eb1bddba6c3f
+  family_name: harpia
+  instance_id: inst_13811393e0c642e9a1f1fd8b7a3120b3
+  created_at: '2026-12-28T15:44:27Z'
+  derived_from_instance_id: inst_f5403fed299f491ebe25c7ed885f2321
+project:
+  name: harpia
+  description: ''
+stack:
+  id: null
+  catalog_version: null
+harnesses:
+- OpenCode
+libraries:
+  agents_version: null
+  skills_version: null
+policy:
+  preset: free-with-git-restrictions
+  filesystem_outside_read: approve
+  filesystem_outside_write: approve
+  shell: allow
+  git:
+    inspection: allow
+    local_mutations: allow
+    remote_writes: deny
+    destructive: deny
+    worktree: approve
+  docker:
+    inspection: allow
+    builds_and_runs: approve
+    privileged: deny
+    host_mounts: approve
+    destructive: approve
+  network: allow
+  secrets: allow
+  direct_agent_installation_access: deny
+  harness_mcp_startup: allow
+  subagent_spawning: allow
+  mcp_access: allow
+  unknown_operations: approve
+agents:
+- agent: OpenCode
+  model: openai/gpt-5.6-luna
+- agent: OpenCode
+  model: mimo/mimo-v2.6-pro
+agent_inventory:
+- agent_id: architect
+  required_skill_ids:
+  - project-governance
+  - software-architecture
+  - backend-architecture
+  - frontend-architecture
+  - safe-scaffolding
+- agent_id: vibe-coder
+  required_skill_ids:
+  - project-governance
+  - testing-strategy
+- agent_id: backend-developer
+  required_skill_ids:
+  - project-governance
+  - test-driven-development
+  - backend-development
+  - backend-architecture
+  - backend-api-contracts
+  - backend-validation-and-errors
+  - testing-strategy
+- agent_id: reviewer
+  required_skill_ids:
+  - project-governance
+  - review-contract
+- agent_id: reviewer-2
+  required_skill_ids:
+  - project-governance
+  - review-contract
+- agent_id: context-reviewer
+  required_skill_ids:
+  - project-governance
+  - context-review
+  - context-maintenance
+- agent_id: feasibility-tester
+  required_skill_ids:
+  - project-governance
+  - concept-testing
+- agent_id: solution-explorer
+  required_skill_ids:
+  - project-governance
+  - solution-exploration
+- agent_id: system-design-reviewer
+  required_skill_ids:
+  - project-governance
+  - software-architecture
+  - backend-architecture
+- agent_id: security-reviewer
+  required_skill_ids:
+  - project-governance
+  - security-review
+- agent_id: mcp-protocol-reviewer
+  required_skill_ids:
+  - project-governance
+  - mcp-review
+- agent_id: cli-reviewer
+  required_skill_ids:
+  - project-governance
+  - testing-strategy
+- agent_id: filesystem-reviewer
+  required_skill_ids:
+  - project-governance
+  - safe-scaffolding
+  - security-review
+- agent_id: qa-regression-reviewer
+  required_skill_ids:
+  - project-governance
+  - qa-gate
+  - testing-strategy
+skill_bindings: []
+skill_binding_completed: false

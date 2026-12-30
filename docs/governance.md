@@ -32,4 +32,12 @@ identity are local state. The contribution workflow is documented in
 
 The `context-reviewer` maintains the context after implementation and
 review. Context should be maintained rather than accumulated as an
-unbounded activity log.
+unbounded activity log. Every refresh also runs a context-health audit:
+document sizes are governed by advisory alert lines recorded in the context
+index, not hard rules — crossing a line triggers a documented semantic
+review, never an automatic split, and a coherent document above its line is
+legitimate. Reorganization happens by domain seam with a recorded
+justification (domain seam, access pattern, absorption check);
+`decisions.md` keeps only forward-impact decisions stating decision,
+motivation, and validity; and state documents grow by necessity, each
+addition replacing stale text or recording a genuinely new fact.

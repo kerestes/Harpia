@@ -17,6 +17,20 @@ concise, and maintained by the owner of each document; it is not a chronology.
 Start with `current_state.md`, then follow the relevant core documents. Replace
 stale current-state facts instead of appending activity history.
 
+## Alert policy
+
+Document sizes are governed by advisory alert lines, not hard rules. Crossing
+a line obligates a documented semantic review — retain-because-coherent or
+reorganize-by-domain-seam — never an automatic split. A coherent document
+above its line is legitimate. Alert lines: this index ~100 lines; core
+documents ~500 lines; domain documents ~300 lines; trail documents ~300
+lines. Reorganization is always by domain seam with a recorded justification
+(domain seam, access pattern, absorption check); state documents grow by
+necessity (each addition replaces stale text or records a genuinely new
+fact); `decisions.md` keeps only forward-impact decisions. The
+context-reviewer runs this audit on every refresh; adjustments to these
+lines belong in this section.
+
 ## Conditional domain documents
 
 Create a focused document only for a substantial, stable domain that cannot be
@@ -53,7 +67,6 @@ out of optional context files.
 | `operations.md` | Deployment, runtime operation, recovery, and maintenance procedures | When operational practice is substantial and stable | Not created |
 | `security.md` | Security boundaries, controls, threats, and trust assumptions | When security facts need focused treatment | Not created |
 | `observability.md` | Logging behavior, diagnostic boundaries, and verified limitations (owner: application maintainers) | When logging and diagnostics have a stable cross-module contract | Created |
-| `cli_mcp_adapter_evolution.md` | Temporary design record for the CLI/MCP adapter evolution trail: target layout, module size budget and verified exceptions, preservation inventories (owner: operator/architect) | While the `cli-mcp-adapter-evolution` trail is active on its branch; deleted at trail closure (card 010) | Created (temporary) |
 | `windows_portability.md` | Temporary planning record for operating-system decoupling and native Windows 11 support (owner: operator/architect) | While the `windows-portability` trail is active; transfer verified durable facts and remove this entry at trail closure | Created (temporary) |
 | `testing.md` | Test strategy, test boundaries, and verified coverage | When testing facts exceed concise current state | Not created |
 | `design.md` | Product or interaction design principles and decisions; current content is the CLI presentation standard (owner: CLI adapter maintainers) | When design guidance is substantial and maintained | Created |
@@ -63,6 +76,12 @@ out of optional context files.
 | `compatibility.md` | Supported environments, versions, and compatibility constraints | When compatibility promises require focused tracking | Not created |
 | `migrations.md` | Data, schema, or configuration migration procedures and history | When migrations exist and need durable operational guidance | Not created |
 | `glossary.md` | Shared domain terms, abbreviations, and definitions | When terminology is substantial or ambiguous across documents | Not created |
+| `decisions_installation.md` | Forward-impact installation, lifecycle, harness-registration, onboarding, credential, and release decisions (owner: operator/architect) | Created by the 2026-12-30 domain split of `decisions.md`; load only for installation work | Created |
+| `decisions_skills_agents.md` | Forward-impact skills, agents, libraries, catalog, stack-planning, and materialization/binding decisions (owner: operator/architect) | Created by the 2026-12-30 domain split of `decisions.md`; load only for library/catalog work | Created |
+| `decisions_task_engine.md` | Forward-impact task-signing, gate-selection, finding-review, promotion, past-task-search, and worktree decisions (owner: operator/architect) | Created by the 2026-12-30 domain split of `decisions.md`; load only for task-engine work | Created |
+| `installation.md` | Installation, lifecycle, harness-registration, credential-boundary, and update flow detail (owner: application maintainers) | Created by the 2026-12-30 domain split of `architecture.md`; load only for installer work | Created |
+| `task_engine.md` | Task signing, gate selection, finding review/resume, promotion, past-task search, and worktree flow detail (owner: application maintainers) | Created by the 2026-12-30 domain split of `architecture.md`; load only for task-engine work | Created |
+| `skills_agents.md` | Stack implementation, agent/skill materialization, reviewer-model resolution, decision, and catalog flow detail (owner: application maintainers) | Created by the 2026-12-30 domain split of `architecture.md`; load only for library/catalog work | Created |
 
 ## Routing and history
 
@@ -74,6 +93,10 @@ implementation and are not substitutes for current state.
 Read `observability.md` for the shared logging contract, setup boundaries, and
 accepted logging-specific limitations. Read `design.md` for the CLI
 presentation standard and the pinned FORCE_COLOR clamp contract.
+Domain decisions and flow detail load selectively: `installation.md` /
+`decisions_installation.md` for installer work, `task_engine.md` /
+`decisions_task_engine.md` for task-engine work, and `skills_agents.md` /
+`decisions_skills_agents.md` for library/catalog work.
 Read `windows_portability.md` for the proposed two-block portability trail,
 its evidence inventory, dependencies, and unresolved platform decisions.
 

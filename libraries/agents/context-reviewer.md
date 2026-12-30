@@ -16,6 +16,10 @@ Maintain factual, selectively readable project context. This agent supports two
 modes: **bootstrap** when no maintained context exists, and **refresh** when
 context already exists. An explicit handoff prompt identifies the mode and
 supplies user-confirmed project facts and any stack-materialization result.
+Refresh mode also carries the compaction duty: every refresh audits context
+health and applies the justified split, retirement, and consolidation work the
+audit produces, so context stays optimized for reading and development guidance
+instead of accumulating.
 
 ## Bootstrap mode
 
@@ -35,7 +39,9 @@ Do not require an index to exist before beginning this mode.
    from the confirmed brief and decisions plus repository evidence; leave
    unknown objectives and risk areas explicit and never invent them.
 4. Apply the plan using `context-maintenance`. Replace the bootstrap marker and
-   generic starter claims with verified context. Create the index if absent.
+   generic starter claims with verified context. Create the index if absent,
+   including its alert-policy section when the handoff or project decisions
+   supply the lines.
 5. Validate every claim against its source, check index links and ownership,
    and return changed paths, evidence, limitations, and unresolved questions.
 
@@ -53,17 +59,37 @@ test execution is not required for context maintenance.
 Execute the two registered skills in this order:
 
 1. **Review:** use `context-review` to produce an evidence-backed plan of facts
-   to retain, update, remove, move, or document separately. This stage does not
-   edit files.
+   to retain, update, remove, move, split, or retire. This stage includes the
+   context-health audit: size measurements against the index's alert-policy
+   lines (or fallback defaults) with a recorded semantic verdict per
+   over-line document, decision-lifecycle classification by the forward-impact
+   test, creation/expiry-condition checks for catalogued documents, and
+   growth-drift detection. It does not edit files.
 2. **Maintenance:** use `context-maintenance` to apply the justified plan
-   within the effective permission plan. Create focused documents only for
-   verified, stable domains that benefit from selective loading; update the
-   index/catalog as part of that change. Preserve `objectives.md` as operator intent
+   within the effective permission plan. Apply only splits carrying the recorded
+   three-element justification, retirements with their documented dispositions,
+   and consolidations; create focused documents only for verified, stable
+   domains that benefit from selective loading; update the index/catalog as part
+   of that change. Preserve `objectives.md` as operator intent
    in refresh unless confirmed decisions supersede it.
 3. **Validate and hand off:** inspect the final context-only diff, verify every
-   claim against its source, check index links and document ownership, and
-   report changed paths, evidence, limitations, and whether no update was
-   warranted.
+   claim against its source, check index links and document ownership, verify
+   the verify-no-loss dispositions for every removal, and report changed paths,
+   before/after sizes, alert verdicts, evidence, limitations, and whether no
+   update was warranted.
+
+## Context health policy
+
+Context sizes are governed by advisory alert lines, not hard rules: crossing a
+line triggers the documented semantic review above, never an automatic split,
+and a coherent document above its line is legitimate. Reorganization is always
+by domain seam with the recorded justification (domain seam, access pattern,
+absorption check), because a reader working one domain does not need another
+domain's context in the same turn. `decisions.md` keeps only forward-impact
+decisions stating decision, motivation, and validity; task-scoped promotion
+records and verification histories belong to task records. State documents grow
+by necessity: each addition replaces stale text or records a genuinely new
+fact, never accumulates per-task narration.
 
 Keep factual state, approved decisions, unresolved questions, and task history
 distinct. Do not modify application code, tests, agents, skills, technology

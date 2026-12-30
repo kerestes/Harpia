@@ -39,4 +39,13 @@ le [guide de contribution](../CONTRIBUTING.fr.md).
 Qui maintient le contexte après l'implémentation et la révision ? Le
 `context-reviewer`. Sa règle est simple : le contexte se maintient, il ne
 s'accumule pas — rien de transformer les documents en journal d'activité sans
-fin.
+fin. Chaque rafraîchissement lance aussi un audit de santé du contexte : les
+tailles des documents suivent des lignes d'alerte indicatives enregistrées dans
+l'index du contexte, pas des règles rigides — franchir une ligne déclenche une
+revue sémantique documentée, jamais une division automatique, et un document
+cohérent au-dessus de sa ligne est légitime. La réorganisation se fait par
+couture de domaine avec une justification enregistrée (couture de domaine,
+pattern d'accès, test d'absorption) ; `decisions.md` ne garde que les décisions
+à impact prospectif déclarant décision, motivation et validité ; et les
+documents d'état croissent par nécessité, chaque ajout remplaçant un texte
+obsolète ou enregistrant un fait genuinement nouveau.

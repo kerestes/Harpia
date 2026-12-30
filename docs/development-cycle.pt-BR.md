@@ -87,7 +87,12 @@ consolidação, o architect roda a análise consultiva via `harpia_review_findin
 **antes** de pedir a sua disposição. Consultiva mesmo: resultado pendente,
 incerto ou indisponível fica visível como resultado — ele não corrige finding,
 não muda severidade nem promove tarefa por conta própria. E o par de revisores
-obrigatório fica fora da seleção de gates opcionais, sempre.
+obrigatório fica fora da seleção de gates opcionais, sempre. A revisão final de
+contexto também roda a auditoria de saúde do contexto: alertas de tamanho contra
+as linhas advisory do índice, ciclo de vida das decisões, condições de criação e
+drift de crescimento; divisões, aposentamentos e consolidações justificados são
+aplicados no mesmo passe, e a auditoria nunca reescreve o contexto
+automaticamente.
 
 ## O ciclo canônico, em uma figura
 

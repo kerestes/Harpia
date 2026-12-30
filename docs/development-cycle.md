@@ -85,7 +85,11 @@ reports, it calls the advisory `harpia_review_findings` operation before
 operator disposition. The operation is advisory: pending, uncertain, or
 unavailable results remain visible and do not correct findings, change
 severity, or promote a task. The mandatory reviewer pair and final context
-review are separate from optional gate selection.
+review are separate from optional gate selection. The final context review
+also runs the context-health audit: size alerts against the index's advisory
+lines, decision lifecycle, creation conditions, and growth drift; justified
+splits, retirements, and consolidations are applied in the same pass, and the
+audit never rewrites context automatically.
 
 ## The canonical engineering cycle
 

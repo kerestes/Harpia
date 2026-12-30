@@ -1,8 +1,9 @@
 import ast
 from pathlib import Path
 
-# Recorded exceptions to the 450-line adapter budget are maintained in
-# .harpia/context/cli_mcp_adapter_evolution.md. The set is empty: no CLI
+# Recorded exceptions to the 450-line adapter budget are recorded in
+# .harpia/context/architecture.md (supporting facts in
+# .harpia/context/current_state.md). The set is empty: no CLI
 # adapter module may exceed the budget.
 EXCEPTIONS: dict[str, int] = {}
 

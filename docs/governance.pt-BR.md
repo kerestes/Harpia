@@ -37,3 +37,13 @@ da sua máquina — ficam fora, como manda o [guia de contribuição](../CONTRIB
 Quem mantém o contexto depois da implementação e da revisão é o
 `context-reviewer`. A regra dele é simples: contexto se mantém, não se
 acumula — nada de transformar os documentos num diário de atividades sem fim.
+Cada refresh também roda uma auditoria de saúde do contexto: os tamanhos dos
+documentos seguem linhas de alerta advisory registradas no índice de contexto,
+não regras rígidas — cruzar uma linha aciona uma revisão semântica documentada,
+nunca uma divisão automática, e um documento coerente acima da sua linha é
+legítimo. A reorganização acontece por costura de domínio com justificativa
+registrada (costura de domínio, padrão de acesso, checagem de absorção);
+`decisions.md` guarda apenas decisões com impacto prospectivo, declarando
+decisão, motivação e vigência; e os documentos de estado crescem por
+necessidade, cada acréscimo substituindo texto obsoleto ou registrando um fato
+genuinamente novo.

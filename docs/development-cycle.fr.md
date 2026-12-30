@@ -88,7 +88,12 @@ et, après consolidation, l'architect lance l'analyse consultative via
 pour de vrai : un résultat en attente, incertain ou indisponible reste visible
 comme tel — il ne corrige pas les findings, ne change pas la sévérité et ne
 promeut pas la tâche de son côté. Et la paire de réviseurs obligatoire reste
-hors de la sélection des gates optionnelles, toujours.
+hors de la sélection des gates optionnelles, toujours. La revue finale de
+contexte lance aussi l'audit de santé du contexte : alertes de taille contre
+les lignes indicatives de l'index, cycle de vie des décisions, conditions de
+création et dérive d'accumulation ; les divisions, retraites et consolidations
+justifiées sont appliquées dans le même passage, et l'audit ne réécrit jamais
+le contexte automatiquement.
 
 ## Le cycle canonique, en un schéma
 
