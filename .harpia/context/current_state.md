@@ -534,7 +534,8 @@ domain documents; ownership and entrypoints live in `modules.md`.
   `check_stack_compatibility` lookup, body-free `list_skills`, and
   instance-bound `bind_skills` in addition to status; there is no complete
   compatibility tool. MCP `implement_stack` covers approved plans, with
-  `bind_skills` as the explicit second phase.
+  `bind_skills` as the explicit second phase, supporting sequential bindings
+  to distinct agents. See `skills_agents.md` for diagnostics and limitations.
 - Init-time stack-selected agent/skill rendering or import, project library
   installation/upgrades, and broader generated native harness configuration
   are not implemented. Stack-selected materialization is exposed through

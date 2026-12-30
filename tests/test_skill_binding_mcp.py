@@ -591,20 +591,56 @@ def test_agent_write_boundary_expected_bytes_rejects_late_user_edit(
     ) == "late user edit\n"
 
 
-def test_binding_a_different_agent_after_completion_has_one_time_diagnostic(
+def test_binding_different_agents_preserves_shared_skill_and_first_agent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from harpia.engine.requests import BindSkillsRequest
+    from harpia.engine.requests import BindSkillsRequest, ImplementStackRequest
     from harpia.engine.use_cases.bind_skills import bind_skills
+    from harpia.engine.use_cases.implement_stack import implement_stack
+    from harpia.skills import ApprovedStackPlan
 
     root = _project(tmp_path)
     _patch_global_config(monkeypatch, tmp_path)
     bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
-
-    with pytest.raises(ValueError, match="one-time.*different target"):
-        bind_skills(
-            BindSkillsRequest(root, "backend-developer", ("fastmcp-development",))
+    first = root / ".opencode/agents/planner.md"
+    first_bytes = first.read_bytes()
+    shared = root / ".opencode/skills/fastmcp-development/SKILL.md"
+    shared_bytes = shared.read_bytes()
+    bind_skills(
+        BindSkillsRequest(root, "backend-developer", ("fastmcp-development",))
+    )
+    config = load_project_config(root / ".harpia/project.yml")
+    assert {item.agent_id for item in config.skill_bindings} == {
+        "planner", "backend-developer"
+    }
+    assert {item.agent_id for item in config.agent_inventory} == {
+        "planner", "backend-developer"
+    }
+    assert first.read_bytes() == first_bytes
+    assert shared.read_bytes() == shared_bytes
+    before = {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+    for agent_id in ("planner", "backend-developer"):
+        retry = bind_skills(
+            BindSkillsRequest(root, agent_id, ("fastmcp-development",))
         )
+        assert retry.created_files == ()
+        with pytest.raises(ValueError, match="divergent"):
+            bind_skills(BindSkillsRequest(root, agent_id, ("server-rendered",)))
+    with pytest.raises(ValueError, match="binding"):
+        implement_stack(
+            ImplementStackRequest(
+                root, ApprovedStackPlan(technology_ids=("java",)), ("planner",)
+            )
+        )
+    assert {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    } == before
 
 
 def test_composition_plan_exposes_deterministic_phase_groups() -> None:
@@ -669,3 +705,180 @@ def test_binding_rejects_identity_and_divergence_without_replacing_state(
     with pytest.raises(ValueError, match="divergent"):
         bind_skills(BindSkillsRequest(root, "planner", ("server-rendered",)))
     assert (root / ".harpia/project.yml").read_bytes() == before
+
+
+def test_mcp_binding_diagnostics_are_actionable_and_sanitized(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastmcp.exceptions import ToolError
+
+    from harpia.adapters.mcp.skill_binding import bind_skills
+
+    root = _project(tmp_path)
+    _patch_global_config(monkeypatch, tmp_path)
+    with pytest.raises(ToolError, match="skill selection") as invalid:
+        bind_skills(str(root), "planner", ["missing-secret-skill"])
+    assert str(root) not in str(invalid.value)
+    assert "missing-secret-skill" not in str(invalid.value)
+
+    bind_skills(str(root), "planner", ["fastmcp-development"])
+    before = (root / ".harpia/project.yml").read_bytes()
+    with pytest.raises(ToolError, match="already bound") as divergent:
+        bind_skills(str(root), "planner", ["server-rendered"])
+    assert str(root) not in str(divergent.value)
+    assert (root / ".harpia/project.yml").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ("composition", "dependencies, conflicts, and resources"),
+        ("unexpected", "temporarily unavailable"),
+    ],
+)
+def test_mcp_binding_failure_mapping_hides_internal_details(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str, expected: str
+) -> None:
+    from fastmcp.exceptions import ToolError
+
+    from harpia.adapters.mcp import skill_binding
+    from harpia.skills.composition import SkillCompositionError
+
+    def fail(_request: object) -> None:
+        detail = f"{tmp_path}/secret-content"
+        if error == "composition":
+            raise SkillCompositionError(detail)
+        raise RuntimeError(detail)
+
+    monkeypatch.setattr(skill_binding.dispatcher, "dispatch", fail)
+    with pytest.raises(ToolError, match=expected) as result:
+        skill_binding.bind_skills(str(tmp_path), "planner", ["example"])
+    assert str(tmp_path) not in str(result.value)
+    assert "secret-content" not in str(result.value)
+
+
+@pytest.mark.parametrize("kind", ["modified", "symlink"])
+def test_mcp_rejects_unsafe_existing_skill_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    from fastmcp.exceptions import ToolError
+
+    from harpia.adapters.mcp.skill_binding import bind_skills
+
+    root = _project(tmp_path)
+    _patch_global_config(monkeypatch, tmp_path)
+    artifact = root / ".opencode/skills/fastmcp-development/SKILL.md"
+    artifact.parent.mkdir(parents=True)
+    outside = tmp_path / "secret-file"
+    outside.write_text("secret-content", encoding="utf-8")
+    if kind == "symlink":
+        artifact.symlink_to(outside)
+    else:
+        artifact.write_text("secret-content", encoding="utf-8")
+    config = (root / ".harpia/project.yml").read_bytes()
+
+    with pytest.raises(ToolError, match="skill artifact") as result:
+        bind_skills(str(root), "planner", ["fastmcp-development"])
+    assert str(tmp_path) not in str(result.value)
+    assert "secret-content" not in str(result.value)
+    assert (root / ".harpia/project.yml").read_bytes() == config
+    assert not (root / ".opencode/agents/planner.md").exists()
+    assert artifact.read_text(encoding="utf-8") == "secret-content"
+
+
+@pytest.mark.parametrize(
+    ("relation", "other", "reason"),
+    [
+        ("dependencies", "server-rendered", "unresolved dependency"),
+        ("conflicts", "project-discovery", "conflict"),
+    ],
+)
+def test_real_composition_failure_reaches_sanitized_mcp_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    relation: str,
+    other: str,
+    reason: str,
+) -> None:
+    import shutil
+
+    from fastmcp.exceptions import ToolError
+
+    from harpia.adapters.mcp import skill_binding
+    from harpia.engine.requests import BindSkillsRequest
+    from harpia.engine.use_cases.bind_skills import bind_skills
+    from harpia.skills.composition import SkillCompositionError
+
+    resources = tmp_path / "resources"
+    checkout = Path(__file__).resolve().parents[1]
+    shutil.copytree(checkout / "libraries", resources / "libraries")
+    registry = resources / "libraries/skills/registry.yml"
+    data = yaml.safe_load(registry.read_text(encoding="utf-8"))
+    entry = next(s for s in data["skills"] if s["id"] == "fastmcp-development")
+    entry[relation] = [other]
+    registry.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    monkeypatch.setenv("HARPIA_DATA_DIR", str(resources))
+    root = _project(tmp_path)
+    _patch_global_config(monkeypatch, tmp_path)
+    before = (root / ".harpia/project.yml").read_bytes()
+
+    with pytest.raises(SkillCompositionError, match=reason):
+        bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
+    with pytest.raises(
+        ToolError, match="dependencies, conflicts, and resources"
+    ) as exc:
+        skill_binding.bind_skills(str(root), "planner", ["fastmcp-development"])
+    assert str(tmp_path) not in str(exc.value)
+    assert other not in str(exc.value)
+    assert (root / ".harpia/project.yml").read_bytes() == before
+    assert not (root / ".opencode").exists()
+
+
+def test_second_binding_transaction_failure_preserves_first_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harpia.scaffolding.writer as writer
+    from harpia.engine.requests import BindSkillsRequest
+    from harpia.engine.use_cases.bind_skills import bind_skills
+
+    root = _project(tmp_path)
+    _patch_global_config(monkeypatch, tmp_path)
+    bind_skills(BindSkillsRequest(root, "planner", ("fastmcp-development",)))
+    before = {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+    config = root / ".harpia/project.yml"
+    original_write = writer._write_file
+    saw_second_agent = False
+
+    def fail_config(
+        transaction, target, content, replace_existing=False, expected_bytes=None
+    ):
+        nonlocal saw_second_agent
+        if target == config:
+            saw_second_agent = (
+                root / ".opencode/agents/backend-developer.md"
+            ).is_file()
+            raise OSError("injected config failure")
+        return original_write(
+            transaction, target, content, replace_existing, expected_bytes
+        )
+
+    monkeypatch.setattr(writer, "_write_file", fail_config)
+    with pytest.raises(ValueError, match="Project config conflict"):
+        bind_skills(
+            BindSkillsRequest(
+                root, "backend-developer", ("fastmcp-development", "server-rendered")
+            )
+        )
+    assert saw_second_agent
+    assert {
+        path.relative_to(root): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    } == before
+    loaded = load_project_config(config)
+    assert [item.agent_id for item in loaded.skill_bindings] == ["planner"]
+    assert [item.agent_id for item in loaded.agent_inventory] == ["planner"]

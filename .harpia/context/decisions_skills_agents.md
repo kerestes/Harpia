@@ -294,10 +294,10 @@ flow detail live in `skills_agents.md`.
   writer; `implement_stack` is the first phase, binding is the second, and
   the receipt requires a harness restart followed by selection of `architect`.
   `harpia init` and `dev setup` do not consume project bindings. The
-  implemented sequential lifecycle preserves identical retries, rejects
-  divergent reconfiguration, preserves the target's approved-stack inventory
-  during binding, and blocks a later `implement_stack` through the persisted
-  completion marker.
+  implemented sequential lifecycle permits bindings for distinct agents,
+  preserves identical retries, rejects divergent reconfiguration, preserves
+  the target's approved-stack inventory during binding, and blocks a later
+  `implement_stack` through the persisted completion marker.
 - The selective stack-routing design is confirmed: `vibe-coder` is registered
   as a user-facing `express_implementation` agent; `implement_stack` retains
   explicit component agent IDs, uses the nine-agent common base, adds

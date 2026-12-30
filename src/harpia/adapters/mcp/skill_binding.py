@@ -11,9 +11,13 @@ from harpia.engine import dispatcher
 from harpia.engine.requests import BindSkillsRequest, ListSkillsRequest
 from harpia.engine.use_cases.bind_skills import (
     BindingRollbackIncompleteError,
+    BindingSkillArtifactError,
     BindSkillsResult,
+    DivergentBindingError,
+    InvalidBindingSelectionError,
 )
 from harpia.engine.use_cases.list_skills import ListSkillsResult
+from harpia.skills.composition import SkillCompositionError
 
 from .contracts import BindSkillsInput, ListSkillsInput
 
@@ -177,7 +181,26 @@ def bind_skills(directory: str, agent_id: str, skill_ids: list[str]) -> dict[str
         raise ToolError(
             f"Skill binding rollback incomplete; recovery paths: {paths}"
         ) from None
+    except InvalidBindingSelectionError:
+        raise ToolError(
+            "Invalid skill selection; choose distinct, registered non-identity skills."
+        ) from None
+    except DivergentBindingError:
+        raise ToolError(
+            "Agent is already bound to different skills; "
+            "reconfiguration is unsupported."
+        ) from None
+    except BindingSkillArtifactError:
+        raise ToolError(
+            "Existing skill artifact conflict; inspect the project skill files."
+        ) from None
+    except SkillCompositionError:
+        raise ToolError(
+            "Unable to compose skills; check dependencies, conflicts, and resources."
+        ) from None
     except ValueError:
+        # Agent artifact conflicts share ValueError with unrelated failures and
+        # cannot safely be distinguished at this boundary without parsing text.
         raise ToolError("Unable to bind skills") from None
     except Exception:
         raise ToolError("Skill binding is temporarily unavailable") from None

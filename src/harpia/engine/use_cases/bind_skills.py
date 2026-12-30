@@ -10,6 +10,7 @@ import yaml
 from harpia.agents.loader import AgentLoader
 from harpia.agents.materialization import (
     initial_additive_profile,
+    plan_agent_skill_materialization,
     plan_bound_agent_materialization,
     require_inventory_profile,
     resolve_profile_agent,
@@ -29,6 +30,10 @@ from harpia.scaffolding.writer import (
 )
 from harpia.skills.contextual import BoundSkillSelection
 from harpia.skills.loader import SkillLoader
+from harpia.skills.materialization import (
+    SkillMaterializationError,
+    verify_existing_skill_artifacts,
+)
 
 
 class BindingRollbackIncompleteError(RuntimeError):
@@ -37,6 +42,18 @@ class BindingRollbackIncompleteError(RuntimeError):
     def __init__(self, recovery_paths: tuple[str, ...]) -> None:
         self.recovery_paths = recovery_paths
         super().__init__("Skill binding rollback incomplete")
+
+
+class InvalidBindingSelectionError(ValueError):
+    """The explicitly selected skills are invalid."""
+
+
+class DivergentBindingError(ValueError):
+    """An agent already has a different binding."""
+
+
+class BindingSkillArtifactError(ValueError):
+    """Existing skill artifacts cannot safely be reused."""
 
 
 @dataclass(frozen=True)
@@ -106,14 +123,14 @@ def _agent_target(root: Path, harness: str, agent_id: str) -> Path:
 
 def _canonical_ids(skill_ids: tuple[str, ...]) -> tuple[str, ...]:
     if not skill_ids:
-        raise ValueError("At least one skill must be selected")
+        raise InvalidBindingSelectionError("At least one skill must be selected")
     if any(
         not isinstance(skill_id, str) or not skill_id.strip() for skill_id in skill_ids
     ):
-        raise ValueError("skill IDs must be non-blank strings")
+        raise InvalidBindingSelectionError("skill IDs must be non-blank strings")
     normalized = tuple(skill_id.strip() for skill_id in skill_ids)
     if len(normalized) != len(set(normalized)):
-        raise ValueError("skill IDs must not contain duplicates")
+        raise InvalidBindingSelectionError("skill IDs must not contain duplicates")
     return tuple(sorted(normalized))
 
 
@@ -141,9 +158,11 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         try:
             entry = registry.by_id(skill_id)
         except KeyError as exc:
-            raise ValueError(f"Unknown skill ID: {skill_id}") from exc
+            raise InvalidBindingSelectionError(f"Unknown skill ID: {skill_id}") from exc
         if entry.classification == "identity":
-            raise ValueError(f"Identity skill cannot be project-bound: {skill_id}")
+            raise InvalidBindingSelectionError(
+                f"Identity skill cannot be project-bound: {skill_id}"
+            )
 
     existing = next(
         (
@@ -154,16 +173,11 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         None,
     )
     if existing is not None and tuple(existing.skill_ids) != selected_ids:
-        raise ValueError(
+        raise DivergentBindingError(
             "A divergent skill binding already exists for this agent; "
             "reconfiguration is not supported."
         )
-    if config.skill_binding_completed:
-        if existing is None:
-            raise ValueError(
-                "Project skill binding is a one-time action; binding a "
-                "different target agent is not supported."
-            )
+    if config.skill_binding_completed and existing is not None:
         return BindSkillsResult(
             agent_id=agent.metadata.id,
             skill_ids=selected_ids,
@@ -220,6 +234,11 @@ def bind_skills(request: BindSkillsRequest) -> BindSkillsResult:
         bound_selection=bound_selection,
         approved_stack_skill_ids=approved_stack_skill_ids,
     )
+    skill_materialization = plan_agent_skill_materialization(root, harness, resolved)
+    try:
+        verify_existing_skill_artifacts(root, skill_materialization)
+    except SkillMaterializationError as exc:
+        raise BindingSkillArtifactError("Skill artifact conflict") from exc
     replacement = _agent_target(root, harness, agent.metadata.id)
     materialization = plan_bound_agent_materialization(
         root,

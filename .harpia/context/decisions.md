@@ -461,11 +461,10 @@ the migrated live constraints from task-scoped records retired in the
   block indefinitely; deterministic specials fail closed and the
   native-agent reader is hardened, but the swap interleaving is not
   solved); `CORR002-MCP-DIAGNOSTIC-001` (Low — the MCP `bind_skills`
-  adapter maps every dispatch-phase `ValueError` to `Unable to bind
-  skills`, so engine one-time/divergent/conflict and correctable-input
-  distinctions are lost on the wire even though engine diagnostics are
-  specific; a later bounded correction distinguishes incomplete rollback,
-  without restoring these ordinary `ValueError` distinctions);
+  adapter formerly mapped every dispatch-phase `ValueError` to `Unable to bind
+  skills`; subsequent binding work distinguishes several typed categories,
+  while unclassified `ValueError` failures remain generic; see
+  `skills_agents.md`);
   `CORR002-EVIDENCE-INIT-001` (Low — planner/adopter regression
   evidence writes files via `plan_planner_materialization`/
   `plan_adopter_materialization` directly, not via

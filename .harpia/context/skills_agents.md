@@ -191,7 +191,10 @@ dependency and conflict checks belong to typed composition. The implemented
 phase boundary is sequential: `implement_stack` creates the baseline,
 `bind_skills` retains the target's approved-stack inventory while adding the
 confirmed bound group, and a completed binding marker rejects a later
-`implement_stack`.
+`implement_stack`. Sequential bindings to distinct agents are supported,
+including shared skills; existing bindings and other agents' inventories are
+retained. An identical same-agent retry returns without rematerializing or
+verifying artifacts, while divergent reconfiguration is rejected.
 
 Binding ownership now uses the renderer that owns the target:
 planner/adopter baselines are rendered through the dedicated planner and
@@ -205,22 +208,30 @@ reading; the planned replacement carries the verified baseline as
 first with `no_follow_metadata=True` and anchors the config replacement to
 the same semantic snapshot bytes in one combined bounded transaction. The
 receipt lists only newly created paths as created and unchanged paths as
-preserved (the rewritten `project.yml` is no longer misclassified); the
-engine reports the one-time-binding rule for a different target after
-completion, and composition evidence asserts observable phase-group
-ordering. These are deterministic-path guarantees, not concurrent
+preserved (the rewritten `project.yml` is no longer misclassified);
+composition evidence asserts observable phase-group ordering. Skill artifact
+verification precedes the transaction and is not a concurrency guarantee.
+These are deterministic-path guarantees, not concurrent
 linearizability: the expected-byte check is a pre-replacement comparison,
 not a serialized atomic compare-and-swap against uncoordinated writers.
 Accepted residuals remain: the writer replace-open and project-config open
 lack `O_NONBLOCK` for a special file swapped in after the type check
-(`CORR002-SPECIAL-BLOCK-001`); the MCP adapter collapses ordinary dispatch
-`ValueError` diagnostics to `Unable to bind skills`
-(`CORR002-MCP-DIAGNOSTIC-001`); repository init
+(`CORR002-SPECIAL-BLOCK-001`); unclassified dispatch `ValueError` diagnostics,
+including agent-artifact conflicts, remain generic; repository init
 evidence calls the dedicated renderers directly rather than
 `initialize_project` (`CORR002-EVIDENCE-INIT-001`); a native-target write
 conflict is misreported as a project-config failure
 (`CORR002-DIAGNOSTIC-PATH-001`); and rewritten paths appear in neither
 receipt array (`CORR002-RECEIPT-CHANGED-001`).
+
+MCP maps typed invalid skill selections, divergent bindings, skill artifact
+conflicts, and composition failures to distinct sanitized messages; composition
+dependencies, conflicts, and resource failures share one message. Empty
+selections are rejected at argument translation with the generic
+`Invalid bind_skills arguments` message (accepted
+`MCP-BIND-EMPTY-SELECTION-001`). Unexpected failures remain generic. The
+operator also accepted `QA-MULTIBIND-001`, a medium test-evidence gap, without
+correcting it.
 
 The operator retained the sequential lifecycle and explicitly accepted
 concurrency lock/journal work and power-loss/process-kill durable recovery as
