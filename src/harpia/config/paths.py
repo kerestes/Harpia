@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .platform_paths import legacy_platform_paths as LinuxPaths
 from .platform_paths import LinuxPaths as LinuxPathImplementation
+from .platform_paths import legacy_platform_paths as LinuxPaths
 
 
 def managed_installation_path() -> Path:

@@ -1027,24 +1027,34 @@ def test_deeply_nested_families_yaml_loads_unavailable_index_corrupt_without_rai
     assert path.stat().st_ino == before_inode
 
 
-def test_oversized_integer_schema_version_loads_index_corrupt(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("parse_fails", "diagnostic"),
+    [(True, "index_corrupt"), (False, "unsupported_schema_version")],
+)
+def test_large_integer_schema_version_preserves_index_for_both_parser_outcomes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parse_fails: bool, diagnostic: str,
 ) -> None:
     path = _index_path(tmp_path)
     path.parent.mkdir(parents=True)
-    content = "schema_version: " + "9" * 5000 + "\nfamilies: []\n"
+    content = "schema_version: 0x" + "f" * 5000 + "\nfamilies: []\n"
     path.write_text(content, encoding="utf-8")
     before_inode = path.stat().st_ino
     local = _root(tmp_path / "project")
+    if parse_fails:
+        def fail_parse(text: str) -> object:
+            assert text == content
+            raise ValueError("synthetic integer conversion failure")
+
+        monkeypatch.setattr(coordination_module.yaml, "safe_load", fail_parse)
 
     loaded = load_coordination_index(path)
 
     assert loaded.state == "unavailable"
-    assert loaded.diagnostic == "index_corrupt"
+    assert loaded.diagnostic == diagnostic
     assert loaded.index == CoordinationIndex(schema_version=2, families=[])
     result = register_or_reconcile_local_instance(path, local)
     assert result.outcome == "coordination_unavailable"
-    assert result.diagnostic == "index_corrupt"
+    assert result.diagnostic == diagnostic
     assert path.read_bytes() == content.encode("utf-8")
     assert path.stat().st_ino == before_inode
 

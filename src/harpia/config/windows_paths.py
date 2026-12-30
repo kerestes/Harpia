@@ -8,8 +8,10 @@ from pathlib import Path
 def _local_app_data() -> Path:
     """Query FOLDERID_LocalAppData without relying on process environment."""
     try:
-        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
-        ole32 = ctypes.WinDLL("ole32")
+        shell32 = ctypes.WinDLL(  # type: ignore[attr-defined]
+            "shell32", use_last_error=True
+        )
+        ole32 = ctypes.WinDLL("ole32")  # type: ignore[attr-defined]
         folder_id = (ctypes.c_ubyte * 16).from_buffer_copy(
             uuid.UUID("F1B32785-6FBA-4FCF-9D55-7B8E7F157091").bytes_le
         )

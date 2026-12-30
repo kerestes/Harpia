@@ -17,7 +17,6 @@ import sys
 import termios
 import urllib.error
 import urllib.request
-import venv
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -333,7 +332,71 @@ class SubprocessRunner:
 
 class LocalVenvBuilder:
     def create(self, path: Path) -> None:
-        venv.EnvBuilder(with_pip=True, clear=False).create(path)
+        candidates: list[str] = []
+        base = getattr(sys, "_base_executable", "")
+        if base:
+            candidates.append(base)
+        if sys.prefix == sys.base_prefix:
+            candidates.append(sys.executable)
+        else:
+            try:
+                config = (Path(sys.prefix) / "pyvenv.cfg").read_text(
+                    encoding="utf-8"
+                )
+                for line in config.splitlines():
+                    key, separator, value = line.partition("=")
+                    if separator and key.strip().lower() == "executable":
+                        candidates.append(value.strip())
+            except (OSError, UnicodeError):
+                pass
+
+        environment = os.environ.copy()
+        environment.pop("PYTHONPATH", None)
+        environment.pop("PYTHONHOME", None)
+        environment["PYTHONNOUSERSITE"] = "1"
+        expected = f"{sys.version_info.major}.{sys.version_info.minor}"
+        for candidate in dict.fromkeys(candidates):
+            executable = Path(candidate)
+            if not executable.is_absolute() or not executable.is_file():
+                continue
+            try:
+                probe = subprocess.run(
+                    [
+                        candidate,
+                        "-I",
+                        "-c",
+                        "import sys; print(f'{sys.version_info.major}."
+                        "{sys.version_info.minor}')",
+                    ],
+                    env=environment,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                if probe.returncode != 0 or probe.stdout.strip() != expected:
+                    continue
+                result = subprocess.run(
+                    [candidate, "-I", "-m", "venv", "--copies", str(path)],
+                    env=environment,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    timeout=300,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError, UnicodeError):
+                continue
+            if result.returncode == 0:
+                return
+            raise RealInstallError(
+                "Failed to create a copied virtual environment with pip. "
+                "Check the associated Python installation and its venv support."
+            )
+        raise RealInstallError(
+            "No usable installation-associated base Python matches this runtime. "
+            "Restore that Python or reinstall Harpia using a compatible Python."
+        )
 
 
 class CliOllayaDetector:

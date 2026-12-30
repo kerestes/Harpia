@@ -190,6 +190,14 @@ domain documents; ownership and entrypoints live in `modules.md`.
   are accepted; archive metadata/member counts are unbounded beyond the size
   limits; success-cleanup/repeat and malformed-JSON regressions are unasserted;
   leading-zero tags are accepted by the consumer but rejected by the workflow.
+- Managed venv creation probes installation-associated base Python candidates
+  for the running major/minor and invokes `venv --copies` with pip through
+  argv-only subprocesses; it does not search PATH for unrelated interpreters.
+  Import-path overrides are removed from those children. A nonzero creation
+  result stops without trying later candidates (accepted residual
+  `R2-BASE-001`). Isolated fixture reinstallation after invalidating the
+  managed venv's base home is covered; it does not establish a native Windows,
+  clean-machine, shell-entrypoint, or real-harness recovery.
 - Ollaya endpoint parsing accepts bare IPv4 (normalized to HTTP, port
   `11435` by default, explicit port retained) and absolute HTTP(S) URLs;
   IPv6 is unsupported. The alternate-endpoint probe, liveness check
@@ -553,7 +561,8 @@ behavior:
   unreachable from `Installer.install`; protected-store concurrency limits.
 - Update: checksum-consistent corrupt archives sometimes accepted; unbounded
   archive metadata/member counts; missing cleanup/repeat/malformed-JSON
-  assertions; leading-zero tag mismatch.
+  assertions; leading-zero tag mismatch; a failed first compatible base
+  interpreter creation does not retry later associated candidates.
 - Stack and skills: the alternatives-suppression Low; schema-004A
   accepted residuals (symlink package-root substitution, loader
   `RecursionError` beyond ~1000 nested `references/` levels, flat wheel

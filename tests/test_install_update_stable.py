@@ -111,6 +111,28 @@ def test_gitless_stable_archive_reaches_candidate_promotion(tmp_path: Path) -> N
     assert (managed / "config.yml").read_text() == "keep: true\n"
 
 
+def test_stable_builder_failure_cleans_candidate_and_preserves_active(
+    tmp_path: Path,
+) -> None:
+    from test_install_update import FakeRunner, make_active_installation
+
+    class BrokenBuilder:
+        def create(self, path: Path) -> None:
+            path.mkdir()
+            raise RuntimeError("base Python unavailable")
+
+    managed = make_active_installation(tmp_path)
+    with release_client(_archive()) as client:
+        instance = updater.Updater(
+            runner=FakeRunner(), venv_builder=BrokenBuilder(), release_client=client
+        )
+        with pytest.raises(UpdateError, match="base Python unavailable"):
+            instance.update_stable(managed)
+    assert (managed / ".venv" / "bin" / "python").read_text() == "old"
+    assert not list(managed.glob(".venv.update-*"))
+    assert (managed / "config.yml").read_text() == "keep: true\n"
+
+
 def test_dev_validation_is_exact_root_and_does_not_need_release_lookup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

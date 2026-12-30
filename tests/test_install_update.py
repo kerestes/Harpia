@@ -109,6 +109,25 @@ def make_updater(runner: FakeRunner | None = None) -> tuple[Updater, FakeRunner]
     return Updater(runner=actual, venv_builder=FakeVenvBuilder()), actual
 
 
+def test_builder_failure_reports_one_prefix_and_preserves_active(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from harpia.install import updater as updater_module
+
+    class BrokenBuilder:
+        def create(self, path: Path) -> None:
+            path.mkdir()
+            raise RuntimeError("base Python unavailable")
+
+    managed = make_active_installation(tmp_path)
+    instance = Updater(runner=FakeRunner(), venv_builder=BrokenBuilder())
+    monkeypatch.setattr(updater_module, "build_production_updater", lambda: instance)
+    assert updater_module.main(make_checkout(tmp_path), managed) == 1
+    assert capsys.readouterr().err.count("Harpia update failed:") == 1
+    assert (managed / ".venv/bin/python").read_text() == "old"
+    assert not list(managed.glob(".venv.update-*"))
+
+
 def test_successful_update_suggests_dev_setup_without_running_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

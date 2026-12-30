@@ -247,12 +247,22 @@ def test_remote_real_install_apply_reaches_terminal_activity(
     for asset in payload["assets"]:
         asset["browser_download_url"] = f"https://fixture/{asset['name']}"
     (tmp_path / "latest").write_text(json.dumps(payload))
-    # Fail at the first actual stage, without creating an environment or using pip.
+    # Fail the venv subprocess boundary without changing isolated child imports.
     (tmp_path / "sitecustomize.py").write_text(
-        "import venv\n"
-        "def fail(self, path):\n"
-        "    raise OSError('synthetic venv failure')\n"
-        "venv.EnvBuilder.create = fail\n"
+        "import os, subprocess\n"
+        "from pathlib import Path\n"
+        "original_run = subprocess.run\n"
+        "def run(args, **kwargs):\n"
+        "    if args[1:4] == ['-I', '-m', 'venv']:\n"
+        "        assert args[4] == '--copies'\n"
+        "        assert 'PYTHONPATH' not in kwargs['env']\n"
+        "        assert 'PYTHONHOME' not in kwargs['env']\n"
+        "        Path(os.environ['HARPIA_TEST_VENV_MARKER']).write_text("
+        "'synthetic venv failure')\n"
+        "        return subprocess.CompletedProcess("
+        "args, 1, b'', b'synthetic failure')\n"
+        "    return original_run(args, **kwargs)\n"
+        "subprocess.run = run\n"
     )
     temp_root = tmp_path / "temporary"
     temp_root.mkdir()
@@ -265,6 +275,7 @@ def test_remote_real_install_apply_reaches_terminal_activity(
         PATH=f"{fake_bin}{os.pathsep}{env['PATH']}",
         HARPIA_FAKE_CURL_ROOT=str(tmp_path),
         HARPIA_RELEASE_API_URL="https://fixture/latest",
+        HARPIA_TEST_VENV_MARKER=str(tmp_path / "venv-failure"),
         TMPDIR=str(temp_root),
         TERM="dumb",
     )
@@ -319,11 +330,13 @@ def test_remote_real_install_apply_reaches_terminal_activity(
     if answer == "n":
         assert "not authorized" in text
         assert "Creating managed virtual environment" not in text
+        assert not (tmp_path / "venv-failure").exists()
         assert not (tmp_path / "data" / "harpia").exists()
         assert not (tmp_path / "config").exists()
         return
     assert "Creating managed virtual environment" in text
-    assert "synthetic venv failure" in text
+    assert (tmp_path / "venv-failure").read_text() == "synthetic venv failure"
+    assert "Failed to create a copied virtual environment with pip" in text
     assert "Harpia installation failed" in text
     failure_index = text.rindex("Harpia installation failed")
     assert not any(

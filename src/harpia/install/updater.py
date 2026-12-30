@@ -687,7 +687,7 @@ class Updater:
             if isinstance(exc, UpdateError):
                 raise
             if isinstance(exc, Exception):
-                raise UpdateError(f"Harpia update failed: {exc}") from exc
+                raise UpdateError(str(exc)) from exc
             raise
 
         try:

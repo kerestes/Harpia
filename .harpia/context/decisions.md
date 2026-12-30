@@ -506,6 +506,10 @@ the migrated live constraints from task-scoped records retired in the
   precedence/readability, cosmetic, and inherited `PIP_*` observations). These
   remain residual boundaries, not corrected findings; no broader update
   concurrency or diagnostic-hardening scope was authorized.
+- `R2-BASE-001` is accepted as a low-priority residual: a nonzero venv
+  creation result from the first probed compatible associated base interpreter
+  fails immediately rather than trying later associated candidates. It was not
+  corrected; retry and cleanup behavior are not established.
 - `HARPIA-CYCLE7-MEDIUM-002` remains unresolved: stale matching is broader than
   an exact captured old launcher or registration definition and can affect
   unrelated Harpia-shaped development residue.
@@ -520,8 +524,9 @@ the migrated live constraints from task-scoped records retired in the
   managed-environment correction accepted its already-matching registration
   concurrency observation as inapplicable to the supported installation
   scenario. Its package-origin checkpoint remains non-gating, its OpenCode
-  version probe is untimed with an unused protocol constant, and venv bootstrap
-  environment inheritance remains accepted. Retired installer health remnants
+  version probe is untimed with an unused protocol constant. Venv bootstrap
+  inherits the parent environment except for the sanitized Python overrides
+  described in `installation.md`. Retired installer health remnants
   are deferred under the open P3 card
   `BACKLOG-INSTALL-RETIRED-HEALTH-CODE`; adapter-level health remains retained.
 - The Low launcher-subcommand and missing-CLI coverage gaps and the Low

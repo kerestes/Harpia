@@ -1093,6 +1093,18 @@ def test_real_fixture_executes_installed_continuation(tmp_path: Path) -> None:
     assert "harpia/install/continuation.py" in (repository / "backend.py").read_text(
         encoding="utf-8"
     )
+    config = managed / ".venv" / "pyvenv.cfg"
+    config.write_text(
+        "\n".join(
+            f"home = {tmp_path / 'missing-base'}" if line.startswith("home =") else line
+            for line in config.read_text().splitlines()
+        ) + "\n"
+    )
+    installer.install(request(repository, managed))
+    assert (managed / ".venv" / "bin" / "python").is_file()
+    assert json.loads((managed / "managed-continuation.json").read_text())["state"][
+        "managed_root"
+    ] == str(managed)
 
 
 def test_uninstall_removes_disposable_root_after_authorization(tmp_path: Path) -> None:

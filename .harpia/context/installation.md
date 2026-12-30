@@ -51,6 +51,16 @@ remain outside the local Linux MVP guarantee. The release extractor's accepted
 corruption and metadata-resource residuals and verification limits are recorded
 in `current_state.md`.
 
+`LocalVenvBuilder` considers the runtime's base executable and either the
+current executable outside a venv or the venv configuration's `executable`
+entry. It requires absolute existing files, probes actual major/minor, and
+uses isolated argv-only Python subprocesses to create a copied venv with pip.
+It removes `PYTHONPATH` and `PYTHONHOME` and sets `PYTHONNOUSERSITE` for
+those children; it does not search PATH for other interpreters. A nonzero
+venv creation result stops rather than trying later candidates, an
+operator-accepted residual (`R2-BASE-001`). Recovery guidance and the
+limitations of the isolated reinstall fixture are in `docs/installation.md`.
+
 ## Current installation lifecycle
 
 ```text
@@ -420,8 +430,9 @@ The current OpenCode limitations are:
   form was verified against a real CLI;
 - the managed-environment correction's package-origin checkpoint does not itself
   gate a future top-level checkout package layout, the OpenCode version probe is
-  untimed and its protocol constant is unused by that probe, and venv bootstrap
-  inherits the parent environment before managed commands are sanitized; and
+  untimed and its protocol constant is unused by that probe; venv bootstrap
+  inherits the parent environment except for the Python overrides described
+  above; and
 - the already-matching-registration postcondition/concurrency observation was
   accepted as inapplicable to the supported installation scenario. The retired
   installer health remnants are tracked in the open P3 backlog card

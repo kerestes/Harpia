@@ -62,6 +62,10 @@ in `installation.md`.
   install/uninstall behavior. The operator-approved archive limits are
   3,567,815 bytes compressed and 13,546,703 bytes total extracted
   regular-file content; new numerical limits require operator approval.
+- Managed venv creation must use an installation-associated base interpreter,
+  validate its actual major/minor, avoid unrelated PATH discovery, and build
+  copied environments with pip. Native Windows lifecycle support is not
+  established by platform-shaped tests.
 - Reorder the installer so the first mutating installation action, after the
   host preflight, is preparation of a uniquely named disposable managed
   runtime. Validate the wheel, dependencies, and managed import before
@@ -181,8 +185,9 @@ in `installation.md`.
   not claimed without the corresponding executable. Managed package commands
   and continuation remove `PYTHONPATH`/`PYTHONHOME` and set
   `PYTHONNOUSERSITE=1`; package-origin checkpoints are diagnostic and do not
-  independently gate the import smoke test. Venv bootstrap still inherits the
-  parent environment before those managed commands are sanitized.
+  independently gate the import smoke test. Venv bootstrap inherits other
+  parent environment values, but removes Python import-path overrides and
+  disables user site packages.
 - Blanket symlink blocking was rejected as disproportionate for a
   user-controlled local installation (operator decision); the launcher check
   follows the managed interpreter symlink and the limitation is not fixed.

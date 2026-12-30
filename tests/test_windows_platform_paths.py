@@ -24,8 +24,8 @@ def test_windows_selector_resolves_explicit_environment_roots(tmp_path: Path) ->
 def test_windows_roots_and_deferred_paths(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from harpia.config.platform_paths import select_platform_paths
     from harpia.config import windows_paths
+    from harpia.config.platform_paths import select_platform_paths
 
     local = tmp_path / "local"
     monkeypatch.setattr(windows_paths, "_local_app_data", lambda: local, raising=False)
@@ -148,7 +148,8 @@ def test_native_known_folder_and_dependency_light_bootstrap(tmp_path: Path) -> N
             "-B",
             "-S",
             "-c",
-            "from harpia.config.paths import managed_installation_path, user_data_path; "
+            "from harpia.config.paths import "
+            "managed_installation_path, user_data_path; "
             "print(managed_installation_path()); print(user_data_path())",
         ],
         cwd=tmp_path,

@@ -50,6 +50,23 @@ preferences; invalid or unsafe configuration is not replaced. The installer
 does not access credentials. It attempts registration with every compatible
 detected harness and reports partial failures.
 
+### Recovering a missing base Python
+
+If update reports that no installation-associated base Python is usable,
+restore the compatible Python installation or run `./install.sh --apply` from
+a trusted checkout with a working supported host Python. Reinstallation is
+interactive and can change the managed root, launchers, and supported harness
+registrations; review its prompts and preserve any needed configuration first.
+It requires the installer's normal prerequisites and a compatible harness.
+
+Isolated evidence: `uv run --frozen --python /usr/bin/python3.11 pytest
+tests/test_install_real.py::test_real_fixture_executes_installed_continuation -q`
+exercises a fresh installation followed by reinstallation after invalidating
+the managed venv's base home. It uses a temporary HOME, an offline fixture
+package and simulated harnesses, with real venv creation and continuation
+subprocesses. It does not exercise `install.sh`, a native harness, a clean
+machine, or a real user installation; no native Windows recovery is established.
+
 ## Update from a Harpia checkout
 
 From the Harpia repository itself, update only the managed Python runtime:
